@@ -160,7 +160,7 @@ export class ChatOpenAiProvider implements ChatLlmProvider {
 }
 
 /**
- * From GPT-6 on, OpenAI's models reason by default and chat/completions refuses function tools while they do; they do
+ * From GPT-5.6 on, OpenAI's models reason by default and chat/completions refuses function tools while they do; they do
  * not take reasoning_effort "none" either (only low…xhigh). A turn with tools to one of them goes to /v1/responses,
  * where the model reasons and calls tools in the same turn. Turns without tools stay on chat/completions.
  */
@@ -184,9 +184,12 @@ export function buildResponsesBody(
   };
   if (system) body.instructions = system;
   if (tools.length > 0) {
+    // Responses functions are strict unless told otherwise: every property becomes required and the model fills
+    // the optional ones with "" or [] (Editroom's set_marker read marker_id "" as "edit marker ''" and failed).
     body.tools = tools.map((t) => ({
       type: "function", name: t.name, description: t.description,
       parameters: t.input_schema ?? { type: "object", properties: {} },
+      strict: false,
     }));
     body.parallel_tool_calls = false;
   }
@@ -244,8 +247,11 @@ export function parseResponsesResult(data: unknown, model: string): ChatCompleti
 
 /** Models that reason before answering and only accept default sampling. */
 const REASONING = /^(gpt-([5-9]|[1-9]\d)|o[1-9])(\b|[-.])/i;
-/** Models that refuse tools on chat/completions while reasoning (GPT-6 and later): see usesResponsesApi. */
-const NO_TOOLS_WHILE_REASONING = /^gpt-([6-9]|[1-9]\d)(\b|[-.])/i;
+/**
+ * Models that refuse tools on chat/completions while reasoning (GPT-5.6 and later): see usesResponsesApi.
+ * gpt-5.6-terra answers 400 "Function tools with reasoning_effort are not supported … in /v1/chat/completions".
+ */
+const NO_TOOLS_WHILE_REASONING = /^gpt-(5\.([6-9]|\d{2,})|[6-9]|[1-9]\d)(\b|[-.])/i;
 const REASONING_MIN_TOKENS = 8192;
 
 export function fitOpenAiParams(body: Record<string, unknown>, slug: string, model: string): void {

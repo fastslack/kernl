@@ -42,10 +42,13 @@ describe("fitOpenAiParams", () => {
     expect(body).toEqual({ max_completion_tokens: 64, temperature: 0.3 });
   });
 
-  it("sends GPT-6 turns with tools to the Responses API, and only those", () => {
+  it("sends GPT-5.6+ turns with tools to the Responses API, and only those", () => {
     expect(usesResponsesApi("openai", "gpt-6.2-sol", true)).toBe(true);
     expect(usesResponsesApi("openai", "gpt-6.2-sol", false)).toBe(false);
-    expect(usesResponsesApi("openai", "gpt-5.6-terra", true)).toBe(false);
+    expect(usesResponsesApi("openai", "gpt-5.6-terra", true)).toBe(true);
+    expect(usesResponsesApi("openai", "gpt-5.6-luna", true)).toBe(true);
+    expect(usesResponsesApi("openai", "gpt-5-nano", true)).toBe(false);
+    expect(usesResponsesApi("openai", "gpt-5.4-mini", true)).toBe(false);
     expect(usesResponsesApi("openrouter", "gpt-6.2-sol", true)).toBe(false);
     // GPT-6 also gets the reasoning-model params on chat/completions.
     const plain: Record<string, unknown> = { max_tokens: 4096, temperature: 0.2 };
@@ -67,7 +70,7 @@ describe("fitOpenAiParams", () => {
       max_output_tokens: 8192,
       store: false,
       parallel_tool_calls: false,
-      tools: [{ type: "function", name: "tasks_list", description: "List tasks", parameters: { type: "object", properties: {} } }],
+      tools: [{ type: "function", name: "tasks_list", description: "List tasks", parameters: { type: "object", properties: {} }, strict: false }],
       input: [
         { type: "message", role: "user", content: [{ type: "input_text", text: "hola" }] },
         { type: "message", role: "assistant", content: [{ type: "output_text", text: "Miro." }] },
