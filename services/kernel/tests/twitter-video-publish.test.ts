@@ -104,9 +104,11 @@ describe("X answers publish requests", () => {
     bus.on(SOCIAL_PUBLISH_RESULT, ((r: unknown) => { results.push(r); }) as never);
     const pub = new TwitterPublisher(service, bus as never, { register: () => "", updateStatus: () => {}, recordRun: () => {} } as never, 60_000);
     const post = service.createPost({ account_id: acc.id, content: "Promo", status: "approved", media_path: video(2000), source_request: "req-1" });
+    service.updatePost(post.id, { error_message: "video upload: HTTP 402" }); // an earlier attempt failed
     const [a, b] = await Promise.all([pub.publishNow(post.id), pub.publishNow(post.id)]);
     expect([a.ok, b.ok].sort()).toEqual([false, true]);
     expect(service.getPost(post.id)!.status).toBe("posted");
+    expect(service.getPost(post.id)!.error_message).toBe("");
     expect(results).toEqual([{ request_id: "req-1", platform: "x", status: "posted", external_id: "T1", url: "https://x.com/brand/status/T1" }]);
   });
 });

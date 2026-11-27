@@ -499,7 +499,7 @@ export class TwitterService {
     const now = isoNow();
     this.db
       .prepare(
-        "UPDATE twitter_posts SET status = 'posted', x_post_id = ?, posted_at = ?, updated_at = ? WHERE id = ?",
+        "UPDATE twitter_posts SET status = 'posted', x_post_id = ?, posted_at = ?, updated_at = ?, error_message = '' WHERE id = ?",
       )
       .run(xPostId, now, now, id);
     return this.getPost(id);
