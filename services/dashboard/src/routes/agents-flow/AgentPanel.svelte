@@ -9,9 +9,10 @@
   // edit made here lands back in AgentWorld3D (and rebuilds the scene) the
   // same way it did when this was inline. 'refresh' and 'moveagent' are
   // dispatched from here and forwarded by the world to the page unchanged.
-  import { onMount, createEventDispatcher, tick } from 'svelte';
+  import { onMount, onDestroy, createEventDispatcher, tick } from 'svelte';
   import { toast, confirm as confirmDialog, describeError } from '$shared/feedback';
-  import type { AgentFlowEvent } from '$lib/stores.js';
+  import { wsConnected, type AgentFlowEvent } from '$lib/stores.js';
+  import { runDetailToLiveEvents, pickLiveRun } from '$lib/live-poll.js';
   import { rpcOrCall } from '$lib/ws.js';
   import { agentType, type SkinDefinition } from './office3d/index.js';
   import CopyTextBtn from '$lib/components/CopyTextBtn.svelte';
@@ -746,9 +747,46 @@
   // derive current run id (from most recent event)
   $: liveRunId = (liveEvents.find(e => e.data.run_id) as any)?.data?.run_id ?? null;
   // only show events from the current run (so we don't leak prior runs' noise)
-  $: liveCurrentRunEvents = liveRunId
+  $: socketRunEvents = liveRunId
     ? liveEvents.filter(e => e.data.run_id === liveRunId)
     : liveEvents;
+
+  // Without the live socket, read the run from the server every few seconds
+  // and show the same timeline; the socket wins as soon as it delivers.
+  let polledEvents: AgentFlowEvent[] = [];
+  let polledFor: string | null = null;
+  let livePollTimer: ReturnType<typeof setInterval> | null = null;
+  let livePollBusy = false;
+  $: livePolling = !$wsConnected && !!selectedAgent && panelTab === 'live';
+  $: if (selectedAgent !== polledFor) { polledEvents = []; polledFor = selectedAgent; }
+  $: setLivePoll(livePolling);
+  function setLivePoll(on: boolean) {
+    if (on && !livePollTimer) { void pollLiveRun(); livePollTimer = setInterval(() => { void pollLiveRun(); }, 3000); }
+    if (!on && livePollTimer) { clearInterval(livePollTimer); livePollTimer = null; }
+  }
+  async function pollLiveRun() {
+    const agentId = selectedAgent;
+    if (!agentId || livePollBusy) return;
+    livePollBusy = true;
+    try {
+      const list: any = await rpcOrCall('agents.runs.list', { agent_id: agentId, limit: 5 }, async () => {
+        const r = await fetch(`/api/agents/${agentId}/runs?limit=5`);
+        return r.json();
+      });
+      const run = pickLiveRun<{ id: string; status?: string }>(list?.runs ?? []);
+      if (!run || selectedAgent !== agentId) return;
+      const detail: any = await rpcOrCall('agents.runs.detail', { id: run.id }, async () => {
+        const r = await fetch(`/api/agents/runs/${run.id}`);
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.json();
+      });
+      if (selectedAgent !== agentId) return;
+      polledEvents = runDetailToLiveEvents(detail ?? {}, agentId, run.id);
+    } catch { /* next tick retries */ }
+    finally { livePollBusy = false; }
+  }
+  onDestroy(() => setLivePoll(false));
+  $: liveCurrentRunEvents = socketRunEvents.length || $wsConnected ? socketRunEvents : polledEvents;
 
   // Auto-switch to LIVE tab when an agent starts working (but don't hijack if user navigated)
   let lastRunningFor: string | null = null;
@@ -1256,6 +1294,7 @@ Boss says: "${msg || '(see the attached files)'}"`;
       <LiveTab
         agentName={selData.name}
         events={liveCurrentRunEvents}
+        polling={livePolling}
         onOutputClick={handleOutputClick}
         onOpenEmail={(id) => openEmail(id)}
         nameOf={(id) => agents.find((a) => a.id === id)?.name}

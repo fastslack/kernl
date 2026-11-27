@@ -37,6 +37,8 @@
 
   /** Events of the current run only — the world filters prior runs out. */
   export let events: AgentFlowEvent[] = [];
+  /** True when the panel reads the run over HTTP because the socket is down. */
+  export let polling = false;
 
   /** UUID chips inside an expanded step open the entity preview. */
   export let onOutputClick: (e: MouseEvent) => void = () => {};
@@ -172,7 +174,10 @@
           <span class="live-now-halo"></span>
         </div>
         <div class="live-now-body">
-          {#if $wsConnected}
+          {#if polling}
+            <div class="live-now-lbl">{$t('live.polling.lbl')}</div>
+            <div class="live-now-txt">{$t('live.polling.txt')}</div>
+          {:else if $wsConnected}
             <div class="live-now-lbl">warming up</div>
             <div class="live-now-txt">Agent just started — waiting for the first step…</div>
           {:else}
