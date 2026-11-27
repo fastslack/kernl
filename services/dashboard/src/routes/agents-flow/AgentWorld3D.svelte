@@ -6,7 +6,7 @@
   import { slide } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
   import PerfOverlay from './PerfOverlay.svelte';
-  import type { AgentFlowEvent } from '$lib/stores.js';
+  import { agentFlowEvents, type AgentFlowEvent } from '$lib/stores.js';
   import { rpcOrCall, rpc } from '$lib/ws.js';
   import { escapeHtml } from '$shared/sanitize';
   import { traitsOf } from '$lib/office/office-kinds.js';
@@ -2565,6 +2565,47 @@
       active: construction.active(),
       hidden: [...construction.hiddenFlowIds()],
       stage: constructionStage?.debug() ?? null,
+    });
+    // Film rig: lets a script shoot promo footage from inside the world. It hands
+    // over the camera, the orbit target and where each office sits; `hold()` marks
+    // the camera as steered so the auto-framing (construction, deliveries) leaves
+    // it alone while a shot is scripted. Cosmetic only, like the demos above.
+    (window as any).__filmRig = () => ({
+      camera,
+      controls,
+      offices: [...roomMap.entries()].map(([id, r]) => ({ id, name: flows.find(f => f.id === id)?.name ?? r.name, kind: flows.find(f => f.id === id)?.kind, cx: r.cx, cz: r.cz, w: r.w, d: r.d, agents: officeAgents(id).length })),
+      hold: () => { lastUserSteerAt = performance.now(); animRegistry.cancelByTag('camera-tween'); },
+      tweenTo: tweenCameraTo,
+      focusOffice,
+      focusAgentById,
+      sceneTime: () => sceneTimeSec,
+      agents: agents.map(a => ({ id: a.id, name: a.name, flow_id: a.flow_id })),
+      topAgentId: () => topAgentId,
+      desk: (id: string) => deskPos.get(id) ?? null,
+      myOffice: () => myOfficePos,
+      // Where an agent is right now: its walker while it walks, else its desk.
+      agentPos: (id: string) => {
+        const w = walkers.find(w => w.sourceId === id) as any;
+        const g = w?.group?.root ?? w?.group?.group ?? w?.group;
+        if (g?.position) return { x: g.position.x, y: 0, z: g.position.z, walking: true };
+        const d = deskPos.get(id);
+        return d ? { x: d.x, y: 0, z: d.z, walking: false } : null;
+      },
+      // Seat an office's team at once (skips the long commute after a construction).
+      seatOffice: (flowId: string) => {
+        const ids = new Set(officeAgents(flowId).map(a => a.id));
+        for (const w of walkers.filter(w => ids.has(w.sourceId))) {
+          if ((w as any).group) scene.remove((w as any).group);
+          if ((w as any).bubble?.parent) (w as any).bubble.parent.remove((w as any).bubble);
+        }
+        walkers = walkers.filter(w => !ids.has(w.sourceId));
+        releaseSeated(flowId);
+      },
+      meetingRooms: () => meetingRoomSlots,
+      // Feed the live-event dispatcher as if the kernel had sent it (runs, steps,
+      // meetings, questions, lessons…): the world acts it out, nothing runs.
+      emit: (event: string, data: Record<string, unknown>) =>
+        agentFlowEvents.update(ev => [{ event, data, ts: new Date().toISOString() }, ...ev].slice(0, 1000)),
     });
     (window as any).__animDemos = () => {
       const list = [
