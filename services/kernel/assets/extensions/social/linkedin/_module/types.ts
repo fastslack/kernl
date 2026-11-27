@@ -18,11 +18,14 @@ export interface LinkedInPostRow {
   id: string;
   account_id: string;
   text: string;
-  kind: "text" | "article" | "image";
+  kind: "text" | "article" | "image" | "video";
   article_url: string;
   article_title: string;
   article_desc: string;
   image_path: string;
+  video_path: string;
+  /** The social.publish.request id this post answers; '' = none. */
+  source_request: string;
   visibility: "PUBLIC" | "CONNECTIONS" | "LOGGED_IN";
   status: "draft" | "scheduled" | "published" | "failed";
   scheduled_for: string | null;

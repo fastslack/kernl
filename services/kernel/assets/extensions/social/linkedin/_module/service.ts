@@ -1,12 +1,51 @@
 import { readFileSync, statSync } from "node:fs";
+import { basename } from "node:path";
 import { type SqliteDb, newId, isoNow } from "@kernl/extension-sdk";
 import type { LinkedInAccountRow, LinkedInPostRow } from "./types.js";
 
 const LI_API = "https://api.linkedin.com/v2";
 const LI_OAUTH_TOKEN = "https://www.linkedin.com/oauth/v2/accessToken";
+const LI_REST = "https://api.linkedin.com/rest";
+/** The versioned /rest API needs a YYYYMM version; each is served for about a year. */
+const DEFAULT_API_VERSION = "202610";
+/** Member video posts: MP4, 75 KB to 500 MB, 3 s to 30 min. */
+const VIDEO_MIN_BYTES = 75 * 1024;
+const VIDEO_MAX_BYTES = 500 * 1024 * 1024;
+
+export type HttpFetch = (url: string, init?: RequestInit) => Promise<Response>;
+
+/** The link to a published post, from the URN LinkedIn returns. */
+export function linkedinPostUrl(urn: string): string {
+  return urn ? `https://www.linkedin.com/feed/update/${urn}/` : "";
+}
+
+/** Days until the access token expires (negative once it has); null when unknown. */
+export function tokenDaysLeft(expiresAt: string | null | undefined, now = Date.now()): number | null {
+  if (!expiresAt) return null;
+  const t = Date.parse(expiresAt);
+  return Number.isNaN(t) ? null : Math.floor((t - now) / 86_400_000);
+}
 
 export class LinkedInService {
-  constructor(private db: SqliteDb) {}
+  constructor(
+    private db: SqliteDb,
+    private http: HttpFetch = (url, init) => fetch(url, init),
+    private sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
+  ) {}
+
+  private apiVersion(): string {
+    const v = (process.env.LINKEDIN_API_VERSION ?? "").trim();
+    return /^\d{6}$/.test(v) ? v : DEFAULT_API_VERSION;
+  }
+
+  private restHeaders(token: string): Record<string, string> {
+    return {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+      "X-Restli-Protocol-Version": "2.0.0",
+      "LinkedIn-Version": this.apiVersion(),
+    };
+  }
 
   // ── Account CRUD ──────────────────────────────────
 
@@ -80,7 +119,7 @@ export class LinkedInService {
       client_secret: acc.client_secret,
     });
 
-    const res = await fetch(LI_OAUTH_TOKEN, {
+    const res = await this.http(LI_OAUTH_TOKEN, {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body,
@@ -132,7 +171,7 @@ export class LinkedInService {
   /** Fetch authenticated person URN + name. Uses /v2/userinfo (OIDC scope). */
   async fetchMe(accountId: string): Promise<{ urn: string; name: string }> {
     const token = await this.getToken(accountId);
-    const res = await fetch(`${LI_API}/userinfo`, {
+    const res = await this.http(`${LI_API}/userinfo`, {
       headers: { Authorization: `Bearer ${token}` },
     });
     if (!res.ok) throw new Error(`LinkedIn /userinfo failed (${res.status})`);
@@ -210,7 +249,7 @@ export class LinkedInService {
         visibility: { "com.linkedin.ugc.MemberNetworkVisibility": visibility },
       };
 
-      const res = await fetch(`${LI_API}/ugcPosts`, {
+      const res = await this.http(`${LI_API}/ugcPosts`, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${token}`,
@@ -274,7 +313,7 @@ export class LinkedInService {
       const token = await this.getToken(input.account_id);
 
       // Step 1 — register upload.
-      const regRes = await fetch(`${LI_API}/assets?action=registerUpload`, {
+      const regRes = await this.http(`${LI_API}/assets?action=registerUpload`, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${token}`,
@@ -315,7 +354,7 @@ export class LinkedInService {
 
       // Step 2 — PUT image bytes.
       const fileBuf = readFileSync(input.image_path);
-      const upRes = await fetch(uploadUrl, {
+      const upRes = await this.http(uploadUrl, {
         method: "PUT",
         headers: { Authorization: `Bearer ${token}` },
         body: fileBuf,
@@ -344,7 +383,7 @@ export class LinkedInService {
         visibility: { "com.linkedin.ugc.MemberNetworkVisibility": visibility },
       };
 
-      const postRes = await fetch(`${LI_API}/ugcPosts`, {
+      const postRes = await this.http(`${LI_API}/ugcPosts`, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${token}`,
@@ -375,6 +414,149 @@ export class LinkedInService {
       throw err;
     }
 
+    return this.getPost(id)!;
+  }
+
+  // ── Connecting from the page ──────────────────────────────────
+
+  /**
+   * Connect a member account with an access token the operator generated in the
+   * developer portal (scopes openid, profile, w_member_social). The token is
+   * checked against /userinfo before anything is kept, which also gives the
+   * member URN and name. Connecting the same member again replaces the token.
+   */
+  async connect(input: { access_token: string; client_id?: string; client_secret?: string; expires_in_days?: number }): Promise<LinkedInAccountRow> {
+    const token = input.access_token.trim();
+    if (!token) throw new Error("Access token is empty — generate one in the developer portal (OAuth Token Tools).");
+    const res = await this.http(`${LI_API}/userinfo`, { headers: { Authorization: `Bearer ${token}` } });
+    if (res.status === 401) throw new Error("LinkedIn rejected the token (401) — it expired or was copied incompletely. Generate a new one.");
+    if (res.status === 403) throw new Error("The token lacks the openid/profile scopes — generate it with openid, profile and w_member_social.");
+    if (!res.ok) throw new Error(`LinkedIn /userinfo failed (${res.status})`);
+    const me = (await res.json()) as { sub?: string; name?: string };
+    if (!me.sub) throw new Error("LinkedIn did not return the member id (sub).");
+    const urn = `urn:li:person:${me.sub}`;
+    const days = input.expires_in_days && input.expires_in_days > 0 ? input.expires_in_days : 60;
+    const expiresAt = new Date(Date.now() + days * 86_400_000).toISOString();
+    const existing = this.db.prepare("SELECT id FROM linkedin_accounts WHERE urn = ?").get(urn) as { id: string } | undefined;
+    const now = isoNow();
+    if (existing) {
+      this.db
+        .prepare(
+          `UPDATE linkedin_accounts SET access_token = ?, token_expires_at = ?, display_name = ?, status = 'active',
+             client_id = CASE WHEN ? <> '' THEN ? ELSE client_id END,
+             client_secret = CASE WHEN ? <> '' THEN ? ELSE client_secret END, updated_at = ? WHERE id = ?`,
+        )
+        .run(token, expiresAt, me.name ?? "", input.client_id ?? "", input.client_id ?? "", input.client_secret ?? "", input.client_secret ?? "", now, existing.id);
+      return this.getAccount(existing.id)!;
+    }
+    const acc = this.addAccount({
+      urn, display_name: me.name ?? "", account_type: "person", access_token: token,
+      client_id: input.client_id, client_secret: input.client_secret, role: "brand",
+    });
+    this.db.prepare("UPDATE linkedin_accounts SET token_expires_at = ? WHERE id = ?").run(expiresAt, acc.id);
+    return this.getAccount(acc.id)!;
+  }
+
+  // ── Video ──────────────────────────────────
+
+  /**
+   * Post a video: initializeUpload → PUT each part (keeping its ETag) →
+   * finalizeUpload → wait until the video is AVAILABLE → create the post.
+   * A post made while the video is still processing is refused by LinkedIn.
+   */
+  async createVideoPost(input: {
+    account_id: string;
+    text: string;
+    video_path: string;
+    title?: string;
+    visibility?: "PUBLIC" | "CONNECTIONS" | "LOGGED_IN";
+    source_request?: string;
+    /** How long to wait for LinkedIn to process the video. */
+    process_timeout_ms?: number;
+  }): Promise<LinkedInPostRow> {
+    const acc = this.getAccount(input.account_id);
+    if (!acc) throw new Error("Account not found");
+    if (input.text.length > 3000) throw new Error(`The text is ${input.text.length} characters; LinkedIn allows 3000`);
+    const stat = statSync(input.video_path);
+    if (!stat.isFile()) throw new Error(`Video not found: ${input.video_path}`);
+    if (!/\.mp4$/i.test(input.video_path)) throw new Error("LinkedIn takes MP4 videos");
+    if (stat.size < VIDEO_MIN_BYTES || stat.size > VIDEO_MAX_BYTES) throw new Error(`The video is ${Math.round(stat.size / 1024)} KB; LinkedIn takes 75 KB to 500 MB`);
+
+    const now = isoNow();
+    const id = newId();
+    const visibility = input.visibility ?? "PUBLIC";
+    this.db
+      .prepare(
+        `INSERT INTO linkedin_posts (id, account_id, text, kind, video_path, source_request, visibility, status, created_at, updated_at)
+         VALUES (?, ?, ?, 'video', ?, ?, ?, 'draft', ?, ?)`,
+      )
+      .run(id, input.account_id, input.text, input.video_path, input.source_request ?? "", visibility, now, now);
+
+    try {
+      const token = await this.getToken(input.account_id);
+      const headers = this.restHeaders(token);
+      const fail = async (step: string, r: Response) => { throw new Error(`LinkedIn ${step} failed (${r.status}): ${(await r.text()).slice(0, 300)}`); };
+
+      const init = await this.http(`${LI_REST}/videos?action=initializeUpload`, {
+        method: "POST", headers,
+        body: JSON.stringify({ initializeUploadRequest: { owner: acc.urn, fileSizeBytes: stat.size, uploadCaptions: false, uploadThumbnail: false } }),
+      });
+      if (!init.ok) await fail("video initializeUpload", init);
+      const { value } = (await init.json()) as {
+        value: { video: string; uploadToken?: string; uploadInstructions: Array<{ uploadUrl: string; firstByte: number; lastByte: number }> };
+      };
+      const bytes = readFileSync(input.video_path);
+      const etags: string[] = [];
+      for (const part of [...value.uploadInstructions].sort((a, b) => a.firstByte - b.firstByte)) {
+        const up = await this.http(part.uploadUrl, {
+          method: "PUT", headers: { "Content-Type": "application/octet-stream" },
+          body: bytes.subarray(part.firstByte, part.lastByte + 1),
+        });
+        if (!up.ok) await fail("video upload", up);
+        const etag = up.headers.get("etag");
+        if (!etag) throw new Error("LinkedIn video upload returned no ETag for a part");
+        etags.push(etag);
+      }
+      const fin = await this.http(`${LI_REST}/videos?action=finalizeUpload`, {
+        method: "POST", headers,
+        body: JSON.stringify({ finalizeUploadRequest: { video: value.video, uploadToken: value.uploadToken ?? "", uploadedPartIds: etags } }),
+      });
+      if (!fin.ok) await fail("video finalizeUpload", fin);
+
+      const deadline = Date.now() + (input.process_timeout_ms ?? 10 * 60_000);
+      for (;;) {
+        const st = await this.http(`${LI_REST}/videos/${encodeURIComponent(value.video)}`, { headers });
+        if (!st.ok) await fail("video status", st);
+        const v = (await st.json()) as { status?: string; processingFailureReason?: string };
+        if (v.status === "AVAILABLE") break;
+        if (v.status === "PROCESSING_FAILED") throw new Error(`LinkedIn could not process the video: ${v.processingFailureReason ?? "no reason given"}`);
+        if (Date.now() > deadline) throw new Error(`LinkedIn was still processing the video (${v.status ?? "unknown"}) after the wait`);
+        await this.sleep(5000);
+      }
+
+      const post = await this.http(`${LI_REST}/posts`, {
+        method: "POST", headers,
+        body: JSON.stringify({
+          author: acc.urn,
+          commentary: input.text,
+          visibility,
+          distribution: { feedDistribution: "MAIN_FEED", targetEntities: [], thirdPartyDistributionChannels: [] },
+          content: { media: { title: input.title || basename(input.video_path, ".mp4"), id: value.video } },
+          lifecycleState: "PUBLISHED",
+          isReshareDisabledByAuthor: false,
+        }),
+      });
+      if (!post.ok) await fail("post", post);
+      const postUrn = post.headers.get("x-restli-id") ?? "";
+      this.db
+        .prepare(`UPDATE linkedin_posts SET status = 'published', post_urn = ?, published_at = ?, error = '', updated_at = ? WHERE id = ?`)
+        .run(postUrn, isoNow(), isoNow(), id);
+    } catch (err) {
+      this.db
+        .prepare(`UPDATE linkedin_posts SET status = 'failed', error = ?, updated_at = ? WHERE id = ?`)
+        .run(err instanceof Error ? err.message : String(err), isoNow(), id);
+      throw err;
+    }
     return this.getPost(id)!;
   }
 
