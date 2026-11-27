@@ -102,8 +102,15 @@ function buildOAuthHeader(
     oauth_version: "1.0",
   };
 
+  // OAuth 1.0a signs the base URL and the query parameters separately: a query left
+  // inside the URL makes a signature X refuses with 401.
+  const u = new URL(url);
+  const queryParams: Record<string, string> = {};
+  for (const [k, v] of u.searchParams) queryParams[k] = v;
+  const baseUrl = `${u.origin}${u.pathname}`;
+
   // Merge all params for signature base
-  const allParams: Record<string, string> = { ...oauthParams, ...(bodyParams ?? {}) };
+  const allParams: Record<string, string> = { ...oauthParams, ...queryParams, ...(bodyParams ?? {}) };
 
   // Sort and encode
   const paramString = Object.keys(allParams)
@@ -112,7 +119,7 @@ function buildOAuthHeader(
     .join("&");
 
   // Signature base string
-  const baseString = `${method.toUpperCase()}&${percentEncode(url)}&${percentEncode(paramString)}`;
+  const baseString = `${method.toUpperCase()}&${percentEncode(baseUrl)}&${percentEncode(paramString)}`;
 
   // Signing key
   const signingKey = `${percentEncode(creds.apiSecret)}&${percentEncode(creds.accessSecret)}`;

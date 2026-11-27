@@ -3,6 +3,7 @@ import { Database } from "bun:sqlite";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createHmac } from "node:crypto";
 import { EventBus } from "../src/core/event-bus.js";
 import { runMigrations } from "../src/core/db/migrations.js";
 import { XApiClient } from "../assets/extensions/crm/twitter/_module/x-client.js";
@@ -58,6 +59,25 @@ describe("X video upload", () => {
     fakeX(["failed"]);
     const up = await new XApiClient(CREDS).uploadVideo(video(1000), { sleep: async () => undefined });
     expect(up.ok).toBe(false);
+  });
+});
+
+describe("OAuth 1.0a signing", () => {
+  it("signs a GET's query parameters apart from the base URL", async () => {
+    let seen = { url: "", auth: "" };
+    globalThis.fetch = (async (url: string, init: RequestInit) => {
+      seen = { url, auth: String((init.headers as Record<string, string>).Authorization) };
+      return new Response(JSON.stringify({ data: { id: "1", username: "brand" } }));
+    }) as typeof fetch;
+    await new XApiClient(CREDS).getMe();
+    const pe = (v: string) => encodeURIComponent(v).replace(/[!*'()]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase());
+    const o = Object.fromEntries([...seen.auth.slice(6).matchAll(/(\w+)="([^"]*)"/g)].map((m) => [m[1], decodeURIComponent(m[2])]));
+    const { oauth_signature, ...rest } = o;
+    const u = new URL(seen.url);
+    const all: Record<string, string> = { ...rest, ...Object.fromEntries(u.searchParams) };
+    const params = Object.keys(all).sort().map((k) => `${pe(k)}=${pe(all[k])}`).join("&");
+    const base = `GET&${pe(u.origin + u.pathname)}&${pe(params)}`;
+    expect(oauth_signature).toBe(createHmac("sha1", `${CREDS.apiSecret}&${CREDS.accessSecret}`).update(base).digest("base64"));
   });
 });
 
