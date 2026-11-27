@@ -231,8 +231,14 @@ export class MeetingExecutor {
     service.updateRun(run.id, { status: "running", started_at: isoNow() });
 
     // Emit: meeting requested (walkers start moving)
+    // How long the meeting is, so the panel can say "round 2 of 3 · turn 7
+    // of 17": each round is the moderator plus every attendee, and a
+    // single-round meeting adds the explicit closing turn below.
+    const expectedTurns = rounds * (1 + attendees.length) + (rounds === 1 ? 1 : 0);
     events.emit("agent:flow:meeting_requested", {
       meeting_id: meetingId,
+      rounds,
+      expected_turns: expectedTurns,
       moderator_id: moderator.id,
       moderator_name: moderator.name,
       attendee_ids: attendees.map(a => a.id),
@@ -246,6 +252,8 @@ export class MeetingExecutor {
 
     events.emit("agent:flow:meeting_started", {
       meeting_id: meetingId,
+      rounds,
+      expected_turns: expectedTurns,
       topic: request.topic,
       participants: agents.map(a => ({ id: a.id, name: a.name })),
     });
@@ -585,7 +593,8 @@ export class MeetingExecutor {
       meeting_id: meetingId,
       mode,
       status: "completed",
-      summary: summary.slice(0, 200),
+      // The whole closing turn: the panel shows it as the meeting's result.
+      summary: summary.slice(0, 8000),
       participants: agents.map(a => a.id),
       decisions,
       action_items: actionItems,

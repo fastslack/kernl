@@ -106,6 +106,12 @@ export interface LiveEventContext {
 }
 
 // ── Process live events ────────────────────────
+/** A positive count from an event field, or undefined (older kernels send none). */
+function positiveNumber(v: unknown): number | undefined {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? n : undefined;
+}
+
 export function processLiveEvents(ctx: LiveEventContext): void {
   const {
     markActivity, showAnimatedTag, showThinkingTag, pulseThinkingMonitor,
@@ -657,6 +663,8 @@ export function processLiveEvents(ctx: LiveEventContext): void {
             id: mid, topic, status: 'requested',
             moderatorId: modId, moderatorName: modName,
             participants: parts, turns: [], started_at: Date.now(),
+            rounds: positiveNumber(e.data.rounds), expectedTurns: positiveNumber(e.data.expected_turns),
+            thinking: null,
           },
         };
         ctx.activeMeetingId = mid;
@@ -676,7 +684,11 @@ export function processLiveEvents(ctx: LiveEventContext): void {
       const mParts = (e.data.participants as Array<{id: string; name: string}>) ?? [];
       for (const p of mParts) showAnimatedTag(p.id, { icon: '🤝', anim: 'bounce', color: '#5B8DEF', label: 'MEETING', durationFrames: 480 });
       if (mid && ctx.liveMeetings[mid]) {
-        ctx.liveMeetings = { ...ctx.liveMeetings, [mid]: { ...ctx.liveMeetings[mid], status: 'started', participants: mParts, topic: mTopic || ctx.liveMeetings[mid].topic } };
+        ctx.liveMeetings = { ...ctx.liveMeetings, [mid]: {
+          ...ctx.liveMeetings[mid], status: 'started', participants: mParts, topic: mTopic || ctx.liveMeetings[mid].topic,
+          rounds: positiveNumber(e.data.rounds) ?? ctx.liveMeetings[mid].rounds,
+          expectedTurns: positiveNumber(e.data.expected_turns) ?? ctx.liveMeetings[mid].expectedTurns,
+        } };
         // Pin the active meeting id, but DON'T auto-open the transcript.
         // User opens via clicking the meeting room / the shell's
         // ActivityPanel — keeps the 3D view clean by default.
@@ -706,6 +718,15 @@ export function processLiveEvents(ctx: LiveEventContext): void {
       const mid = String(e.data.meeting_id ?? '');
       if (mid && ctx.liveMeetings[mid]) {
         const who = String(e.data.agent_name ?? '');
+        // The panel shows who is composing, so a 25-second turn reads as
+        // progress rather than a frozen meeting.
+        ctx.liveMeetings = {
+          ...ctx.liveMeetings,
+          [mid]: {
+            ...ctx.liveMeetings[mid],
+            thinking: { id: thinkerId, name: who, role: String(e.data.role ?? 'attendee'), round: Number(e.data.round ?? 0) },
+          },
+        };
         updateMeetingDecorTurn(mid, who ? `${who} está pensando…` : 'pensando…');
       }
     }
@@ -728,6 +749,7 @@ export function processLiveEvents(ctx: LiveEventContext): void {
             ...ctx.liveMeetings[mid],
             turns: [...ctx.liveMeetings[mid].turns, turn],
             currentSpeakerId: spkId,
+            thinking: null,
           },
         };
         ctx.activeMeetingId = mid;
@@ -786,22 +808,15 @@ export function processLiveEvents(ctx: LiveEventContext): void {
             decisions: (e.data.decisions as string[]) ?? [],
             action_items: (e.data.action_items as string[]) ?? [],
             currentSpeakerId: '',
+            thinking: null,
           },
         };
         ctx.meetingIdToRoom.delete(mid);
         // Halo + banner come down with the meeting. Listeners can still
         // re-open the transcript from the history panel afterwards.
         disposeMeetingDecor(mid);
-        // Keep the modal up for a beat so the user reads the wrap-up,
-        // then close it automatically. The meeting stays in the
-        // history panel for later review.
-        if (ctx.activeMeetingId === mid) {
-          setTimeout(() => {
-            if (ctx.activeMeetingId === mid && ctx.liveMeetings[mid]?.status !== 'started') {
-              ctx.showLiveMeeting = false;
-            }
-          }, 30_000);
-        }
+        // The panel stays open on the result: it used to close itself after
+        // 30 s, which is how a reader lost the summary they were waiting for.
       }
     }
     // ── Management visibility: prompt/tool edits by a manager ──

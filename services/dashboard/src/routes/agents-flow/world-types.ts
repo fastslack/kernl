@@ -112,6 +112,11 @@ export interface LiveMeeting {
   /** Agent id of whoever is talking right now — drives the speaker
    *  spotlight + listener dim in the 3D scene. Cleared on meeting_ended. */
   currentSpeakerId?: string;
+  /** Rounds the meeting was called with, and how many turns that makes. */
+  rounds?: number;
+  expectedTurns?: number;
+  /** Who is composing a turn right now (meeting_thinking → meeting_turn). */
+  thinking?: { id: string; name: string; role: string; round: number } | null;
 }
 
 // ── Management log (prompt edits + escalations) ─────────
