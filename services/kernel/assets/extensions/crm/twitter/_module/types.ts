@@ -44,6 +44,9 @@ export interface TwitterPostRow {
   audit_score: number; // 0-100, set by Algorithm Auditor; 0 means not yet audited
   audit_notes: string; // free-text issues raised by the auditor
   parent_post_id: string | null; // for thread tweets / self-replies
+  // v3 — video + cross-extension request
+  media_path: string; // local MP4 uploaded when the post goes out; '' = text only
+  source_request: string; // social.publish.request id this post answers; '' = none
   created_at: string;
   updated_at: string;
 }

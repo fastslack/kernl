@@ -136,4 +136,13 @@ export const twitterMigrations: Migration[] = [
       );
     `,
   },
+  {
+    // v3 — a post can carry a video (uploaded at publish time) and remember which cross-extension
+    // request (social.publish.request) it answers.
+    version: 3,
+    sql: `
+      ALTER TABLE twitter_posts ADD COLUMN media_path TEXT NOT NULL DEFAULT '';
+      ALTER TABLE twitter_posts ADD COLUMN source_request TEXT NOT NULL DEFAULT '';
+    `,
+  },
 ];

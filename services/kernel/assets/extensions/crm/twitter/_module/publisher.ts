@@ -1,5 +1,7 @@
 import { log, type EventBus, type SystemRegistry } from "@kernl/extension-sdk";
 import type { TwitterService } from "./service.js";
+import type { TwitterAccountRow, TwitterPostRow } from "./types.js";
+import { SOCIAL_PUBLISH_RESULT } from "./social-publish.js";
 import { XApiClient } from "./x-client.js";
 
 // ── Twitter Publisher ─────────────────────────────────────
@@ -79,47 +81,7 @@ export class TwitterPublisher {
           continue;
         }
 
-        const client = new XApiClient({
-          apiKey: account.api_key,
-          apiSecret: account.api_secret,
-          accessToken: account.access_token,
-          accessSecret: account.access_secret,
-        });
-
-        // Determine reply/quote options
-        const opts: { reply_to_id?: string; quote_tweet_id?: string } = {};
-        if (post.post_type === "reply" && post.reply_to_x_id) {
-          opts.reply_to_id = post.reply_to_x_id;
-        }
-        if (post.post_type === "quote" && post.quote_x_id) {
-          opts.quote_tweet_id = post.quote_x_id;
-        }
-
-        const result = await client.postTweet(post.content, opts);
-
-        if (result.ok) {
-          this.service.publishPost(post.id, result.data.id);
-          log.info(`TwitterPublisher: posted ${post.id} → X ID ${result.data.id} (@${account.handle})`);
-
-          this.events.emit("twitter.posted", {
-            post_id: post.id,
-            x_post_id: result.data.id,
-            account_handle: account.handle,
-            content_preview: post.content.slice(0, 80),
-          });
-        } else {
-          this.service.updatePost(post.id, {
-            status: "failed",
-            error_message: result.error,
-          });
-          log.error(`TwitterPublisher: failed to post ${post.id}: ${result.error}`);
-
-          this.events.emit("twitter.post_failed", {
-            post_id: post.id,
-            account_handle: account.handle,
-            error: result.error,
-          });
-        }
+        await this.send(post, account);
       }
     } catch (err) {
       log.error("TwitterPublisher tick error:", err);
@@ -140,6 +102,27 @@ export class TwitterPublisher {
       return { ok: false, error: "Account missing API credentials" };
     }
 
+    return this.send(post, account);
+  }
+
+  /**
+   * Post one tweet — uploading its video first when it has one — record the outcome, and tell whoever asked
+   * (a `social.publish.request` from another extension, e.g. Promo Studio) how it went.
+   */
+  private async send(post: TwitterPostRow, account: TwitterAccountRow): Promise<{ ok: boolean; error?: string; x_post_id?: string }> {
+    // A video upload outlives a tick: without this the next tick would post the same row again.
+    if (this.inflight.has(post.id)) return { ok: false, error: "already being sent" };
+    this.inflight.add(post.id);
+    try {
+      return await this.sendOnce(post, account);
+    } finally {
+      this.inflight.delete(post.id);
+    }
+  }
+
+  private readonly inflight = new Set<string>();
+
+  private async sendOnce(post: TwitterPostRow, account: TwitterAccountRow): Promise<{ ok: boolean; error?: string; x_post_id?: string }> {
     const client = new XApiClient({
       apiKey: account.api_key,
       apiSecret: account.api_secret,
@@ -147,26 +130,42 @@ export class TwitterPublisher {
       accessSecret: account.access_secret,
     });
 
-    const opts: { reply_to_id?: string; quote_tweet_id?: string } = {};
+    const opts: { reply_to_id?: string; quote_tweet_id?: string; media_ids?: string[] } = {};
     if (post.post_type === "reply" && post.reply_to_x_id) opts.reply_to_id = post.reply_to_x_id;
     if (post.post_type === "quote" && post.quote_x_id) opts.quote_tweet_id = post.quote_x_id;
 
-    const result = await client.postTweet(post.content, opts);
+    let result: Awaited<ReturnType<XApiClient["postTweet"]>>;
+    if (post.media_path) {
+      const up = await client.uploadVideo(post.media_path);
+      result = up.ok ? await client.postTweet(post.content, { ...opts, media_ids: [up.media_id] }) : { ok: false, error: `video upload: ${up.error}` };
+    } else {
+      result = await client.postTweet(post.content, opts);
+    }
 
     if (result.ok) {
       this.service.publishPost(post.id, result.data.id);
+      log.info(`TwitterPublisher: posted ${post.id} → X ID ${result.data.id} (@${account.handle})`);
       this.events.emit("twitter.posted", {
         post_id: post.id,
         x_post_id: result.data.id,
         account_handle: account.handle,
+        content_preview: post.content.slice(0, 80),
       });
+      if (post.source_request) {
+        void this.events.emit(SOCIAL_PUBLISH_RESULT, {
+          request_id: post.source_request, platform: "x", status: "posted", external_id: result.data.id,
+          url: `https://x.com/${account.handle.replace(/^@/, "")}/status/${result.data.id}`,
+        });
+      }
       return { ok: true, x_post_id: result.data.id };
     }
 
-    this.service.updatePost(post.id, {
-      status: "failed",
-      error_message: result.error,
-    });
+    this.service.updatePost(post.id, { status: "failed", error_message: result.error });
+    log.error(`TwitterPublisher: failed to post ${post.id}: ${result.error}`);
+    this.events.emit("twitter.post_failed", { post_id: post.id, account_handle: account.handle, error: result.error });
+    if (post.source_request) {
+      void this.events.emit(SOCIAL_PUBLISH_RESULT, { request_id: post.source_request, platform: "x", status: "failed", error: result.error });
+    }
     return { ok: false, error: result.error };
   }
 
