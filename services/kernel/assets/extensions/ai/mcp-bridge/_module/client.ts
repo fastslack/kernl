@@ -129,13 +129,17 @@ export async function connectMcpServer(
           const result = await client.callTool({
             name: remote.name,
             arguments: (args ?? {}) as Record<string, unknown>,
-          }) as { content: Array<{ type: string; text?: string; data?: string }>; isError?: boolean };
+          }) as { content: Array<{ type: string; text?: string; data?: string; mimeType?: string }>; isError?: boolean };
 
-          // MCP CallToolResult → ToolResult
+          // MCP CallToolResult → ToolResult. Images travel apart, in `images`; the text keeps a line where each was.
+          const images: Array<{ data: string; mimeType: string }> = [];
           const text = result.content
             .map((c) => {
               if (c.type === "text") return c.text ?? "";
-              if (c.type === "image") return `[image: base64/${(c as { mimeType?: string }).mimeType ?? "unknown"}]`;
+              if (c.type === "image") {
+                if (typeof c.data === "string" && c.data) images.push({ data: c.data, mimeType: c.mimeType ?? "image/png" });
+                return `[image ${images.length}: ${c.mimeType ?? "unknown"}]`;
+              }
               return JSON.stringify(c);
             })
             .join("\n");
@@ -143,6 +147,7 @@ export async function connectMcpServer(
           return {
             content: [{ type: "text", text: text || "(empty response)" }],
             isError: result.isError === true,
+            ...(images.length > 0 ? { images } : {}),
           };
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);

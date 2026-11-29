@@ -25,6 +25,16 @@ export interface ToolResult {
   structuredContent?: unknown;
   /** UI content for "MCP applications". Rendered by clients that opt in. */
   ui?: { mimeType: string; body: string };
+  /**
+   * Pictures the tool returns (an MCP server's image content, a video frame…), base64. Kept beside `content` so
+   * text-only readers stay as they are; MCP clients get them as image content, and a native agent's model sees them.
+   */
+  images?: ToolImage[];
+}
+
+export interface ToolImage {
+  data: string;
+  mimeType: string;
 }
 
 /**

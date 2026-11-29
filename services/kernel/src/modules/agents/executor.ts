@@ -3,7 +3,7 @@ import { runWithContext } from "../../core/request-context.js";
 import { mustDraft } from "../../core/outbound-guard.js";
 import { isoNow } from "../../core/helpers.js";
 import { zodToJsonSchema } from "../../core/zod-to-json.js";
-import type { ToolDefinition, ToolResult } from "../../core/types.js";
+import type { ToolDefinition, ToolResult, ToolImage } from "../../core/types.js";
 import type { KernelConfig, KernelLanguage } from "../../core/config.js";
 import { isProviderExhausted, isQuotaExhaustion, markProviderExhausted } from "../../core/llm/chat-adapters.js";
 import * as providerHealth from "../../core/llm/provider-health.js";
@@ -1612,7 +1612,7 @@ export class AgentExecutor {
     executor: Map<string, (args: unknown) => Promise<ToolResult>>,
     toolName: string,
     toolInput: Record<string, unknown>,
-  ): Promise<{ text: string; isError: boolean }> {
+  ): Promise<{ text: string; isError: boolean; images?: ToolImage[] }> {
     const handler = executor.get(toolName);
     if (!handler) {
       log.warn(`Agent tool not found: ${toolName}`);
@@ -1622,7 +1622,7 @@ export class AgentExecutor {
     try {
       const result = await handler(toolInput);
       const text = result.content.map((c) => c.text).join("\n");
-      return { text, isError: result.isError ?? false };
+      return { text, isError: result.isError ?? false, ...(result.images?.length ? { images: result.images } : {}) };
     } catch (err) {
       log.error(`Agent tool execution error (${toolName}):`, err);
       return {

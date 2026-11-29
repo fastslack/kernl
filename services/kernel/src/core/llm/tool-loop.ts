@@ -42,6 +42,10 @@ const COMPACT_MIN_CHARS = 800;
 /** How much of a cut result is kept: enough to recognise it and its shape. */
 const COMPACT_HEAD_CHARS = 300;
 const COMPACT_MARK = "[TRIMMED";
+/** Labels a picture a tool returned, in the user turn that carries the tool results. */
+const TOOL_IMAGE_MARK = "[Image";
+const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
+type ImageMediaType = "image/png" | "image/jpeg" | "image/gif" | "image/webp";
 
 /**
  * Every turn re-sends the whole conversation, so a tool result costs its
@@ -69,6 +73,12 @@ export function compactOldToolResults(messages: ChatMessage[], keepTurns: number
     if (!blocks.some((b) => b.type === "tool_result")) continue;
     toolTurnsSeen++;
     if (toolTurnsSeen <= keepTurns) continue;
+    // A picture costs far more than its marker on every later call, and the model has already looked at it.
+    for (let j = 0; j < blocks.length; j++) {
+      if (blocks[j].type === "image" && blocks.some((b) => b.type === "text" && b.text.startsWith(TOOL_IMAGE_MARK))) {
+        blocks[j] = { type: "text", text: `${COMPACT_MARK} — image shown ${keepTurns} turns ago and already used.]` };
+      }
+    }
     for (const b of blocks) {
       if (b.type !== "tool_result" || typeof b.content !== "string") continue;
       if (b.content.length <= COMPACT_MIN_CHARS || b.content.startsWith(COMPACT_MARK)) continue;
@@ -120,7 +130,7 @@ export interface LlmLoopConfig {
   executeTool: (
     name: string,
     input: Record<string, unknown>,
-  ) => Promise<{ text: string; isError: boolean }>;
+  ) => Promise<{ text: string; isError: boolean; images?: Array<{ data: string; mimeType: string }> }>;
   budgets: LlmLoopBudgets;
   isCancelled?: () => boolean;
   hooks?: LlmLoopHooks;
@@ -537,6 +547,8 @@ export async function runToolLoop(config: LlmLoopConfig): Promise<LlmLoopResult>
 
       // Execute each tool call
       const toolResultBlocks: ContentBlock[] = [];
+      // Pictures the tools returned this turn: they follow every tool_result in the same user turn.
+      const toolImageBlocks: ContentBlock[] = [];
       let batchHadError = false;
 
       for (const tc of completion.tool_calls) {
@@ -556,7 +568,7 @@ export async function runToolLoop(config: LlmLoopConfig): Promise<LlmLoopResult>
         const prevCount = (toolCallCounts.get(callKey) ?? 0);
         callKeyById.set(tc.id, callKey);
         let refetchedTrimmed = false;
-        let result: { text: string; isError: boolean };
+        let result: { text: string; isError: boolean; images?: Array<{ data: string; mimeType: string }> };
         if (prevCount > 0 && trimmedKeys.has(callKey) && toolResultCache.has(callKey)) {
           // Its earlier copy was trimmed from the history: asking again is
           // the documented way back to the full text, not a loop.
@@ -595,6 +607,12 @@ export async function runToolLoop(config: LlmLoopConfig): Promise<LlmLoopResult>
           content: result.text,
           is_error: result.isError,
         });
+        for (const [i, img] of (result.images ?? []).entries()) {
+          const mediaType = IMAGE_TYPES.has(img.mimeType) ? (img.mimeType as ImageMediaType) : null;
+          if (!mediaType) continue;
+          toolImageBlocks.push({ type: "text", text: `${TOOL_IMAGE_MARK} ${i + 1} returned by ${tc.name}]` });
+          toolImageBlocks.push({ type: "image", source: { type: "base64", media_type: mediaType, data: img.data } });
+        }
         checkpoint(toolResultBlocks);
       }
 
@@ -602,7 +620,7 @@ export async function runToolLoop(config: LlmLoopConfig): Promise<LlmLoopResult>
 
       if (abortReason) break;
 
-      messages.push({ role: "user", content: toolResultBlocks });
+      messages.push({ role: "user", content: [...toolResultBlocks, ...toolImageBlocks] });
 
       if (completion.content) finalContent += completion.content + "\n";
     }

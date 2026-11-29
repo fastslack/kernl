@@ -88,6 +88,7 @@ function toCallToolResult(r: {
   isError?: boolean;
   structuredContent?: unknown;
   ui?: { mimeType: string; body: string };
+  images?: Array<{ data: string; mimeType: string }>;
 }): CallToolResult {
   // The MCP spec doesn't yet have a `ui` content type — pushing one into
   // `content[]` makes the SDK's CallToolResultSchema reject the response.
@@ -95,7 +96,12 @@ function toCallToolResult(r: {
   // `_meta` (it's free-form by spec), capable clients (Claude Desktop /
   // web harnesses) read it, and CLI clients ignore it. Same forward-
   // compatibility intent, without the runtime rejection.
-  const out: CallToolResult = { content: r.content, isError: r.isError };
+  const out: CallToolResult = {
+    content: r.images?.length
+      ? [...r.content, ...r.images.map((i) => ({ type: "image" as const, data: i.data, mimeType: i.mimeType }))]
+      : r.content,
+    isError: r.isError,
+  };
   if (r.structuredContent !== undefined) {
     out.structuredContent = r.structuredContent as CallToolResult["structuredContent"];
   }
