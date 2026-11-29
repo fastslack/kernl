@@ -97,6 +97,8 @@ interface NativeLoopRun {
   toolExecutor: ToolExecutorMap;
   /** Estimated tokens of the agent's whole catalog, set under progressive discovery. */
   catalogTokens?: number;
+  /** The run's personal-data vault when PII_MARKERS is on (set by runNativeLoop). */
+  privacy?: PiiVault;
   systemText: string;
   effectiveGoal: string;
   goalWithMemory: string;
@@ -715,6 +717,9 @@ export class AgentExecutor {
     // `provider` is kept for backward compat with downstream code — it tracks
     // whichever entry in the chain is currently active.
     const active = { provider: r.chain[0].provider };
+    // One vault for the whole run — chain entries, a resume and the grading
+    // after it: the same value keeps its marker.
+    r.privacy = this.piiMarkersOn() ? new PiiVault(undefined, r.resume?.piiVault) : undefined;
 
     try {
       const loopResult = await this.runModelChain(r, active);
@@ -794,7 +799,7 @@ export class AgentExecutor {
       }
 
       // 7. Post-completion: auto-evaluate and close feedback loop
-      await this.autoEvaluate(agent, run, r.effectiveGoal, execResult, [...recorder.toolsUsed], service, events);
+      await this.autoEvaluate(agent, run, r.effectiveGoal, execResult, [...recorder.toolsUsed], service, events, r.privacy);
 
       // 8. Post-completion: execute declarative chains
       this.executeDeclarativeChains(agent, run, execResult, service, depth, events);
@@ -826,7 +831,7 @@ export class AgentExecutor {
       };
 
       // Auto-evaluate the failure so we still extract a lesson for next time
-      await this.autoEvaluate(agent, run, r.effectiveGoal, failedResult, [...recorder.toolsUsed], service, events);
+      await this.autoEvaluate(agent, run, r.effectiveGoal, failedResult, [...recorder.toolsUsed], service, events, r.privacy);
 
       return failedResult;
     } finally {
@@ -884,9 +889,7 @@ export class AgentExecutor {
     const llmMessages: ChatMessage[] = [];
     let loopResult: LlmLoopResult | undefined;
     let chainIdx = 0;
-    // One vault for the whole run, across chain entries and a resume: the
-    // same value keeps its marker.
-    const privacy = this.piiMarkersOn() ? new PiiVault(undefined, resume?.piiVault) : undefined;
+    const privacy = r.privacy;
     // Start (or restart) the conversation from the goal at the top of the loop.
     let needsReset = !resume;
     // One retry per entry with every attachment as text, when the model
@@ -1046,7 +1049,7 @@ export class AgentExecutor {
           caller: `agent:${agent.name}/retry`,
           budgets: this.loopBudgets(agent),
           isCancelled: () => r.runState.cancelled,
-          privacy: this.piiMarkersOn() ? new PiiVault() : undefined,
+          privacy: r.privacy,
         });
         recordLoopContext(agent.name, retryResult, r.catalogTokens);
         const retryExecResult: ExecutionResult = {
@@ -1105,6 +1108,7 @@ export class AgentExecutor {
     toolsUsed: string[],
     service: AgentService,
     events?: EventBus,
+    privacy?: PiiVault,
   ): Promise<void> {
     if (!this.evalService || !this.evalService.isEnabled()) return;
     // Opt-out per agent (`__self_improve__: false`): no grading means no feedback,
@@ -1119,16 +1123,21 @@ export class AgentExecutor {
     });
 
     try {
-      const evalResult = await this.evalService.evaluate({
-        goal,
-        result: execResult.result,
-        error: execResult.error,
+      // The grader is another model call: it reads the run masked, like the
+      // run itself, and its lesson comes back with the real values so a
+      // learning never carries this run's markers into another run.
+      const mask = (t: string) => (privacy ? privacy.pseudonymize(t) : t);
+      const graded = await this.evalService.evaluate({
+        goal: mask(goal),
+        result: mask(execResult.result),
+        error: mask(execResult.error),
         steps_count: execResult.steps_count,
         tools_used: toolsUsed,
         status: execResult.status,
         agent,
         service,
       });
+      const evalResult = graded && privacy ? privacy.restoreDeep(graded) : graded;
       if (!evalResult) {
         events?.emit("agent:flow:auto_eval_skipped", {
           agent_id: agent.id,
@@ -1535,6 +1544,8 @@ export class AgentExecutor {
       "kernel_tool_search",
       "kernel_tool_describe",
       "kernel_code_run",
+      // Saved scripts: one call to see what can be run by name.
+      "kernel_code_skill_list",
     ]);
     const llmTools: LlmToolDef[] = fullCatalog.filter((t) => BOOTSTRAP_NAMES.has(t.name));
     const activatedNames = new Set(llmTools.map((t) => t.name));

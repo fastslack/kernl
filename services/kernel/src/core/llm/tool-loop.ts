@@ -1,6 +1,6 @@
 import type { ChatLlmProvider } from "./chat-adapters.js";
 import type { ChatCompletionOptions, ChatMessage, ContentBlock } from "./chat-types.js";
-import type { PiiVault, PiiVaultStats } from "../pii-vault.js";
+import { MARKER_NOTE, type PiiVault, type PiiVaultStats } from "../pii-vault.js";
 
 /** Tool definition in the shape LLM APIs accept (Anthropic/OpenAI). */
 export interface LlmLoopTool {
@@ -387,7 +387,7 @@ export function buildHandoffConversation(task: ChatMessage[], handoff: string, n
 export async function runToolLoop(config: LlmLoopConfig): Promise<LlmLoopResult> {
   const { provider, model, messages, tools, executeTool, budgets, isCancelled, hooks, caller, resumeFrom, privacy } = config;
   // From here on the model sees markers only (a no-op on text already masked).
-  const systemText = privacy ? privacy.pseudonymize(config.systemText) : config.systemText;
+  const systemText = privacy ? `${privacy.pseudonymize(config.systemText)}\n\n${MARKER_NOTE}` : config.systemText;
   if (privacy) pseudonymizeMessages(messages, privacy);
   const reveal = (text: string): string => (privacy ? privacy.restore(text) : text);
   const context: LoopContextStats = { llmCalls: 0, toolDefTokens: 0, toolResultTokens: {} };

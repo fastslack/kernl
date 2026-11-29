@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { PiiVault, ibanValid, luhnValid } from "../src/core/pii-vault.js";
+import { MARKER_NOTE, PiiVault, ibanValid, luhnValid } from "../src/core/pii-vault.js";
 import { runToolLoop, type LoopCheckpoint } from "../src/core/llm/tool-loop.js";
 import type { ChatCompletionOptions, ChatCompletionResult, ChatMessage } from "../src/core/llm/chat-types.js";
 
@@ -19,6 +19,9 @@ describe("PiiVault", () => {
     expect(v.pseudonymize("at 1764331200001 id ab12cdef")).toBe("at 1764331200001 id ab12cdef");
     expect(v.pseudonymize("card 4111 1111 1111 1111")).toBe("card [CARD_1]");
     expect(v.pseudonymize("iban GB82WEST12345698765432")).toBe("iban [IBAN_1]");
+    // As people write it, in groups of four — and the same account either way.
+    expect(v.pseudonymize("cuenta ES91 2100 0418 4502 0005 1332, o ES9121000418450200051332")).toBe("cuenta [IBAN_2], o [IBAN_2]");
+    expect(v.pseudonymize("ref AB12 3456 7890 1234")).toBe("ref AB12 3456 7890 1234");
     expect(luhnValid("4111111111111111")).toBe(true);
     expect(ibanValid("GB82WEST12345698765432")).toBe(true);
     expect(ibanValid("GB82WEST12345698765433")).toBe(false);
@@ -87,7 +90,7 @@ describe("runToolLoop with privacy", () => {
     const sentToModel = JSON.stringify(seen);
     expect(sentToModel).not.toContain("@example.");
     expect(sentToModel).not.toContain("600 123");
-    expect(seen[0].opts.system).toBe("Owner: [EMAIL_1]");
+    expect(seen[0].opts.system).toBe(`Owner: [EMAIL_1]\n\n${MARKER_NOTE}`);
     expect(seen[0].msgs[0].content).toBe("Text the contact behind [EMAIL_2]");
     expect(sentToModel).toContain("Ana, phone [PHONE_1]");
 

@@ -33,6 +33,23 @@ const MARKER_NAME: Record<string, string> = {
 
 const MARKER_RE = /\[(EMAIL|PHONE|CARD|IBAN|SSN|IP|NAME|PII)_(\d+)\]/g;
 
+/**
+ * An IBAN as people write it, in groups of four ("ES91 2100 0418 …"). The
+ * filter's pattern only knows the unspaced form; this one runs first and
+ * every match still has to pass the mod-97 check.
+ */
+const SPACED_IBAN = /\b[A-Z]{2}\d{2}(?: [A-Z0-9]{4}){2,7}(?: [A-Z0-9]{1,4})?\b/g;
+
+/**
+ * Said to the model once, in the system prompt: what the markers are and
+ * that it should use them as they are.
+ */
+export const MARKER_NOTE =
+  "[PRIVACY] Personal data in this conversation (emails, phone numbers, card and account numbers…) " +
+  "appears as markers such as [EMAIL_1] or [PHONE_2]. Each marker stands for one real value. Use the " +
+  "markers exactly as written, in tool arguments and in your answer: the system puts the real values " +
+  "back before a tool runs and before the user reads your answer. Never ask for the real values.";
+
 /** Luhn check: a 13-digit millisecond timestamp is not a card number. */
 export function luhnValid(digits: string): boolean {
   const d = digits.replace(/\D/g, "");
@@ -126,7 +143,10 @@ export class PiiVault {
   /** Text on its way to the model: every personal value becomes its marker. */
   pseudonymize(text: string): string {
     if (!text) return text;
-    return this.filter.redact(text, (m, type) => this.markerFor(m, type)).redactedText;
+    const spaced = this.filter.getConfig().redactIbans
+      ? text.replace(SPACED_IBAN, (m) => this.markerFor(m, "iban"))
+      : text;
+    return this.filter.redact(spaced, (m, type) => this.markerFor(m, type)).redactedText;
   }
 
   /** Text on its way out (to a tool, to the stored answer): markers become values. */
