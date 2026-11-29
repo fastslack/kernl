@@ -55,11 +55,21 @@ function service(fake: ReturnType<typeof fakeLinkedIn>) {
 describe("LinkedIn connect", () => {
   it("checks the token with /userinfo and keeps the member urn, name and expiry", async () => {
     const svc = service(fakeLinkedIn());
+    const DAY = 86_400_000;
+    const before = Date.now();
     const acc = await svc.connect({ access_token: " tok-1 ", expires_in_days: 60 });
+    const after = Date.now();
     expect(acc.urn).toBe("urn:li:person:abc123");
     expect(acc.display_name).toBe("Kernl Founder");
     expect(acc.access_token).toBe("tok-1");
-    expect(tokenDaysLeft(acc.token_expires_at)).toBe(59);
+    // The expiry is 60 days from the connect. Measured against a fixed `now`:
+    // with the default one, a connect and a check in the same millisecond
+    // read 60 days left instead of 59.
+    const expires = Date.parse(acc.token_expires_at!);
+    expect(expires).toBeGreaterThanOrEqual(before + 60 * DAY);
+    expect(expires).toBeLessThanOrEqual(after + 60 * DAY);
+    expect(tokenDaysLeft(acc.token_expires_at, after + 1)).toBe(59);
+    expect(tokenDaysLeft(acc.token_expires_at, before - DAY)).toBe(61);
     // Reconnecting the same member replaces the token instead of adding a second account.
     await svc.connect({ access_token: "tok-2" });
     expect(svc.listAccounts()).toHaveLength(1);
