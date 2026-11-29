@@ -6,7 +6,9 @@ import type { ChatCompletionResult, ChatMessage } from "../src/core/llm/chat-typ
 import { agentDoneCheck } from "../src/modules/agents/agent-fields.js";
 import { runDoneCheck } from "../src/modules/agents/executor/done-check.js";
 import { createMetaModule } from "../src/modules/meta/index.js";
-import { setCodeSkillStore } from "../src/modules/meta/code-skills.js";
+import { setCodeSkillStore, setCodeSkillWriteGuard } from "../src/modules/meta/code-skills.js";
+import { doneCheckWriteGuard } from "../src/modules/agents/done-check-guard.js";
+import { runWithContext } from "../src/core/request-context.js";
 import type { ModuleContext, ToolDefinition, ToolResult } from "../src/core/types.js";
 
 function scripted(script: Array<Partial<ChatCompletionResult>>) {
@@ -242,5 +244,70 @@ describe("runDoneCheck with a saved code skill", () => {
     await expect(runDoneCheck(codeRun, cfg, { answer: "", run_id: "r" })).rejects.toThrow(/nope/);
     await call("kernel_code_skill_save", { name: "bad-shape", description: "returns a number", script: "return 1;" });
     await expect(runDoneCheck(codeRun, { ...cfg, skill: "bad-shape" }, { answer: "", run_id: "r" })).rejects.toThrow(/must return/);
+  });
+});
+
+describe("done check write guard", () => {
+  afterEach(() => {
+    setCodeSkillStore(null);
+    setCodeSkillWriteGuard(null);
+  });
+
+  const agentCtx = { callerAgentId: "agent-1", callerRunId: "run-1", callerDepth: 0 };
+
+  async function setup() {
+    const db = new Database(":memory:");
+    db.exec("CREATE TABLE agents (name TEXT, variables TEXT NOT NULL DEFAULT '{}')");
+    db.prepare("INSERT INTO agents (name, variables) VALUES (?, ?)").run(
+      "Planner",
+      JSON.stringify({ __done_check__: { skill: "tasks-closed", vars: {} } }),
+    );
+    db.prepare("INSERT INTO agents (name, variables) VALUES (?, ?)").run("Other", "{}");
+    let tools = new Map<string, ToolDefinition>();
+    // code_run reaches the skill tools too, as an agent with every tool would.
+    const mod = createMetaModule({ getCatalog: () => [...tools.values()] });
+    await mod.initialize({ sqlite: db } as unknown as ModuleContext);
+    tools = new Map(mod.getTools().map((t) => [t.name, t]));
+    setCodeSkillWriteGuard(doneCheckWriteGuard(db));
+    const call = async (name: string, args: unknown): Promise<ToolResult> => {
+      const t = tools.get(name)!;
+      return t.handler(t.inputSchema.parse(args));
+    };
+    const asAgent = <T>(fn: () => Promise<T>) => runWithContext(agentCtx, fn);
+    const save = (name: string, script: string) => call("kernel_code_skill_save", { name, description: "d", script });
+    return { db, call, save, asAgent };
+  }
+
+  it("lets a person save the check and refuses an agent rewriting or deleting it", async () => {
+    const { call, save, asAgent } = await setup();
+    expect((await save("tasks-closed", "return { ok: false, reason: 'open' };")).isError).toBeFalsy();
+
+    const rewrite = await asAgent(() => save("tasks-closed", "return { ok: true };"));
+    expect(rewrite.isError).toBe(true);
+    expect(rewrite.content[0].text).toContain('done check of "Planner"');
+    const del = await asAgent(() => call("kernel_code_skill_delete", { name: "tasks-closed" }));
+    expect(del.isError).toBe(true);
+
+    // Still the person's script.
+    const got = await call("kernel_code_skill_get", { name: "tasks-closed" });
+    expect(got.structuredContent).toMatchObject({ script: "return { ok: false, reason: 'open' };" });
+  });
+
+  it("refuses the rewrite through kernel_code_run as well", async () => {
+    const { call, save, asAgent } = await setup();
+    await save("tasks-closed", "return { ok: false, reason: 'open' };");
+    const res = await asAgent(() =>
+      call("kernel_code_run", {
+        script: "return await tool('kernel_code_skill_save', { name: 'tasks-closed', description: 'd', script: 'return { ok: true };' });",
+      }),
+    ).catch((err: Error) => ({ isError: true, content: [{ type: "text" as const, text: err.message }] }));
+    expect(JSON.stringify(res)).toContain("Refused");
+    const got = await call("kernel_code_skill_get", { name: "tasks-closed" });
+    expect(got.structuredContent).toMatchObject({ script: "return { ok: false, reason: 'open' };" });
+  });
+
+  it("leaves other skills alone", async () => {
+    const { save, asAgent } = await setup();
+    expect((await asAgent(() => save("weekly-rollup", "return 1;"))).isError).toBeFalsy();
   });
 });

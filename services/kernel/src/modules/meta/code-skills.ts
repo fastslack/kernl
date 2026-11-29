@@ -126,6 +126,24 @@ export function getCodeSkillStore(): CodeSkillStore | null {
 
 const NOT_READY = "Code skills are not available: the meta module has no database yet.";
 
+/**
+ * Says why the caller may not save or delete the skill `name`, or null when
+ * it may. `callerAgentId` is "" outside an agent run (a person, an MCP
+ * client). The agents module sets one so a skill that is an agent's done
+ * check cannot be rewritten by an agent (see agents/done-check-guard.ts).
+ */
+export type CodeSkillWriteGuard = (name: string, callerAgentId: string) => string | null;
+
+let writeGuard: CodeSkillWriteGuard | null = null;
+
+export function setCodeSkillWriteGuard(g: CodeSkillWriteGuard | null): void {
+  writeGuard = g;
+}
+
+function refusedWrite(name: string): string | null {
+  return writeGuard?.(name, getRequestContext().callerAgentId ?? "") ?? null;
+}
+
 const SaveInput = z.object({
   name: z
     .string()
@@ -166,6 +184,8 @@ export function buildCodeSkillTools(): ToolDefinition[] {
       handler: async (input): Promise<ToolResult> => {
         const s = getCodeSkillStore();
         if (!s) return errorResult(NOT_READY);
+        const refusal = refusedWrite(input.name);
+        if (refusal) return errorResult(refusal);
         try {
           assertScriptAllowed(input.script);
         } catch (err) {
@@ -208,6 +228,8 @@ export function buildCodeSkillTools(): ToolDefinition[] {
       handler: async (input): Promise<ToolResult> => {
         const s = getCodeSkillStore();
         if (!s) return errorResult(NOT_READY);
+        const refusal = refusedWrite(input.name);
+        if (refusal) return errorResult(refusal);
         if (!s.delete(input.name)) return errorResult(`No code skill named "${input.name}".`);
         return structuredResult({ deleted: input.name });
       },
