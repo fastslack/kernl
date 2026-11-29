@@ -1,0 +1,109 @@
+# Build the native Piper bundle for Apple Silicon Macs.
+#
+# Upstream's piper_macos_aarch64.tar.gz (rhasspy/piper 2023.11.14-2) is an
+# x86_64 build. On an M-series Mac without Rosetta the voice service downloads
+# it, spawn fails with EBADARCH, and every utterance falls through to a paid
+# engine. rhasspy/piper is archived, so we build the same release natively
+# here and the kernel downloads ours instead (src/voice/downloads.ts,
+# KERNL_PIPER_TAG). Linux, Windows and Intel Macs keep upstream's assets,
+# which are native.
+#
+# Same cadence as whisper-binaries.yml: a Piper bump, not a Kernl release.
+# The recipe lives in packaging/piper/build-piper.sh so it can be run, and
+# was verified, on a developer Mac.
+
+name: piper-binaries
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "piper-v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: darwin-arm64
+    # macos-15 is arm64. The build must run ON arm64: piper-phonemize picks
+    # its onnxruntime from CMAKE_SYSTEM_PROCESSOR, which is how upstream's
+    # "aarch64" asset came out x86_64.
+    runs-on: macos-15
+    # Job level, not step level: a step's `if:` cannot see its own `env:`
+    # (see whisper-binaries.yml).
+    env:
+      APPLE_CERT_DATA: ${{ secrets.APPLE_CERT_DATA }}
+      APPLE_CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build
+        run: packaging/piper/build-piper.sh "$RUNNER_TEMP/piper-work" out
+
+      # Replaces the ad-hoc signature build-piper.sh applies. Every dylib, not
+      # just the binary: under hardened runtime the loader validates each one.
+      - name: Sign (Developer ID)
+        if: env.APPLE_CERT_DATA != ''
+        run: |
+          echo "$APPLE_CERT_DATA" | base64 --decode > /tmp/cert.p12
+          security create-keychain -p actions build.keychain
+          security default-keychain -s build.keychain
+          security unlock-keychain -p actions build.keychain
+          security import /tmp/cert.p12 -k build.keychain \
+            -P "$APPLE_CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: \
+            -s -k actions build.keychain
+          for f in out/piper/piper out/piper/*.dylib; do
+            [ -L "$f" ] && continue
+            codesign --force --timestamp --options runtime \
+              --sign "$APPLE_TEAM_ID" "$f"
+          done
+          codesign --verify --verbose out/piper/piper
+
+      # The bundle has to SPEAK, from a directory other than the one it was
+      # built in: a leftover absolute rpath passes on the runner and fails on
+      # every user's Mac. Moving the work dir away makes it fail here instead.
+      - name: Smoke test
+        run: |
+          set -euo pipefail
+          mv "$RUNNER_TEMP/piper-work" "$RUNNER_TEMP/piper-work.gone"
+          file out/piper/piper | grep -q arm64
+          V=https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/ryan/high/en_US-ryan-high.onnx
+          curl -fsSL -o /tmp/ryan.onnx "$V"
+          curl -fsSL -o /tmp/ryan.onnx.json "$V.json"
+          echo "Native speech on Apple Silicon." | env -u DYLD_LIBRARY_PATH \
+            out/piper/piper -m /tmp/ryan.onnx -f /tmp/smoke.wav -q
+          file /tmp/smoke.wav | grep -q "WAVE audio"
+          test "$(stat -f %z /tmp/smoke.wav)" -gt 10000
+
+      - name: Package
+        run: |
+          cd out
+          tar czf piper-darwin-arm64.tar.gz piper
+          shasum -a 256 piper-darwin-arm64.tar.gz
+          ls -la
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: piper-darwin-arm64
+          path: out/piper-darwin-arm64.tar.gz
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    # Only tag pushes publish; a manual dispatch leaves the artifact on the run.
+    if: startsWith(github.ref, 'refs/tags/piper-v')
+    steps:
+      - uses: actions/download-artifact@v8
+        with: { path: dist, merge-multiple: true }
+      - uses: softprops/action-gh-release@v3
+        with:
+          files: dist/*.tar.gz
+          tag_name: ${{ github.ref_name }}
+          body: |
+            Native arm64 build of rhasspy/piper 2023.11.14-2 for Apple Silicon
+            Macs (upstream's macOS aarch64 asset is x86_64). Built by
+            `packaging/piper/build-piper.sh`, downloaded by the kernel's voice
+            module on first use.
