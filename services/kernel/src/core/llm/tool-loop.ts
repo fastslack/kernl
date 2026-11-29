@@ -46,6 +46,8 @@ const COMPACT_MARK = "[TRIMMED";
 /** Labels a picture a tool returned, in the user turn that carries the tool results. */
 const TOOL_IMAGE_MARK = "[Image";
 const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
+const IMAGES_WITHHELD =
+  "[{n} image(s) withheld: personal-data markers are on and a picture cannot be masked. Work from the text above.]";
 type ImageMediaType = "image/png" | "image/jpeg" | "image/gif" | "image/webp";
 
 /**
@@ -729,7 +731,12 @@ export async function runToolLoop(config: LlmLoopConfig): Promise<LlmLoopResult>
         } else {
           const real = await executeTool(tc.name, realInput);
           hooks?.onToolResult?.({ tool_name: tc.name, text: real.text, isError: real.isError });
-          result = privacy ? { text: privacy.pseudonymize(real.text), isError: real.isError } : real;
+          // A picture cannot be masked: with markers on it never reaches the
+          // model, and the result says so instead of looking empty.
+          const withheld = privacy && real.images?.length
+            ? `\n${IMAGES_WITHHELD.replace("{n}", String(real.images.length))}`
+            : "";
+          result = privacy ? { text: privacy.pseudonymize(real.text) + withheld, isError: real.isError } : real;
           toolResultCache.set(callKey, result.text);
         }
         if (prevCount > 0) hooks?.onToolResult?.({ tool_name: tc.name, text: reveal(result.text), isError: result.isError });
