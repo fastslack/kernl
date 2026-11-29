@@ -410,7 +410,11 @@ export class AgentExecutor {
       const effectiveGoal = goalForRun(interpolated.effectiveGoal, run, agent);
 
       // 5. Build system prompt (enriched with learnings)
+      // The run's vault exists before the prompt is assembled: history is
+      // masked before it is cut short (system-prompt.ts, `mask`).
+      const privacy = this.piiMarkersOn() ? new PiiVault(undefined, params.resume?.piiVault) : undefined;
       const assembling = assembleSystemPrompt({
+        mask: privacy ? (text) => privacy.pseudonymize(text) : undefined,
         agent, service, recorder,
         config: this.configRef,
         skillResolver: this.skillResolver,
@@ -442,7 +446,7 @@ export class AgentExecutor {
       return await this.runNativeLoop({
         agent, run, service, events, depth, runState, recorder,
         chain: chainResolution.chain,
-        llmTools, toolExecutor, catalogTokens, systemText: params.fallbackPrompt ? `${systemText}\n\n${params.fallbackPrompt}` : systemText, effectiveGoal, goalWithMemory,
+        llmTools, toolExecutor, catalogTokens, privacy, systemText: params.fallbackPrompt ? `${systemText}\n\n${params.fallbackPrompt}` : systemText, effectiveGoal, goalWithMemory,
         attachments: runAttachments(run),
         resume: params.resume,
         requireCodingToolUse: params.requireCodingToolUse,
@@ -719,7 +723,7 @@ export class AgentExecutor {
     const active = { provider: r.chain[0].provider };
     // One vault for the whole run — chain entries, a resume and the grading
     // after it: the same value keeps its marker.
-    r.privacy = this.piiMarkersOn() ? new PiiVault(undefined, r.resume?.piiVault) : undefined;
+    if (!r.privacy && this.piiMarkersOn()) r.privacy = new PiiVault(undefined, r.resume?.piiVault);
 
     try {
       const loopResult = await this.runModelChain(r, active);

@@ -38,7 +38,7 @@ const MARKER_RE = /\[(EMAIL|PHONE|CARD|IBAN|SSN|IP|NAME|PII)_(\d+)\]/g;
  * filter's pattern only knows the unspaced form; this one runs first and
  * every match still has to pass the mod-97 check.
  */
-const SPACED_IBAN = /\b[A-Z]{2}\d{2}(?: [A-Z0-9]{4}){2,7}(?: [A-Z0-9]{1,4})?\b/g;
+const SPACED_IBAN = /\b[A-Z]{2}\d{2}(?: [A-Z0-9]{4}){1,7}(?: [A-Z0-9]{1,3})?\b/g;
 
 /**
  * Said to the model once, in the system prompt: what the markers are and
@@ -77,6 +77,23 @@ export function ibanValid(value: string): boolean {
     for (const digit of code) rem = (rem * 10 + (digit.charCodeAt(0) - 48)) % 97;
   }
   return rem === 1;
+}
+
+/** Countries that issue IBANs (ISO 13616 registry). */
+const IBAN_COUNTRIES = new Set(
+  ("AD AE AL AT AZ BA BE BG BH BI BR BY CH CR CY CZ DE DJ DK DO EE EG ES FI FK FO FR GB GE GI GL GR GT " +
+    "HR HU IE IL IQ IS IT JO KW KZ LB LC LI LT LU LV LY MC MD ME MK MN MR MT MU NI NL NO OM PK PL PS PT " +
+    "QA RO RS RU SA SC SD SE SI SK SM SO ST SV TL TN TR UA VA VG XK YE").split(" "),
+);
+
+/**
+ * The opening of an IBAN cut short ("ES91 2100 0418"): text trimmed to a
+ * length, by a tool's preview or a log. It fails mod-97, yet it is the
+ * country, the bank and part of the account — masked all the same when it
+ * starts with a real IBAN country and goes past its first group of four.
+ */
+export function ibanFragment(value: string): boolean {
+  return IBAN_COUNTRIES.has(value.slice(0, 2).toUpperCase()) && /^[A-Z]{2}\d{2} [A-Z0-9]{4} [A-Z0-9]{2}/i.test(value);
 }
 
 /** Same value, same marker: emails ignore case, numbers ignore separators. */
@@ -123,9 +140,9 @@ export class PiiVault {
     this.counters.set(m[1], Math.max(this.counters.get(m[1]) ?? 0, Number(m[2])));
   }
 
-  private markerFor(value: string, type: string): string {
+  private markerFor(value: string, type: string, checked = false): string {
     if (type === "credit_card" && !luhnValid(value)) return value;
-    if (type === "iban" && !ibanValid(value)) return value;
+    if (type === "iban" && !checked && !ibanValid(value)) return value;
     const key = canonical(type, value);
     let marker = this.markers.get(key);
     if (!marker) {
@@ -144,7 +161,7 @@ export class PiiVault {
   pseudonymize(text: string): string {
     if (!text) return text;
     const spaced = this.filter.getConfig().redactIbans
-      ? text.replace(SPACED_IBAN, (m) => this.markerFor(m, "iban"))
+      ? text.replace(SPACED_IBAN, (m) => (ibanValid(m) || ibanFragment(m) ? this.markerFor(m, "iban", true) : m))
       : text;
     return this.filter.redact(spaced, (m, type) => this.markerFor(m, type)).redactedText;
   }

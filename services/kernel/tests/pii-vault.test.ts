@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { MARKER_NOTE, PiiVault, ibanValid, luhnValid } from "../src/core/pii-vault.js";
 import { runToolLoop, type LoopCheckpoint } from "../src/core/llm/tool-loop.js";
+import { toolFailureWarnings } from "../src/modules/agents/executor/system-prompt.js";
 import type { ChatCompletionOptions, ChatCompletionResult, ChatMessage } from "../src/core/llm/chat-types.js";
 
 describe("PiiVault", () => {
@@ -22,6 +23,11 @@ describe("PiiVault", () => {
     // As people write it, in groups of four — and the same account either way.
     expect(v.pseudonymize("cuenta ES91 2100 0418 4502 0005 1332, o ES9121000418450200051332")).toBe("cuenta [IBAN_2], o [IBAN_2]");
     expect(v.pseudonymize("ref AB12 3456 7890 1234")).toBe("ref AB12 3456 7890 1234");
+    // Cut short by a preview: it fails mod-97 but still names the bank and account.
+    expect(v.pseudonymize("Cuenta: ES91 2100 0418")).toBe("Cuenta: [IBAN_3]");
+    expect(v.pseudonymize("Cuenta: ES91 2100 04")).toBe("Cuenta: [IBAN_4]");
+    // One group is not enough to tell it from a code.
+    expect(v.pseudonymize("lote ES91 2100")).toBe("lote ES91 2100");
     expect(luhnValid("4111111111111111")).toBe(true);
     expect(ibanValid("GB82WEST12345698765432")).toBe(true);
     expect(ibanValid("GB82WEST12345698765433")).toBe(false);
@@ -43,6 +49,31 @@ describe("PiiVault", () => {
     const b = new PiiVault(undefined, a.snapshot());
     expect(b.pseudonymize("ana@example.com, zoe@example.com")).toBe("[EMAIL_1], [EMAIL_2]");
     expect(b.restore("[EMAIL_1]")).toBe("ana@example.com");
+  });
+});
+
+describe("system prompt history", () => {
+  it("masks a value before cutting it, so half of it cannot slip through", () => {
+    const v = new PiiVault();
+    // The email straddles the 200-character cut of the last error.
+    const lastError = `${"x".repeat(185)} contact ana.ejemplo@example.com for access`;
+    const ctx = {
+      agent: { allowed_tools: JSON.stringify(["kernel_mail_send"]) },
+      service: { getToolFailures: () => [{ tool: "kernel_mail_send", runs: 3, failedRuns: 2, lastError }] },
+      lang: "en",
+    } as unknown as Parameters<typeof toolFailureWarnings>[0];
+    const plain = toolFailureWarnings(ctx) as string;
+    expect(plain).toContain("contact ana.ej\n");
+    const masked = toolFailureWarnings({ ...ctx, mask: (t) => v.pseudonymize(t) }) as string;
+    expect(masked).not.toContain("ana.ej");
+    // The cut lands inside the marker, which is dropped rather than half-written.
+    expect(masked).toContain("contact \n</external>");
+    const whole = toolFailureWarnings({
+      ...ctx,
+      service: { getToolFailures: () => [{ tool: "kernel_mail_send", runs: 3, failedRuns: 2, lastError: "write ana.ejemplo@example.com" }] },
+      mask: (t: string) => v.pseudonymize(t),
+    } as unknown as typeof ctx) as string;
+    expect(whole).toContain("write [EMAIL_1]");
   });
 });
 
