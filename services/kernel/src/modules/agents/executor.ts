@@ -12,7 +12,7 @@ import type { ChatMessage } from "../chat/types.js";
 import { runToolLoop, prepareResumeMessages, estimateTokens } from "../../core/llm/tool-loop.js";
 import { DISCOVERY_TOOLS, recordContextMetric } from "../../core/llm/context-metrics.js";
 import { PiiVault } from "../../core/pii-vault.js";
-import type { LlmLoopTool, LlmLoopResult, LlmLoopBudgets, LlmLoopConfig } from "../../core/llm/tool-loop.js";
+import type { LlmLoopTool, LlmLoopResult, LlmLoopBudgets, LlmLoopConfig, LoopDoneCheck } from "../../core/llm/tool-loop.js";
 import { buildToolSearch, buildToolDescribe, buildCodeRun } from "../meta/index.js";
 import { RankingService } from "../../core/ranking/service.js";
 import type { EmbeddingsClient } from "../../core/embeddings/client.js";
@@ -29,7 +29,8 @@ import {
   type ExecutionResult,
 } from "./executor/shared.js";
 import { wrapExternal, type ExternalMeta } from "../../sdk/external-content.js";
-import { agentAllowedTools, agentDeniedTools, agentVariables } from "./agent-fields.js";
+import { agentAllowedTools, agentDeniedTools, agentDoneCheck, agentVariables } from "./agent-fields.js";
+import { runDoneCheck, type ToolHandler } from "./executor/done-check.js";
 import { buildModelChain, type ModelChainEntry, type ModelChainResolution } from "./executor/model-chain.js";
 import { assembleSystemPrompt } from "./executor/system-prompt.js";
 import { goalForRun } from "./unattended-asks.js";
@@ -95,6 +96,8 @@ interface NativeLoopRun {
   chain: ModelChainEntry[];
   llmTools: LlmToolDef[];
   toolExecutor: ToolExecutorMap;
+  /** Agent-scoped kernel_code_run, which runs the agent's done check. */
+  codeRun: ToolHandler;
   /** Estimated tokens of the agent's whole catalog, set under progressive discovery. */
   catalogTokens?: number;
   /** The run's personal-data vault when PII_MARKERS is on (set by runNativeLoop). */
@@ -371,7 +374,7 @@ export class AgentExecutor {
       });
 
       // 1-2. Tools, with the per-run kernel_agents_invoke handler.
-      const { llmTools, toolExecutor, catalogTokens } = this.resolveRunTools(agent, run, service, events, depth);
+      const { llmTools, toolExecutor, catalogTokens, codeRun } = this.resolveRunTools(agent, run, service, events, depth);
       const denied = new Set(agentDeniedTools(agent));
       const allowed = agentAllowedTools(agent);
       for (const tool of params.runScopedTools ?? []) {
@@ -446,7 +449,7 @@ export class AgentExecutor {
       return await this.runNativeLoop({
         agent, run, service, events, depth, runState, recorder,
         chain: chainResolution.chain,
-        llmTools, toolExecutor, catalogTokens, privacy, systemText: params.fallbackPrompt ? `${systemText}\n\n${params.fallbackPrompt}` : systemText, effectiveGoal, goalWithMemory,
+        llmTools, toolExecutor, catalogTokens, codeRun, privacy, systemText: params.fallbackPrompt ? `${systemText}\n\n${params.fallbackPrompt}` : systemText, effectiveGoal, goalWithMemory,
         attachments: runAttachments(run),
         resume: params.resume,
         requireCodingToolUse: params.requireCodingToolUse,
@@ -623,8 +626,8 @@ export class AgentExecutor {
     service: AgentService,
     events: EventBus | undefined,
     depth: number,
-  ): { llmTools: LlmToolDef[]; toolExecutor: ToolExecutorMap; catalogTokens?: number } {
-    const { llmTools, toolExecutor, catalogTokens } = this.resolveTools(agent, service.getEmbeddingsClient(), {
+  ): { llmTools: LlmToolDef[]; toolExecutor: ToolExecutorMap; catalogTokens?: number; codeRun: ToolHandler } {
+    const { llmTools, toolExecutor, catalogTokens, codeRun } = this.resolveTools(agent, service.getEmbeddingsClient(), {
       projectId: run.project_id ?? null,
     });
 
@@ -641,7 +644,7 @@ export class AgentExecutor {
       cancelRun: (runId) => this.cancelRun(runId),
     }));
 
-    return { llmTools, toolExecutor, catalogTokens };
+    return { llmTools, toolExecutor, catalogTokens, codeRun };
   }
 
   private noToolsResolved(agent: Agent): ExecutionResult {
@@ -868,6 +871,21 @@ export class AgentExecutor {
    * tools read it: kernel_outbox_propose, post_to_colleague, kernel_agents_run,
    * call_meeting, inbox, add_learning — and the outbound guard.
    */
+  /**
+   * The agent's `__done_check__`: a saved code skill run, through the
+   * agent-scoped kernel_code_run, on every final answer before the loop
+   * accepts it. Undefined when the agent has none.
+   */
+  private doneCheckFor(r: NativeLoopRun): LoopDoneCheck | undefined {
+    const cfg = agentDoneCheck(r.agent);
+    if (!cfg) return undefined;
+    const ctx = { callerAgentId: r.agent.id, callerRunId: r.run.id, callerDepth: r.depth };
+    return {
+      maxRetries: cfg.maxRetries,
+      run: (answer) => runWithContext(ctx, () => runDoneCheck(r.codeRun, cfg, { answer, run_id: r.run.id })),
+    };
+  }
+
   private toolRunner(toolExecutor: ToolExecutorMap, agent: Agent, run: AgentRun, depth: number) {
     const ctx = { callerAgentId: agent.id, callerRunId: run.id, callerDepth: depth };
     return (name: string, input: Record<string, unknown>) =>
@@ -953,6 +971,7 @@ export class AgentExecutor {
           isCancelled: () => r.runState.cancelled,
           resumeFrom,
           privacy,
+          doneCheck: this.doneCheckFor(r),
           hooks: {
             ...recorder.loopHooks(),
             onCheckpoint: (cp) => {
@@ -1054,6 +1073,7 @@ export class AgentExecutor {
           budgets: this.loopBudgets(agent),
           isCancelled: () => r.runState.cancelled,
           privacy: r.privacy,
+          doneCheck: this.doneCheckFor(r),
         });
         recordLoopContext(agent.name, retryResult, r.catalogTokens);
         const retryExecResult: ExecutionResult = {
@@ -1436,6 +1456,8 @@ export class AgentExecutor {
     llmTools: LlmToolDef[];
     toolExecutor: Map<string, (args: unknown) => Promise<ToolResult>>;
     catalogTokens?: number;
+    /** kernel_code_run scoped to this agent's tools, whether or not the agent may call it (done check). */
+    codeRun: (args: unknown) => Promise<ToolResult>;
   } {
     const allowed = agentAllowedTools(agent);
     const denied = agentDeniedTools(agent);
@@ -1522,7 +1544,7 @@ export class AgentExecutor {
     if (toolExecutor.has("kernel_code_run")) toolExecutor.set("kernel_code_run", scopedCodeRun.handler);
 
     if (!usesProgressiveDiscovery(!!agent.progressive_discovery, fullCatalog.length)) {
-      return { llmTools: fullCatalog, toolExecutor };
+      return { llmTools: fullCatalog, toolExecutor, codeRun: scopedCodeRun.handler };
     }
     if (!agent.progressive_discovery) {
       log.info(`AgentExecutor: agent "${agent.name}" has ${fullCatalog.length} tools, more than a provider takes (${AUTO_PROGRESSIVE_ABOVE}) — using progressive discovery.`);
@@ -1638,7 +1660,7 @@ export class AgentExecutor {
     );
 
     // What sending the whole catalog would cost each call, for the context report.
-    return { llmTools, toolExecutor, catalogTokens: estimateTokens(JSON.stringify(fullCatalog)) };
+    return { llmTools, toolExecutor, catalogTokens: estimateTokens(JSON.stringify(fullCatalog)), codeRun: scopedCodeRun.handler };
   }
 
   private async executeTool(
@@ -1673,6 +1695,7 @@ export function abortCategory(abortReason: string): string {
   if (abortReason.startsWith("Token budget")) return "TokenBudget";
   if (abortReason.includes("consecutive tool errors")) return "ToolErrors";
   if (abortReason.includes("stuck in a loop")) return "StuckLoop";
+  if (abortReason.startsWith("Done check failed")) return "DoneCheck";
   return "Other";
 }
 

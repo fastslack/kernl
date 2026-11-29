@@ -99,7 +99,30 @@ export interface LlmLoopHooks {
   onCheckpoint?(checkpoint: LoopCheckpoint): void;
   /** The history was replaced by the task plus a handoff (see `handoffAtTokens`). */
   onHandoff?(payload: { handoff: string; contextTokens: number; tokens: number; messagesBefore: number }): void;
+  /** The done check ran on a final answer (see `doneCheck`); `attempt` counts from 1. */
+  onDoneCheck?(payload: { ok: boolean; reason: string; attempt: number; outcome: "accepted" | "retry" | "aborted" }): void;
 }
+
+/** What a done check says about a final answer. */
+export interface DoneCheckVerdict {
+  ok: boolean;
+  reason?: string;
+}
+
+/**
+ * A deterministic gate on the model's stop: the loop ends when the model
+ * stops calling tools, so without one the model alone decides it is done.
+ * `run` gets the final answer (real values, not markers); a throw counts as
+ * a failed check that cannot be retried.
+ */
+export interface LoopDoneCheck {
+  run(answer: string): Promise<DoneCheckVerdict>;
+  /** Failed checks sent back to the model before the run aborts. Default 2. */
+  maxRetries?: number;
+}
+
+/** Opens the turn that hands a failed check's reason back to the model. */
+export const DONE_CHECK_MARK = "[DONE CHECK FAILED]";
 
 /** What a run needs to pick up where it stopped. */
 export interface LoopCheckpoint {
@@ -142,6 +165,8 @@ export interface LlmLoopConfig {
    * checkpoint) keeps the markers, the checkpoint the vault beside them.
    */
   privacy?: PiiVault;
+  /** Checked on every final answer before the loop accepts it. */
+  doneCheck?: LoopDoneCheck;
 }
 
 export interface LlmLoopResult {
@@ -385,7 +410,12 @@ export function buildHandoffConversation(task: ChatMessage[], handoff: string, n
  *   - invoking `hooks` for step-level observability (persistence/events live upstream)
  */
 export async function runToolLoop(config: LlmLoopConfig): Promise<LlmLoopResult> {
-  const { provider, model, messages, tools, executeTool, budgets, isCancelled, hooks, caller, resumeFrom, privacy } = config;
+  const { provider, model, messages, tools, executeTool, budgets, isCancelled, hooks, caller, resumeFrom, privacy, doneCheck } = config;
+  const doneCheckRetries = Math.max(0, doneCheck?.maxRetries ?? 2);
+  let doneCheckAttempts = 0;
+  let lastDoneCheckReason: string | null = null;
+  /** A final answer passed the check; the run may complete. */
+  let doneCheckAccepted = false;
   // From here on the model sees markers only (a no-op on text already masked).
   const systemText = privacy ? `${privacy.pseudonymize(config.systemText)}\n\n${MARKER_NOTE}` : config.systemText;
   if (privacy) pseudonymizeMessages(messages, privacy);
@@ -580,6 +610,59 @@ export async function runToolLoop(config: LlmLoopConfig): Promise<LlmLoopResult>
           (last.content as ContentBlock[]).push({ type: "text", text: EMPTY_TURN_NUDGE });
           continue;
         }
+        if (doneCheck) {
+          doneCheckAttempts++;
+          let verdict: { ok: boolean; reason: string };
+          let broken = false;
+          try {
+            const v = await doneCheck.run(reveal(completion.content ?? ""));
+            verdict = { ok: v.ok === true, reason: String(v.reason ?? "").trim() };
+          } catch (err) {
+            broken = true;
+            verdict = { ok: false, reason: `the check could not run: ${err instanceof Error ? err.message : String(err)}` };
+          }
+          if (!verdict.ok) {
+            const reason = verdict.reason || "the check returned ok: false without a reason";
+            const stalled = lastDoneCheckReason !== null && reason === lastDoneCheckReason;
+            const outOfRetries = doneCheckAttempts > doneCheckRetries;
+            if (broken || stalled || outOfRetries) {
+              hooks?.onDoneCheck?.({ ok: false, reason, attempt: doneCheckAttempts, outcome: "aborted" });
+              // The rejected answer still goes on record.
+              if (completion.content) {
+                finalContent += completion.content;
+                hooks?.onThought?.({ content: reveal(completion.content), tokens: completion.tokens_used });
+              }
+              abortReason = `Done check failed: ${reason}`;
+              break;
+            }
+            lastDoneCheckReason = reason;
+            hooks?.onDoneCheck?.({ ok: false, reason, attempt: doneCheckAttempts, outcome: "retry" });
+            if (completion.content) {
+              hooks?.onThought?.({ content: reveal(completion.content), tokens: completion.tokens_used });
+            }
+            // The reason goes back verbatim (masked like any text the model reads).
+            const turn = `${DONE_CHECK_MARK} Your answer was not accepted, the task is not finished: ${reason}\n` +
+              "Continue working on the task, then give your final answer again.";
+            const text = privacy ? privacy.pseudonymize(turn) : turn;
+            if (completion.content) {
+              messages.push({ role: "assistant", content: [{ type: "text", text: completion.content }] });
+              messages.push({ role: "user", content: text });
+            } else if (last?.role === "user") {
+              // Nothing to answer with: ride on the last user turn so roles keep alternating.
+              const blocks: ContentBlock[] = typeof last.content === "string"
+                ? [{ type: "text", text: last.content }]
+                : (last.content as ContentBlock[]);
+              blocks.push({ type: "text", text });
+              last.content = blocks;
+            } else {
+              messages.push({ role: "user", content: text });
+            }
+            checkpoint();
+            continue;
+          }
+          doneCheckAccepted = true;
+          hooks?.onDoneCheck?.({ ok: true, reason: verdict.reason, attempt: doneCheckAttempts, outcome: "accepted" });
+        }
         finalContent += completion.content;
         hooks?.onFinal?.({ content: reveal(completion.content), tokens: completion.tokens_used });
         break;
@@ -689,6 +772,7 @@ export async function runToolLoop(config: LlmLoopConfig): Promise<LlmLoopResult>
     Array.isArray(lastMessage.content) &&
     (lastMessage.content as ContentBlock[]).some(b => b.type === "tool_result");
 
+  let synthesized = "";
   if (stuckInToolUse) {
     try {
       const spent = budgetWrapUp
@@ -703,6 +787,7 @@ export async function runToolLoop(config: LlmLoopConfig): Promise<LlmLoopResult>
       });
       totalTokens += synthesis.tokens_used;
       if (synthesis.content) {
+        synthesized = synthesis.content;
         finalContent = (finalContent ? finalContent + "\n" : "") + synthesis.content;
         hooks?.onFinal?.({ content: reveal(synthesis.content), tokens: synthesis.tokens_used });
       }
@@ -715,6 +800,26 @@ export async function runToolLoop(config: LlmLoopConfig): Promise<LlmLoopResult>
     }
   } else if (hitMaxIterations) {
     finalContent += "\n[Reached maximum iterations]";
+  }
+
+  // The run ran out of turns or budget before an answer passed the check:
+  // the forced synthesis gets one check (no tools are left to fix anything),
+  // and with no answer at all the last failure stands.
+  if (doneCheck && !abortReason && !doneCheckAccepted) {
+    let reason = lastDoneCheckReason ?? "the run ended before a final answer passed the check";
+    let ok = false;
+    if (synthesized) {
+      doneCheckAttempts++;
+      try {
+        const v = await doneCheck.run(reveal(synthesized));
+        ok = v.ok === true;
+        reason = String(v.reason ?? "").trim() || (ok ? "" : "the check returned ok: false without a reason");
+      } catch (err) {
+        reason = `the check could not run: ${err instanceof Error ? err.message : String(err)}`;
+      }
+    }
+    hooks?.onDoneCheck?.({ ok, reason, attempt: doneCheckAttempts, outcome: ok ? "accepted" : "aborted" });
+    if (!ok) abortReason = `Done check failed: ${reason}`;
   }
 
   return {
