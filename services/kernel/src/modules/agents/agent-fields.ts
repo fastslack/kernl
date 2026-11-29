@@ -65,3 +65,41 @@ export function agentSkills(a: { skills_json?: string | null }): string[] {
  * drivers read their tunables exactly the way kernel handlers do.
  */
 export { readHandlerVars } from "../../sdk/agent-vars.js";
+
+/** A deterministic check run before a native agent's answer is accepted. */
+export interface AgentDoneCheck {
+  /** Saved code skill (kernel_code_skill_save) that returns `{ ok, reason? }`. */
+  skill: string;
+  /** Passed to the skill as `input`, beside `answer` and `run_id`. */
+  vars: Record<string, unknown>;
+  /** Times a failed check sends the model back to work before the run aborts. */
+  maxRetries: number;
+}
+
+export const DONE_CHECK_DEFAULT_RETRIES = 2;
+const DONE_CHECK_MAX_RETRIES = 5;
+
+/**
+ * `__done_check__` in the agent's variables: a skill name, or (as an object
+ * or its JSON text, since extension seeds carry strings only)
+ * `{ "skill": "<name>", "vars": {...}, "max_retries": 2 }`. Null when unset
+ * or unreadable.
+ */
+export function agentDoneCheck(a: { variables?: string | null }): AgentDoneCheck | null {
+  let raw: unknown = agentVariables(a).__done_check__;
+  if (typeof raw === "string") {
+    const text = raw.trim();
+    if (!text) return null;
+    raw = text.startsWith("{") ? safeJson<unknown>(text, null) : { skill: text };
+  }
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const o = raw as Record<string, unknown>;
+  const skill = typeof o.skill === "string" ? o.skill.trim() : "";
+  if (!skill) return null;
+  const vars = o.vars && typeof o.vars === "object" && !Array.isArray(o.vars) ? (o.vars as Record<string, unknown>) : {};
+  const n = Number(o.max_retries ?? o.maxRetries);
+  const maxRetries = Number.isFinite(n) && n >= 0
+    ? Math.min(DONE_CHECK_MAX_RETRIES, Math.floor(n))
+    : DONE_CHECK_DEFAULT_RETRIES;
+  return { skill, vars, maxRetries };
+}

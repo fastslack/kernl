@@ -161,9 +161,10 @@ export class PiiFilter {
   }
 
   /**
-   * Redact PII from text
+   * Redact PII from text. `replace` picks the stand-in for each match (the
+   * reversible markers of pii-vault.ts); by default it is the placeholder.
    */
-  redact(text: string): PiiDetectionResult {
+  redact(text: string, replace?: (match: string, type: string) => string): PiiDetectionResult {
     if (!this.config.enabled) {
       return {
         hasPersonalData: false,
@@ -178,6 +179,7 @@ export class PiiFilter {
     const detectedTypes: string[] = [];
     let redactedCount = 0;
     const placeholder = this.config.placeholder;
+    const swap = (typeName: string) => (m: string) => (replace ? replace(m, typeName) : placeholder);
 
     // Helper to count and replace
     const redactPattern = (pattern: RegExp, typeName: string) => {
@@ -185,7 +187,7 @@ export class PiiFilter {
       if (matches && matches.length > 0) {
         detectedTypes.push(typeName);
         redactedCount += matches.length;
-        redactedText = redactedText.replace(pattern, placeholder);
+        redactedText = redactedText.replace(pattern, swap(typeName));
       }
       pattern.lastIndex = 0; // Reset for global patterns
     };
@@ -225,7 +227,7 @@ export class PiiFilter {
       if (matches && matches.length > 0) {
         detectedTypes.push("name");
         redactedCount += matches.length;
-        redactedText = redactedText.replace(this.namePattern, placeholder);
+        redactedText = redactedText.replace(this.namePattern, swap("name"));
       }
       this.namePattern.lastIndex = 0;
     }
@@ -236,7 +238,7 @@ export class PiiFilter {
       if (matches && matches.length > 0) {
         detectedTypes.push("custom");
         redactedCount += matches.length;
-        redactedText = redactedText.replace(pattern, placeholder);
+        redactedText = redactedText.replace(pattern, swap("custom"));
       }
       pattern.lastIndex = 0;
     }

@@ -9,6 +9,8 @@ import { runMigrations } from "../../core/db/migrations.js";
 import { agentsMigrations } from "./migrations.js";
 import { AgentService } from "./service.js";
 import { agentAllowedTools } from "./agent-fields.js";
+import { setCodeSkillWriteGuard } from "../meta/code-skills.js";
+import { doneCheckWriteGuard } from "./done-check-guard.js";
 import { AgentExecutor } from "./executor.js";
 import type { SandboxDriverRegistry } from "../../core/sandbox/registry.js";
 import { ReactiveEngine } from "./reactive-engine.js";
@@ -162,6 +164,8 @@ export function createAgentsModule(): AgentsModule {
       runMigrations(ctx.sqlite, "agents", agentsMigrations);
 
       agentService = new AgentService(ctx.sqlite, ctx.events, ctx.config);
+      // A done check is a saved code skill: no agent run may rewrite one.
+      setCodeSkillWriteGuard(doneCheckWriteGuard(ctx.sqlite));
 
       // Shared experience graph: runs, tools and learnings projected into the
       // active graph driver so one agent's learnings can reach the others. The
@@ -527,6 +531,7 @@ export function createAgentsModule(): AgentsModule {
     },
 
     async shutdown() {
+      setCodeSkillWriteGuard(null);
       for (const off of graphReplacedUnsubs.splice(0)) off();
       if (decisionSyncTimer) clearTimeout(decisionSyncTimer);
       if (evolutionSyncTimer) clearTimeout(evolutionSyncTimer);

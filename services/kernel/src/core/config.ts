@@ -178,6 +178,11 @@ export interface KernelConfig {
     redactNames: boolean;
     warnOnSend: boolean;      // Show warning in UI before sending
     placeholder: string;
+    /**
+     * Agent runs swap personal data for reversible markers ([EMAIL_1]…):
+     * the model sees markers only, tools get the real values back.
+     */
+    markers?: boolean;
   };
   // Interactive Brokers (IB Gateway REST API)
   ibkr: {
@@ -546,6 +551,7 @@ export function loadConfig(): KernelConfig {
       redactNames: process.env.PII_REDACT_NAMES === "true", // Default: false (opt-in)
       warnOnSend: process.env.PII_WARN_ON_SEND !== "false", // Default: true
       placeholder: process.env.PII_PLACEHOLDER ?? "[REDACTED]",
+      markers: process.env.PII_MARKERS === "true", // Default: false (opt-in)
     },
     ibkr: {
       gatewayUrl: process.env.IBKR_GATEWAY_URL ?? "https://localhost:5000",

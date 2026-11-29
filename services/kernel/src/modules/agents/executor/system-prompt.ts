@@ -71,6 +71,23 @@ export interface SystemPromptContext {
   minS?: number;
   /** Memory block appended to the goal (not the system prompt). */
   memoryGoalSuffix: string;
+  /**
+   * The run's personal-data masking (PII_MARKERS), applied before any text
+   * is cut short: a value cut in half no longer matches its pattern and would
+   * reach the model as it is. The loop masks the assembled prompt again.
+   */
+  mask?: (text: string) => string;
+}
+
+/**
+ * Mask first, then cut: see `SystemPromptContext.mask`. A marker the cut
+ * lands in ("…contact [EMAIL") is dropped rather than left half-written.
+ */
+function clip(ctx: { mask?: (text: string) => string }, text: string, max: number): string {
+  if (!ctx.mask) return text.slice(0, max);
+  const masked = ctx.mask(text);
+  if (masked.length <= max) return masked;
+  return masked.slice(0, max).replace(/\[[A-Z]*(?:_\d*)?$/, "");
 }
 
 export type SystemPromptStep = (
@@ -335,7 +352,7 @@ export const toolFailureWarnings: SystemPromptStep = (ctx) => {
     return promptToolFailuresBlock(
       ctx.lang,
       failing.map((f) => {
-        const text = f.lastError.replace(/\s+/g, " ").trim().slice(0, 200);
+        const text = clip(ctx, f.lastError.replace(/\s+/g, " ").trim(), 200);
         return {
           ...f,
           lastError: text && sanitizePromptText(text).ok ? wrapExternal(text, { source: "tool-error", from: f.tool }) : "",
@@ -360,8 +377,8 @@ const similarRuns: SystemPromptStep = (ctx) => {
     ctx.lang,
     runs.map((r) => ({
       ok: r.status === "completed",
-      goal: r.goal.slice(0, 200).replace(/\s+/g, " "),
-      result: (r.result || r.error || "(empty)").slice(0, 300).replace(/\s+/g, " "),
+      goal: clip(ctx, r.goal, 200).replace(/\s+/g, " "),
+      result: clip(ctx, r.result || r.error || "(empty)", 300).replace(/\s+/g, " "),
     })),
   );
 };
@@ -393,7 +410,7 @@ const earlierAttempts: SystemPromptStep = (ctx) => {
         when: f.at.slice(0, 16).replace("T", " "),
         key: f.key,
         // Earlier runs quote issues and mails: third-party text, kept short.
-        outcome: f.outcome.slice(0, 350),
+        outcome: clip(ctx, f.outcome, 350),
       }))) || null;
     } catch (err) {
       log.debug(`Earlier attempts skipped: ${err instanceof Error ? err.message : String(err)}`);
@@ -421,14 +438,14 @@ const conversationalMemory: SystemPromptStep = (ctx) => {
   const summaryEntries = [...memory].reverse().map((m) => ({
     role: m.role,
     timestamp: m.created_at.slice(5, 16).replace("T", " "),
-    content: withAttachments(m.content.slice(0, 200), m.attachments),
+    content: withAttachments(clip(ctx, m.content, 200), m.attachments),
   }));
 
   // Short memory block injected directly into the goal (top 10 most relevant)
   const suffixEntries = memory.slice(0, 10).map((m) => ({
     role: m.role,
     timestamp: m.created_at.slice(5, 16).replace("T", " "),
-    content: withAttachments(m.content.slice(0, 300), m.attachments),
+    content: withAttachments(clip(ctx, m.content, 300), m.attachments),
   }));
   ctx.memoryGoalSuffix = promptMemoryGoalSuffix(lang, suffixEntries);
   return promptMemorySummaryBlock(lang, summaryEntries);
