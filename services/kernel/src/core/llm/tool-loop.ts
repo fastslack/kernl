@@ -625,21 +625,18 @@ export async function runToolLoop(config: LlmLoopConfig): Promise<LlmLoopResult>
             const reason = verdict.reason || "the check returned ok: false without a reason";
             const stalled = lastDoneCheckReason !== null && reason === lastDoneCheckReason;
             const outOfRetries = doneCheckAttempts > doneCheckRetries;
+            // The rejected answer goes on record first, then the verdict on it.
+            if (completion.content) {
+              hooks?.onThought?.({ content: reveal(completion.content), tokens: completion.tokens_used });
+            }
             if (broken || stalled || outOfRetries) {
               hooks?.onDoneCheck?.({ ok: false, reason, attempt: doneCheckAttempts, outcome: "aborted" });
-              // The rejected answer still goes on record.
-              if (completion.content) {
-                finalContent += completion.content;
-                hooks?.onThought?.({ content: reveal(completion.content), tokens: completion.tokens_used });
-              }
+              if (completion.content) finalContent += completion.content;
               abortReason = `Done check failed: ${reason}`;
               break;
             }
             lastDoneCheckReason = reason;
             hooks?.onDoneCheck?.({ ok: false, reason, attempt: doneCheckAttempts, outcome: "retry" });
-            if (completion.content) {
-              hooks?.onThought?.({ content: reveal(completion.content), tokens: completion.tokens_used });
-            }
             // The reason goes back verbatim (masked like any text the model reads).
             const turn = `${DONE_CHECK_MARK} Your answer was not accepted, the task is not finished: ${reason}\n` +
               "Continue working on the task, then give your final answer again.";

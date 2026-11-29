@@ -100,6 +100,26 @@ describe("runToolLoop done check", () => {
     ]);
   });
 
+  it("records the rejected answer before the verdict on it", async () => {
+    const s = scripted([{ content: "done" }, { content: "done again" }]);
+    const order: string[] = [];
+    await runToolLoop({
+      provider: s.provider,
+      systemText: "S",
+      messages: [{ role: "user", content: "goal" }],
+      tools: [],
+      executeTool: async () => ({ text: "", isError: false }),
+      budgets,
+      doneCheck: verdicts({ ok: false, reason: "not yet" }, { ok: true }),
+      hooks: {
+        onThought: ({ content }) => order.push(`thought:${content}`),
+        onDoneCheck: ({ outcome }) => order.push(`check:${outcome}`),
+        onFinal: ({ content }) => order.push(`final:${content}`),
+      },
+    });
+    expect(order).toEqual(["thought:done", "check:retry", "check:accepted", "final:done again"]);
+  });
+
   it("aborts when the same reason comes back twice in a row", async () => {
     const s = scripted([{ content: "done" }, { content: "done, promise" }, { content: "never asked" }]);
     const check = verdicts({ ok: false, reason: "the report file is missing" });
