@@ -48,7 +48,9 @@ function open(port: number, path: string): Promise<WebSocket | null> {
     const ws = new WebSocket(`ws://127.0.0.1:${port}${path}`);
     const t = setTimeout(() => { ws.terminate(); ok(null); }, 3000);
     ws.once("open", () => { clearTimeout(t); closers.push(async () => ws.terminate()); ok(ws); });
-    ws.once("error", () => { clearTimeout(t); ok(null); });
+    // `on`, not `once`: a refused handshake can raise a second error under
+    // Bun, and an emitter with no error listener left throws it.
+    ws.on("error", () => { clearTimeout(t); ok(null); });
     ws.once("unexpected-response", () => { clearTimeout(t); ws.terminate(); ok(null); });
   });
 }
