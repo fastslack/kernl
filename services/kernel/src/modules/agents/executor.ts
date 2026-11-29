@@ -9,7 +9,9 @@ import { isProviderExhausted, isQuotaExhaustion, markProviderExhausted } from ".
 import * as providerHealth from "../../core/llm/provider-health.js";
 import type { ChatLlmProvider } from "../../core/llm/chat-adapters.js";
 import type { ChatMessage } from "../chat/types.js";
-import { runToolLoop, prepareResumeMessages } from "../../core/llm/tool-loop.js";
+import { runToolLoop, prepareResumeMessages, estimateTokens } from "../../core/llm/tool-loop.js";
+import { DISCOVERY_TOOLS, recordContextMetric } from "../../core/llm/context-metrics.js";
+import { PiiVault } from "../../core/pii-vault.js";
 import type { LlmLoopTool, LlmLoopResult, LlmLoopBudgets, LlmLoopConfig } from "../../core/llm/tool-loop.js";
 import { buildToolSearch, buildToolDescribe, buildCodeRun } from "../meta/index.js";
 import { RankingService } from "../../core/ranking/service.js";
@@ -93,6 +95,8 @@ interface NativeLoopRun {
   chain: ModelChainEntry[];
   llmTools: LlmToolDef[];
   toolExecutor: ToolExecutorMap;
+  /** Estimated tokens of the agent's whole catalog, set under progressive discovery. */
+  catalogTokens?: number;
   systemText: string;
   effectiveGoal: string;
   goalWithMemory: string;
@@ -365,7 +369,7 @@ export class AgentExecutor {
       });
 
       // 1-2. Tools, with the per-run kernel_agents_invoke handler.
-      const { llmTools, toolExecutor } = this.resolveRunTools(agent, run, service, events, depth);
+      const { llmTools, toolExecutor, catalogTokens } = this.resolveRunTools(agent, run, service, events, depth);
       const denied = new Set(agentDeniedTools(agent));
       const allowed = agentAllowedTools(agent);
       for (const tool of params.runScopedTools ?? []) {
@@ -436,7 +440,7 @@ export class AgentExecutor {
       return await this.runNativeLoop({
         agent, run, service, events, depth, runState, recorder,
         chain: chainResolution.chain,
-        llmTools, toolExecutor, systemText: params.fallbackPrompt ? `${systemText}\n\n${params.fallbackPrompt}` : systemText, effectiveGoal, goalWithMemory,
+        llmTools, toolExecutor, catalogTokens, systemText: params.fallbackPrompt ? `${systemText}\n\n${params.fallbackPrompt}` : systemText, effectiveGoal, goalWithMemory,
         attachments: runAttachments(run),
         resume: params.resume,
         requireCodingToolUse: params.requireCodingToolUse,
@@ -613,8 +617,8 @@ export class AgentExecutor {
     service: AgentService,
     events: EventBus | undefined,
     depth: number,
-  ): { llmTools: LlmToolDef[]; toolExecutor: ToolExecutorMap } {
-    const { llmTools, toolExecutor } = this.resolveTools(agent, service.getEmbeddingsClient(), {
+  ): { llmTools: LlmToolDef[]; toolExecutor: ToolExecutorMap; catalogTokens?: number } {
+    const { llmTools, toolExecutor, catalogTokens } = this.resolveTools(agent, service.getEmbeddingsClient(), {
       projectId: run.project_id ?? null,
     });
 
@@ -631,7 +635,7 @@ export class AgentExecutor {
       cancelRun: (runId) => this.cancelRun(runId),
     }));
 
-    return { llmTools, toolExecutor };
+    return { llmTools, toolExecutor, catalogTokens };
   }
 
   private noToolsResolved(agent: Agent): ExecutionResult {
@@ -697,6 +701,11 @@ export class AgentExecutor {
    *    Persistence, event emission, and pretty logging are wired via hooks so the
    *    loop stays provider-agnostic and reusable from chat/eval/triage.
    */
+  /** Reversible personal-data markers (PII_MARKERS): the setting, else the environment. */
+  private piiMarkersOn(): boolean {
+    return this.configRef?.pii?.markers ?? process.env.PII_MARKERS === "true";
+  }
+
   private async runNativeLoop(r: NativeLoopRun): Promise<ExecutionResult> {
     const { agent, run, service, events, depth, recorder } = r;
     const maxIter = agent.max_iterations;
@@ -709,6 +718,7 @@ export class AgentExecutor {
 
     try {
       const loopResult = await this.runModelChain(r, active);
+      recordLoopContext(agent.name, loopResult, r.catalogTokens);
 
       finalContent = loopResult.finalContent;
       const abortReason = loopResult.abortReason;
@@ -874,6 +884,9 @@ export class AgentExecutor {
     const llmMessages: ChatMessage[] = [];
     let loopResult: LlmLoopResult | undefined;
     let chainIdx = 0;
+    // One vault for the whole run, across chain entries and a resume: the
+    // same value keeps its marker.
+    const privacy = this.piiMarkersOn() ? new PiiVault(undefined, resume?.piiVault) : undefined;
     // Start (or restart) the conversation from the goal at the top of the loop.
     let needsReset = !resume;
     // One retry per entry with every attachment as text, when the model
@@ -932,6 +945,7 @@ export class AgentExecutor {
           budgets: this.loopBudgets(agent),
           isCancelled: () => r.runState.cancelled,
           resumeFrom,
+          privacy,
           hooks: {
             ...recorder.loopHooks(),
             onCheckpoint: (cp) => {
@@ -1032,7 +1046,9 @@ export class AgentExecutor {
           caller: `agent:${agent.name}/retry`,
           budgets: this.loopBudgets(agent),
           isCancelled: () => r.runState.cancelled,
+          privacy: this.piiMarkersOn() ? new PiiVault() : undefined,
         });
+        recordLoopContext(agent.name, retryResult, r.catalogTokens);
         const retryExecResult: ExecutionResult = {
           status: retryResult.abortReason ? "failed" : "completed",
           result: retryResult.finalContent,
@@ -1406,6 +1422,7 @@ export class AgentExecutor {
   ): {
     llmTools: LlmToolDef[];
     toolExecutor: Map<string, (args: unknown) => Promise<ToolResult>>;
+    catalogTokens?: number;
   } {
     const allowed = agentAllowedTools(agent);
     const denied = agentDeniedTools(agent);
@@ -1605,7 +1622,8 @@ export class AgentExecutor {
       `${llmTools.length} bootstrap tools, ${fullCatalog.length} discoverable.`,
     );
 
-    return { llmTools, toolExecutor };
+    // What sending the whole catalog would cost each call, for the context report.
+    return { llmTools, toolExecutor, catalogTokens: estimateTokens(JSON.stringify(fullCatalog)) };
   }
 
   private async executeTool(
@@ -1724,4 +1742,30 @@ function runAttachments(run: Pick<AgentRun, "trigger_payload">): AttachmentRecor
 export function openingContent(goal: string, attachments: readonly AttachmentRecord[], caps: InputCaps): string | ContentBlock[] {
   if (attachments.length === 0) return goal;
   return [...buildAttachmentBlocks(attachments, caps, 0), { type: "text", text: goal }];
+}
+
+/**
+ * Feed the context report (kernel_meta_context_report) from a finished
+ * loop. Without `catalogTokens` the agent sent its whole catalog: the
+ * baseline is what it sent, and nothing was saved.
+ */
+function recordLoopContext(agentName: string, result: LlmLoopResult, catalogTokens: number | undefined): void {
+  const { context, privacy } = result;
+  if (context.llmCalls > 0) {
+    recordContextMetric({
+      kind: "tool_defs",
+      subject: agentName,
+      events: context.llmCalls,
+      sent: context.toolDefTokens,
+      baseline: catalogTokens !== undefined ? catalogTokens * context.llmCalls : context.toolDefTokens,
+    });
+  }
+  let lookups = 0;
+  for (const [name, tokens] of Object.entries(context.toolResultTokens)) {
+    if (DISCOVERY_TOOLS.has(name)) lookups += tokens;
+  }
+  if (lookups > 0) recordContextMetric({ kind: "discovery", subject: agentName, events: 1, sent: lookups, baseline: 0 });
+  if (privacy && privacy.substitutions > 0) {
+    recordContextMetric({ kind: "pii", subject: agentName, events: 1, sent: privacy.substitutions, baseline: privacy.markers });
+  }
 }

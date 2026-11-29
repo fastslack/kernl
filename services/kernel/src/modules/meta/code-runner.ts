@@ -32,6 +32,7 @@ import type { ToolDefinition, ToolResult } from "../../core/types.js";
 import { RankingService } from "../../core/ranking/service.js";
 import type { EmbeddingsClient } from "../../core/embeddings/client.js";
 import { getRequestContext, runWithContext } from "../../core/request-context.js";
+import { estimateValueTokens } from "../../core/llm/context-metrics.js";
 
 export interface SandboxDeps {
   ranking?: RankingService | null;
@@ -48,6 +49,16 @@ export interface ScriptOutput {
   result: unknown;
   logs: string[];
   durationMs: number;
+  /** What stayed in the sandbox (for the context report; not shown to the model). */
+  stats: ScriptStats;
+}
+
+export interface ScriptStats {
+  toolCalls: number;
+  /** Estimated tokens of every tool result the script read. */
+  toolResultTokens: number;
+  /** Estimated tokens of what the script returned (result + logs). */
+  returnedTokens: number;
 }
 
 // Reject the well-known `vm` escape vectors before spawning the worker. Node's
@@ -150,16 +161,23 @@ try {
 }
 `;
 
+/** The static gate, also applied when a script is saved for reuse. */
+export function assertScriptAllowed(script: string): void {
+  if (ESCAPE_PATTERN.test(script)) {
+    throw new Error(
+      "Script rejected: access to constructors, prototypes, process, or globalThis is not permitted in kernel_code_run.",
+    );
+  }
+}
+
 export async function runScript(
   input: ScriptInput,
   getCatalog: () => ToolDefinition[],
   deps: SandboxDeps = {},
 ): Promise<ScriptOutput> {
-  if (ESCAPE_PATTERN.test(input.script)) {
-    throw new Error(
-      "Script rejected: access to constructors, prototypes, process, or globalThis is not permitted in kernel_code_run.",
-    );
-  }
+  assertScriptAllowed(input.script);
+  let toolCalls = 0;
+  let toolResultTokens = 0;
 
   const logs: string[] = [];
   const catalog = new Map(getCatalog().map((t) => [t.name, t]));
@@ -179,12 +197,16 @@ export async function runScript(
       // CallTool path — surfaces script typos as structured zod errors.
       const parsed = def.inputSchema.parse(payload.args ?? {});
       const result: ToolResult = await runWithContext(callerCtx, () => def.handler(parsed));
+      toolCalls++;
       if (result.isError) {
         const text = result.content.map((c) => c.text).join("\n");
         throw new Error(`tool(${name}) returned isError: ${text}`);
       }
-      if (result.structuredContent !== undefined) return result.structuredContent;
-      return result.content.map((c) => c.text).join("\n");
+      const value = result.structuredContent !== undefined
+        ? result.structuredContent
+        : result.content.map((c) => c.text).join("\n");
+      toolResultTokens += estimateValueTokens(value);
+      return value;
     }
     if (method === "rank") {
       if (!deps.ranking) throw new Error("rank(): ranking not available in this context");
@@ -249,7 +271,13 @@ export async function runScript(
         return;
       }
       if (m.type === "done") {
-        finish(() => resolve({ result: m.result, logs, durationMs: Date.now() - started }));
+        const returnedTokens = estimateValueTokens(m.result) + estimateValueTokens(logs.join("\n"));
+        finish(() => resolve({
+          result: m.result,
+          logs,
+          durationMs: Date.now() - started,
+          stats: { toolCalls, toolResultTokens, returnedTokens },
+        }));
         return;
       }
       if (m.type === "error") {
