@@ -47,6 +47,11 @@ let sandboxProjects: string | null = null;
 // How a resumed call fails, after its init message: a thrown error, or the
 // CLI's dead-session answer as text.
 let resumeFails: "throw" | "dead-session" | "empty" | null = null;
+// Account dirs signed out: a resumed call there answers "Not logged in" in
+// its result, and the SDK then throws with it ("throw", what it does today)
+// or the stream just ends ("result").
+const signedOutDirs = new Map<string, "throw" | "result">();
+const NOT_LOGGED_IN = "Not logged in · Please run /login";
 // Each result message carries this much usage (per model) when set.
 let resultUsage: { inputTokens: number; outputTokens: number } | null = null;
 const DEAD_SESSION = "OAuth token has expired and could not be refreshed";
@@ -81,6 +86,18 @@ mock.module("@anthropic-ai/claude-agent-sdk", () => ({
         async *[Symbol.asyncIterator]() {
           yield init(sid);
           throw new Error("Claude Code process exited with code 1");
+        },
+        close() {},
+      };
+    }
+    if (options.resume && dir && signedOutDirs.has(dir)) {
+      const throws = signedOutDirs.get(dir) === "throw";
+      return {
+        async *[Symbol.asyncIterator]() {
+          yield init(sid);
+          yield { type: "assistant", error: "authentication_failed", message: { content: [{ type: "text", text: NOT_LOGGED_IN }] } };
+          yield { type: "result", subtype: "success", is_error: true, result: NOT_LOGGED_IN };
+          if (throws) throw new Error(`Claude Code returned an error result: ${NOT_LOGGED_IN}`);
         },
         close() {},
       };
@@ -216,6 +233,7 @@ describe("claude_code run resumed on the next account", () => {
     sandboxProjects = null;
     onQueryEnd = null;
     resumeFails = null;
+    signedOutDirs.clear();
     resultUsage = null;
     process.env.CLAUDE_CODE_PATH = "/bin/sh";
     xdg = mkdtempSync(join(tmpdir(), "claude-resume-"));
@@ -381,6 +399,85 @@ describe("claude_code run resumed on the next account", () => {
     expect(limits.isClaudeAccountDown("B")).toBe(true);
     expect(runEvents(service, run.id).find((e) => e.subtype === "claude_account_down")?.raw)
       .toMatchObject({ account: "b@example.com" });
+  }, 30_000);
+
+  // A third account, signed in, after a B whose session is dead.
+  function addAccountC(): string {
+    setClaudeAccountResolver(() => [{ id: "A", label: "Work" }, { id: "B", label: "" }, { id: "C", label: "Spare" }]);
+    const C = claudeAccountDir("C");
+    mkdirSync(C, { recursive: true });
+    writeFileSync(join(C, ".credentials.json"), "{}");
+    return C;
+  }
+
+  it("keeps rotating when the next account's session is dead on the resume, and finishes on the one after", async () => {
+    const C = addAccountC();
+    partialRoutes.add(`${A}|${OPUS}`);
+    signedOutDirs.set(B, "throw");
+    const { service, agent, run } = setup();
+    const bus = new EventBus();
+    const switches: Array<Record<string, unknown>> = [];
+    bus.on("agent:flow:model_fallback", (p) => { switches.push(p as Record<string, unknown>); });
+    const result = await new ClaudeCodeExecutor().execute({ agent, goal: "x", run, service, events: bus, allowProviderFallback: true });
+
+    expect(calls.map((c) => c.dir)).toEqual([A, B, C]);
+    expect(calls.map((c) => c.model)).toEqual([OPUS, OPUS, OPUS]);
+    expect(calls[2]!.resume).toBe(SESSION);
+    expect(calls[2]!.transcriptFound).toBe(true);
+    expect(calls[2]!.prompt).toBe(RESUME_PROMPT);
+    expect(result.status).toBe("completed");
+    expect(result.result).toBe(`hola desde ${OPUS}`);
+    expect(result.error ?? "").not.toContain("429");
+    expect(limits.isClaudeAccountDown("B")).toBe(true);
+    expect(switches.map((s) => [s.from_account, s.to_account, s.resumed])).toEqual([
+      ["Work", "b@example.com", true],
+      ["b@example.com", "Spare", true],
+    ]);
+    expect(transcriptsLeft(A)).toEqual([]);
+    expect(transcriptsLeft(B)).toEqual([]);
+    expect(transcriptsLeft(C)).toEqual([]);
+  }, 30_000);
+
+  it("keeps rotating a sandboxed run past a dead session on the resume", async () => {
+    addAccountC();
+    partialRoutes.add(`${A}|${OPUS}`);
+    signedOutDirs.set(B, "result");
+    const prepared: Array<string | undefined> = [];
+    const registry = {
+      hasFactory: () => true,
+      getDriver: () => ({ sandboxUid: () => process.getuid!() }),
+      getAvailableSlugs: () => ["fake"],
+      async prepareRun(_slug: string, opts: { claudeAccountId?: string; transcriptDir?: string }) {
+        prepared.push(opts.claudeAccountId);
+        sandboxProjects = opts.transcriptDir ?? null;
+        return { executablePath: "/bin/sh", instanceId: `i${prepared.length}`, driver: "fake", startedAt: "" };
+      },
+      async cleanup() {},
+    };
+    const { service, agent, run } = setup();
+    const executor = new ClaudeCodeExecutor();
+    executor.setSandboxRegistry(registry as never);
+    const sandboxed = { ...agent, variables: JSON.stringify({ __sandbox_driver__: "fake" }) };
+    const result = await executor.execute({ agent: sandboxed, goal: "x", run, service, allowProviderFallback: true });
+
+    expect(result.status).toBe("completed");
+    expect(prepared).toEqual(["A", "B", "C"]);
+    expect(calls[2]!.resume).toBe(SESSION);
+    expect(calls[2]!.transcriptFound).toBe(true);
+  }, 30_000);
+
+  it("is cut with the limit when every account left is signed out on the resume", async () => {
+    addAccountC();
+    partialRoutes.add(`${A}|${OPUS}`);
+    signedOutDirs.set(B, "throw");
+    signedOutDirs.set(claudeAccountDir("C"), "result");
+    const { service, agent, run } = setup();
+    const result = await new ClaudeCodeExecutor().execute({ agent, goal: "x", run, service, allowProviderFallback: true });
+    expect(result.status).toBe("failed");
+    expect(result.error).toContain("429 usage limit");
+    expect(calls).toHaveLength(3);
+    expect(limits.isClaudeAccountDown("B")).toBe(true);
+    expect(limits.isClaudeAccountDown("C")).toBe(true);
   }, 30_000);
 
   it("never resumes on another model", async () => {
