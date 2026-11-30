@@ -96,40 +96,23 @@ function buildPerimeter(
   const wallMat = new rt.THREE.MeshStandardMaterial({ color: 0x2a3555, roughness: 0.7, metalness: 0.1 });
   const frameMat = new rt.THREE.MeshStandardMaterial({ color: 0x4a5a7a, roughness: 0.3, metalness: 0.5 });
   applyPBR(frameMat, 'metal'); // window mullion/frame bars — structural metal
-  // Physical glass — uses transmission for realistic see-through with refraction
-  let glassMat: any;
-  let glassReflectMat: any;
-  try {
-    glassMat = new rt.THREE.MeshPhysicalMaterial({
-      color: 0xffffff, roughness: 0.05, metalness: 0.0,
-      transmission: 0.92, ior: 1.5, thickness: 0.1,
-      transparent: true, opacity: 1, side: 2,
-      envMapIntensity: 1.5,
-    });
-    glassReflectMat = new rt.THREE.MeshPhysicalMaterial({
-      color: 0xddeeff, roughness: 0.0, metalness: 0.1,
-      transmission: 0.7, ior: 1.52, thickness: 0.05,
-      transparent: true, opacity: 1, side: 2,
-      envMapIntensity: 2.0,
-    });
-  } catch {
-    // Fallback for GPUs that don't support MeshPhysicalMaterial well
-    glassMat = new rt.THREE.MeshStandardMaterial({
-      color: 0x88bbee, roughness: 0.05, metalness: 0.2,
-      transparent: true, opacity: 0.18, side: 2,
-    });
-    // Cheap fake glass — curtain-wall pane. opacity 0.18 already in 0.12–0.25 → keep.
-    applyPBR(glassMat, 'glass');
-    glassMat.transparent = true; glassMat.opacity = 0.18; glassMat.needsUpdate = true;
-    glassReflectMat = new rt.THREE.MeshStandardMaterial({
-      color: 0xaaccff, roughness: 0.0, metalness: 0.6,
-      transparent: true, opacity: 0.08, side: 2,
-    });
-    // Faint reflection overlay companion to glassMat — keep its intentional
-    // 0.08 sheen opacity (bumping it would double up with the pane below).
-    applyPBR(glassReflectMat, 'glass');
-    glassReflectMat.transparent = true; glassReflectMat.needsUpdate = true;
-  }
+  // Blended glass, NOT `transmission`: a transmissive material makes three.js
+  // render the whole opaque scene a second time into a transmission buffer
+  // (~1,700 extra draw calls here, about a third of the frame) to refract
+  // panes that sit on the far perimeter, where refraction is not readable.
+  // depthWrite off so a pane never hides the transparent things behind it.
+  const glassMat = new rt.THREE.MeshStandardMaterial({
+    color: 0x88bbee, roughness: 0.05, metalness: 0.2,
+    transparent: true, opacity: 0.18, side: 2, depthWrite: false,
+  });
+  applyPBR(glassMat, 'glass');
+  // Faint reflection overlay companion to glassMat — keep its 0.08 sheen
+  // opacity (bumping it would double up with the pane below).
+  const glassReflectMat = new rt.THREE.MeshStandardMaterial({
+    color: 0xaaccff, roughness: 0.0, metalness: 0.6,
+    transparent: true, opacity: 0.08, side: 2, depthWrite: false,
+  });
+  applyPBR(glassReflectMat, 'glass');
   const sillMat = new rt.THREE.MeshStandardMaterial({ color: 0x3a4a6a, roughness: 0.4, metalness: 0.3 });
   applyPBR(sillMat, 'metal'); // window sill / threshold — structural metal
   const baseMat = new rt.THREE.MeshStandardMaterial({ color: 0x222840, roughness: 0.6 });

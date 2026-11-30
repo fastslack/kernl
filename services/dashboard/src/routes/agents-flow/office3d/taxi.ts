@@ -175,6 +175,11 @@ export function enqueueTaxi(scene: any, opts: TaxiArrivalOpts): void {
   });
 }
 
+/** True while a taxi is on the street (the host uses it to keep shadows live). */
+export function taxisActive(): boolean {
+  return active.length > 0;
+}
+
 /** Drive every active taxi forward. Call once per animation frame. */
 export function updateTaxis(scene: any, deltaSec: number): void {
   if (!THREE) return;

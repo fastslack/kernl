@@ -263,6 +263,11 @@ export function enqueueDelivery(info: DeliveryInfo): void {
   queue.push(info);
 }
 
+/** True while a delivery is in flight (the host uses it to keep shadows live). */
+export function deliveryActive(): boolean {
+  return active !== null;
+}
+
 /** Clear in-flight state — call on scene rebuild. */
 export function resetDelivery(): void {
   queue = [];
