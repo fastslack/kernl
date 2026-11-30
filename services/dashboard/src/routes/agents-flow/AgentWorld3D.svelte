@@ -25,8 +25,8 @@
     resetInfraConsole, toggleInfraBoard, INFRA_VIS, type InfraState,
     sendWalker, sendWalkerToPoint, sendCommuteWalker, updateWalkers, removeArrivedWalkers, syncSeatedVisibility, animateSitting,
     setWalkZones, setWalkerStatusMount, receptionObstacles,
-    initDelivery, initDeliveryScene, enqueueDelivery, resetDelivery, markPackagePickedUp, updateDelivery,
-    initTaxi, initTaxiScene, enqueueTaxi, updateTaxis, resetTaxis,
+    initDelivery, initDeliveryScene, enqueueDelivery, resetDelivery, markPackagePickedUp, updateDelivery, deliveryActive,
+    initTaxi, initTaxiScene, enqueueTaxi, updateTaxis, resetTaxis, taxisActive,
     createAnimationRegistry, initAnimEffects,
     cameraTween, haloPulse, risingParticles, bubbleFade, materialPulse,
     floatingGlyph, shake, convergingParticles,
@@ -54,6 +54,7 @@
   import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
   import { applyPBR } from './office3d/office/_materials.js';
   import { applyWorldTexture, scaleUV } from './office3d/textures.js';
+  import { bakeStaticMeshes, staticBakeEnabled } from './office3d/static-bake.js';
   import { extWorlds, loadWorldPlugin, worldForKind } from '$lib/world-plugins.js';
   import { takesNoLot } from '$shared/office-lots.js';
   import type { OffGridSite, WorldHit, WorldHost, WorldPlugin, WorldPluginInstance, WorldStats as PluginStats, WorldViewItem } from '$shared/world-plugin.js';
@@ -1617,6 +1618,9 @@
         const pc = buildPowerConsole(officeGroup, room, infraOffices, handles?.powerConsoleSpot);
         if (pc) { reposOperatorPos = pc.operatorPos; officeProps.push(pc.hitbox); }
       }
+      // A themed office is hundreds of small props; what moves or can be
+      // clicked sits in its own group or carries userData, and stays as is.
+      if (staticBakeEnabled()) bakeStaticMeshes(officeGroup, THREE);
     }
     // Paint whatever infra state we already know onto the fresh console. The
     // 3D breaker LEDs update synchronously; the door-sign CSS2D elements only
@@ -1784,7 +1788,7 @@
     // clicks route to him, not to the broader My Office room hitbox.
     const hitbox = new THREE.Mesh(
       new THREE.BoxGeometry(1.0, 1.6, 1.0),
-      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ visible: false }), // never drawn, still hit by the raycaster
     );
     hitbox.position.set(0, 0.9, 0);
     hitbox.userData.isTopAgent = true;
@@ -2507,6 +2511,7 @@
       }
       buildDoorLeds(staticGroup, roomMap);
       // buildElevator(staticGroup, corGrid.buildingBounds); // hidden for now
+      if (staticBakeEnabled()) bakeStaticMeshes(staticGroup, THREE);
       scene.add(staticGroup);
     }
     // Office shell is now in the scene — the loader can show "waiting for staff".
@@ -4195,11 +4200,17 @@
     // as risingParticles() tickers; they self-dispose at maxAge.
 
     processEvents();
-    // Shadow pass cadence — see renderer init (autoUpdate=false). While walkers
-    // are on the move re-bake EVERY frame so their shadow tracks the body
-    // instead of trailing it at 30Hz (the half-rate shadow reads as lag). When
-    // the floor is idle, the cheaper even-frame cadence is indistinguishable.
-    if (walkers.length > 0 || fc % 2 === 0) renderer.shadowMap.needsUpdate = true;
+    // Shadow pass cadence — see renderer init (autoUpdate=false). While
+    // something that casts a shadow is travelling (walkers, a taxi, the
+    // delivery truck, a build or a demolition) re-bake EVERY frame so the
+    // shadow tracks the body instead of trailing it. Otherwise the key light
+    // and the casters stand still: an extension building may still move its
+    // own casters, so with one present keep the even-frame cadence; with none,
+    // every 6th frame is enough to pick up a desk that appears or leaves.
+    const shadowsTravelling = walkers.length > 0 || taxisActive() || deliveryActive()
+      || !!construction.active() || !!demolition.active();
+    const idleShadowEvery = worldInstances.size > 0 ? 2 : 6;
+    if (shadowsTravelling || fc % idleShadowEvery === 0) renderer.shadowMap.needsUpdate = true;
     // Reset stats just before rendering so the per-frame accumulator captures
     // exactly this frame's draws / tris (across all passes).
     renderer.info.reset();
@@ -4554,6 +4565,8 @@
       // ── Red Alert decor — additive props, no geometry changes ─────
       buildRedAlertDecor(staticGroup, entranceHint);
 
+      // Fold the meshes that share a material into one draw each (static-bake.ts).
+      if (staticBakeEnabled()) bakeStaticMeshes(staticGroup, THREE);
       scene.add(staticGroup);
       resetDelivery();
       resetTaxis(scene);

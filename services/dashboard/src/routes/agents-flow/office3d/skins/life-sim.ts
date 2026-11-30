@@ -2,6 +2,7 @@ import type { SkinDefinition, SkinCreateOpts } from './skin-types.js';
 import type { HumanoidParts } from '../types.js';
 import { attachAnimatedFace } from './animated-face.js';
 import { pickHumanoidPalette } from '../humanoid-palette.js';
+import { bakeToVertexColors, staticBakeEnabled } from '../static-bake.js';
 
 let THREE: any;
 
@@ -114,6 +115,15 @@ function createLifeSim(opts: SkinCreateOpts, faceStyle: 'mesh' | 'animated-2d' =
   diamond.scale.set(.75,1.7,.75);
   diamond.castShadow=false;
   diamond.visible=faceStyle==='mesh';
+  // The figure is ~55 small flat-coloured pieces, each a draw call in every
+  // pass. Within a rigid group they never move apart, so fold them into one
+  // smooth and one faceted mesh per group, colours carried per vertex. Named
+  // pieces (polo, face, hair, sneakers, the diamond) stay as they are.
+  const smooth = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const faceted = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  if (staticBakeEnabled()) for (const part of [group, torso, head, ...arms, ...elbows, ...legs, ...knees]) {
+    bakeToVertexColors(part, THREE, (m: any) => (m.isMeshLambertMaterial ? (m.flatShading ? faceted : smooth) : null));
+  }
   const animateFace=faceStyle==='animated-2d' ? attachAnimatedFace(THREE,head) : null;
   head.userData.animateAccessories=(seconds: number,action: string)=>{
     animateFace?.(seconds,action);
