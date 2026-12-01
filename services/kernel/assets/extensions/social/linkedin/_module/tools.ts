@@ -9,7 +9,7 @@ export function linkedinTools(service: LinkedInService): ToolDefinition[] {
     defineTool({
       name: "kernel_linkedin_add_account",
       description:
-        "Add a LinkedIn account. Auth is OAuth2 — complete the consent flow manually at https://www.linkedin.com/developers/ (scopes: openid, profile, w_member_social) and paste the access_token here. URN can be left blank if you'll run kernel_linkedin_me to backfill.",
+        "Add a LinkedIn account from an access token you already have. The usual way to connect is the operator's Kernl → LinkedIn page (Connect with LinkedIn, the OAuth consent page); use this only with a token from OAuth Token Tools (scopes: openid, profile, w_member_social). URN can be left blank if you'll run kernel_linkedin_me to backfill.",
       schema: z.object({
         urn: z.string().describe("LinkedIn URN (e.g. 'urn:li:person:xyz' or just 'xyz' — kernel will prefix) — empty string OK, fetched via /userinfo"),
         display_name: z.string().optional(),

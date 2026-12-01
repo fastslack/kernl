@@ -97,4 +97,27 @@ export const linkedinMigrations: Migration[] = [
       CREATE INDEX IF NOT EXISTS idx_linkedin_posts_source ON linkedin_posts(source_request);
     `,
   },
+  {
+    // Connecting through LinkedIn's consent page instead of pasting a token:
+    // the app's credentials (one LinkedIn app per Kernl), the pending `state`
+    // values (single use, 30 minutes like LinkedIn's codes), when a refresh
+    // token dies, and which expiry the operator was already warned about.
+    version: 3,
+    sql: `
+      CREATE TABLE IF NOT EXISTS linkedin_app (
+        id              INTEGER PRIMARY KEY CHECK (id = 1),
+        client_id       TEXT NOT NULL DEFAULT '',
+        client_secret   TEXT NOT NULL DEFAULT '',
+        redirect_uri    TEXT NOT NULL DEFAULT '',
+        updated_at      TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS linkedin_oauth_states (
+        state           TEXT PRIMARY KEY,
+        redirect_uri    TEXT NOT NULL,
+        created_at      TEXT NOT NULL
+      );
+      ALTER TABLE linkedin_accounts ADD COLUMN refresh_expires_at TEXT;
+      ALTER TABLE linkedin_accounts ADD COLUMN warned_expiry TEXT NOT NULL DEFAULT '';
+    `,
+  },
 ];
