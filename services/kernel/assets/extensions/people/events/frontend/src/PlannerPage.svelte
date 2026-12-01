@@ -230,22 +230,21 @@
       });
       gd.setUTCDate(gd.getUTCDate() + 1);
     }
-    // Build month header spans
+    // Month header spans: one per run of weeks starting in the same month. A month
+    // that holds a single week has no room for its year beside the next one's.
     const totalWeeks = dates.length / 7;
-    const months: { label: string; width: number; weeks: number }[] = [];
-    let curMonth = -1, curCount = 0, curMonthKey = -1;
+    const spans: { key: number; month: number; year: number; weeks: number }[] = [];
     for (let w = 0; w < totalWeeks; w++) {
       const md = dates[w * 7];
-      const mKey = md.year * 100 + md.month;
-      if (mKey !== curMonthKey) {
-        if (curMonth >= 0) months.push({ label: TL_MONTHS[curMonth] + ' ' + dates[(months.length > 0 ? months.reduce((s,m_)=>s+Math.round(m_.width/52),0) : 0)*7]?.year, width: curCount * 52, weeks: curCount });
-        curMonth = md.month;
-        curMonthKey = mKey;
-        curCount = 0;
-      }
-      curCount++;
-      if (w === totalWeeks - 1) months.push({ label: TL_MONTHS[md.month] + ' ' + md.year, width: curCount * 52, weeks: curCount });
+      const key = md.year * 100 + md.month;
+      const last = spans[spans.length - 1];
+      if (last && last.key === key) last.weeks++;
+      else spans.push({ key, month: md.month, year: md.year, weeks: 1 });
     }
+    const months = spans.map((s) => ({
+      label: s.weeks > 1 ? `${TL_MONTHS[s.month]} ${s.year}` : TL_MONTHS[s.month],
+      weeks: s.weeks,
+    }));
     return { dates, totalWeeks, months, startStr: c.start, endDateStr };
   }
 
@@ -301,7 +300,8 @@
         .then((fresh: any) => { if (fresh && !$planner) planner.set(fresh); })
         .catch(() => { /* the live channel still fills it */ });
     }
-    try { plan = await ctx.rpc('agendaBrain.today', {}, () => ctx.fetchJson('/api/dashboard/agenda-today')); } catch { plan = null; }
+    // Without the live socket (still connecting when the page opens) the same action answers over HTTP.
+    try { plan = await ctx.rpc('agendaBrain.today', {}, () => post('/api/rpc/agendaBrain.today', {})); } catch { plan = null; }
     planLoading = false;
   });
 
@@ -646,6 +646,9 @@
     text-transform: uppercase;
     color: var(--text-2);
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    box-sizing: border-box;
     border-left: 1px solid var(--border);
   }
   .pl-monthlbl:first-child { border-left: none; }
