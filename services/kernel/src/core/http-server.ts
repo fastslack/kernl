@@ -27,6 +27,8 @@ function levelOf(method: string | undefined): "read" | "write" {
   return method === "GET" || method === "HEAD" ? "read" : "write";
 }
 const GZIP_THRESHOLD = 1024; // Only compress responses > 1KB
+/** How long stop() lets busy connections finish before it closes them. */
+const STOP_GRACE_MS = 1000;
 
 const SECURITY_HEADERS = {
   "X-Content-Type-Options": "nosniff",
@@ -522,11 +524,22 @@ export class KernelHttpServer {
     this.watcher?.close();
     if (this.rateLimitCleanup) clearInterval(this.rateLimitCleanup);
     return new Promise((ok) => {
-      if (!this.server) return ok();
-      this.server.close(() => {
+      const server = this.server;
+      if (!server) return ok();
+      // close() only stops accepting: it resolves once every open connection
+      // is gone. An idle keep-alive socket holds it for keepAliveTimeout (5 s),
+      // and a response whose client hung up mid-stream, or an event stream,
+      // can hold it indefinitely. Drop the idle ones now and give the rest a
+      // moment to finish before cutting them.
+      let force: ReturnType<typeof setTimeout> | undefined;
+      server.close(() => {
+        if (force) clearTimeout(force);
         log.info("Dashboard HTTP server stopped");
         ok();
       });
+      server.closeIdleConnections?.();
+      force = setTimeout(() => server.closeAllConnections?.(), STOP_GRACE_MS);
+      force.unref?.();
     });
   }
 
