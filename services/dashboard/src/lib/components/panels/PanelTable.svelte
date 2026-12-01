@@ -266,12 +266,15 @@
   .pt-filter.on { border-color: var(--tone); box-shadow: 0 0 0 2px color-mix(in srgb, var(--tone) 20%, transparent); }
   .pt-filter.on i { box-shadow: 0 0 8px var(--tone); }
   .pt-filter select {
-    appearance: none; -webkit-appearance: none; border: 0; outline: none; background: none; cursor: pointer; padding-right: 14px;
+    appearance: none; -webkit-appearance: none; appearance: base-select; display: inline-block; min-height: 0; border: 0; outline: none; background: none; cursor: pointer; padding: 0 14px 0 0;
     font: 700 11.5px 'Manrope', sans-serif; color: var(--text-1);
     background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
     background-position: right 4px center, right 0 center; background-size: 4px 4px, 4px 4px; background-repeat: no-repeat;
   }
-  .pt-filter select option { color: #111; }
+  /* Its own chevron is the background image; the shared list (app.css) needs no second one. */
+  .pt-filter select::picker-icon { display: none; }
+  /* Browsers without the customizable select show a native white list. */
+  @supports not (appearance: base-select) { .pt-filter select option { color: #111; } }
   .pt-filter:focus-within { outline: 2px solid var(--tone); outline-offset: 1px; }
   .pt-clear {
     display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 999px; cursor: pointer;

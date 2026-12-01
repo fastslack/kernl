@@ -1963,6 +1963,7 @@
     min-width: 220px;
     cursor: pointer;
     appearance: none;
+    appearance: base-select;
     background-image: linear-gradient(45deg, transparent 50%, rgba(160,170,200,0.6) 50%),
                       linear-gradient(135deg, rgba(160,170,200,0.6) 50%, transparent 50%);
     background-position: calc(100% - 12px) 50%, calc(100% - 8px) 50%;
@@ -1970,6 +1971,7 @@
     background-repeat: no-repeat;
   }
   .hdr-select:focus { outline: none; border-color: rgba(99,102,241,0.6); }
+  .hdr-select::picker-icon { display: none; }
 
   .hdr-sep { width: 1px; height: 26px; background: var(--panel-border, rgba(90,110,160,0.22)); }
 

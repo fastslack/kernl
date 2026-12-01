@@ -878,9 +878,16 @@
     return null;
   }
 
-  /** View-menu entries the mounted plugins offer (the shell lists them under Vista). */
-  export function pluginViewItems(): WorldViewItem[] {
-    return [...worldInstances.values()].flatMap(inst => inst.viewItems?.() ?? []);
+  /**
+   * View-menu entries the mounted plugins offer (the shell lists them under Vista),
+   * each tagged with its building's section: the plugin's own title, else the
+   * title of the stats it publishes, else the name of its office.
+   */
+  export function pluginViewItems(): Array<WorldViewItem & { section: string }> {
+    return [...worldInstances.entries()].flatMap(([kind, inst]) => {
+      const section = inst.viewTitle?.() || worldStats.get(kind)?.title || flows.find((f) => (f.kind ?? '') === kind)?.name || kind;
+      return (inst.viewItems?.() ?? []).map((item) => ({ ...item, section }));
+    });
   }
 
   function lotLabels() {

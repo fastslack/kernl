@@ -167,7 +167,7 @@
   let selectedFlowId: string | null = null;
   let flows: FlowData[] = [];
   /** View-menu entries the 3D world's plugins offer (refreshed when the scene is ready and after each one runs). */
-  let worldViewItems: Array<{ id: string; label: string; run(): void }> = [];
+  let worldViewItems: Array<{ id: string; label: string; run(): void; section: string; group?: string }> = [];
   /** Headline numbers the extension buildings publish (the header bar shows them). */
   let worldStats: import('$shared/world-plugin.js').WorldStats[] = [];
   // The directory view unmounts the world: its plugins' numbers (and their camera) are gone with it.
@@ -872,7 +872,14 @@
         inbox={inboxCount}
         pluginStats={worldStats}
         on:focusplugin={(e) => enterWorld(() => (worldStats.find((s) => s.title === e.detail.stats.title) ?? e.detail.stats).focus?.())}
-        extraItems={[...worldViewItems, { id: 'time-machine', label: $t('tm.title') }, { id: 'learning', label: $t('lo.title') }, { id: 'library', label: $t('lib.title') }, { id: 'engine', label: $t('eng.title') }, { id: 'sky', label: $t('sky.title') }]}
+        extraItems={[
+          { id: 'learning', label: $t('lo.title'), section: $t('office.bar.sec_learn'), icon: 'spark' },
+          { id: 'library', label: $t('lib.title'), section: $t('office.bar.sec_learn'), icon: 'folder' },
+          { id: 'sky', label: $t('sky.title'), section: $t('office.bar.sec_learn'), icon: 'star' },
+          { id: 'time-machine', label: $t('tm.title'), section: $t('office.bar.sec_learn'), icon: 'clock' },
+          { id: 'engine', label: $t('eng.title'), section: $t('office.bar.sec_learn'), icon: 'server' },
+          ...worldViewItems.map((i) => ({ id: i.id, label: i.label, section: i.section, group: i.group, icon: 'globe' })),
+        ]}
         on:newoffice={() => openWizard()}
         on:meeting={openMeetingModal}
         on:activity={toggleActivity}

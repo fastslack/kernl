@@ -146,7 +146,13 @@ export interface WorldMountContext {
 /** A raycast hit as the core reports it. */
 export interface WorldHit { object: any; instanceId?: number; point?: { x: number; y: number; z: number } }
 
-export interface WorldViewItem { id: string; label: string; run(): void }
+/**
+ * One entry of the world's View menu. The building's entries sit in a section
+ * of their own (titled by `viewTitle()`); `group` puts an entry in a submenu of
+ * that name (e.g. "Floors"). Without a group, entries whose labels share a
+ * "Prefix: rest" fold into a "Prefix" submenu.
+ */
+export interface WorldViewItem { id: string; label: string; run(): void; group?: string }
 
 export interface WorldPluginInstance {
   tick(dtSec: number): void;
@@ -158,6 +164,8 @@ export interface WorldPluginInstance {
   click?(hit: WorldHit): boolean;
   /** Entries for the world's View menu. */
   viewItems?(): WorldViewItem[];
+  /** Title of this building's section in the View menu (default: its stats title, else its office's name). */
+  viewTitle?(): string;
   /** Window functions for testing animations, e.g. { __truckDemo: fn }. */
   consoleCommands?(): Record<string, (...args: any[]) => unknown>;
   /** One-line help per console command (listed by __animDemos()). */
