@@ -11,6 +11,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Upgrading from 0.5.2
 
+- **On Windows, install 0.6.0 by hand this once.** The update button in
+  0.5.2 closes Kernl and then fails to install the new version, leaving it
+  closed. So 0.6.0 publishes its Windows files under new names
+  (`kernl-0.6.0-windows-x64-setup.msi`, `kernl-0.6.0-windows-x64-portable.zip`),
+  and 0.5.2 says the update is not available instead of trying. Download the
+  installer from lifekernl.com or the release page and run it over your
+  install; your data stays where it is.
 - **mtwRequest is on by default.** `BRIDGE_ENABLED` and `RUST_BRIDGE_ENABLED`
   now default to on unless set to `false`. The Docker stack and the desktop
   app already ship the broker, so there is nothing to do. The exception is a

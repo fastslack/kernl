@@ -10,8 +10,14 @@
 #   darwin-arm64    Kernl-<v>-arm64.dmg             drag to /Applications
 #                   Kernl-<v>-arm64-macos.tar.gz    portable
 #   darwin-x64      Kernl-<v>-x64.dmg               (Intel Macs)
-#   win-x64         kernl-<v>-windows-x64.msi       msiexec / installer
-#                   kernl-<v>-windows-x64.zip       portable
+#   win-x64         kernl-<v>-windows-x64-setup.msi     msiexec / installer
+#                   kernl-<v>-windows-x64-portable.zip  portable
+#
+# The Windows names carry -setup / -portable since 0.6.0 on purpose. The
+# updater in 0.5.2 looks for kernl-<v>-windows-x64.msi / .zip, and its helper
+# hangs waiting for the kernel to exit, leaving Kernl closed and not updated.
+# With no asset by that name, 0.5.2 refuses the update before it exits and
+# points at the release page instead. Never publish the old names again.
 #
 # Note the casing: macOS artifacts are "Kernl-*", linux and windows ones are
 # "kernl-*". That is what the packagers actually emit, and the publish job
@@ -726,8 +732,8 @@ jobs:
           # Windows filesystem ignores case — the publish job below runs on
           # Linux, where it silently matches nothing.
           path: |
-            packaging/out/kernl-*-windows-x64.zip
-            packaging/out/kernl-*-windows-x64.msi
+            packaging/out/kernl-*-windows-x64-portable.zip
+            packaging/out/kernl-*-windows-x64-setup.msi
 
   # ── Publish: assemble GitHub Release from all artifacts ─────────
   release:
@@ -763,7 +769,7 @@ jobs:
           sha256sum \
             kernl-*.rpm kernl_*.deb \
             Kernl-*.dmg Kernl-*-macos.tar.gz Kernl-*-linux.tar.gz \
-            kernl-*-windows-x64.msi kernl-*-windows-x64.zip \
+            kernl-*-windows-x64-setup.msi kernl-*-windows-x64-portable.zip \
             > SHA256SUMS
           cat SHA256SUMS
 
@@ -778,8 +784,8 @@ jobs:
             Kernl-*.dmg
             Kernl-*-macos.tar.gz
             Kernl-*-linux.tar.gz
-            kernl-*-windows-x64.msi
-            kernl-*-windows-x64.zip
+            kernl-*-windows-x64-setup.msi
+            kernl-*-windows-x64-portable.zip
             SHA256SUMS
           generate_release_notes: true
           # Any tag carrying a prerelease suffix (v0.1.1-rc.1, -beta.2 …) is

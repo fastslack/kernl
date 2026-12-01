@@ -11,7 +11,7 @@
 #   3. light.exe — links the .wixobj objects into the final .msi,
 #      embedding the cab archive of all files.
 #
-# Output: ./Kernl-<version>-windows-x64.msi
+# Output: ./kernl-<version>-windows-x64-setup.msi
 
 set -euo pipefail
 
@@ -21,7 +21,7 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 # shellcheck source=../stage-payload.sh
 PLATFORM="win-x64" source "$SCRIPT_DIR/../stage-payload.sh"
 
-MSI_OUT="$REPO_ROOT/packaging/out/${NAME}-${VERSION}-windows-x64.msi"
+MSI_OUT="$REPO_ROOT/packaging/out/${NAME}-${VERSION}-windows-x64-setup.msi"
 mkdir -p "$REPO_ROOT/packaging/out"
 PKG_DIR="$STAGE_DIR/install"
 

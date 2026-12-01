@@ -73,15 +73,19 @@ export function assetSpecFor(
         expected: `Kernl-${version}-${cpu}-macos.tar.gz`,
         pattern: new RegExp(`^kernl-${v}-${cpu}-macos\\.tar\\.gz$`, "i"),
       };
+    // Windows names carry -setup / -portable since 0.6.0. The 0.5.2 updater
+    // matched kernl-<v>-windows-x64.msi / .zip and its helper hangs before it
+    // installs anything (see release.yml): with no asset by those names it
+    // refuses up front. These patterns must never match the old names again.
     case "windows-msi":
       return {
-        expected: `kernl-${version}-windows-${cpu}.msi`,
-        pattern: new RegExp(`^kernl-${v}-windows-${cpu}\\.msi$`, "i"),
+        expected: `kernl-${version}-windows-${cpu}-setup.msi`,
+        pattern: new RegExp(`^kernl-${v}-windows-${cpu}-setup\\.msi$`, "i"),
       };
     case "windows-dir":
       return {
-        expected: `kernl-${version}-windows-${cpu}.zip`,
-        pattern: new RegExp(`^kernl-${v}-windows-${cpu}\\.zip$`, "i"),
+        expected: `kernl-${version}-windows-${cpu}-portable.zip`,
+        pattern: new RegExp(`^kernl-${v}-windows-${cpu}-portable\\.zip$`, "i"),
       };
     case "linux-portable":
       return {
