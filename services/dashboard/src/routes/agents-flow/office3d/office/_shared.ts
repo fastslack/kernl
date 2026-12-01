@@ -1,10 +1,11 @@
 import { rt } from '../runtime.js';
 import { bakeVertexAO } from './_materials.js';
 import { scaleUV } from '../textures.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 // D-Generation palette
-export const WALL = 0x4a6ab8;          // medium-bright blue walls (PBR will shade it down)
-export const WALL_BRIGHT = 0x6080cc;   // wall top edge (lit)
+export const WALL = 0x506294;          // slate blue walls (PBR will shade it down)
+export const WALL_BRIGHT = 0x8fb0ff;   // the lit line along the top of a wall
 export const WALL_DARK = 0x3655a0;     // darker wall side
 export const FLOOR_CARPET = 0x394a78;  // carpet — lifted so rooms read as lit interiors under the glowing rim
 export const CORRIDOR_CARPET = 0x303f54; // corridor — warm slate (lifted to match)
@@ -58,29 +59,95 @@ function glowTopTrim(topMat: any): void {
   }
 }
 
-export function addWall(scene: any, posX: number, posZ: number, length: number, isXWall: boolean, mat: any, topMat: any) {
-  const geo = isXWall
-    ? new rt.THREE.BoxGeometry(length, WALL_H, WALL_T)
-    : new rt.THREE.BoxGeometry(WALL_T, WALL_H, length);
-  // Contact AO baked into vertex colors (BoxGeometry is centered, so the base
-  // sits at -WALL_H/2). Darken vertices near the floor of the wall body.
-  bakeVertexAO(geo, { floorY: -WALL_H / 2, reach: 0.7, strength: 0.4 });
+// ── Wall profile ──────────────────────────────────────────────
+// A wall is a body with a baseboard and a coping, all one geometry (the two
+// trims are darker through vertex colours, so they cost no draw call), a thin
+// lit line on the coping, and a soft shadow on the floor along both faces.
+const BASE_H = 0.3;       // baseboard height
+const TRIM_OUT = 0.08;    // how far baseboard and coping stand out, both faces together
+const COPING_H = 0.12;
+const LINE_W = 0.2;       // lit line on top
+const SHADOW_REACH = 0.8; // floor shadow, from the wall face outwards
+const SHADOW_Y = 0.045;   // above the room floors and the door thresholds
+
+function shadeBox(sx: number, sy: number, sz: number, y: number, shade: number): any {
+  const g = new rt.THREE.BoxGeometry(sx, sy, sz);
+  const n = g.attributes.position.count;
+  g.setAttribute('color', new rt.THREE.BufferAttribute(new Float32Array(n * 3).fill(shade), 3));
+  g.translate(0, y, 0);
+  return g;
+}
+
+/** Body + baseboard + coping of a wall run, centred like the plain box was. */
+function wallGeometry(length: number, isXWall: boolean): any {
+  const box = (len: number, h: number, t: number) =>
+    isXWall ? [len, h, t] as const : [t, h, len] as const;
+  const body = new rt.THREE.BoxGeometry(...box(length, WALL_H, WALL_T));
+  // Contact AO baked into vertex colors (the base sits at -WALL_H/2).
+  bakeVertexAO(body, { floorY: -WALL_H / 2, reach: 0.9, strength: 0.4 });
   // Constant texel density for the wall texture regardless of wall length.
-  scaleUV(geo, Math.max(1, length / 4), 1);
+  scaleUV(body, Math.max(1, length / 4), 1);
+  const [bx, , bz] = box(length + TRIM_OUT, 0, WALL_T + TRIM_OUT);
+  const base = shadeBox(bx, BASE_H, bz, -WALL_H / 2 + BASE_H / 2, 0.42);
+  const coping = shadeBox(bx, COPING_H, bz, WALL_H / 2 - COPING_H / 2 + 0.04, 0.5);
+  const parts = [body, base, coping];
+  const geo = mergeGeometries(parts, false);
+  for (const g of parts) g.dispose();
+  return geo;
+}
+
+let shadowMat: any = null;
+/** Soft dark band on the floor along both faces of a wall run. */
+function wallShadow(length: number, isXWall: boolean): any {
+  const inner = WALL_T / 2 - 0.02, mid = inner + SHADOW_REACH * 0.3, outer = inner + SHADOW_REACH;
+  const rows: Array<[number, number]> = [[inner, 0.36], [mid, 0.13], [outer, 0]];
+  const pos: number[] = [], col: number[] = [];
+  const put = (along: number, across: number, alpha: number) => {
+    if (isXWall) pos.push(along, 0, across); else pos.push(across, 0, along);
+    col.push(0, 0, 0, alpha);
+  };
+  const h = length / 2;
+  for (const side of [-1, 1]) {
+    for (let r = 0; r < rows.length - 1; r++) {
+      const [a0, al0] = rows[r], [a1, al1] = rows[r + 1];
+      put(-h, side * a0, al0); put(h, side * a0, al0); put(h, side * a1, al1);
+      put(-h, side * a0, al0); put(h, side * a1, al1); put(-h, side * a1, al1);
+    }
+  }
+  const geo = new rt.THREE.BufferGeometry();
+  geo.setAttribute('position', new rt.THREE.BufferAttribute(new Float32Array(pos), 3));
+  geo.setAttribute('color', new rt.THREE.BufferAttribute(new Float32Array(col), 4));
+  shadowMat ??= new rt.THREE.MeshBasicMaterial({
+    vertexColors: true, transparent: true, depthWrite: false, side: rt.THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+  });
+  return new rt.THREE.Mesh(geo, shadowMat);
+}
+
+/** One run of wall at (x, z): the body, its lit line and its floor shadow. */
+function addWallRun(scene: any, x: number, z: number, length: number, isXWall: boolean, mat: any, topMat: any): void {
   mat.vertexColors = true; mat.needsUpdate = true;
-  const wall = new rt.THREE.Mesh(geo, mat);
-  wall.position.set(posX, WALL_H / 2, posZ);
+  const wall = new rt.THREE.Mesh(wallGeometry(length, isXWall), mat);
+  wall.position.set(x, WALL_H / 2, z);
   wall.castShadow = true; wall.receiveShadow = true;
   scene.add(wall);
 
-  // Top edge highlight strip
-  const topGeo = isXWall
-    ? new rt.THREE.BoxGeometry(length, 0.08, WALL_T + 0.1)
-    : new rt.THREE.BoxGeometry(WALL_T + 0.1, 0.08, length);
   glowTopTrim(topMat);
-  const top = new rt.THREE.Mesh(topGeo, topMat);
-  top.position.set(posX, WALL_H, posZ);
+  const lineLen = Math.max(0.1, length - 0.1);
+  const top = new rt.THREE.Mesh(
+    isXWall ? new rt.THREE.BoxGeometry(lineLen, 0.04, LINE_W) : new rt.THREE.BoxGeometry(LINE_W, 0.04, lineLen),
+    topMat,
+  );
+  top.position.set(x, WALL_H + 0.06, z);
   scene.add(top);
+
+  const shadow = wallShadow(length, isXWall);
+  shadow.position.set(x, SHADOW_Y, z);
+  scene.add(shadow);
+}
+
+export function addWall(scene: any, posX: number, posZ: number, length: number, isXWall: boolean, mat: any, topMat: any) {
+  addWallRun(scene, posX, posZ, length, isXWall, mat, topMat);
 }
 
 /** Add a wall with a door gap in the center */
@@ -88,65 +155,38 @@ export function addWallWithDoor(
   scene: any, posX: number, posZ: number, length: number,
   isXWall: boolean, doorW: number, mat: any, topMat: any, doorColor: any,
 ) {
-  glowTopTrim(topMat);
   const sideLen = (length - doorW) / 2;
   if (sideLen > 0.3) {
-    // Left segment
-    const offset1 = -(doorW / 2 + sideLen / 2);
-    const geo1 = isXWall
-      ? new rt.THREE.BoxGeometry(sideLen, WALL_H, WALL_T)
-      : new rt.THREE.BoxGeometry(WALL_T, WALL_H, sideLen);
-    // Contact AO baked into vertex colors — base of the wall body. Baked here so
-    // geo1.clone() below inherits the color attribute. mat.vertexColors enabled.
-    bakeVertexAO(geo1, { floorY: -WALL_H / 2, reach: 0.7, strength: 0.4 });
-    scaleUV(geo1, Math.max(1, sideLen / 4), 1);
-    mat.vertexColors = true; mat.needsUpdate = true;
-    const w1 = new rt.THREE.Mesh(geo1, mat);
-    w1.position.set(isXWall ? posX + offset1 : posX, WALL_H / 2, isXWall ? posZ : posZ + offset1);
-    w1.castShadow = true;
-    scene.add(w1);
-    // Top edge
-    const t1 = isXWall
-      ? new rt.THREE.BoxGeometry(sideLen, 0.08, WALL_T + 0.1)
-      : new rt.THREE.BoxGeometry(WALL_T + 0.1, 0.08, sideLen);
-    const top1 = new rt.THREE.Mesh(t1, topMat);
-    top1.position.set(isXWall ? posX + offset1 : posX, WALL_H, isXWall ? posZ : posZ + offset1);
-    scene.add(top1);
-
-    // Right segment
-    const offset2 = (doorW / 2 + sideLen / 2);
-    const w2 = new rt.THREE.Mesh(geo1.clone(), mat);
-    w2.position.set(isXWall ? posX + offset2 : posX, WALL_H / 2, isXWall ? posZ : posZ + offset2);
-    w2.castShadow = true;
-    scene.add(w2);
-    const top2 = new rt.THREE.Mesh(t1.clone(), topMat);
-    top2.position.set(isXWall ? posX + offset2 : posX, WALL_H, isXWall ? posZ : posZ + offset2);
-    scene.add(top2);
+    for (const s of [-1, 1]) {
+      const off = s * (doorW / 2 + sideLen / 2);
+      addWallRun(scene, isXWall ? posX + off : posX, isXWall ? posZ : posZ + off, sideLen, isXWall, mat, topMat);
+    }
   }
 
-  // Door frame (lintel across the top of the opening)
-  const lintelGeo = isXWall
-    ? new rt.THREE.BoxGeometry(doorW + 0.3, 0.2, WALL_T + 0.08)
-    : new rt.THREE.BoxGeometry(WALL_T + 0.08, 0.2, doorW + 0.3);
+  // Door frame: the lintel across the top of the opening and the two side
+  // posts, one mesh.
   const lintelMat = new rt.THREE.MeshStandardMaterial({
     color: doorColor instanceof rt.THREE.Color ? doorColor.clone().multiplyScalar(0.5) : new rt.THREE.Color(doorColor).multiplyScalar(0.5),
     roughness: 0.5, metalness: 0.1,
   });
-  const lintel = new rt.THREE.Mesh(lintelGeo, lintelMat);
-  lintel.position.set(posX, WALL_H - 0.1, posZ);
-  scene.add(lintel);
-
-  // Door side posts
+  const frameParts: any[] = [];
+  const lintelGeo = isXWall
+    ? new rt.THREE.BoxGeometry(doorW + 0.3, 0.2, WALL_T + 0.12)
+    : new rt.THREE.BoxGeometry(WALL_T + 0.12, 0.2, doorW + 0.3);
+  lintelGeo.translate(0, WALL_H - 0.06, 0);
+  frameParts.push(lintelGeo);
   for (const ds of [-1, 1]) {
     const postGeo = isXWall
-      ? new rt.THREE.BoxGeometry(0.12, WALL_H, WALL_T + 0.04)
-      : new rt.THREE.BoxGeometry(WALL_T + 0.04, WALL_H, 0.12);
-    const post = new rt.THREE.Mesh(postGeo, lintelMat);
-    const px = isXWall ? posX + ds * doorW / 2 : posX;
-    const pz = isXWall ? posZ : posZ + ds * doorW / 2;
-    post.position.set(px, WALL_H / 2, pz);
-    scene.add(post);
+      ? new rt.THREE.BoxGeometry(0.14, WALL_H, WALL_T + 0.12)
+      : new rt.THREE.BoxGeometry(WALL_T + 0.12, WALL_H, 0.14);
+    postGeo.translate(isXWall ? ds * doorW / 2 : 0, WALL_H / 2, isXWall ? 0 : ds * doorW / 2);
+    frameParts.push(postGeo);
   }
+  const frame = new rt.THREE.Mesh(mergeGeometries(frameParts, false), lintelMat);
+  for (const g of frameParts) g.dispose();
+  frame.position.set(posX, 0, posZ);
+  frame.castShadow = true;
+  scene.add(frame);
 
   // Threshold strip (colored line on the floor)
   const thGeo = isXWall
