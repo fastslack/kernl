@@ -10,8 +10,14 @@
 #   darwin-arm64    Kernl-<v>-arm64.dmg             drag to /Applications
 #                   Kernl-<v>-arm64-macos.tar.gz    portable
 #   darwin-x64      Kernl-<v>-x64.dmg               (Intel Macs)
-#   win-x64         kernl-<v>-windows-x64.msi       msiexec / installer
-#                   kernl-<v>-windows-x64.zip       portable
+#   win-x64         kernl-<v>-windows-x64-setup.msi     msiexec / installer
+#                   kernl-<v>-windows-x64-portable.zip  portable
+#
+# The Windows names carry -setup / -portable since 0.6.0 on purpose. The
+# updater in 0.5.2 looks for kernl-<v>-windows-x64.msi / .zip, and its helper
+# hangs waiting for the kernel to exit, leaving Kernl closed and not updated.
+# With no asset by that name, 0.5.2 refuses the update before it exits and
+# points at the release page instead. Never publish the old names again.
 #
 # Note the casing: macOS artifacts are "Kernl-*", linux and windows ones are
 # "kernl-*". That is what the packagers actually emit, and the publish job
@@ -464,7 +470,20 @@ jobs:
       - name: Install npm deps
         shell: bash
         run: |
-          npm ci --no-audit --no-fund --prefix services/kernel
+          # better-sqlite3 13 ships a prebuilt win32-x64 binary and loads it,
+          # but npm still runs node-gyp on it because the package carries a
+          # binding.gyp, and node-gyp finds no Visual Studio it knows on this
+          # image. So install without scripts, then run the scripts of exactly
+          # the packages the lockfile says have one (better-sqlite3 is not
+          # among them). The kernel itself uses bun:sqlite.
+          npm ci --no-audit --no-fund --ignore-scripts --prefix services/kernel
+          (cd services/kernel && npm rebuild --foreground-scripts $(node -e '
+            const l = require("./package-lock.json");
+            const names = Object.entries(l.packages)
+              .filter(([k, v]) => k && v.hasInstallScript)
+              .map(([k]) => k.split("node_modules/").pop());
+            console.log([...new Set(names)].join(" "));
+          '))
           (cd services/dashboard && npm ci --no-audit --no-fund && npm run build)
 
       - name: Build kernel
@@ -726,8 +745,8 @@ jobs:
           # Windows filesystem ignores case — the publish job below runs on
           # Linux, where it silently matches nothing.
           path: |
-            packaging/out/kernl-*-windows-x64.zip
-            packaging/out/kernl-*-windows-x64.msi
+            packaging/out/kernl-*-windows-x64-portable.zip
+            packaging/out/kernl-*-windows-x64-setup.msi
 
   # ── Publish: assemble GitHub Release from all artifacts ─────────
   release:
@@ -763,7 +782,7 @@ jobs:
           sha256sum \
             kernl-*.rpm kernl_*.deb \
             Kernl-*.dmg Kernl-*-macos.tar.gz Kernl-*-linux.tar.gz \
-            kernl-*-windows-x64.msi kernl-*-windows-x64.zip \
+            kernl-*-windows-x64-setup.msi kernl-*-windows-x64-portable.zip \
             > SHA256SUMS
           cat SHA256SUMS
 
@@ -778,8 +797,8 @@ jobs:
             Kernl-*.dmg
             Kernl-*-macos.tar.gz
             Kernl-*-linux.tar.gz
-            kernl-*-windows-x64.msi
-            kernl-*-windows-x64.zip
+            kernl-*-windows-x64-setup.msi
+            kernl-*-windows-x64-portable.zip
             SHA256SUMS
           generate_release_notes: true
           # Any tag carrying a prerelease suffix (v0.1.1-rc.1, -beta.2 …) is

@@ -11,6 +11,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Upgrading from 0.5.2
 
+- **On Windows, install 0.6.0 by hand this once.** The update button in
+  0.5.2 closes Kernl and then fails to install the new version, leaving it
+  closed. So 0.6.0 publishes its Windows files under new names
+  (`kernl-0.6.0-windows-x64-setup.msi`, `kernl-0.6.0-windows-x64-portable.zip`),
+  and 0.5.2 says the update is not available instead of trying. Download the
+  installer from lifekernl.com or the release page and run it over your
+  install; your data stays where it is.
 - **mtwRequest is on by default.** `BRIDGE_ENABLED` and `RUST_BRIDGE_ENABLED`
   now default to on unless set to `false`. The Docker stack and the desktop
   app already ship the broker, so there is nothing to do. The exception is a
@@ -127,6 +134,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The Agenda is redesigned**, with month labels that no longer overlap.
 - **A run near the end of its token budget writes an answer** from what it
   gathered instead of aborting on one more tool call.
+- **The built-in graph runs on Relate 1.4.0.** It is faster (a whole-memory
+  audit takes about 20% less) and it now supports vector properties, APOC
+  write procedures and a time limit per query. Graphs saved by earlier
+  versions open as they are.
 
 ### Fixed
 
@@ -160,6 +171,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A refused repository access ends at the page that grants it.**
 - **X: the account fields match the developer console**, GET requests are
   signed correctly, and a stale error clears when a post goes out.
+- **A fact that a change had ended no longer shows as current again.** When
+  two updates to the same fact overlapped, the older one could write its
+  values back over the newer one. Memory and the time machine now show what
+  the database holds.
+- **On Windows, the update and restart buttons no longer leave Kernl
+  closed.** The step that waits for Kernl to exit before installing or
+  restarting never finished, so nothing came back up. It now waits through
+  PowerShell, and if that check cannot run it gives up without touching the
+  install.
 
 ### Security
 

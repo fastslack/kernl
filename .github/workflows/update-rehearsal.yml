@@ -1,0 +1,221 @@
+# Rehearse the in-app update on Windows before a release.
+#
+# The updater that moves a user to a new version is the one they already have:
+# going from the published release to the next is that release's code, run on
+# that release's install. The unit tests check the Windows helpers as text; this
+# runs them. Each job installs a release exactly as a user has it (.msi through
+# msiexec, .zip unpacked), offers it a newer one as the latest release, presses
+# the update button through the API and checks what happens.
+#
+# Two scenarios, on both the .msi and the .zip:
+#   refusal  the published FROM release is offered VERSION built from this
+#            commit. 0.5.2's helper hangs before installing, so VERSION
+#            publishes its Windows files under names 0.5.2 does not look for:
+#            it must refuse the update and keep running.
+#   upgrade  VERSION built from this commit is offered NEXT, also built from
+#            this commit: the button of the release about to ship, end to end.
+#
+# Nothing is published. The installed copy asks api.github.com for releases and
+# only its repo can be changed, so scripts/update-rehearsal/windows.ps1 points
+# api.github.com and github.com at a local stand-in (fake-github.ts) through
+# the hosts file, with a throwaway CA, on the runner only.
+#
+# Both builds come from the commit the run is on, with the version written
+# into services/kernel/package.json for the build only.
+
+name: update-rehearsal
+
+on:
+  # Pushing a branch named update-rehearsal/<anything> runs it with the
+  # defaults below: workflow_dispatch only offers workflows that are already
+  # on the default branch, and this one has to run before it gets there.
+  push:
+    branches: ["update-rehearsal/**"]
+    # The helper probe has its own workflow (update-helper-probe.yml).
+    paths-ignore:
+      - "scripts/update-rehearsal/helper-wait-probe.ps1"
+      - ".github/workflows/update-helper-probe.yml"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version the release will carry"
+        required: true
+        default: "0.6.0"
+      next:
+        description: "A later version, built only to update VERSION to"
+        required: true
+        default: "0.6.1"
+      from:
+        description: "Published release a user updates from (tag)"
+        required: true
+        default: "v0.5.2"
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: "22"
+  # Defaults for a push, which carries no inputs.
+  VERSION: ${{ inputs.version || '0.6.0' }}
+  NEXT: ${{ inputs.next || '0.6.1' }}
+  FROM: ${{ inputs.from || 'v0.5.2' }}
+
+jobs:
+  # ── The candidate, built as release.yml builds it for Windows ──────────────
+  # Keep these steps in step with the windows job of release.yml: a rehearsal
+  # of packages built another way rehearses nothing.
+  build:
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        role: [release, next]
+    env:
+      BUILD_VERSION: ${{ matrix.role == 'release' && (inputs.version || '0.6.0') || (inputs.next || '0.6.1') }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.5 }
+      - uses: actions/setup-node@v5
+        with: { node-version: "${{ env.NODE_VERSION }}" }
+
+      - name: Candidate must be newer than the release it replaces
+        shell: bash
+        run: |
+          node -e '
+            const [a, b] = [process.env.FROM.replace(/^v/, ""), process.env.VERSION];
+            const [c, d] = [process.env.VERSION, process.env.NEXT];
+            const n = (v) => v.split("-")[0].split(".").map(Number);
+            const older = (p, q) => { const [x, y] = [n(p), n(q)]; return (x[0] - y[0] || x[1] - y[1] || x[2] - y[2]) < 0; };
+            for (const [p, q] of [[a, b], [c, d]])
+              if (!older(p, q)) { console.error(`::error::${q} is not newer than ${p}: nothing would be offered`); process.exit(1); }
+          '
+
+      - name: Write the version (${{ env.BUILD_VERSION }})
+        shell: bash
+        run: |
+          node -e '
+            const fs = require("fs"), p = "services/kernel/package.json";
+            const j = JSON.parse(fs.readFileSync(p, "utf8"));
+            console.log(`${j.version} -> ${process.env.BUILD_VERSION}`);
+            j.version = process.env.BUILD_VERSION;
+            fs.writeFileSync(p, JSON.stringify(j, null, 2) + "\n");
+          '
+
+      - name: Install npm deps
+        shell: bash
+        run: |
+          # better-sqlite3 13 ships a prebuilt win32-x64 binary and loads it,
+          # but npm still runs node-gyp on it because the package carries a
+          # binding.gyp, and node-gyp finds no Visual Studio it knows on this
+          # image. So install without scripts, then run the scripts of exactly
+          # the packages the lockfile says have one (better-sqlite3 is not
+          # among them). The kernel itself uses bun:sqlite.
+          npm ci --no-audit --no-fund --ignore-scripts --prefix services/kernel
+          (cd services/kernel && npm rebuild --foreground-scripts $(node -e '
+            const l = require("./package-lock.json");
+            const names = Object.entries(l.packages)
+              .filter(([k, v]) => k && v.hasInstallScript)
+              .map(([k]) => k.split("node_modules/").pop());
+            console.log([...new Set(names)].join(" "));
+          '))
+          (cd services/dashboard && npm ci --no-audit --no-fund && npm run build)
+
+      - name: Build kernel
+        run: (cd services/kernel && npm run build)
+
+      - name: Locate the VC++ runtime to bundle
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $redist = Get-ChildItem "$vs\VC\Redist\MSVC" -Directory |
+            Where-Object { Test-Path (Join-Path $_.FullName "x64\Microsoft.VC143.CRT\vcruntime140.dll") } |
+            Sort-Object Name -Descending | Select-Object -First 1
+          if (-not $redist) { Write-Host "::error::no VC143 CRT redist under $vs\VC\Redist\MSVC"; exit 1 }
+          "VCRUNTIME_DIR=$($redist.FullName)\x64" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Build portable zip
+        shell: bash
+        run: PLATFORM=win-x64 packaging/windows/build-zip.sh
+
+      - name: Install WiX
+        run: |
+          choco install wixtoolset --no-progress --yes
+          echo "C:\Program Files (x86)\WiX Toolset v3.14\bin" >> $env:GITHUB_PATH
+
+      - name: Build MSI
+        shell: bash
+        run: PLATFORM=win-x64 packaging/windows/build-msi.sh
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: win-x64-${{ matrix.role }}
+          path: |
+            packaging/out/kernl-*-windows-x64-portable.zip
+            packaging/out/kernl-*-windows-x64-setup.msi
+          retention-days: 3
+
+  # ── Press the button, per scenario and package ──────────────────────────────
+  rehearse:
+    needs: build
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [msi, zip]
+        scenario: [refusal, upgrade]
+    steps:
+      - uses: actions/checkout@v5
+      # Runs fake-github.ts. The kernel under test uses the bun.exe inside its
+      # own install, not this one.
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.2 }
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: win-x64-release
+          path: C:\rehearsal\release
+
+      - uses: actions/download-artifact@v8
+        if: matrix.scenario == 'upgrade'
+        with:
+          name: win-x64-next
+          path: C:\rehearsal\next
+
+      # Before the hosts file is touched: this is the real GitHub.
+      - name: Download the published ${{ env.FROM }} ${{ matrix.kind }}
+        if: matrix.scenario == 'refusal'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$FROM" -R "$GITHUB_REPOSITORY" \
+            -p "kernl-*-windows-x64*.${{ matrix.kind }}" -D /c/rehearsal/baseline
+          ls -la /c/rehearsal/baseline /c/rehearsal/release
+
+      - name: Press update (${{ matrix.scenario }}, ${{ matrix.kind }})
+        shell: pwsh
+        run: |
+          if ("${{ matrix.scenario }}" -eq "refusal") {
+            $baseline = (Get-ChildItem C:\rehearsal\baseline\*.${{ matrix.kind }} | Select-Object -First 1).FullName
+            $from = $env:FROM.TrimStart("v"); $to = $env:VERSION; $offered = "C:\rehearsal\release"
+            $extra = @{ ExpectRefusal = $true }
+          } else {
+            $baseline = (Get-ChildItem C:\rehearsal\release\*.${{ matrix.kind }} | Select-Object -First 1).FullName
+            $from = $env:VERSION; $to = $env:NEXT; $offered = "C:\rehearsal\next"
+            $extra = @{}
+          }
+          & "$env:GITHUB_WORKSPACE\scripts\update-rehearsal\windows.ps1" `
+            -Kind ${{ matrix.kind }} `
+            -Baseline $baseline `
+            -FromVersion $from `
+            -Version $to `
+            -CandidateDir $offered `
+            -Work C:\rehearsal\work @extra
+          exit $LASTEXITCODE
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: rehearsal-evidence-${{ matrix.scenario }}-${{ matrix.kind }}
+          path: C:\rehearsal\work\evidence
+          retention-days: 14

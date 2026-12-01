@@ -39,9 +39,9 @@ describe("assetSpecFor", () => {
     // Not interchangeable: the zip is a directory to swap, the MSI is an
     // upgrade the operating system performs.
     expect(assetSpecFor("1.2.0", "windows-dir", "x64")?.expected)
-      .toBe("kernl-1.2.0-windows-x64.zip");
+      .toBe("kernl-1.2.0-windows-x64-portable.zip");
     expect(assetSpecFor("1.2.0", "windows-msi", "x64")?.expected)
-      .toBe("kernl-1.2.0-windows-x64.msi");
+      .toBe("kernl-1.2.0-windows-x64-setup.msi");
   });
 
   it("takes a portable Linux tarball", () => {
@@ -54,18 +54,21 @@ describe("assetSpecFor", () => {
     // ones as `kernl-*`, both deliberately. Matching is what keeps this code
     // from having to care which is which.
     const zip = assetSpecFor("0.3.0", "windows-dir", "x64")!;
-    expect(zip.pattern.test("kernl-0.3.0-windows-x64.zip")).toBe(true);
-    expect(zip.pattern.test("Kernl-0.3.0-windows-x64.zip")).toBe(true);
+    expect(zip.pattern.test("kernl-0.3.0-windows-x64-portable.zip")).toBe(true);
+    expect(zip.pattern.test("Kernl-0.3.0-windows-x64-portable.zip")).toBe(true);
   });
 
   it("does not match a neighbouring asset", () => {
     const zip = assetSpecFor("0.3.0", "windows-dir", "x64")!;
-    expect(zip.pattern.test("kernl-0.3.0-windows-x64.msi")).toBe(false);
+    expect(zip.pattern.test("kernl-0.3.0-windows-x64-setup.msi")).toBe(false);
     const msi = assetSpecFor("0.3.0", "windows-msi", "x64")!;
-    expect(msi.pattern.test("kernl-0.3.0-windows-x64.zip")).toBe(false);
+    expect(msi.pattern.test("kernl-0.3.0-windows-x64-portable.zip")).toBe(false);
+    // The names the 0.5.2 updater looks for are never taken (see release.yml).
+    expect(zip.pattern.test("kernl-0.3.0-windows-x64.zip")).toBe(false);
+    expect(msi.pattern.test("kernl-0.3.0-windows-x64.msi")).toBe(false);
     // A different version is a different asset, and the version is regex-escaped
     // so the dots cannot match anything else.
-    expect(zip.pattern.test("kernl-0e3e0-windows-x64.zip")).toBe(false);
+    expect(zip.pattern.test("kernl-0e3e0-windows-x64-portable.zip")).toBe(false);
   });
 
   it("has nothing to offer a package install or an unrecognised one", () => {
