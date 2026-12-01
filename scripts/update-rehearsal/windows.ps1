@@ -44,6 +44,9 @@ $DataDir = Join-Path $env:LOCALAPPDATA "Kernl"
 $ConfigDir = Join-Path $env:APPDATA "Kernl"
 $KernlLog = Join-Path $Evidence "kernl-start.log"
 $failed = $null
+$watch = $null
+$server = $null
+$InstallDir = $null
 
 function Step([string]$t) { Write-Host ""; Write-Host "==> $t" }
 function Fail([string]$m) { throw $m }
@@ -161,6 +164,35 @@ try {
     Fail "the installed bun.exe does not trust the rehearsal CA ($probe); the rehearsal cannot reach the updater"
   }
 
+  # ── Does a detached child outlive the installed runtime? ─────────────────
+  # The updater hands off to a helper started exactly like this
+  # (install.ts startDetached: ComSpec /d /c <script>, detached, stdio ignored,
+  # unref) and then exits. If the runtime takes its children down with it, no
+  # update can finish. Asked here in isolation, so the answer does not depend
+  # on the rest of the run.
+  Step "Detached-child probe with the installed bun.exe"
+  $probeDir = Join-Path $Work "probe"
+  New-Item -ItemType Directory -Force -Path $probeDir | Out-Null
+  $marker = Join-Path $probeDir "survived.txt"
+  Set-Content -Path (Join-Path $probeDir "child.cmd") -Encoding ascii -Value @(
+    "@echo off",
+    "`"%SystemRoot%\System32\ping.exe`" -n 8 127.0.0.1 >nul",
+    "echo survived> `"$marker`"")
+  Set-Content -Path (Join-Path $probeDir "parent.mjs") -Encoding ascii -Value @(
+    'import { spawn } from "node:child_process";',
+    'const c = spawn(process.env.ComSpec ?? "cmd.exe", ["/d", "/c", process.argv[2]], { detached: true, stdio: "ignore", windowsHide: true });',
+    'c.once("error", (e) => { console.log("spawn failed: " + e.message); process.exit(1); });',
+    'c.once("spawn", () => { c.unref(); console.log("child pid " + c.pid); setTimeout(() => process.exit(0), 1000); });')
+  & "$InstallDir\bun.exe" (Join-Path $probeDir "parent.mjs") (Join-Path $probeDir "child.cmd") 2>&1 | ForEach-Object { Write-Host "  parent: $_" }
+  Start-Sleep -Seconds 15
+  if (Test-Path $marker) {
+    Write-Host "PROBE: the detached child outlived bun.exe"
+    "survived" | Set-Content (Join-Path $Evidence "probe-detached.txt")
+  } else {
+    Write-Host "::warning::PROBE: the detached child died with bun.exe: the runtime takes its children down when it exits"
+    "killed" | Set-Content (Join-Path $Evidence "probe-detached.txt")
+  }
+
   # ── 3. Kernl, started the way the shortcut starts it ──────────────────────
   Step "Point the installed Kernl at the fake release and start it"
   New-Item -ItemType Directory -Force -Path $ConfigDir | Out-Null
@@ -193,6 +225,22 @@ try {
 
   # ── 5. The button ─────────────────────────────────────────────────────────
   Step "Press the update button"
+  # Who is running, every 2 s for 4 minutes from here: shows whether the
+  # helper started, outlived the kernel, ran msiexec or the swap, and relaunched.
+  $procLog = Join-Path $Evidence "processes.log"
+  $watch = Start-Job -ArgumentList $procLog -ScriptBlock {
+    param($out)
+    $names = "bun.exe", "cmd.exe", "powershell.exe", "pwsh.exe", "msiexec.exe", "tasklist.exe", "ping.exe", "robocopy.exe", "curl.exe", "mtw-server.exe"
+    foreach ($i in 1..120) {
+      $stamp = (Get-Date).ToString("HH:mm:ss")
+      Get-CimInstance Win32_Process | Where-Object { $names -contains $_.Name } | ForEach-Object {
+        $cl = "$($_.CommandLine)"; if ($cl.Length -gt 220) { $cl = $cl.Substring(0, 220) }
+        "$stamp pid=$($_.ProcessId) ppid=$($_.ParentProcessId) $($_.Name) $cl"
+      } | Add-Content -Path $out
+      "$stamp ----" | Add-Content -Path $out
+      Start-Sleep -Seconds 2
+    }
+  }
   $t0 = Get-Date
   $apply = Invoke-WebRequest -Method Post -Uri "http://127.0.0.1:$Port/api/update/apply" -UseBasicParsing `
     -Headers @{ Authorization = "Bearer $(Get-Token)" } -TimeoutSec 1200 -SkipHttpErrorCheck
@@ -204,7 +252,7 @@ try {
   Step "Wait for v$Version to answer"
   $sawDown = $false
   $upAs = $null
-  $deadline = (Get-Date).AddMinutes(20)
+  $deadline = (Get-Date).AddMinutes(10)
   while ((Get-Date) -lt $deadline) {
     if ((Get-Health) -ne 200) { $sawDown = $true }
     elseif ($sawDown) {
@@ -217,7 +265,7 @@ try {
     Start-Sleep -Seconds 3
   }
   if (-not $sawDown) { Fail "the kernel never went down after the 202: the helper did not take over" }
-  if (-not $upAs) { Fail "v$Version did not come up within 20 minutes of the button" }
+  if (-not $upAs) { Fail "v$Version did not come up within 10 minutes of the button" }
   $secs = [int]((Get-Date) - $t0).TotalSeconds
   Write-Host "v$Version answered $secs s after the button"
   Get-UpdateStatus -Fresh | ConvertTo-Json -Depth 6 | Tee-Object -FilePath (Join-Path $Evidence "status-after.json")
@@ -262,12 +310,22 @@ try {
   }
   Get-ChildItem (Join-Path $DataDir "data") -Filter "update*" -ErrorAction SilentlyContinue |
     Copy-Item -Destination $Evidence -Force -ErrorAction SilentlyContinue
-  # The helper and its log live in a staging folder under TEMP or next to the install.
+  if ($watch) { Stop-Job $watch -ErrorAction SilentlyContinue; Remove-Job $watch -Force -ErrorAction SilentlyContinue }
+  # What the install looks like now, whichever way the run ended.
+  if ($InstallDir) {
+    Get-ChildItem -Force (Split-Path $InstallDir) -ErrorAction SilentlyContinue | Format-Table Mode, Name, LastWriteTime -AutoSize |
+      Out-String | Set-Content (Join-Path $Evidence "install-parent-final.txt")
+    Get-ItemProperty "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*", "HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*" -ErrorAction SilentlyContinue |
+      Where-Object { $_.DisplayName -like "Kernl*" } | Select-Object DisplayName, DisplayVersion, PSChildName |
+      Format-Table -AutoSize | Out-String | Set-Content (Join-Path $Evidence "installed-products-final.txt")
+  }
+  # The helper and its log live in a staging folder under TEMP or next to the
+  # install; the one next to the install starts with a dot.
   $staging = Join-Path $Evidence "staging"
   New-Item -ItemType Directory -Force -Path $staging | Out-Null
   foreach ($root in @($env:TEMP, (Split-Path $InstallDir -ErrorAction SilentlyContinue))) {
     if (-not $root -or -not (Test-Path $root)) { continue }
-    Get-ChildItem $root -Directory -Filter "kernl-update*" -ErrorAction SilentlyContinue | ForEach-Object {
+    Get-ChildItem $root -Directory -Force -Filter "*kernl-update*" -ErrorAction SilentlyContinue | ForEach-Object {
       Get-ChildItem $_.FullName -Recurse -Include *.log, *.ps1, *.cmd, *.json, *.txt -ErrorAction SilentlyContinue |
         Where-Object { $_.Length -lt 5MB } |
         Copy-Item -Destination $staging -Force -ErrorAction SilentlyContinue
