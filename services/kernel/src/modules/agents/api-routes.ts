@@ -533,16 +533,19 @@ export function registerAgentRoutes(
     const flow = query.get("flow") ?? "";
     const weeks = Math.min(52, Math.max(4, Number(query.get("weeks")) || 16));
     const since = new Date(Date.now() - weeks * 7 * 86_400_000).toISOString();
-    let lib = null;
-    let teaching = null;
-    if (graph?.available) {
-      try { lib = await graph.learningLibrary(flow); } catch (err) {
-        log.debug(`Learning overview (library) failed: ${err instanceof Error ? err.message : String(err)}`);
-      }
-      try { teaching = await graph.learningTeaching(flow); } catch (err) {
-        log.debug(`Learning overview (teaching) failed: ${err instanceof Error ? err.message : String(err)}`);
-      }
-    }
+    // The two graph reads are independent: run them side by side.
+    const [lib, teaching] = graph?.available
+      ? await Promise.all([
+          graph.learningLibrary(flow).catch((err) => {
+            log.debug(`Learning overview (library) failed: ${err instanceof Error ? err.message : String(err)}`);
+            return null;
+          }),
+          graph.learningTeaching(flow).catch((err) => {
+            log.debug(`Learning overview (teaching) failed: ${err instanceof Error ? err.message : String(err)}`);
+            return null;
+          }),
+        ])
+      : [null, null];
     const ids = lib ? lib.agents.flatMap((a) => a.books.map((b) => b.id)) : [];
     return {
       graph: !!lib,

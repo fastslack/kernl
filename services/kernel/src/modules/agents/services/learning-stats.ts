@@ -58,11 +58,15 @@ export function runOutcomes(db: SqliteDb, ids: string[]): RunOutcome[] {
     const chunk = ids.slice(i, i + 500);
     const marks = chunk.map(() => "?").join(",");
     try {
+      // agent_feedback has no index on run_id: a per-run subquery scanned the whole
+      // table once per run. Averaging the chunk's grades once and joining is linear.
       out.push(...(db.prepare(
-        `SELECT r.id, r.created_at, r.status,
-                (SELECT AVG(f.rating) FROM agent_feedback f WHERE f.run_id = r.id) AS rating
-           FROM agent_runs r WHERE r.id IN (${marks})`,
-      ).all(...chunk) as RunOutcome[]));
+        `SELECT r.id, r.created_at, r.status, f.rating
+           FROM agent_runs r
+           LEFT JOIN (SELECT run_id, AVG(rating) AS rating FROM agent_feedback
+                       WHERE run_id IN (${marks}) GROUP BY run_id) f ON f.run_id = r.id
+          WHERE r.id IN (${marks})`,
+      ).all(...chunk, ...chunk) as RunOutcome[]));
     } catch { /* a missing table reads as no runs */ }
   }
   return out;
@@ -73,17 +77,34 @@ export interface QualityWeek { week: string; runs: number; ok: number; graded: n
 
 /** Finished runs per week since `sinceIso`, of one office's agents or of all. */
 export function qualityByWeek(db: SqliteDb, flowId: string, sinceIso: string): QualityWeek[] {
-  let rows: RunOutcome[] = [];
+  // Tens of thousands of runs a week: SQLite sums them per day (the grades averaged
+  // once per run, joined — agent_feedback has no run_id index), and the days fold
+  // into weeks here.
+  let days: Array<{ day: string; runs: number; ok: number; graded: number; total: number | null }> = [];
   try {
-    rows = db.prepare(
-      `SELECT r.id, r.created_at, r.status,
-              (SELECT AVG(f.rating) FROM agent_feedback f WHERE f.run_id = r.id) AS rating
-         FROM agent_runs r JOIN agents a ON a.id = r.agent_id
+    days = db.prepare(
+      `SELECT substr(r.created_at, 1, 10) AS day, COUNT(*) AS runs,
+              SUM(CASE WHEN r.status = 'completed' THEN 1 ELSE 0 END) AS ok,
+              COUNT(f.rating) AS graded, SUM(f.rating) AS total
+         FROM agent_runs r
+         JOIN agents a ON a.id = r.agent_id
+         LEFT JOIN (SELECT run_id, AVG(rating) AS rating FROM agent_feedback GROUP BY run_id) f ON f.run_id = r.id
         WHERE r.created_at >= ? AND r.status IN ('completed', 'failed')
-          AND (? = '' OR a.flow_id = ?)`,
-    ).all(sinceIso, flowId, flowId) as RunOutcome[];
+          AND (? = '' OR a.flow_id = ?)
+        GROUP BY day`,
+    ).all(sinceIso, flowId, flowId) as typeof days;
   } catch { return []; }
-  return weeklySides(rows, []).map(({ week, with: s }) => ({ week, ...s }));
+  const weeks = new Map<string, { runs: number; ok: number; graded: number; total: number }>();
+  for (const d of days) {
+    const wk = weekOf(`${d.day}T12:00:00Z`);
+    if (!wk) continue;
+    const w = weeks.get(wk) ?? { runs: 0, ok: 0, graded: 0, total: 0 };
+    w.runs += d.runs; w.ok += d.ok; w.graded += d.graded; w.total += d.total ?? 0;
+    weeks.set(wk, w);
+  }
+  return [...weeks.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([week, w]) => ({ week, runs: w.runs, ok: w.ok, graded: w.graded, score: w.graded ? w.total / w.graded : null }));
 }
 
 /**
