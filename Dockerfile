@@ -1,5 +1,5 @@
 # ── Stage 1: Build dashboard (SvelteKit) ──────────────
-FROM oven/bun:1.2 AS dashboard-build
+FROM oven/bun:1.4.5 AS dashboard-build
 
 WORKDIR /build/dashboard
 COPY services/dashboard/package.json services/dashboard/package-lock.json* ./
@@ -38,7 +38,7 @@ RUN set -eu; \
     [ "$found" -gt 0 ]
 
 # ── Stage 2: Build kernel (TypeScript → single bundle) ─
-FROM oven/bun:1.2 AS kernel-build
+FROM oven/bun:1.4.5 AS kernel-build
 
 # better-sqlite3 needs native build tools (even though runtime uses bun:sqlite)
 RUN apt-get update && apt-get install -y python3 make g++ && rm -rf /var/lib/apt/lists/*
@@ -64,7 +64,7 @@ RUN bun build bin/mcp-server.ts --outdir dist --target bun \
 COPY services/kernel/src/modules/dashboard/static dist/modules/dashboard/static/
 
 # ── Stage 3: Production image ─────────────────────────
-FROM oven/bun:1.2-slim
+FROM oven/bun:1.4.5-slim
 
 LABEL org.opencontainers.image.title="Kernl"
 LABEL org.opencontainers.image.description="Personal Life Management Server"

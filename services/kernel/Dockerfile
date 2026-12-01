@@ -1,5 +1,5 @@
 # ── Build: TypeScript → single bundle ─────────────────
-FROM oven/bun:1.2 AS build
+FROM oven/bun:1.4.5 AS build
 
 # better-sqlite3 needs native build tools
 RUN apt-get update && apt-get install -y python3 make g++ curl ca-certificates && rm -rf /var/lib/apt/lists/*
@@ -99,10 +99,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # in a way that upgrading the base image is not: they are header-only, the
 # loader stays bookworm's, and the glibc the binary links against stays 2.36.
 #
-# That last part is the constraint that rules out the obvious fix. The runtime
-# below is oven/bun:1.2-slim, which is bookworm — build this stage on Ubuntu
-# 24.04 to get newer headers and the resulting binary demands glibc 2.39 and
-# will not start.
+# That last part is the constraint that rules out the obvious fix: the binary
+# must not need a newer glibc than the runtime below has. That runtime is
+# oven/bun:1.4.5-slim, Debian trixie (glibc 2.41), so a bookworm build (2.36)
+# runs there. It used to be oven/bun:1.2-slim, bookworm itself: building this
+# stage on Ubuntu 24.04 then produced a binary that demanded glibc 2.39 and
+# would not start. Keep this stage no newer than the runtime.
 ARG VULKAN_SDK_REF=v1.4.313
 RUN git clone --depth 1 --branch ${VULKAN_SDK_REF} \
       https://github.com/KhronosGroup/Vulkan-Headers /vh \
@@ -133,9 +135,10 @@ RUN git clone --depth 1 --branch ${VULKAN_SDK_REF} \
     && cmake --install /vl/build
 # CUDA toolkit from NVIDIA's own debian12 repo rather than an nvidia/cuda
 # base image. The base images are Ubuntu, and swapping to one would move the
-# builder's glibc away from the bookworm runtime's 2.36 — the same trap that
-# rules out ubuntu-24.04 for the Vulkan headers above. Staying on bookworm and
-# adding the toolkit keeps every binary linked against one glibc.
+# builder's glibc past what the runtime has — the same trap that rules out
+# ubuntu-24.04 for the Vulkan headers above. Staying on bookworm and adding
+# the toolkit keeps every binary linked against glibc 2.36, older than the
+# trixie runtime's 2.41.
 RUN if [ "$WHISPER_CUDA" = "ON" ]; then \
       curl -fsSL -o /tmp/cuda-keyring.deb \
         https://developer.download.nvidia.com/compute/cuda/repos/debian12/x86_64/cuda-keyring_1.1-1_all.deb \
@@ -194,7 +197,7 @@ RUN mkdir -p /opt/whisper \
     && ls -la /opt/whisper
 
 # ── Production ────────────────────────────────────────
-FROM oven/bun:1.2-slim
+FROM oven/bun:1.4.5-slim
 
 LABEL org.opencontainers.image.title="Kernl API"
 LABEL org.opencontainers.image.description="Personal Life Management Server — API + MCP"

@@ -86,8 +86,11 @@ fi
 
 # ── 2) Vendor Bun for the target platform ───────────────────────────
 # Linux-x64 host can use system bun directly; cross-platform needs a
-# download from GitHub releases. We pin to "latest" so each release pulls
-# the freshest runtime.
+# download from GitHub releases. The version is pinned, the same one CI and
+# the Docker images run: "latest" meant a release shipped whatever bun was
+# newest that day, untested. Relate's client (koffi 3) crashes bun < 1.4.0
+# outright (`panic: napi_reference_unref`), so never go below that.
+BUN_VERSION="${BUN_VERSION:-1.4.5}"
 if [ "$PLATFORM" = "linux-x64" ] && command -v bun &>/dev/null && [ "$(uname -m)" = "x86_64" ]; then
   echo "▶ vendoring system bun ($(bun --version))"
   cp "$(command -v bun)" "$SRC_TREE/bin/$BUN_EXE"
@@ -95,7 +98,7 @@ else
   echo "▶ downloading bun ($PLATFORM)"
   TMP_BUN="$(mktemp -d)"
   curl -fsSL -o "$TMP_BUN/bun.zip" \
-    "https://github.com/oven-sh/bun/releases/latest/download/$BUN_ASSET"
+    "https://github.com/oven-sh/bun/releases/download/bun-v${BUN_VERSION}/$BUN_ASSET"
   ( cd "$TMP_BUN" && unzip -q bun.zip )
   # Releases unpack to bun-<platform>/<exe> ; find and copy.
   EXTRACTED="$(find "$TMP_BUN" -name "$BUN_EXE" -type f | head -1)"
