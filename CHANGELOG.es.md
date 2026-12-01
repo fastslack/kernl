@@ -150,6 +150,12 @@ y el proyecto sigue [Versionado Semántico](https://semver.org/spec/v2.0.0.html)
   memoria tarda alrededor de un 20 % menos) y ahora admite propiedades
   vectoriales, los procedimientos de escritura de APOC y un tiempo límite por
   consulta. Los grafos guardados por versiones anteriores abren tal cual.
+- **El lector RSS muestra solo el artículo** cuando un post llega sin su
+  texto: deja afuera las listas, las filas de autor y los avisos para
+  compartir que lo rodean. Si esa lectura no coincide con el texto de la
+  página, el lector se queda con la anterior.
+- **Revisar el mail con su oficina apagada ofrece encenderla** y revisar en un
+  clic.
 
 ### Corregido
 
@@ -197,6 +203,7 @@ y el proyecto sigue [Versionado Semántico](https://semver.org/spec/v2.0.0.html)
   reiniciar nunca terminaba, y no volvía a levantar nada. Ahora espera con
   PowerShell, y si esa comprobación no puede correr se da por vencido sin
   tocar la instalación.
+- **Mail muestra un solo buscador**, no dos.
 
 ### Seguridad
 

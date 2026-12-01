@@ -138,6 +138,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   audit takes about 20% less) and it now supports vector properties, APOC
   write procedures and a time limit per query. Graphs saved by earlier
   versions open as they are.
+- **The RSS reader shows just the article** when a post comes without its
+  text: the lists, author rows and sharing prompts around it are left out. When
+  that reading does not match the page's own text, the reader keeps the
+  previous one.
+- **Checking mail while its office is switched off offers to switch it on**
+  and check in one click.
 
 ### Fixed
 
@@ -180,6 +186,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   restarting never finished, so nothing came back up. It now waits through
   PowerShell, and if that check cannot run it gives up without touching the
   install.
+- **Mail shows one search box**, not two.
 
 ### Security
 
