@@ -39,8 +39,12 @@ import { parseHTML } from "linkedom";
 
 // defuddle ships a UMD bundle whose module.exports is the class itself, while its
 // types declare it as the default export: under Node16 resolution TypeScript sees
-// the namespace. Take whichever the bundler handed over.
-const Defuddle = ((DefuddleModule as unknown as { default?: unknown }).default ?? DefuddleModule) as typeof DefuddleModule.default;
+// the namespace. Take whichever the bundler handed over, at call time: read once
+// at load, a test that swaps the module after another file already imported
+// this one would still get the original class.
+function defuddleClass(): typeof DefuddleModule.default {
+  return ((DefuddleModule as unknown as { default?: unknown }).default ?? DefuddleModule) as typeof DefuddleModule.default;
+}
 
 /** Blocks that are never article text, removed with their contents. */
 const FURNITURE = [
@@ -307,6 +311,7 @@ export async function extractArticleBest(pageHtml: string, baseUrl = ""): Promis
   const own = extractArticle(pageHtml, baseUrl);
   let content = "";
   try {
+    const Defuddle = defuddleClass();
     content = new Defuddle(linkedomDocument(pageHtml, baseUrl), { url: baseUrl || undefined, useAsync: false }).parse().content ?? "";
   } catch {
     return own;
