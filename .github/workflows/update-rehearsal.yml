@@ -25,6 +25,10 @@ on:
   # on the default branch, and this one has to run before it gets there.
   push:
     branches: ["update-rehearsal/**"]
+    # The helper probe has its own workflow (update-helper-probe.yml).
+    paths-ignore:
+      - "scripts/update-rehearsal/helper-wait-probe.ps1"
+      - ".github/workflows/update-helper-probe.yml"
   workflow_dispatch:
     inputs:
       version:
