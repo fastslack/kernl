@@ -46,8 +46,25 @@ const V030_ASSETS: readonly string[] = [
 const MUST_RESOLVE: { kind: InstallKind; arch: string; expect: string }[] = [
   { kind: "macos-app", arch: "arm64", expect: "Kernl-0.3.0-arm64-macos.tar.gz" },
   { kind: "macos-app", arch: "x64", expect: "Kernl-0.3.0-x64-macos.tar.gz" },
-  { kind: "windows-dir", arch: "x64", expect: "kernl-0.3.0-windows-x64.zip" },
-  { kind: "windows-msi", arch: "x64", expect: "kernl-0.3.0-windows-x64.msi" },
+ ];
+
+/**
+ * Windows assets as release.yml names them since 0.6.0. The 0.5.2 updater
+ * looked for `kernl-<v>-windows-x64.msi` / `.zip` and its helper hung before
+ * installing anything, so the names changed on purpose: with no asset by the
+ * old name, 0.5.2 refuses the update before it exits.
+ */
+const WINDOWS_NOW: readonly string[] = [
+  "kernl-0.3.0-windows-x64-setup.msi",
+  "kernl-0.3.0-windows-x64-portable.zip",
+];
+const RELEASE_NOW: readonly string[] = [
+  ...V030_ASSETS.filter((a) => !a.includes("windows")),
+  ...WINDOWS_NOW,
+];
+const WINDOWS_MUST_RESOLVE: { kind: InstallKind; arch: string; expect: string }[] = [
+  { kind: "windows-dir", arch: "x64", expect: "kernl-0.3.0-windows-x64-portable.zip" },
+  { kind: "windows-msi", arch: "x64", expect: "kernl-0.3.0-windows-x64-setup.msi" },
 ];
 
 function matches(kind: InstallKind, arch: string, assets: readonly string[]): string[] {
@@ -65,9 +82,21 @@ describe("the updater against a real release", () => {
     });
   }
 
+  for (const c of WINDOWS_MUST_RESOLVE) {
+    it(`${c.kind}/${c.arch} resolves to exactly ${c.expect} on a release named as now`, () => {
+      expect(matches(c.kind, c.arch, RELEASE_NOW)).toEqual([c.expect]);
+    });
+  }
+
+  it("never takes a Windows asset under the name the 0.5.2 updater looks for", () => {
+    // Publishing that name again would let 0.5.2 run its broken helper.
+    expect(matches("windows-dir", "x64", V030_ASSETS)).toEqual([]);
+    expect(matches("windows-msi", "x64", V030_ASSETS)).toEqual([]);
+  });
+
   it("never mistakes the installer for the archive, or either for a package", () => {
-    const zip = matches("windows-dir", "x64", V030_ASSETS);
-    const msi = matches("windows-msi", "x64", V030_ASSETS);
+    const zip = matches("windows-dir", "x64", RELEASE_NOW);
+    const msi = matches("windows-msi", "x64", RELEASE_NOW);
     expect(zip).not.toEqual(msi);
     for (const m of [...zip, ...msi]) {
       expect(m).not.toMatch(/\.(rpm|deb)$/);

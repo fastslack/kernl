@@ -72,11 +72,11 @@ PLATFORM=darwin-x64   packaging/macos/build-app.sh
 
 # Windows portable .zip (any host)
 PLATFORM=win-x64 packaging/windows/build-zip.sh
-# → packaging/out/kernl-*-windows-x64.zip  (~105 MB, 350 MB extracted)
+# → packaging/out/kernl-*-windows-x64-portable.zip  (~105 MB, 350 MB extracted)
 
 # Windows MSI (Windows host with WiX 3.x on PATH)
 PLATFORM=win-x64 packaging/windows/build-msi.sh
-# → packaging/out/kernl-*-windows-x64.msi
+# → packaging/out/kernl-*-windows-x64-setup.msi
 ```
 
 ## Per-user install paths (after install/extract)

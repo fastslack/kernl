@@ -3,7 +3,7 @@
 #
 # Usage:  PLATFORM=win-x64 packaging/windows/build-zip.sh
 #
-# Output: ./Kernl-<version>-windows-x64.zip
+# Output: ./kernl-<version>-windows-x64-portable.zip
 #
 # This produces a "portable" install — user extracts the zip anywhere
 # (USB, Desktop, Program Files), double-clicks `start.bat`, and the
@@ -21,7 +21,7 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 # shellcheck source=../stage-payload.sh
 PLATFORM="win-x64" source "$SCRIPT_DIR/../stage-payload.sh"
 
-ZIP_OUT="$REPO_ROOT/packaging/out/${NAME}-${VERSION}-windows-x64.zip"
+ZIP_OUT="$REPO_ROOT/packaging/out/${NAME}-${VERSION}-windows-x64-portable.zip"
 mkdir -p "$REPO_ROOT/packaging/out"
 PKG_DIR="$STAGE_DIR/${NAME}-${VERSION}-windows-x64"
 

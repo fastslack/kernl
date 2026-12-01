@@ -238,6 +238,15 @@ ${cleanup}`;
  *
  * The sleep is `ping`, NOT `timeout`: this script is spawned with its stdio
  * ignored, and `timeout` refuses to run at all when stdin is redirected.
+ *
+ * The wait asks PowerShell, NOT `tasklist | find`. Started detached, as
+ * install.ts starts this script, tasklist prints nothing: piped into find it
+ * hung on the first try (0.5.2 sat there forever with Kernl closed), and
+ * written to a file it read as "already gone" while the kernel still ran.
+ * Measured on a Windows runner by scripts/update-rehearsal/helper-wait-probe.ps1.
+ * Exit 0 means gone; anything else, PowerShell failing to start included,
+ * counts as still running, so a broken check ends in kernel-did-not-exit
+ * instead of a swap under a live kernel.
  */
 function windowsPreamble(a: HelperArgs, next: string): string {
   return `@echo off
@@ -250,8 +259,8 @@ REM Wait for the kernel to exit first. Bounded, so a process that never dies
 REM leaves the install untouched instead of hanging.
 set /a tries=0
 :wait
-"%SYS%\\tasklist.exe" /FI "PID eq ${a.pid}" 2>nul | "%SYS%\\find.exe" "${a.pid}" >nul
-if errorlevel 1 goto ${next}
+"%SYS%\\WindowsPowerShell\\v1.0\\powershell.exe" -NoProfile -NonInteractive -Command "if (Get-Process -Id ${a.pid} -ErrorAction SilentlyContinue) { exit 1 } else { exit 0 }" <nul >nul 2>&1
+if not errorlevel 1 goto ${next}
 set /a tries+=1
 if %tries% GEQ ${WAIT_SECONDS} goto wait_gave_up
 "%SYS%\\ping.exe" -n 2 127.0.0.1 >nul
