@@ -3,7 +3,7 @@
   "id": "com.kernl.ai-suite",
   "slug": "ai-suite",
   "name": "AI Suite",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "type": "suite",
   "built_in": true,
   "description": "Agents overview, 3D flow, evolutions, ranks and workspace.",
@@ -17,7 +17,7 @@
         "label": "AI",
         "icon": "🤖",
         "order": 500,
-        "defaultView": "agents-flow"
+        "defaultView": "ai-overview"
       }
     ],
     "navItems": [
@@ -26,7 +26,7 @@
         "group": "ai",
         "label": "Overview",
         "icon": "🤖",
-        "order": 2
+        "order": 1
       },
       {
         "id": "agents",
@@ -48,7 +48,7 @@
         "group": "ai",
         "label": "3D",
         "icon": "🧊",
-        "order": 1
+        "order": 2
       },
       {
         "id": "autogenesis",
