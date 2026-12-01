@@ -46,16 +46,33 @@ describe("liveEventDetail", () => {
     expect(d!.copyText).toContain(long.trim());
   });
 
-  it("lessons recalled: each one with who learned it and why it was chosen, and its impact card", () => {
+  it("lessons from other agents: a card with each lesson, who learned it and the parts of its score", () => {
     const d = liveEventDetail(ev("learning_recalled", {
       ...base, mode: "vector",
       items: [{ learning_id: "l-1", source_agent_id: "a", source_agent_name: "Ana", learning_type: "avoid",
         content: "[auto] Check the address", confidence: 0.6, score: 0.82, relevance: 0.9, tool_overlap: 2, same_office: true }],
     }));
-    const list = section(d, "list", "Lessons from other agents")!;
-    expect(list.items[0].text).toBe("Check the address");
-    expect(list.items[0].meta).toBe("from Ana · Avoid · score 82% · relevance 90% · 2 shared tools · same office");
-    expect(d!.lessonIds).toEqual(["l-1"]);
+    const card = d!.sections.find((s) => s.kind === "lessons") as Extract<NonNullable<typeof d>["sections"][number], { kind: "lessons" }>;
+    expect(card.mode).toBe("vector");
+    const p = card.items[0];
+    expect(p).toMatchObject({ id: "l-1", agentName: "Ana", type: "avoid", content: "Check the address", toolOverlap: 2, sameOffice: true });
+    expect(p.parts.relevance).toBeCloseTo(0.54);
+    expect(p.parts.confidence).toBeCloseTo(0.15);
+    expect(d!.copyText).toContain("Check the address — from Ana");
+    // Each lesson opens its own "did it help?" from the card: no cards stacked under it.
+    expect(d!.lessonIds).toBeUndefined();
+  });
+
+  it("shared lessons as logged: ids and scores only, the confidence given back by the score", () => {
+    const d = liveEventDetail(ev("shared_learnings_injected", {
+      ...base, mode: "vector", detail: "5 learning(s) from other agents",
+      items: [{ id: "l-2", agent_id: "b", score: 0.732, relevance: 0.676, tool_overlap: 1, same_office: true }],
+    }));
+    const card = d!.sections.find((s) => s.kind === "lessons") as Extract<NonNullable<typeof d>["sections"][number], { kind: "lessons" }>;
+    const p = card.items[0];
+    expect(p).toMatchObject({ id: "l-2", agentId: "b", content: "" });
+    // 0.732 = 0.6·0.676 + 0.25·c + 0.1·1/3 + 0.05 → c ≈ 0.976
+    expect(p.confidence).toBeCloseTo(0.976, 2);
   });
 
   it("lessons reinforced: before and after, whose lesson, and only shared ones get an impact card", () => {

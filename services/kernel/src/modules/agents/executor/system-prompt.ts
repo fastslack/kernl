@@ -309,8 +309,10 @@ export const sharedLearnings: LearningsStep = (ctx) => {
         event_type: "run", event_subtype: "shared_learnings_injected",
         detail: `${items.length} learning(s) from other agents`,
         raw_data: {
-          items: items.map((i) => ({
-            id: i.id, agent_id: i.agentId, score: Number(i.score.toFixed(3)),
+          // The lesson itself rides along, so the run's history can show what was learned and from whom.
+          items: found.filter((f) => items.some((k) => k.id === f.id)).map((i) => ({
+            id: i.id, agent_id: i.agentId, agent_name: i.agentName, type: i.type, content: i.content.slice(0, 600),
+            confidence: Number(i.confidence.toFixed(3)), score: Number(i.score.toFixed(3)),
             relevance: Number(i.relevance.toFixed(3)), tool_overlap: i.toolOverlap, same_office: i.sameOffice,
           })),
           mode: vector ? "vector" : "fulltext",

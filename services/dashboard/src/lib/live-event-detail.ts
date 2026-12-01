@@ -31,7 +31,60 @@ export type DetailSection =
   | { kind: 'text'; label: string; body: string; tone?: DetailTone; markdown?: boolean }
   | { kind: 'list'; label: string; items: Array<{ text: string; meta?: string }>; empty?: string }
   | { kind: 'meter'; label: string; value: number; max: number; caption: string; tone: DetailTone }
-  | { kind: 'note'; body: string };
+  | { kind: 'note'; body: string }
+  | { kind: 'lessons'; mode: string; items: LessonPick[] };
+
+/**
+ * A lesson another agent learned, picked for this run's prompt, with the four
+ * parts of the score that picked it (experience-graph scoreSharedLearning):
+ * 60% how close it is to the goal, 25% its confidence, 10% the tools shared
+ * with the run that taught it, 5% being in the same office.
+ */
+export interface LessonPick {
+  id: string;
+  agentId: string;
+  agentName: string;
+  type: string;
+  /** Empty when the event predates carrying it: the view looks it up. */
+  content: string;
+  score: number;
+  relevance: number;
+  confidence: number;
+  toolOverlap: number;
+  sameOffice: boolean;
+  /** Each part's share of the score, 0..1 of the whole scale. */
+  parts: { relevance: number; confidence: number; tools: number; office: number };
+}
+
+/** The weights of scoreSharedLearning, kept in step with the kernel. */
+export const SHARE_WEIGHTS = { relevance: 0.6, confidence: 0.25, tools: 0.1, office: 0.05 } as const;
+
+/**
+ * Both shapes of the event — live (`learning_id`, `source_agent_*`,
+ * `learning_type`) and as logged (`id`, `agent_id`, `type`) — as picks. An
+ * older log row carries no confidence: the score gives it back exactly.
+ */
+export function lessonPicks(items: Array<Record<string, unknown>>): LessonPick[] {
+  return items.map((i) => {
+    const relevance = num(i.relevance) ?? 0;
+    const toolOverlap = Math.max(0, Math.round(num(i.tool_overlap) ?? 0));
+    const sameOffice = i.same_office === true;
+    const score = num(i.score) ?? 0;
+    const tools = (SHARE_WEIGHTS.tools * Math.min(toolOverlap, 3)) / 3;
+    const office = sameOffice ? SHARE_WEIGHTS.office : 0;
+    const given = num(i.confidence);
+    const confidence = given ?? Math.max(0, Math.min(1, (score - SHARE_WEIGHTS.relevance * relevance - tools - office) / SHARE_WEIGHTS.confidence));
+    return {
+      id: str(i.learning_id ?? i.id),
+      agentId: str(i.source_agent_id ?? i.agent_id),
+      agentName: str(i.source_agent_name ?? i.agent_name),
+      type: str(i.learning_type ?? i.type).toLowerCase(),
+      content: str(i.content).replace(/^\[auto\]\s*/, ''),
+      score, relevance, confidence, toolOverlap, sameOffice,
+      parts: { relevance: SHARE_WEIGHTS.relevance * relevance, confidence: SHARE_WEIGHTS.confidence * confidence, tools, office },
+    };
+  }).filter((p) => p.id);
+}
 
 export interface LiveEventDetail {
   sections: DetailSection[];
@@ -194,10 +247,17 @@ function build(e: AgentFlowEvent, type: string): DetailSection[] | null {
       ].filter(Boolean) as DetailSection[];
     }
 
+    case 'shared_learnings_injected':
     case 'learning_recalled': {
       const items = Array.isArray(d.items) ? (d.items as Array<Record<string, unknown>>) : [];
       // The agent's own lessons (own: true) come ranked by the goal; the others from the experience graph.
       const own = items.length > 0 && items.every((i) => i.own === true);
+      if (!own && items.length) {
+        return [
+          { kind: 'lessons', mode: str(d.mode) || 'vector', items: lessonPicks(items) },
+          fields([runIdField(d)]),
+        ].filter(Boolean) as DetailSection[];
+      }
       return [
         {
           kind: 'list', label: own ? 'Its own lessons, in the prompt' : 'Lessons from other agents',
@@ -347,6 +407,12 @@ function toText(sections: DetailSection[]): string {
     else if (s.kind === 'text') out.push(`${s.label}:\n${s.body}`);
     else if (s.kind === 'list') out.push(`${s.label}:\n${s.items.length ? s.items.map((i) => `- ${i.text}${i.meta ? ` (${i.meta})` : ''}`).join('\n') : (s.empty ?? '')}`);
     else if (s.kind === 'meter') out.push(`${s.label}: ${s.caption}`);
+    else if (s.kind === 'lessons') {
+      out.push(`Lessons from other agents (${s.items.length}):\n` + s.items.map((p) =>
+        `- ${p.content || p.id}${p.agentName ? ` — from ${p.agentName}` : ''} (affinity ${Math.round(p.score * 100)}%: ` +
+        `goal ${Math.round(p.relevance * 100)}%, confidence ${Math.round(p.confidence * 100)}%, ${p.toolOverlap} shared tools${p.sameOffice ? ', same office' : ''})`,
+      ).join('\n'));
+    }
     else out.push(s.body);
   }
   return out.join('\n\n');
@@ -369,7 +435,8 @@ function lessonIdsOf(d: Record<string, unknown>, type: string): string[] {
   const items = Array.isArray(d.items) ? (d.items as Array<Record<string, unknown>>) : [];
   const ids =
     type === 'learning_created' ? [str(d.learning_id)]
-    : type === 'learning_recalled' ? items.map((i) => str(i.learning_id))
+    // Recalled lessons open their own "did it help?" from the lessons card, one at a time.
+    : type === 'learning_recalled' && items.every((i) => i.own === true) ? items.map((i) => str(i.learning_id))
     : type === 'learning_reinforced' ? items.filter((i) => i.shared).map((i) => str(i.learning_id))
     : [];
   return [...new Set(ids.filter(Boolean))].slice(0, 3);

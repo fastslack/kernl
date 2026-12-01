@@ -9,6 +9,7 @@
   import { formatRunOutput } from '$lib/run-format.js';
   import type { LiveEventDetail, DetailTone } from '$lib/live-event-detail.js';
   import LessonImpact from './LessonImpact.svelte';
+  import SharedLessons from './SharedLessons.svelte';
 
   export let detail: LiveEventDetail;
   /** UUID chips inside rendered markdown open the entity preview. */
@@ -81,6 +82,8 @@
           </div>
         {/each}
       </dl>
+    {:else if s.kind === 'lessons'}
+      <SharedLessons items={s.items} mode={s.mode} />
     {:else if s.kind === 'note'}
       <p class="led-note">
         <svg class="led-note-ico" viewBox="0 0 16 16" aria-hidden="true">
