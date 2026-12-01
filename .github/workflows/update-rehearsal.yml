@@ -74,7 +74,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: oven-sh/setup-bun@v2
-        with: { bun-version: 1.4.2 }
+        with: { bun-version: 1.4.5 }
       - uses: actions/setup-node@v5
         with: { node-version: "${{ env.NODE_VERSION }}" }
 
@@ -104,7 +104,20 @@ jobs:
       - name: Install npm deps
         shell: bash
         run: |
-          npm ci --no-audit --no-fund --prefix services/kernel
+          # better-sqlite3 13 ships a prebuilt win32-x64 binary and loads it,
+          # but npm still runs node-gyp on it because the package carries a
+          # binding.gyp, and node-gyp finds no Visual Studio it knows on this
+          # image. So install without scripts, then run the scripts of exactly
+          # the packages the lockfile says have one (better-sqlite3 is not
+          # among them). The kernel itself uses bun:sqlite.
+          npm ci --no-audit --no-fund --ignore-scripts --prefix services/kernel
+          (cd services/kernel && npm rebuild --foreground-scripts $(node -e '
+            const l = require("./package-lock.json");
+            const names = Object.entries(l.packages)
+              .filter(([k, v]) => k && v.hasInstallScript)
+              .map(([k]) => k.split("node_modules/").pop());
+            console.log([...new Set(names)].join(" "));
+          '))
           (cd services/dashboard && npm ci --no-audit --no-fund && npm run build)
 
       - name: Build kernel
