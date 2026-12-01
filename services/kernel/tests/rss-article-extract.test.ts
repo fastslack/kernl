@@ -8,7 +8,7 @@
  */
 
 import { describe, it, expect } from "bun:test";
-import { extractArticle } from "../assets/extensions/home/rss-reader/_module/article.js";
+import { extractArticle, extractArticleBest } from "../assets/extensions/home/rss-reader/_module/article.js";
 
 const PAGE = `
 <!doctype html>
@@ -136,5 +136,13 @@ describe("extractArticle", () => {
     // The caller uses this to decide not to cache junk.
     const { length } = extractArticle("<html><body><p>Too short.</p></body></html>");
     expect(length).toBeLessThan(200);
+  });
+  it("with defuddle, a whole page still comes back as its article and nothing around it", async () => {
+    const { html, length } = await extractArticleBest(PAGE, "https://huggingface.co/blog/x");
+    expect(html).toContain("An idle GPU is a cost centre with a fan");
+    expect(html).toContain("Utilisation is the whole game");
+    expect(html).not.toContain("Site header that is not the article");
+    expect(html).not.toContain("window.analytics");
+    expect(length).toBeGreaterThan(200);
   });
 });
