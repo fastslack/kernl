@@ -1,7 +1,9 @@
+import { randomBytes } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import { basename } from "node:path";
 import { type SqliteDb, newId, isoNow } from "@kernl/extension-sdk";
-import type { LinkedInAccountRow, LinkedInPostRow } from "./types.js";
+import type { LinkedInAccountRow, LinkedInApp, LinkedInPostRow } from "./types.js";
+import { STATE_TTL_MS, authorizeUrl, checkRedirectUri, readTokenReply, renewAction, type TokenReply } from "./oauth.js";
 
 const LI_API = "https://api.linkedin.com/v2";
 const LI_OAUTH_TOKEN = "https://www.linkedin.com/oauth/v2/accessToken";
@@ -104,42 +106,191 @@ export class LinkedInService {
 
   // ── OAuth ──────────────────────────────────
 
-  /** Refresh access_token if refresh_token is set. */
+  /**
+   * Renew the access token with the account's refresh token (only apps LinkedIn
+   * grants programmatic refresh tokens to have one). The account's own client
+   * credentials win; the connected app's are used otherwise.
+   */
   async refreshToken(accountId: string): Promise<string> {
     const acc = this.getAccount(accountId);
     if (!acc) throw new Error("Account not found");
     if (!acc.refresh_token) {
-      throw new Error("Account has no refresh_token — re-issue OAuth flow and update via kernel_linkedin_set_token");
+      throw new Error("This LinkedIn account has no refresh token: reconnect it in Kernl → LinkedIn");
     }
-
-    const body = new URLSearchParams({
-      grant_type: "refresh_token",
-      refresh_token: acc.refresh_token,
-      client_id: acc.client_id,
-      client_secret: acc.client_secret,
-    });
+    const app = this.getApp();
+    const client_id = acc.client_id || app?.client_id || "";
+    const client_secret = acc.client_secret || app?.client_secret || "";
+    if (!client_id || !client_secret) throw new Error("No LinkedIn app credentials to refresh with: save them in Kernl → LinkedIn");
 
     const res = await this.http(LI_OAUTH_TOKEN, {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body,
+      body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: acc.refresh_token, client_id, client_secret }).toString(),
     });
-    if (!res.ok) {
-      const txt = await res.text();
-      throw new Error(`LinkedIn OAuth refresh failed (${res.status}): ${txt}`);
-    }
-    const data = (await res.json()) as { access_token: string; expires_in: number; refresh_token?: string };
-    const expiresAt = new Date(Date.now() + data.expires_in * 1000).toISOString();
-
+    const data = await readTokenReply(res);
+    const now = Date.now();
     this.db
       .prepare(
         `UPDATE linkedin_accounts
-           SET access_token = ?, refresh_token = COALESCE(?, refresh_token), token_expires_at = ?, updated_at = ?
+           SET access_token = ?, refresh_token = COALESCE(?, refresh_token), token_expires_at = ?,
+               refresh_expires_at = COALESCE(?, refresh_expires_at), warned_expiry = '', updated_at = ?
            WHERE id = ?`,
       )
-      .run(data.access_token, data.refresh_token ?? null, expiresAt, isoNow(), accountId);
-
+      .run(
+        data.access_token,
+        data.refresh_token ?? null,
+        new Date(now + data.expires_in * 1000).toISOString(),
+        data.refresh_token_expires_in ? new Date(now + data.refresh_token_expires_in * 1000).toISOString() : null,
+        isoNow(),
+        accountId,
+      );
     return data.access_token;
+  }
+
+  // ── Connecting through LinkedIn's consent page ──────────────────────────────────
+
+  /** The operator's LinkedIn app, or null before it is saved. */
+  getApp(): LinkedInApp | null {
+    const r = this.db.prepare("SELECT client_id, client_secret, redirect_uri FROM linkedin_app WHERE id = 1").get() as LinkedInApp | undefined;
+    return r && r.client_id ? r : null;
+  }
+
+  /**
+   * Save the app's Client ID, Primary Client Secret and redirect URL. A blank
+   * or masked secret keeps the saved one, so the form can be re-saved.
+   */
+  saveApp(input: { client_id?: string; client_secret?: string; redirect_uri?: string }): LinkedInApp {
+    const saved = this.getApp();
+    const client_id = (input.client_id ?? "").trim();
+    const typed = (input.client_secret ?? "").trim();
+    const client_secret = typed && !/^•+$/.test(typed) ? typed : saved?.client_secret ?? "";
+    if (!client_id) throw new Error("Client ID is empty: copy it from the app's Auth tab in linkedin.com/developers.");
+    if (!client_secret) throw new Error("Primary Client Secret is empty: copy it from the app's Auth tab in linkedin.com/developers.");
+    const redirect_uri = checkRedirectUri(input.redirect_uri ?? "");
+    this.db
+      .prepare(
+        `INSERT INTO linkedin_app (id, client_id, client_secret, redirect_uri, updated_at) VALUES (1, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET client_id = excluded.client_id, client_secret = excluded.client_secret,
+           redirect_uri = excluded.redirect_uri, updated_at = excluded.updated_at`,
+      )
+      .run(client_id, client_secret, redirect_uri, isoNow());
+    return this.getApp()!;
+  }
+
+  /** The address of LinkedIn's consent page, with a fresh single-use state. */
+  startConnect(now = Date.now()): { url: string; redirect_uri: string } {
+    const app = this.getApp();
+    if (!app) throw new Error("Save the LinkedIn app's Client ID and secret first.");
+    this.db.prepare("DELETE FROM linkedin_oauth_states WHERE created_at < ?").run(new Date(now - STATE_TTL_MS).toISOString());
+    const state = randomBytes(24).toString("base64url");
+    this.db.prepare("INSERT INTO linkedin_oauth_states (state, redirect_uri, created_at) VALUES (?, ?, ?)").run(state, app.redirect_uri, new Date(now).toISOString());
+    return { url: authorizeUrl({ client_id: app.client_id, redirect_uri: app.redirect_uri, state }), redirect_uri: app.redirect_uri };
+  }
+
+  /**
+   * Take the state LinkedIn sent back (single use, 30 minutes). A pasted bare
+   * code has no state: then the newest pending one stands in for it.
+   */
+  private takeState(state: string | undefined, now: number): { redirect_uri: string } {
+    const since = new Date(now - STATE_TTL_MS).toISOString();
+    const row = (state
+      ? this.db.prepare("SELECT state, redirect_uri FROM linkedin_oauth_states WHERE state = ? AND created_at >= ?").get(state, since)
+      : this.db.prepare("SELECT state, redirect_uri FROM linkedin_oauth_states WHERE created_at >= ? ORDER BY created_at DESC LIMIT 1").get(since)) as
+      | { state: string; redirect_uri: string }
+      | undefined;
+    if (!row) throw new Error(state ? "This LinkedIn answer does not match a connection started here, or it is older than 30 minutes: start again." : "No connection was started in the last 30 minutes: click Connect with LinkedIn again.");
+    this.db.prepare("DELETE FROM linkedin_oauth_states WHERE state = ?").run(row.state);
+    return row;
+  }
+
+  /** Exchange the code LinkedIn sent back for tokens, and connect (or reconnect) that member. */
+  async completeConnect(code: string, state: string | undefined, now = Date.now()): Promise<LinkedInAccountRow> {
+    if (!code.trim()) throw new Error("LinkedIn sent no code.");
+    const app = this.getApp();
+    if (!app) throw new Error("The LinkedIn app is not saved anymore: save it and start again.");
+    const { redirect_uri } = this.takeState(state, now);
+    const res = await this.http(LI_OAUTH_TOKEN, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ grant_type: "authorization_code", code: code.trim(), redirect_uri, client_id: app.client_id, client_secret: app.client_secret }).toString(),
+    });
+    const tokens = await readTokenReply(res);
+    if (tokens.scope && !tokens.scope.split(/[ ,]+/).includes("w_member_social")) {
+      throw new Error("LinkedIn did not grant w_member_social: add the “Share on LinkedIn” product to the app and connect again.");
+    }
+    return this.connectWithTokens(tokens, app, now);
+  }
+
+  private async connectWithTokens(t: TokenReply, app: LinkedInApp, now: number): Promise<LinkedInAccountRow> {
+    const me = await this.whoIs(t.access_token);
+    return this.upsertMember(me, {
+      access_token: t.access_token,
+      token_expires_at: new Date(now + (t.expires_in || 60 * 86_400) * 1000).toISOString(),
+      refresh_token: t.refresh_token ?? "",
+      refresh_expires_at: t.refresh_token && t.refresh_token_expires_in ? new Date(now + t.refresh_token_expires_in * 1000).toISOString() : null,
+      client_id: app.client_id,
+      client_secret: app.client_secret,
+    });
+  }
+
+  /** The member a token belongs to, from /userinfo (openid + profile). */
+  private async whoIs(token: string): Promise<{ sub: string; name: string }> {
+    const res = await this.http(`${LI_API}/userinfo`, { headers: { Authorization: `Bearer ${token}` } });
+    if (res.status === 401) throw new Error("LinkedIn rejected the token (401) — it expired or was copied incompletely. Generate a new one.");
+    if (res.status === 403) throw new Error("The token lacks the openid/profile scopes — add “Sign In with LinkedIn using OpenID Connect” to the app.");
+    if (!res.ok) throw new Error(`LinkedIn /userinfo failed (${res.status})`);
+    const me = (await res.json()) as { sub?: string; name?: string };
+    if (!me.sub) throw new Error("LinkedIn did not return the member id (sub).");
+    return { sub: me.sub, name: me.name ?? "" };
+  }
+
+  /** Insert the member, or give the existing row its new token (connecting again = reconnecting). */
+  private upsertMember(
+    me: { sub: string; name: string },
+    t: { access_token: string; token_expires_at: string; /** null keeps the stored one */ refresh_token: string | null; refresh_expires_at: string | null; client_id: string; client_secret: string },
+  ): LinkedInAccountRow {
+    const urn = `urn:li:person:${me.sub}`;
+    const existing = this.db.prepare("SELECT id FROM linkedin_accounts WHERE urn = ?").get(urn) as { id: string } | undefined;
+    const id = existing?.id ?? this.addAccount({ urn, display_name: me.name, account_type: "person", access_token: t.access_token, role: "brand" }).id;
+    this.db
+      .prepare(
+        `UPDATE linkedin_accounts SET access_token = ?, token_expires_at = ?, display_name = CASE WHEN ? <> '' THEN ? ELSE display_name END,
+           refresh_token = COALESCE(?, refresh_token), refresh_expires_at = COALESCE(?, refresh_expires_at), warned_expiry = '', status = 'active',
+           client_id = CASE WHEN ? <> '' THEN ? ELSE client_id END,
+           client_secret = CASE WHEN ? <> '' THEN ? ELSE client_secret END, updated_at = ? WHERE id = ?`,
+      )
+      .run(t.access_token, t.token_expires_at, me.name, me.name, t.refresh_token, t.refresh_expires_at,
+        t.client_id, t.client_id, t.client_secret, t.client_secret, isoNow(), id);
+    return this.getAccount(id)!;
+  }
+
+  /**
+   * The daily check: refresh what can be refreshed, and say which accounts the
+   * operator must reconnect (once a week ahead, once when it died). Returns what
+   * happened so the module can notify.
+   */
+  async renewDue(now = Date.now()): Promise<Array<{ account: LinkedInAccountRow; action: "refreshed" | "warn" | "expired" | "refresh_failed"; error?: string }>> {
+    const out: Array<{ account: LinkedInAccountRow; action: "refreshed" | "warn" | "expired" | "refresh_failed"; error?: string }> = [];
+    for (const acc of this.listAccounts()) {
+      const what = renewAction(acc, now);
+      if (what === "none") continue;
+      if (what === "refresh") {
+        try {
+          await this.refreshToken(acc.id);
+          out.push({ account: this.getAccount(acc.id)!, action: "refreshed" });
+        } catch (e) {
+          // A refresh LinkedIn refuses leaves the old warning path: tell the operator once.
+          if (acc.warned_expiry !== acc.token_expires_at) {
+            this.db.prepare("UPDATE linkedin_accounts SET warned_expiry = ? WHERE id = ?").run(acc.token_expires_at, acc.id);
+            out.push({ account: acc, action: "refresh_failed", error: e instanceof Error ? e.message : String(e) });
+          }
+        }
+        continue;
+      }
+      this.db.prepare("UPDATE linkedin_accounts SET warned_expiry = ? WHERE id = ?").run(what === "expired" ? `dead:${acc.token_expires_at}` : acc.token_expires_at, acc.id);
+      out.push({ account: acc, action: what });
+    }
+    return out;
   }
 
   /** Manually update the access_token (when OAuth dance is done outside the kernel). */
@@ -428,33 +579,16 @@ export class LinkedInService {
   async connect(input: { access_token: string; client_id?: string; client_secret?: string; expires_in_days?: number }): Promise<LinkedInAccountRow> {
     const token = input.access_token.trim();
     if (!token) throw new Error("Access token is empty — generate one in the developer portal (OAuth Token Tools).");
-    const res = await this.http(`${LI_API}/userinfo`, { headers: { Authorization: `Bearer ${token}` } });
-    if (res.status === 401) throw new Error("LinkedIn rejected the token (401) — it expired or was copied incompletely. Generate a new one.");
-    if (res.status === 403) throw new Error("The token lacks the openid/profile scopes — generate it with openid, profile and w_member_social.");
-    if (!res.ok) throw new Error(`LinkedIn /userinfo failed (${res.status})`);
-    const me = (await res.json()) as { sub?: string; name?: string };
-    if (!me.sub) throw new Error("LinkedIn did not return the member id (sub).");
-    const urn = `urn:li:person:${me.sub}`;
+    const me = await this.whoIs(token);
     const days = input.expires_in_days && input.expires_in_days > 0 ? input.expires_in_days : 60;
-    const expiresAt = new Date(Date.now() + days * 86_400_000).toISOString();
-    const existing = this.db.prepare("SELECT id FROM linkedin_accounts WHERE urn = ?").get(urn) as { id: string } | undefined;
-    const now = isoNow();
-    if (existing) {
-      this.db
-        .prepare(
-          `UPDATE linkedin_accounts SET access_token = ?, token_expires_at = ?, display_name = ?, status = 'active',
-             client_id = CASE WHEN ? <> '' THEN ? ELSE client_id END,
-             client_secret = CASE WHEN ? <> '' THEN ? ELSE client_secret END, updated_at = ? WHERE id = ?`,
-        )
-        .run(token, expiresAt, me.name ?? "", input.client_id ?? "", input.client_id ?? "", input.client_secret ?? "", input.client_secret ?? "", now, existing.id);
-      return this.getAccount(existing.id)!;
-    }
-    const acc = this.addAccount({
-      urn, display_name: me.name ?? "", account_type: "person", access_token: token,
-      client_id: input.client_id, client_secret: input.client_secret, role: "brand",
+    return this.upsertMember(me, {
+      access_token: token,
+      token_expires_at: new Date(Date.now() + days * 86_400_000).toISOString(),
+      refresh_token: null,
+      refresh_expires_at: null,
+      client_id: input.client_id ?? "",
+      client_secret: input.client_secret ?? "",
     });
-    this.db.prepare("UPDATE linkedin_accounts SET token_expires_at = ? WHERE id = ?").run(expiresAt, acc.id);
-    return this.getAccount(acc.id)!;
   }
 
   // ── Video ──────────────────────────────────

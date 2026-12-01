@@ -1364,6 +1364,21 @@ export class ClaudeCodeExecutor {
       // pass it continues; set at most once per run.
       let resumedSession: string | null = null;
       let resumeHit: NonNullable<ClaudeLimitObserver["hit"]> | null = null;
+      // The account dir the cut pass left its transcript in (outside a sandbox):
+      // a resume that has to move on again hands it over from there.
+      let transcriptSourceDir: string | undefined;
+      // Whether a pass on `accountId` will find `session`'s transcript. In a
+      // sandbox it is in the per-run dir every container mounts; otherwise it
+      // is copied into that account's config dir.
+      const transcriptReadyFor = (accountId: string, session: string, fromDir: string | undefined): boolean => {
+        if (usingSandbox) {
+          return transcriptRunDir !== null && findTranscript(transcriptRunDir, SANDBOX_WORKSPACE_PATH, session) !== null;
+        }
+        const toDir = authFor(accountId).auth.CLAUDE_CONFIG_DIR;
+        if (!fromDir || !toDir || !handOverTranscript(fromDir, toDir, cwd, session)) return false;
+        keepTranscript(toDir, cwd, session);
+        return true;
+      };
       // Ends the run with the usage limit: the cut every path short of a
       // finished pass comes back to.
       const cutWithLimit = (hit: NonNullable<ClaudeLimitObserver["hit"]>, produced: boolean) => {
@@ -1522,14 +1537,30 @@ export class ClaudeCodeExecutor {
         // when it reported no error: finishing "completed" would hide that the
         // work stopped at A's limit.
         if (!resumeFailure && resumeHit && !resumeOutput && !limit.hit && !abortController.signal.aborted) {
-          resumeFailure = errorMsg
-            ? { message: errorMsg, access: isClaudeAccessError(errorMsg) }
+          // A signed-out CLI can say so only as its result text ("Not logged in").
+          const said = errorMsg || (isClaudeAccessError(finalText) ? finalText : "");
+          resumeFailure = said
+            ? { message: said, access: isClaudeAccessError(said) }
             : { message: "the resumed conversation produced no output", access: false };
         }
-        if (resumeFailure && resumeHit) {
+        if (resumeFailure && resumeHit && resumedSession) {
           log.warn(`ClaudeCodeExecutor: agent "${agent.name}" — resumed conversation failed on ${claudeAccountName(route.accountId)} before doing anything: ${resumeFailure.message.slice(0, 200)}`);
-          if (resumeFailure.access) noteAccountDown(route.accountId, resumeFailure.message);
           finalText = "";
+          if (resumeFailure.access) {
+            noteAccountDown(route.accountId, resumeFailure.message);
+            // The account's session is dead, not the conversation: it goes on
+            // on the next account that can take it, with the same model. Each
+            // dead account sits out, so this ends once no route is left.
+            const next = pickClaudeRoute(requestedModel);
+            if (next && next.model === llmModel && next.accountId !== route.accountId
+              && !abortController.signal.aborted
+              && transcriptReadyFor(next.accountId, resumedSession, transcriptSourceDir)
+              && await moveTo(next, { text: "could not use its session", reason: resumeFailure.message, raw: { error: "session" }, resumed: true })) {
+              // The dead pass's text is not the run's error.
+              errorMsg = "";
+              continue;
+            }
+          }
           cutWithLimit(resumeHit, true);
           break;
         }
@@ -1582,12 +1613,8 @@ export class ClaudeCodeExecutor {
         if (produced && resumable && resumedSession === null && passSession && !abortController.signal.aborted) {
           const candidate = pickClaudeRoute(requestedModel);
           if (candidate && candidate.model === llmModel && candidate.accountId !== route.accountId) {
-            const toDir = authFor(candidate.accountId).auth.CLAUDE_CONFIG_DIR;
-            const ready = usingSandbox
-              ? transcriptRunDir !== null && findTranscript(transcriptRunDir, SANDBOX_WORKSPACE_PATH, passSession) !== null
-              : !!childEnv.CLAUDE_CONFIG_DIR && !!toDir && handOverTranscript(childEnv.CLAUDE_CONFIG_DIR, toDir, cwd, passSession);
-            if (ready) {
-              if (!usingSandbox && toDir) keepTranscript(toDir, cwd, passSession);
+            if (transcriptReadyFor(candidate.accountId, passSession, childEnv.CLAUDE_CONFIG_DIR)) {
+              transcriptSourceDir = childEnv.CLAUDE_CONFIG_DIR;
               next = candidate;
               resume = passSession;
             } else {

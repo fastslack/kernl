@@ -1,9 +1,10 @@
 <script lang="ts">
   // /linkedin — connect a LinkedIn account and keep an eye on its token.
   //
-  // LinkedIn gives a member token for 60 days and no refresh unless the app is
-  // an approved partner, so the expiry leads the page: a dead token silently
-  // stops every post, including the ones Promo Studio sends.
+  // Connecting goes through LinkedIn's consent page with the operator's own
+  // LinkedIn app. A member token lasts 60 days and LinkedIn renews it only for
+  // approved partner apps, so the expiry leads the page and Reconnect is one
+  // click: a dead token silently stops every post, Promo Studio's included.
   import { onMount } from 'svelte';
   import ViewHeader from '$shared/components/ViewHeader.svelte';
   import Panel from '$shared/components/Panel.svelte';
@@ -20,7 +21,14 @@
   let posts: Post[] = [];
   let loaded = false, busy = false, toast = '';
   let showForm = false;
+  let showToken = false;
   let form = { access_token: '', expires_in_days: 60, client_id: '', client_secret: '' };
+  interface App { client_id: string; client_secret: string; redirect_uri: string }
+  let app: App | null = null;
+  let editApp = false;
+  let appForm = { client_id: '', client_secret: '', redirect_uri: '' };
+  let pasted = '';
+  let copied = false;
 
   const flash = (m: string) => { toast = m; setTimeout(() => (toast = ''), 5000); };
 
@@ -32,7 +40,66 @@
     } catch (e: any) { flash(e?.message ?? 'could not load'); }
     loaded = true;
   }
-  onMount(refresh);
+  async function loadApp() {
+    try {
+      const r = await ctx.rpc('linkedin.app', {});
+      app = r?.app ?? null;
+      const def = `${window.location.origin}${r?.callback_path ?? '/auth/linkedin/callback'}`;
+      appForm = { client_id: app?.client_id ?? '', client_secret: app?.client_secret ?? '', redirect_uri: app?.redirect_uri || def };
+    } catch { app = null; }
+  }
+
+  onMount(() => {
+    // Back from LinkedIn's consent page.
+    const u = new URL(window.location.href);
+    const r = u.searchParams.get('linkedin_auth');
+    if (r) {
+      const err = u.searchParams.get('linkedin_error');
+      u.searchParams.delete('linkedin_auth'); u.searchParams.delete('linkedin_error');
+      history.replaceState(history.state, '', u.toString());
+      flash(r === 'ok' ? 'LinkedIn connected' : (err || 'LinkedIn did not connect'));
+    }
+    void refresh();
+    void loadApp();
+  });
+
+  async function saveApp() {
+    busy = true;
+    try {
+      const r = await ctx.rpc('linkedin.saveApp', { ...appForm });
+      app = r?.app ?? null;
+      appForm.client_secret = app?.client_secret ?? '';
+      editApp = false;
+      flash('LinkedIn app saved');
+    } catch (e: any) { flash(e?.message ?? 'could not save the app'); }
+    busy = false;
+  }
+
+  async function oauth() {
+    busy = true;
+    try {
+      const r = await ctx.rpc('linkedin.authUrl', {});
+      if (r?.url) { window.location.href = r.url; return; }
+      flash('LinkedIn gave no address to go to');
+    } catch (e: any) { flash(e?.message ?? 'could not start the connection'); }
+    busy = false;
+  }
+
+  async function exchange() {
+    busy = true;
+    try {
+      const a = await ctx.rpc('linkedin.exchange', { reply: pasted });
+      flash(`Connected ${a.display_name || 'the account'}`);
+      pasted = '';
+      showForm = false;
+      await refresh();
+    } catch (e: any) { flash(e?.message ?? 'could not connect'); }
+    busy = false;
+  }
+
+  async function copyRedirect() {
+    try { await navigator.clipboard.writeText(appForm.redirect_uri); copied = true; setTimeout(() => (copied = false), 1500); } catch { /* the field is selectable */ }
+  }
 
   async function connect() {
     busy = true;
@@ -73,7 +140,7 @@
     <Panel cls="anim">
       <p class="li-warn t-{tone(a.days_left)}">
         <strong>{a.display_name || 'LinkedIn'}</strong>: {expiryText(a.days_left)}.
-        Generate a new token in the developer portal and paste it with <em>Reconnect</em>.
+        Click <em>Reconnect</em> and approve on LinkedIn again.
       </p>
     </Panel>
   {/if}
@@ -81,32 +148,63 @@
 
 {#if needsForm}
   <Panel title="Connect LinkedIn" dotColor="var(--teal)" cls="anim">
-    <ol class="li-steps">
-      <li>In <strong>linkedin.com/developers</strong> → <em>Create app</em> (LinkedIn asks for a company page to associate it with).</li>
-      <li>In the app's <strong>Products</strong> tab, add <em>Sign In with LinkedIn using OpenID Connect</em> and <em>Share on LinkedIn</em>.</li>
-      <li>Open <strong>OAuth Token Tools</strong> (Docs and tools → OAuth Token Tools → Create token), pick your app and the scopes
-        <code>openid</code>, <code>profile</code>, <code>w_member_social</code>, approve, and copy the <em>Access token</em>.</li>
-    </ol>
-    <div class="li-grid">
-      <label class="li-lbl" for="li-token">Access token</label>
-      <input id="li-token" class="li-inp mono" type="password" autocomplete="off" bind:value={form.access_token} placeholder="OAuth Token Tools → Access token" />
-      <label class="li-lbl" for="li-days">Expires in (days)</label>
-      <input id="li-days" class="li-inp" type="number" min="1" max="365" bind:value={form.expires_in_days} />
-      <label class="li-lbl" for="li-cid">Client ID <span class="li-opt">optional</span></label>
-      <input id="li-cid" class="li-inp mono" autocomplete="off" bind:value={form.client_id} placeholder="Auth tab → Client ID" />
-      <label class="li-lbl" for="li-sec">Primary Client Secret <span class="li-opt">optional</span></label>
-      <input id="li-sec" class="li-inp mono" type="password" autocomplete="off" bind:value={form.client_secret} placeholder="Auth tab → Primary Client Secret" />
-    </div>
-    <p class="li-hint">
-      The token is checked with LinkedIn before it is saved, and never shown again. Member tokens last 60 days and LinkedIn renews them
-      only for approved partner apps, so this page warns you a week before it runs out. Client ID and secret are only used if
-      LinkedIn gives your app refresh tokens.
-    </p>
-    <div class="li-form">
-      <span class="li-spacer"></span>
-      {#if accounts.length}<button class="li-btn" on:click={() => (showForm = false)}>Cancel</button>{/if}
-      <button class="li-btn primary" disabled={busy || !form.access_token.trim()} on:click={connect}>{busy ? 'Checking…' : 'Connect'}</button>
-    </div>
+    {#if !app || editApp}
+      <ol class="li-steps">
+        <li>In <strong>linkedin.com/developers</strong> → <em>Create app</em> (LinkedIn asks for a company page to associate it with).</li>
+        <li>In the app's <strong>Products</strong> tab, add <em>Sign In with LinkedIn using OpenID Connect</em> and <em>Share on LinkedIn</em>.</li>
+        <li>In its <strong>Auth</strong> tab, add the redirect URL below under <em>Authorized redirect URLs</em>, and copy the Client ID and Primary Client Secret here.</li>
+      </ol>
+      <div class="li-grid">
+        <label class="li-lbl" for="li-redirect">Redirect URL</label>
+        <div class="li-row">
+          <input id="li-redirect" class="li-inp mono" autocomplete="off" bind:value={appForm.redirect_uri} />
+          <button class="li-btn tiny" type="button" on:click={copyRedirect}>{copied ? 'Copied' : 'Copy'}</button>
+        </div>
+        <label class="li-lbl" for="li-cid">Client ID</label>
+        <input id="li-cid" class="li-inp mono" autocomplete="off" bind:value={appForm.client_id} placeholder="Auth tab → Client ID" />
+        <label class="li-lbl" for="li-sec">Primary Client Secret</label>
+        <input id="li-sec" class="li-inp mono" type="password" autocomplete="off" bind:value={appForm.client_secret} placeholder="Auth tab → Primary Client Secret" />
+      </div>
+      <p class="li-hint">LinkedIn wants https redirect URLs; http works only for localhost. If this Kernl is not reachable at the URL above, connect anyway and paste the address LinkedIn leaves you on.</p>
+      <div class="li-form">
+        <span class="li-spacer"></span>
+        {#if app}<button class="li-btn" on:click={() => (editApp = false)}>Cancel</button>{/if}
+        <button class="li-btn primary" disabled={busy || !appForm.client_id.trim() || !appForm.redirect_uri.trim()} on:click={saveApp}>{busy ? 'Saving…' : 'Save app'}</button>
+      </div>
+    {:else}
+      <p class="li-hint first">
+        LinkedIn shows its consent page for your app and sends you back here. Kernl asks for <code>openid</code>, <code>profile</code> and
+        <code>w_member_social</code>: who you are and posting as you. Nothing is posted without your approval in the outbox or Promo Studio.
+      </p>
+      <div class="li-form">
+        <button class="li-btn tiny" on:click={() => (editApp = true)}>App: {app.client_id}</button>
+        <span class="li-spacer"></span>
+        {#if accounts.length}<button class="li-btn" on:click={() => (showForm = false)}>Cancel</button>{/if}
+        <button class="li-btn primary" disabled={busy} on:click={oauth}>{busy ? 'Opening…' : 'Connect with LinkedIn'}</button>
+      </div>
+      <details class="li-more">
+        <summary>LinkedIn could not send me back here</summary>
+        <p class="li-hint">Paste the whole address you landed on after approving (it has <code>?code=</code>). It works for 30 minutes.</p>
+        <div class="li-form">
+          <input class="li-inp mono grow" autocomplete="off" bind:value={pasted} placeholder="https://…/auth/linkedin/callback?code=…&state=…" />
+          <button class="li-btn" disabled={busy || !pasted.trim()} on:click={exchange}>Connect</button>
+        </div>
+      </details>
+    {/if}
+    <details class="li-more" bind:open={showToken}>
+      <summary>Paste an access token instead</summary>
+      <p class="li-hint">From <strong>OAuth Token Tools</strong> in the developer portal, with the scopes <code>openid</code>, <code>profile</code>, <code>w_member_social</code>.</p>
+      <div class="li-grid">
+        <label class="li-lbl" for="li-token">Access token</label>
+        <input id="li-token" class="li-inp mono" type="password" autocomplete="off" bind:value={form.access_token} placeholder="OAuth Token Tools → Access token" />
+        <label class="li-lbl" for="li-days">Expires in (days)</label>
+        <input id="li-days" class="li-inp" type="number" min="1" max="365" bind:value={form.expires_in_days} />
+      </div>
+      <div class="li-form">
+        <span class="li-spacer"></span>
+        <button class="li-btn" disabled={busy || !form.access_token.trim()} on:click={connect}>{busy ? 'Checking…' : 'Connect with this token'}</button>
+      </div>
+    </details>
   </Panel>
 {/if}
 
@@ -174,6 +272,12 @@
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
   .li-hint { font-size: 12px; opacity: 0.6; margin: 10px 0 0; line-height: 1.45; }
   .li-form { display: flex; gap: 8px; margin-top: 10px; }
+  .li-row { display: flex; gap: 6px; min-width: 0; }
+  .li-row .li-inp { flex: 1; }
+  .grow { flex: 1; }
+  .li-hint.first { margin-top: 0; }
+  .li-more { margin-top: 12px; font-size: 12.5px; }
+  .li-more summary { cursor: pointer; opacity: 0.75; }
   .li-warn { font-size: 13px; margin: 0; line-height: 1.5; }
   .t-soon { color: #f59e0b; }
   .t-dead { color: #f87171; }
