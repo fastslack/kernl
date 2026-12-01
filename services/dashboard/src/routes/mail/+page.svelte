@@ -1006,26 +1006,6 @@
   .mail-q input:focus { outline: none; }
   .folder-dot { display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: var(--fc); box-shadow: 0 0 8px var(--fc); vertical-align: middle; }
   .folder-n { margin-left: 4px; padding: 0 7px; border-radius: 999px; font-size: 11px; color: color-mix(in srgb, var(--fc, #22D3EE) 75%, white); background: color-mix(in srgb, var(--fc, #22D3EE) 16%, transparent); }
-  .mail-search input {
-    flex: 1;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 5px 10px;
-    color: var(--text);
-    font-size: 13px;
-    outline: none;
-  }
-  .mail-search input:focus { border-color: var(--primary); }
-  .mail-search button {
-    background: var(--primary);
-    color: #fff;
-    border: none;
-    border-radius: 8px;
-    padding: 5px 12px;
-    cursor: pointer;
-    font-size: 12px;
-  }
   .mail-list-header {
     padding: 6px 12px;
     display: flex;
