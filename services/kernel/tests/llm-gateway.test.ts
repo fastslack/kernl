@@ -6,7 +6,7 @@
  */
 import { describe, it, expect, beforeEach, afterEach } from "bun:test";
 import { Database } from "bun:sqlite";
-import { LlmClient, resetClaudeCodeSdkCache } from "../src/core/llm/client.js";
+import { LlmClient, resetClaudeCodeSdkCache, CACHE_SYSTEM_MIN_CHARS } from "../src/core/llm/client.js";
 import { setLlmGateway, type LlmGatewayTransport } from "../src/core/llm/gateway.js";
 import { ChatClaudeCodeProvider } from "../src/core/llm/claude-code-adapter.js";
 import * as providerHealth from "../src/core/llm/provider-health.js";
@@ -117,6 +117,27 @@ describe("llm() through mtwRequest", () => {
     expect(r).toEqual({ text: "seen", model: "claude-x", provider: "anthropic", inputTokens: 9, outputTokens: 4, cacheReadTokens: 7, cacheWriteTokens: 2 });
   });
 
+  it("asks the broker to cache a long system prompt on Anthropic, and not a short one", async () => {
+    const broker = new FakeBroker([{ ok: true, text: "a", model: "claude-x", usage: {} }]);
+    setLlmGateway(broker);
+    const c = new LlmClient({ provider: "anthropic", apiKey: "ak", defaultModel: "claude-x", maxRetries: 0 } as never);
+    const long = "r".repeat(CACHE_SYSTEM_MIN_CHARS);
+    await c.chat({ system: long, user: "u" });
+    await c.chat({ system: "short", user: "u" });
+    await c.chat({ system: long, user: "u", cacheSystem: false });
+    await c.chat({ system: "short", user: "u", cacheSystem: true });
+    expect(broker.calls.map((x) => x.args.cache_system)).toEqual([true, undefined, undefined, true]);
+    // The broker builds the system block itself; params never carry it.
+    expect(broker.calls.every((x) => x.args.params.system === undefined)).toBe(true);
+  });
+
+  it("files OpenAI's cached prompt tokens apart from the uncached input", async () => {
+    const broker = new FakeBroker([okReply("ok", { input_tokens: 100, output_tokens: 5, cache_read_tokens: 80 })]);
+    setLlmGateway(broker);
+    const r = await openai().chat({ user: "u" });
+    expect(r).toMatchObject({ inputTokens: 20, cacheReadTokens: 80 });
+  });
+
   it("a 429 on the last link waits for Retry-After and tries again", async () => {
     const broker = new FakeBroker([
       { ok: false, kind: "http", status: 429, message: "slow down", headers: { "retry-after": "7" } },
@@ -186,6 +207,20 @@ describe("llm() without mtwRequest", () => {
   it("a bridge that drops before sending is not an error", async () => {
     setLlmGateway(new FakeBroker([new Error("RustBridge: not connected (tool=llm.complete)")]));
     expect((await openai().chat({ user: "u" })).text).toBe("from fetch");
+  });
+
+  it("marks a long system prompt for the cache when it calls Anthropic itself", async () => {
+    const bodies: Array<Record<string, any>> = [];
+    globalThis.fetch = (async (_u: unknown, init: { body: string }) => {
+      bodies.push(JSON.parse(init.body));
+      return new Response(JSON.stringify({ content: [{ type: "text", text: "a" }], model: "claude-x", usage: { input_tokens: 1, output_tokens: 1 } }), { status: 200 });
+    }) as unknown as typeof fetch;
+    const c = new LlmClient({ provider: "anthropic", apiKey: "ak", defaultModel: "claude-x", maxRetries: 0 } as never);
+    const long = "r".repeat(CACHE_SYSTEM_MIN_CHARS);
+    await c.chat({ system: long, user: "u" });
+    await c.chat({ system: "short", user: "u" });
+    expect(bodies[0].system).toEqual([{ type: "text", text: long, cache_control: { type: "ephemeral" } }]);
+    expect(bodies[1].system).toBe("short");
   });
 
   it("LLM_GATEWAY=off keeps every call in the kernel", async () => {

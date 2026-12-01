@@ -122,6 +122,24 @@ export interface LlmChatOptions {
    *  errors out and the chain falls through. */
   imageBase64?: string;
   imageMediaType?: string;
+  /**
+   * Prompt-cache the system prompt on Anthropic links: the same system sent
+   * again within 5 minutes costs a tenth of the input price, a first send a
+   * quarter more. Left unset, it is on for a system prompt of
+   * CACHE_SYSTEM_MIN_CHARS or more (a long fixed prompt is a repeated one:
+   * triage, classifiers, batches); false turns it off for a one-off call.
+   * OpenAI-compatible links cache long prefixes on their own.
+   */
+  cacheSystem?: boolean;
+}
+
+/** About 1k tokens, the smallest prefix Anthropic caches on most models. */
+export const CACHE_SYSTEM_MIN_CHARS = 4000;
+
+/** Whether this call's system prompt goes out marked for the prompt cache. */
+export function wantsSystemCache(opts: Pick<LlmChatOptions, "system" | "cacheSystem">): boolean {
+  if (!opts.system) return false;
+  return opts.cacheSystem ?? opts.system.length >= CACHE_SYSTEM_MIN_CHARS;
 }
 
 export interface LlmChatResult {
@@ -536,7 +554,12 @@ export class LlmClient {
         text: stripReasoning(viaBroker.text),
         model: viaBroker.model || model,
         provider: link.provider,
-        inputTokens: viaBroker.usage.input_tokens,
+        // OpenAI's prompt_tokens includes the cached ones; the call log keeps
+        // Anthropic's split (input = uncached), which the cost estimate and
+        // the usage totals add up.
+        inputTokens: viaBroker.usage.input_tokens !== undefined && viaBroker.usage.cache_read_tokens !== undefined
+          ? Math.max(0, viaBroker.usage.input_tokens - viaBroker.usage.cache_read_tokens)
+          : viaBroker.usage.input_tokens,
         outputTokens: viaBroker.usage.output_tokens,
         ...(viaBroker.usage.cache_read_tokens !== undefined ? { cacheReadTokens: viaBroker.usage.cache_read_tokens } : {}),
       };
@@ -662,7 +685,12 @@ export class LlmClient {
       max_tokens: maxTokens,
       messages: [{ role: "user", content: userContent }],
     };
-    if (opts.system) body.system = opts.system;
+    const cacheSystem = wantsSystemCache(opts);
+    if (opts.system) {
+      body.system = cacheSystem
+        ? [{ type: "text", text: opts.system, cache_control: { type: "ephemeral" } }]
+        : opts.system;
+    }
     if (opts.temperature !== undefined) body.temperature = opts.temperature;
 
     const timeoutMs = link.timeoutMs ?? 60_000;
@@ -676,6 +704,7 @@ export class LlmClient {
       image: imageOf(opts),
       params: bodyParams(body),
       timeoutMs,
+      ...(cacheSystem ? { cacheSystem: true } : {}),
     });
     if (viaBroker) {
       // Anthropic uses 529 for "overloaded" besides 429 and 503.

@@ -41,6 +41,8 @@ export interface GatewayCall {
   /** Top-level body fields besides model, messages and system. */
   params: Record<string, unknown>;
   timeoutMs: number;
+  /** Mark the system prompt for the prompt cache (Anthropic wire only). */
+  cacheSystem?: boolean;
 }
 
 export interface GatewayUsage {
@@ -119,6 +121,8 @@ export async function callGateway(c: GatewayCall): Promise<GatewayResult | null>
     timeout_ms: c.timeoutMs,
   };
   if (c.system) args.system = c.system;
+  // A broker before 0.6.2 ignores the field and sends the system uncached.
+  if (c.system && c.cacheSystem) args.cache_system = true;
   if (c.image) args.image = { media_type: c.image.mediaType, data: c.image.data };
 
   let raw: unknown;
