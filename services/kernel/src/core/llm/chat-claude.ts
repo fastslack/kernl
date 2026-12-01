@@ -9,6 +9,42 @@ import { isQuotaExhaustion, markProviderExhausted } from "./provider-quota.js";
 const CLAUDE_API_URL = "https://api.anthropic.com/v1/messages";
 export const CLAUDE_DEFAULT_MODEL = "claude-sonnet-4-20250514";
 
+/**
+ * Prompt caching. A tool loop re-sends the tools, the system prompt and the
+ * whole history on every turn; marked here, everything up to a mark is read
+ * back from Anthropic's cache at a tenth of the input price for 5 minutes.
+ * Three of the four marks a request may carry: the tool list, the system
+ * prompt and the history. A prompt shorter than the model's minimum is
+ * simply not cached, so the marks cost nothing on small calls.
+ */
+const CACHE_POINT = { cache_control: { type: "ephemeral" } } as const;
+
+/**
+ * The history mark goes on the last tool result of the last message, or on
+ * its last block when it has none. A note the loop adds for one turn only
+ * (the budget warning, see withTurnNote) comes after the tool results, so it
+ * stays outside the cached prefix that the next turn will send again.
+ */
+export function withHistoryCachePoint(messages: ChatMessage[]): Array<{ role: string; content: unknown }> {
+  const out: Array<{ role: string; content: unknown }> = messages.map((m) => ({ role: m.role, content: m.content }));
+  const last = out[out.length - 1];
+  if (!last) return out;
+  const blocks: Array<Record<string, unknown>> = typeof last.content === "string"
+    ? [{ type: "text", text: last.content }]
+    : (last.content as Array<Record<string, unknown>>).map((b) => ({ ...b }));
+  if (blocks.length === 0) return out;
+  let at = -1;
+  for (let i = blocks.length - 1; i >= 0; i--) {
+    if (blocks[i].type === "tool_result") { at = i; break; }
+  }
+  if (at < 0) at = blocks.length - 1;
+  // An empty text block cannot carry a mark (the API refuses it).
+  if (blocks[at].type === "text" && !blocks[at].text) return out;
+  blocks[at] = { ...blocks[at], ...CACHE_POINT };
+  last.content = blocks;
+  return out;
+}
+
 export class ChatClaudeProvider implements ChatLlmProvider {
   readonly name = "claude";
 
@@ -43,11 +79,8 @@ export class ChatClaudeProvider implements ChatLlmProvider {
     const body: Record<string, unknown> = {
       model,
       max_tokens: opts?.max_tokens ?? 4096,
-      ...(system && { system }),
-      messages: chatMessages.map((m) => ({
-        role: m.role,
-        content: m.content, // string or ContentBlock[]
-      })),
+      ...(system && { system: [{ type: "text", text: system, ...CACHE_POINT }] }),
+      messages: withHistoryCachePoint(chatMessages),
       ...(opts?.temperature !== undefined && {
         temperature: opts.temperature,
       }),
@@ -59,7 +92,8 @@ export class ChatClaudeProvider implements ChatLlmProvider {
     // so a misconfigured `allowed_tools: []` agent doesn't bloat the system
     // prompt past the context window.
     if (opts?.tools && opts.tools.length > 0) {
-      body.tools = truncateTools("claude", opts.tools);
+      const sent = truncateTools("claude", opts.tools);
+      body.tools = sent.map((t, i) => (i === sent.length - 1 ? { ...t, ...CACHE_POINT } : t));
       body.tool_choice = { type: "auto", disable_parallel_tool_use: true };
     }
 
@@ -119,8 +153,15 @@ export class ChatClaudeProvider implements ChatLlmProvider {
         input: c.input ?? {},
       })) ?? [];
 
+    // input_tokens counts only what came after the last cache hit; the
+    // prompt the model read is all three. Budgets (and the run's tokens_used)
+    // measure the prompt, as they did before caching and as OpenAI's
+    // prompt_tokens does; the call log keeps the split for the cost.
     const tokens =
-      (data.usage?.input_tokens ?? 0) + (data.usage?.output_tokens ?? 0);
+      (data.usage?.input_tokens ?? 0) +
+      (data.usage?.cache_read_input_tokens ?? 0) +
+      (data.usage?.cache_creation_input_tokens ?? 0) +
+      (data.usage?.output_tokens ?? 0);
 
     return {
       content,

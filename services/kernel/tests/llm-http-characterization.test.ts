@@ -26,6 +26,7 @@ import { ChatClaudeCodeProvider } from "../src/core/llm/claude-code-adapter.js";
 import * as providerHealth from "../src/core/llm/provider-health.js";
 import * as callLog from "../src/core/llm/call-log.js";
 import { setCredentialSource } from "../src/core/llm/credentials.js";
+import type { ChatMessage } from "../src/core/llm/chat-types.js";
 
 // ── Harness ──────────────────────────────────────────────────────────────
 
@@ -497,13 +498,32 @@ describe("ChatClaudeProvider request", () => {
     expect(seen[0].body).toBe(JSON.stringify({
       model: "claude-sonnet-4-20250514",
       max_tokens: 4096,
-      system: "S1",
-      messages: [{ role: "user", content: "hello" }],
+      system: [{ type: "text", text: "S1", cache_control: { type: "ephemeral" } }],
+      messages: [{ role: "user", content: [{ type: "text", text: "hello", cache_control: { type: "ephemeral" } }] }],
       temperature: 0,
-      tools,
+      tools: tools.map((t, i) => (i === tools.length - 1 ? { ...t, cache_control: { type: "ephemeral" } } : t)),
       tool_choice: { type: "auto", disable_parallel_tool_use: true },
     }));
     expect(r).toEqual({ content: "ab", model: "cm", tokens_used: 7, input_tokens: 3, output_tokens: 4, tool_calls: [{ type: "tool_use", id: "u1", name: "t1", input: { x: 1 } }], stop_reason: "tool_use" });
+  });
+
+  it("marks the last tool result for the cache, not the note after it, and counts cached tokens", async () => {
+    const seen = stubFetch([{ body: { content: [{ type: "text", text: "ok" }], model: "cm", usage: { input_tokens: 5, cache_read_input_tokens: 900, cache_creation_input_tokens: 100, output_tokens: 2 } } }]);
+    const history: ChatMessage[] = [
+      { role: "user", content: "go" },
+      { role: "assistant", content: [{ type: "tool_use", id: "u1", name: "t1", input: {} }] },
+      { role: "user", content: [{ type: "tool_result", tool_use_id: "u1", content: "R" }, { type: "text", text: "[BUDGET: turn 8/10]" }] },
+    ];
+    const r = await new ChatClaudeProvider("k").chatCompletion(history, { system: "S" });
+    const body = JSON.parse(seen[0].body);
+    expect(body.messages[0]).toEqual({ role: "user", content: "go" });
+    expect(body.messages[2].content).toEqual([
+      { type: "tool_result", tool_use_id: "u1", content: "R", cache_control: { type: "ephemeral" } },
+      { type: "text", text: "[BUDGET: turn 8/10]" },
+    ]);
+    // The caller's history is not touched.
+    expect(JSON.stringify(history)).not.toContain("cache_control");
+    expect(r).toMatchObject({ tokens_used: 1007, input_tokens: 5, cache_read_tokens: 900, cache_write_tokens: 100 });
   });
 
   it("errors as `Claude API error <status>: <body>`; credit balance marks exhausted", async () => {

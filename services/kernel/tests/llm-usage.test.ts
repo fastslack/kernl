@@ -83,6 +83,15 @@ describe("call-log usage rollup", () => {
     expect(byCaller.find((r) => r.key === "chat")!.costUsd).toBeCloseTo(1.0);
   });
 
+  it("prices cache reads at a tenth of the input rate and cache writes at 1.25x", () => {
+    db.exec("CREATE TABLE llm_model_prices (provider TEXT, model TEXT, input_per_mtok REAL, output_per_mtok REAL)");
+    db.prepare("INSERT INTO llm_model_prices VALUES (?,?,?,?)").run("claude", "claude-sonnet-4-5", 3, 15);
+    rec({ slug: "claude", inputTokens: 0, outputTokens: 0, cacheReadTokens: 1_000_000, cacheWriteTokens: 1_000_000 });
+    const row = callLog.usage({ group: "model" }).find((r) => r.slug === "claude")!;
+    expect(row.costKind).toBe("estimated");
+    expect(row.costUsd).toBeCloseTo(0.3 + 3.75);
+  });
+
   it("keeps the totals when old call-log rows are pruned", () => {
     rec();
     db.exec("DELETE FROM llm_call_log");

@@ -325,12 +325,25 @@ function priceFor(prices: Map<string, Price>, slug: string, model: string): Pric
   return prices.get(`${slug}\0${m}`) ?? prices.get(`${slug}\0${m.replace(/-\d{4}-?\d{2}-?\d{2}$/, "")}`);
 }
 
+/**
+ * Cache tokens are reported apart from input_tokens (Anthropic's split, which
+ * Claude Code and the broker pass on) and priced off the input rate: a read
+ * costs a tenth of it, a write (5-minute cache) a quarter more.
+ */
+const CACHE_READ_FACTOR = 0.1;
+const CACHE_WRITE_FACTOR = 1.25;
+
+function priceTokens(p: Price, input: number, output: number, cacheRead = 0, cacheWrite = 0): number {
+  const promptTok = input + cacheRead * CACHE_READ_FACTOR + cacheWrite * CACHE_WRITE_FACTOR;
+  return (promptTok * p.inputPerMTok + output * p.outputPerMTok) / 1e6;
+}
+
 /** USD for this many tokens at the stored price of slug/model; null when no price is known. */
 export function estimateCostUsd(slug: string, model: string, inputTokens: number, outputTokens: number): number | null {
   const currentDb = db();
   if (!currentDb) return null;
   const p = priceFor(loadPrices(currentDb), slug, model);
-  return p ? (inputTokens * p.inputPerMTok + outputTokens * p.outputPerMTok) / 1e6 : null;
+  return p ? priceTokens(p, inputTokens, outputTokens) : null;
 }
 
 export function usage(q: UsageQuery = {}): UsageRow[] {
@@ -368,20 +381,22 @@ export function usage(q: UsageQuery = {}): UsageRow[] {
     }
     const i = Number(row.i) || 0;
     const o = Number(row.o) || 0;
+    const cr = Number(row.cr) || 0;
+    const cw = Number(row.cw) || 0;
     const reported = Number(row.usd) || 0;
     acc.calls += Number(row.calls) || 0;
     acc.fails += Number(row.fails) || 0;
     acc.inputTokens += i;
     acc.outputTokens += o;
-    acc.cacheReadTokens += Number(row.cr) || 0;
-    acc.cacheWriteTokens += Number(row.cw) || 0;
+    acc.cacheReadTokens += cr;
+    acc.cacheWriteTokens += cw;
     if (reported > 0) {
       acc.costUsd += reported;
       acc.kinds.add("reported");
-    } else if (i + o > 0) {
+    } else if (i + o + cr + cw > 0) {
       const p = priceFor(prices, slug, String(row.model));
       if (p) {
-        acc.costUsd += (i * p.inputPerMTok + o * p.outputPerMTok) / 1e6;
+        acc.costUsd += priceTokens(p, i, o, cr, cw);
         acc.kinds.add("estimated");
       } else {
         acc.kinds.add("none");
@@ -408,5 +423,8 @@ function shortModel(m: string): string {
 function tokenSummary(r: LlmCallRecord): string {
   const i = r.inputTokens, o = r.outputTokens;
   if (i === undefined && o === undefined) return "";
-  return `in=${i ?? "?"} out=${o ?? "?"}`;
+  const cache = r.cacheReadTokens || r.cacheWriteTokens
+    ? ` cache=${r.cacheReadTokens ?? 0}r/${r.cacheWriteTokens ?? 0}w`
+    : "";
+  return `in=${i ?? "?"} out=${o ?? "?"}${cache}`;
 }

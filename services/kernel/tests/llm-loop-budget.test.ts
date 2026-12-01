@@ -16,8 +16,10 @@ function fakeProvider(
   return {
     name: "fake",
     available: () => true,
-    async chatCompletion(_msgs: ChatMessage[], opts?: { system?: string; tools?: unknown }) {
-      seenSystems.push(opts?.system);
+    async chatCompletion(msgs: ChatMessage[], opts?: { system?: string; tools?: unknown }) {
+      // The budget warning rides on the last message, not the system prompt:
+      // record both, which is what the model reads beyond the history.
+      seenSystems.push([opts?.system, turnNote(msgs)].filter(Boolean).join("\n\n"));
       seenToolsFlag.push(!!opts?.tools);
       const next = script[i++] ?? script[script.length - 1];
       return {
@@ -30,7 +32,50 @@ function fakeProvider(
   };
 }
 
+/** Text blocks after the tool results of the last message: the per-turn note. */
+function turnNote(msgs: ChatMessage[]): string {
+  const last = msgs[msgs.length - 1];
+  if (!last || typeof last.content === "string") return "";
+  return last.content
+    .filter((b) => b.type === "text" && b.text.startsWith("[BUDGET"))
+    .map((b) => (b as { text: string }).text)
+    .join("\n");
+}
+
 describe("llm-loop iteration budget warnings", () => {
+  it("keeps the system prompt fixed and the warning out of the history", async () => {
+    const systems: Array<string | undefined> = [];
+    const sentLast: ChatMessage[] = [];
+    let n = 0;
+    const provider = {
+      name: "fake",
+      available: () => true,
+      async chatCompletion(msgs: ChatMessage[], opts?: { system?: string }) {
+        systems.push(opts?.system);
+        sentLast.push(msgs[msgs.length - 1]);
+        n++;
+        return (n < 9
+          ? { content: "", model: "f", tokens_used: 1, tool_calls: [{ type: "tool_use", id: `t${n}`, name: "noop", input: { n } }] }
+          : { content: "done", model: "f", tokens_used: 1 }) as ChatCompletionResult;
+      },
+    };
+    const messages: ChatMessage[] = [{ role: "user", content: "hi" }];
+    await runToolLoop({
+      provider,
+      systemText: "BASE",
+      messages,
+      tools: [{ name: "noop", description: "noop", input_schema: {} }],
+      executeTool: async () => ({ text: "ok", isError: false }),
+      budgets: { maxIterations: 10, maxTokens: 1_000_000, maxErrors: 5, timeoutMs: 60_000, toolLoopThreshold: 999 },
+    });
+    expect(new Set(systems)).toEqual(new Set(["BASE"]));
+    expect(turnNote([sentLast[7]])).toContain("[BUDGET: turn 8/10");
+    // Sent after the tool result, so a cache mark on that result leaves it out.
+    const blocks = sentLast[7].content as Array<{ type: string }>;
+    expect(blocks.map((b) => b.type)).toEqual(["tool_result", "text"]);
+    expect(JSON.stringify(messages)).not.toContain("BUDGET");
+  });
+
   it("does not inject any warning at low iteration count", async () => {
     const seen: Array<string | undefined> = [];
     const seenTools: boolean[] = [];

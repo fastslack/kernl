@@ -169,6 +169,23 @@ export function formatBudgetWarning(current: number, max: number): string | null
   return null;
 }
 
+/**
+ * The messages to send this turn: `messages` with `note` appended as a text
+ * block to a copy of the last user message (after its tool results, where
+ * both the Anthropic and the OpenAI wire formats take plain text). The
+ * history itself is untouched, so the note is gone from the next turn and
+ * the prefix a prompt cache stored still matches. With no note, or no user
+ * message last, `messages` is returned as is.
+ */
+export function withTurnNote(messages: ChatMessage[], note: string | null): ChatMessage[] {
+  const last = messages[messages.length - 1];
+  if (!note || !last || last.role !== "user") return messages;
+  const content: ContentBlock[] = typeof last.content === "string"
+    ? [{ type: "text", text: last.content }, { type: "text", text: note }]
+    : [...last.content, { type: "text", text: note }];
+  return [...messages.slice(0, -1), { role: "user", content }];
+}
+
 /** Stable stringification of tool args for loop detection (order-independent). */
 function stableArgsKey(input: unknown): string {
   if (!input || typeof input !== "object") return String(input ?? "");
@@ -307,14 +324,15 @@ export async function runToolLoop(config: LlmLoopConfig): Promise<LlmLoopResult>
 
       iterations++;
 
+      // The warning names the turn, so it changes on every turn past 70%. In
+      // the system prompt it would sit ahead of the whole history and make a
+      // provider's prompt cache miss on all of it; it rides on this turn's
+      // copy of the last message instead and never enters `messages`.
       const budgetWarning = formatBudgetWarning(iterations, maxIterations);
-      const systemForThisTurn = budgetWarning
-        ? `${systemText}\n\n${budgetWarning}`
-        : systemText;
 
       const opts: ChatCompletionOptions = {
         model: model || undefined,
-        system: systemForThisTurn,
+        system: systemText,
         tools: tools.length > 0 ? tools : undefined,
         onRateLimitWait: hooks?.onRateLimitWait
           ? (waitMs, attempt) => hooks.onRateLimitWait!({ waitMs, attempt })
@@ -328,7 +346,7 @@ export async function runToolLoop(config: LlmLoopConfig): Promise<LlmLoopResult>
         if (key) trimmedKeys.add(key);
       }
 
-      const completion = await provider.chatCompletion(messages, opts);
+      const completion = await provider.chatCompletion(withTurnNote(messages, budgetWarning), opts);
       totalTokens += completion.tokens_used;
       lastTurnTokens = completion.tokens_used;
 
