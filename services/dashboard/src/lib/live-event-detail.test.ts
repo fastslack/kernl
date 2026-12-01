@@ -8,7 +8,7 @@
 
 import { describe, it, expect } from "bun:test";
 import type { AgentFlowEvent } from "./stores.js";
-import { liveEventDetail, type DetailSection } from "./live-event-detail.js";
+import { liveEventDetail, inputSections, shortUrl, type DetailSection } from "./live-event-detail.js";
 
 const ev = (event: string, data: Record<string, unknown>): AgentFlowEvent => ({
   event: `agent:flow:${event}`, data, ts: "2026-10-02T15:28:29.000Z",
@@ -135,6 +135,38 @@ describe("liveEventDetail", () => {
     expect(section(d, "text", "Goal")!.body).toBe(goal);
     expect(field(d, "Trigger")!.value).toBe("Scheduled");
     expect(field(d, "Run ID")!.value).toBe("run-123");
+  });
+
+  it("run input laid out: headline, short links, dates, paired texts, a table, chips and a diff", () => {
+    const secs = inputSections({
+      title: "Fix the login redirect",
+      repo: "web",
+      url: "https://gitlab.com/acme/web/-/work_items/12",
+      pr: "https://gitlab.com/acme/web/-/merge_requests/7",
+      opened: "2026-11-30T15:18:58.534Z",
+      rule: "Measure everything you can first. ".repeat(4),
+      note: "Check the list of test users before asking. ".repeat(3),
+      users: [{ role: "OWNER", who: "user 1" }, { role: "PATIENT", who: "user 2" }],
+      tags: ["urgent", "web"],
+      diff: "diff --git a/x.ts b/x.ts\n--- a/x.ts\n+++ b/x.ts\n@@ -1 +1,2 @@\n-old\n+new\n+more",
+    });
+    const kinds = secs.map((s) => s.kind);
+    expect(kinds[0]).toBe("headline");
+    const facts = secs.find((s) => s.kind === "fields") as Extract<typeof secs[number], { kind: "fields" }>;
+    const byLabel = Object.fromEntries(facts.fields.map((f) => [f.label, f]));
+    expect(byLabel.Url).toMatchObject({ value: "web#12", href: "https://gitlab.com/acme/web/-/work_items/12" });
+    expect(byLabel.Pr.value).toBe("web!7");
+    expect(byLabel.Opened.value).toBe("2026-11-30 15:18 UTC");
+    expect((secs.find((s) => s.kind === "texts") as any).items.map((t: any) => t.label)).toEqual(["Rule", "Note"]);
+    expect(secs.find((s) => s.kind === "table")).toMatchObject({ columns: ["Role", "Who"], rows: [["OWNER", "user 1"], ["PATIENT", "user 2"]] });
+    expect(secs.find((s) => s.kind === "chips")).toMatchObject({ items: ["urgent", "web"] });
+    expect(secs.find((s) => s.kind === "diff")).toMatchObject({ files: 1, adds: 2, dels: 1 });
+  });
+
+  it("short names for links", () => {
+    expect(shortUrl("https://github.com/acme/api/pull/42")).toBe("api#42");
+    expect(shortUrl("https://gitlab.com/acme/api/-/issues/3")).toBe("api#3");
+    expect(shortUrl("https://example.com/docs/guide")).toBe("example.com/…/guide");
   });
 
   it("handoff: who receives the work and through which chain", () => {

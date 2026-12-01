@@ -24,6 +24,10 @@ export interface DetailField {
   mono?: boolean;
   /** One-line explanation shown under the value. */
   hint?: string;
+  /** Makes the value a link. */
+  href?: string;
+  /** The full value, when the shown one is shortened. */
+  title?: string;
 }
 
 export type DetailSection =
@@ -32,7 +36,12 @@ export type DetailSection =
   | { kind: 'list'; label: string; items: Array<{ text: string; meta?: string }>; empty?: string }
   | { kind: 'meter'; label: string; value: number; max: number; caption: string; tone: DetailTone }
   | { kind: 'note'; body: string }
-  | { kind: 'lessons'; mode: string; items: LessonPick[] };
+  | { kind: 'lessons'; mode: string; items: LessonPick[] }
+  | { kind: 'headline'; label: string; text: string }
+  | { kind: 'texts'; items: Array<{ label: string; body: string }> }
+  | { kind: 'table'; label: string; columns: string[]; rows: string[][] }
+  | { kind: 'chips'; label: string; items: string[] }
+  | { kind: 'diff'; label: string; body: string; files: number; adds: number; dels: number };
 
 /**
  * A lesson another agent learned, picked for this run's prompt, with the four
@@ -347,21 +356,72 @@ function build(e: AgentFlowEvent, type: string): DetailSection[] | null {
   }
 }
 
+/** A link's short name: a forge issue or merge request as `repo#n` / `repo!n`, anything else as host + last part. */
+export function shortUrl(url: string): string {
+  try {
+    const u = new URL(url);
+    const parts = u.pathname.split('/').filter(Boolean);
+    const at = (seg: string) => parts.indexOf(seg);
+    const repo = (i: number) => parts[i - 1] === '-' ? parts[i - 2] : parts[i - 1];
+    for (const [seg, mark] of [['merge_requests', '!'], ['pull', '#'], ['issues', '#'], ['work_items', '#']] as const) {
+      const i = at(seg);
+      if (i > 0 && parts[i + 1] && /^\d+$/.test(parts[i + 1])) return `${repo(i)}${mark}${parts[i + 1]}`;
+    }
+    const last = parts[parts.length - 1];
+    return last ? `${u.host}/…/${last}` : u.host;
+  } catch {
+    return url;
+  }
+}
+
+const URL_RE = /^https?:\/\/\S+$/;
+const ISO_RE = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/;
+const HEADLINE_KEYS = new Set(['title', 'subject', 'name', 'summary']);
+/** Text short enough to sit beside another one in a two-column grid. */
+const PAIRABLE = 700;
+
+/** Counts of a unified diff: files touched, lines added and removed. */
+export function diffStats(diff: string): { files: number; adds: number; dels: number } {
+  let files = 0, adds = 0, dels = 0;
+  for (const line of diff.split('\n')) {
+    if (line.startsWith('diff --git ')) files++;
+    else if (line.startsWith('+') && !line.startsWith('+++')) adds++;
+    else if (line.startsWith('-') && !line.startsWith('---')) dels++;
+  }
+  return { files, adds, dels };
+}
+const isDiff = (s: string) => /^diff --git /m.test(s) || /^@@ -\d+(,\d+)? \+\d+(,\d+)? @@/m.test(s);
+
 /**
- * A run's JSON input as sections: short scalars as fields, long text as text,
- * lists of scalars as lists, and nested objects one level down with their
- * parent's name in the label. Empty values are left out.
+ * A run's JSON input laid out to be read at a glance, with nothing left out:
+ * a title-like field as the headline; short values as a grid of facts (links
+ * clickable and named short — `web#12`, `api!7` —, timestamps readable);
+ * medium texts two to a row; lists of records as a table; lists of short
+ * values as chips; a diff coloured with its counts; nested objects one level
+ * down with their parent's name in the label. Empty values are left out.
  */
 export function inputSections(data: Record<string, unknown>, prefix = ''): DetailSection[] {
+  const head: DetailSection[] = [];
   const flat: DetailField[] = [];
+  const texts: Array<{ label: string; body: string }> = [];
   const blocks: DetailSection[] = [];
   for (const [key, value] of Object.entries(data)) {
     if (value === undefined || value === null || value === '' || key.startsWith('_')) continue;
     const label = !prefix ? titleCase(key) : titleCase(key) === prefix ? prefix : `${prefix} › ${titleCase(key)}`;
     if (Array.isArray(value)) {
       if (value.length === 0) continue;
-      if (value.every((v) => typeof v !== 'object' || v === null)) {
-        blocks.push({ kind: 'list', label, items: value.map((v) => ({ text: String(v) })) });
+      const scalars = value.every((v) => typeof v !== 'object' || v === null);
+      const records = !scalars && value.every((v) => v && typeof v === 'object' && !Array.isArray(v)
+        && Object.values(v as Record<string, unknown>).every((x) => x === null || typeof x !== 'object'));
+      if (scalars) {
+        const items = value.map((v) => String(v));
+        blocks.push(items.every((t) => t.length <= 60)
+          ? { kind: 'chips', label, items }
+          : { kind: 'list', label, items: items.map((text) => ({ text })) });
+      } else if (records) {
+        const rows = value as Array<Record<string, unknown>>;
+        const columns = [...new Set(rows.flatMap((r) => Object.keys(r)))];
+        blocks.push({ kind: 'table', label, columns: columns.map(titleCase), rows: rows.map((r) => columns.map((c) => (r[c] === undefined || r[c] === null ? '' : String(r[c])))) });
       } else {
         blocks.push({ kind: 'text', label, body: '```json\n' + JSON.stringify(value, null, 2) + '\n```', markdown: true });
       }
@@ -370,12 +430,28 @@ export function inputSections(data: Record<string, unknown>, prefix = ''): Detai
       else blocks.push(...inputSections(value as Record<string, unknown>, titleCase(key)));
     } else {
       const s = String(value).trim();
-      if (s.length > 90 || s.includes('\n')) blocks.push({ kind: 'text', label, body: s, markdown: true });
-      else flat.push({ label, value: s, mono: typeof value === 'number' || /^[\w./:-]+$/.test(s) });
+      const iso = typeof value === 'string' ? ISO_RE.exec(s) : null;
+      if (!prefix && HEADLINE_KEYS.has(key.toLowerCase()) && typeof value === 'string' && !s.includes('\n') && s.length <= 300) {
+        head.push({ kind: 'headline', text: s, label });
+      } else if (URL_RE.test(s)) {
+        flat.push({ label, value: shortUrl(s), href: s, title: s, mono: true });
+      } else if (iso) {
+        flat.push({ label, value: `${iso[1]} ${iso[2]}${iso[3] === 'Z' ? ' UTC' : ''}`, title: s, mono: true });
+      } else if (typeof value === 'string' && isDiff(s)) {
+        blocks.push({ kind: 'diff', label, body: s, ...diffStats(s) });
+      } else if (s.length > 90 || s.includes('\n')) {
+        if (s.length <= PAIRABLE) texts.push({ label, body: s });
+        else blocks.push({ kind: 'text', label, body: s, markdown: true });
+      } else {
+        flat.push({ label, value: s, mono: typeof value === 'number' || /^[\w./:-]+$/.test(s) });
+      }
     }
   }
-  const head = flat.length ? [{ kind: 'fields', fields: flat } as DetailSection] : [];
-  return [...head, ...blocks];
+  const out: DetailSection[] = [...head];
+  if (flat.length) out.push({ kind: 'fields', fields: flat });
+  if (texts.length === 1) out.push({ kind: 'text', label: texts[0].label, body: texts[0].body, markdown: true });
+  else if (texts.length) out.push({ kind: 'texts', items: texts });
+  return [...out, ...blocks];
 }
 
 /** Unknown event: show every descriptive field rather than nothing. */
@@ -403,10 +479,15 @@ function fallback(d: Record<string, unknown>): DetailSection[] | null {
 function toText(sections: DetailSection[]): string {
   const out: string[] = [];
   for (const s of sections) {
-    if (s.kind === 'fields') for (const f of s.fields) out.push(`${f.label}: ${f.value}`);
+    if (s.kind === 'fields') for (const f of s.fields) out.push(`${f.label}: ${f.title ?? f.value}`);
     else if (s.kind === 'text') out.push(`${s.label}:\n${s.body}`);
     else if (s.kind === 'list') out.push(`${s.label}:\n${s.items.length ? s.items.map((i) => `- ${i.text}${i.meta ? ` (${i.meta})` : ''}`).join('\n') : (s.empty ?? '')}`);
     else if (s.kind === 'meter') out.push(`${s.label}: ${s.caption}`);
+    else if (s.kind === 'headline') out.push(`${s.label}: ${s.text}`);
+    else if (s.kind === 'texts') for (const t of s.items) out.push(`${t.label}:\n${t.body}`);
+    else if (s.kind === 'table') out.push(`${s.label}:\n` + s.rows.map((r) => r.map((c, i) => `${s.columns[i]}: ${c}`).filter((x) => !x.endsWith(': ')).join(' · ')).join('\n'));
+    else if (s.kind === 'chips') out.push(`${s.label}: ${s.items.join(', ')}`);
+    else if (s.kind === 'diff') out.push(`${s.label}:\n${s.body}`);
     else if (s.kind === 'lessons') {
       out.push(`Lessons from other agents (${s.items.length}):\n` + s.items.map((p) =>
         `- ${p.content || p.id}${p.agentName ? ` — from ${p.agentName}` : ''} (affinity ${Math.round(p.score * 100)}%: ` +
