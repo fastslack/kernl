@@ -135,14 +135,19 @@ try {
 
   # curl.exe uses Schannel and the machine's Root store: this proves the hosts
   # entry and the CA, independently of what the kernel's runtime trusts.
+  # --ssl-no-revoke: Schannel also asks the CA whether the certificate was
+  # revoked, and a throwaway CA publishes no revocation list, so without it
+  # every handshake fails (curl exit 35) before a request is sent.
+  Write-Host "api.github.com resolves to: $(([System.Net.Dns]::GetHostAddresses('api.github.com') | ForEach-Object { $_.IPAddressToString }) -join ', ')"
   $latest = $null
-  foreach ($i in 1..60) {
-    $latest = & curl.exe -s "https://api.github.com/repos/$Repo/releases/latest"
-    if ($LASTEXITCODE -eq 0 -and $latest -match "v$([regex]::Escape($Version))") { break }
-    $latest = $null
+  $lastErr = ""
+  foreach ($i in 1..30) {
+    $out = & curl.exe -sS --ssl-no-revoke "https://api.github.com/repos/$Repo/releases/latest" 2>&1
+    if ($LASTEXITCODE -eq 0 -and "$out" -match "v$([regex]::Escape($Version))") { $latest = "$out"; break }
+    $lastErr = "curl exit $LASTEXITCODE`: $out"
     Start-Sleep -Seconds 2
   }
-  if (-not $latest) { Fail "the fake GitHub never answered on https://api.github.com (see fake-github.err)" }
+  if (-not $latest) { Fail "the fake GitHub never answered on https://api.github.com ($lastErr)" }
   Write-Host "api.github.com answers: v$Version is the latest release"
 
   # The kernel runs on the bun.exe inside the install, which keeps its own CA
