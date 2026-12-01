@@ -7,57 +7,165 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-01
+
+### Upgrading from 0.5.2
+
+- **mtwRequest is on by default.** `BRIDGE_ENABLED` and `RUST_BRIDGE_ENABLED`
+  now default to on unless set to `false`. The Docker stack and the desktop
+  app already ship the broker, so there is nothing to do. The exception is a
+  stdio-only kernel (one per Claude session), which stays off: several such
+  kernels on one broker would each answer every RPC.
+- **Your token stays the super admin.** Users and roles are new and change
+  nothing until you create the first user in Settings → Users.
+- **The database updates itself on first start**: tables for users and
+  roles, indexes on agent runs, saved scripts, a project's Meta account, and
+  video posts for X and LinkedIn. Back up before upgrading, as always.
+- **Agents with more than 128 tools start from a small set and load the rest
+  on demand**, whatever their progressive-discovery setting. Sending the first
+  128 schemas every turn cost tokens and dropped the rest of the catalog at
+  random.
+- **Personal-data markers and context handoff are off until you turn them
+  on**: `PII_MARKERS` in Settings → Security, and `handoff_at_tokens` per
+  agent.
+- **The Social menu is reorganised** into Mail, Overview, Contacts, Share, IRC
+  and Forum. The IRC tab only shows while the IRC extension is on.
+
 ### Added
 
-- **Users held to projects.** In Settings → Users a user's reach can now be
-  a set of projects: they work in the offices those projects use and see only
-  what belongs to them (tasks, contacts, agents, growth, sales, the outbox).
-  Anything without a project, and the modules that hold no project data (mail,
-  notes, finances…), stay closed whatever their roles grant. The kernel
-  enforces it on every HTTP and RPC call. The Users panel is redesigned:
-  roles as cards, the reach as Everything / By project / By office, tokens with
-  their last use, and a permission editor for your own roles.
-- **LLM calls go through mtwRequest.** The HTTP leg of every `llm()` call
-  to an OpenAI-compatible or Anthropic provider now runs on mtw-ai
-  (`llm.complete`, mtwRequest 0.6.1 or later), through the broker's egress
-  profile. Everything else stays in the kernel: the chain, fallback, health,
-  the 429 limiter, retries, the call log and usage accounting. Keys are sent
-  with each call and never stored by the broker. With the bridge down, an
-  older broker, or `LLM_GATEWAY=off`, the kernel calls the provider itself.
-  Claude Code links are unchanged.
+- **Users, roles and scopes.** The owner can create users with their own
+  tokens and give them roles that grant permissions module by module, deny by
+  default. A user can be held to some offices and agents: everything outside
+  their reach is refused or left out of the answer. Agents run with their own
+  permissions, never the caller's.
+- **Users held to projects.** A user's reach can also be a set of projects:
+  they work in the offices those projects use and see only what belongs to
+  them (tasks, contacts, agents, growth, sales, the outbox). Anything without a
+  project, and the modules that hold no project data (mail, notes,
+  finances…), stay closed whatever their roles grant. The Users panel shows
+  roles as cards, the reach as Everything / By project / By office, tokens
+  with their last use, and a permission editor for your own roles.
 - **Users get the live socket too, held to their permissions.** With
   mtwRequest 0.6.0 or later, a signed-in user's dashboard connects to the
-  broker: RPC runs over it as that user, with their roles and offices, and
-  the reply goes to them alone. The broker lets a user subscribe only to
-  `changes`, which says which module changed and carries no data; the
-  dashboard then refetches what the page shows over HTTP. On an older
-  broker the kernel keeps users off it, as before, and they work over HTTP.
-- RPC over the broker is now checked against the caller's permissions and
-  office scope, the same as `POST /api/rpc/<action>`.
+  broker: RPC runs over it as that user, with their roles and offices, and the
+  reply goes to them alone. On an older broker users work over HTTP, as
+  before.
+- **LLM calls go through mtwRequest.** The HTTP leg of every call to an
+  OpenAI-compatible or Anthropic provider runs on mtw-ai (mtwRequest 0.6.1 or
+  later). The chain, fallback, health, the 429 limiter, retries, the call log
+  and usage accounting stay in the kernel; keys travel with each call and the
+  broker keeps none. With the bridge down or `LLM_GATEWAY=off`, the kernel
+  calls the provider itself. Claude Code links are unchanged.
+- **One Bandeja for questions, approvals, tasks and reminders.** Each
+  approval says who asks, what, and what saying yes does, with counters by
+  kind and by project, the full draft one click away, and batch selection
+  with Ctrl-click, Shift-click or X.
+- **One screen for everything the agents learned.** Lessons, where they came
+  from, which agents use them, how confidence moved and whether runs that used
+  a lesson scored better than runs that did not, in charts instead of lists.
+  It loads in under a second.
+- **The LIVE tab shows the whole current run**, drawn like HISTORY, and
+  follows it as it goes.
+- **A run reads at a glance.** Its goal shows as a title with tags, JSON as
+  coloured chips, its input as headline, short links, tables and a coloured
+  diff, and lessons borrowed from other agents as a card with who learned
+  them and why they were picked.
+- **A time machine you can navigate with thousands of moments.** A real time
+  axis with a density strip of the whole story, lanes by kind, zoom and pan,
+  important moments flagged with jumps between them, filters by kind, agent
+  and text, and an "At this moment" panel that lists every fact and what
+  changed since the moment before.
+- **Personal-data markers.** With `PII_MARKERS` on, emails, phones, cards,
+  IBANs, SSNs and IPs reach the model as markers (`[EMAIL_1]`) and are put
+  back in tool arguments and in the final answer.
+- **A done check an agent cannot argue with.** An agent can name a saved
+  script that decides whether its answer is really finished; a failed check
+  sends the reason back and the run goes on, up to a limit.
+- **Long runs compact into a handoff.** Past an agent's `handoff_at_tokens`,
+  the model writes what it established, changed and still has to do, and the
+  run restarts from that instead of resending a growing history.
+- **Saved scripts for `kernel_code_run`, and a context report** that shows
+  per day and agent how many tool definitions were sent and how much stayed
+  inside the sandbox.
+- **Tools hand pictures to the model and to MCP clients**, instead of a line
+  of base64 the model never saw.
+- **A compact tool list for MCP clients with small context windows.** With
+  `KERNL_MCP_TOOLS=compact` a client loads three tools (search, describe,
+  call) and still reaches every tool, through the same permissions and audit.
+- **A spam filter per mail account.** Each IMAP account chooses to do
+  nothing, list what it would move, or move spam to the server's spam folder.
+  Spam gets no draft, agenda entry or office letter, and "Not spam" undoes it.
+- **Video posts on X and LinkedIn**, and both answer publish requests from
+  other extensions. LinkedIn accounts connect through LinkedIn's own sign-in
+  and warn before their token expires.
+- **A project's own Meta account** (ad accounts, Pixel, Instagram), tested
+  before it is saved and kept read-only.
+- **Project connectors can report the signup role, a referral code and
+  qualified referrals.**
+- **Meetings show how they advance and what they decided.**
+- **Claude accounts reorder by drag and drop** in the live popover.
+- **The working list says which issue each agent is on.**
 
 ### Changed
 
-- **mtwRequest is on by default.** `BRIDGE_ENABLED` and `RUST_BRIDGE_ENABLED`
-  now default to on unless set to `false`. The exception is a stdio-only
-  kernel (one per Claude session), which stays off: several such kernels on
-  one broker would each answer every RPC.
+- **One look for every dropdown**, and a View menu grouped in sections with
+  submenus.
+- **The office look across the dashboard**: Projects, Agenda, Approvals and
+  Social (Mail, Overview, Contacts, Share, IRC). Contacts are a list instead
+  of tiles.
+- **Office panels open on the work queue**, with views as a tab bar, quick
+  filters beside the search, and a record detail that keeps what you act on
+  in one pinned block.
+- **The 3D world draws in a fifth of the calls**, so it runs smoother on
+  modest GPUs and laptops. The glass around the floor no longer makes the
+  scene render twice, static pieces that share a material are merged once
+  the world is built, each figure is a handful of meshes instead of one per
+  body part, and shadows are only recomputed while someone is walking. Walls,
+  meeting rooms and corridors gained detail on top of that. The agent, chief
+  and office panels also open without the 3D, and the AI group opens on its
+  Overview.
+- **The Agenda is redesigned**, with month labels that no longer overlap.
+- **A run near the end of its token budget writes an answer** from what it
+  gathered instead of aborting on one more tool call.
 
 ### Fixed
 
-- **The kernel no longer fails to boot when the broker is down.** It boots
-  and connects once the broker comes up. Before, it exited with
-  `Bootstrap failed: Client is not connected`.
-- **RPC over the broker keeps working after a reconnect.** The kernel now
-  subscribes to `rpc` on every connection, not only the first.
-- **A kernel no longer takes over another kernel's bridge socket.** It used
-  to delete any file at `BRIDGE_SOCKET_PATH`, even a socket a running kernel
-  was listening on. That cut the other kernel's broker off.
-- **Desktop installs get a bridge socket of their own**
-  (`<data>/run/kernl.sock`, or a per-install named pipe on Windows) instead
-  of the shared `/tmp/kernl.sock`, which did not work on Windows.
-- **The public Docker stack shares the kernel's bridge socket with
-  mtw-request.** Before, the broker could not call into the kernel there.
-  The kernel also starts after mtw-request.
+- **The kernel boots when the broker is down** and connects once it comes up.
+  Before, it exited with `Bootstrap failed: Client is not connected`.
+- **RPC over the broker keeps working after a reconnect.**
+- **A kernel no longer takes over another kernel's bridge socket.** Desktop
+  installs get a socket of their own (`<data>/run/kernl.sock`, or a named pipe
+  on Windows), and the public Docker stack shares the kernel's socket with
+  mtw-request so the broker can call into it.
+- **A Claude Code run no longer hangs for hours** after its CLI has finished.
+- **Claude sign-in shows the link on a Linux server with no desktop**, as it
+  does in a container.
+- **Sandboxed agent runs work on deb, rpm and desktop installs.** They failed
+  at once looking for `/app`.
+- **Claude account rotation keeps going** when a resumed run finds the next
+  account signed out.
+- **The working list is right**: a finished run's agent no longer shows as
+  working, and an agent busy on other work does.
+- **Claude Code runs record the lessons their prompt carried.**
+- **The experience graph keeps vectors of the active model's size.**
+- **Sending the AI's opinion on an owed question no longer fails silently**,
+  and an option named like the take button takes the question on.
+- **GPT-6 and gpt-5.6 models take tools.**
+- **Tools called from `kernel_code_run` keep the caller's context.**
+- **Google sign-in returns to the dashboard's public address.**
+- **The first-run wizard runs once per install**, not once per browser, and
+  leaves out the steps the user may not configure.
+- **The live socket opens on native installs**, and LIVE reads the run over
+  HTTP when the socket is down.
+- **A refused repository access ends at the page that grants it.**
+- **X: the account fields match the developer console**, GET requests are
+  signed correctly, and a stale error clears when a post goes out.
+
+### Security
+
+- **The dashboard's nginx is pinned to 1.31.9**, which fixes the five CVEs
+  disclosed on 2026-11-18. The dashboard used none of the affected paths, but
+  a floating tag could keep a cached vulnerable base.
 
 ## [0.5.2] - 2026-11-18
 
