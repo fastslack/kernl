@@ -233,8 +233,9 @@ describe.skipIf(!relateClientInstalled())("AgentExperienceGraph on Relate", () =
 
     const impact = (await xp.learningImpact("l-mail"))!;
     expect(impact.owner).toEqual({ id: "a", name: "Mailer" });
-    expect(impact.with).toEqual({ runs: 2, ok: 1 });
-    expect(impact.without).toEqual({ runs: 2, ok: 1 });
+    expect(impact.with).toMatchObject({ runs: 2, ok: 1 });
+    expect(impact.without).toMatchObject({ runs: 2, ok: 1 });
+    expect(Array.isArray(impact.weekly)).toBe(true);
     expect(impact.agents).toEqual([{ id: "b", name: "Reporter", runs: 2, ok: 1, shared: true }]);
     expect(typeof impact.query_ms).toBe("number");
     expect(await xp.learningImpact("nope")).toBeNull();

@@ -13,6 +13,7 @@
   import LearningLibrary from './LearningLibrary.svelte';
   import EngineRoom from './EngineRoom.svelte';
   import Constellation from './Constellation.svelte';
+  import LearningOverview from './LearningOverview.svelte';
   import WorldSidePanels from './WorldSidePanels.svelte';
   import OfficeDirectory from '$lib/components/office/OfficeDirectory.svelte';
   import OfficeRail from '$lib/components/office/OfficeRail.svelte';
@@ -127,6 +128,9 @@
   // The constellation of lessons: ?sky opens it.
   let skyOpen = false;
   let skyFromUrl = false;
+  // Everything the agents learned, on one screen: ?learning opens it.
+  let learnOpen = false;
+  let learnFromUrl = false;
   let tmSubject = '';
   /** An agent's time machine (opened from its drawer, or ?tm-agent=<id or name>). */
   let tmAgent = '';
@@ -137,6 +141,7 @@
   let tmAgentFromUrl = '';
   $: { if ($page.url.searchParams.has('engine') && !engFromUrl) { engFromUrl = true; engOpen = true; } }
   $: { if ($page.url.searchParams.has('sky') && !skyFromUrl) { skyFromUrl = true; skyOpen = true; } }
+  $: { if ($page.url.searchParams.has('learning') && !learnFromUrl) { learnFromUrl = true; learnOpen = true; } }
   $: { const q = $page.url.searchParams.get('library'); if (q !== null && q !== libFromUrl) { libFromUrl = q; libLesson = q; libOpen = true; } }
   $: { const q = $page.url.searchParams.get('tm-agent'); if (q && q !== tmAgentFromUrl) { tmAgentFromUrl = q; tmAgent = q; tmSubject = ''; tmOpen = true; } }
   async function showWorld(): Promise<void> {
@@ -867,7 +872,7 @@
         inbox={inboxCount}
         pluginStats={worldStats}
         on:focusplugin={(e) => enterWorld(() => (worldStats.find((s) => s.title === e.detail.stats.title) ?? e.detail.stats).focus?.())}
-        extraItems={[...worldViewItems, { id: 'time-machine', label: $t('tm.title') }, { id: 'library', label: $t('lib.title') }, { id: 'engine', label: $t('eng.title') }, { id: 'sky', label: $t('sky.title') }]}
+        extraItems={[...worldViewItems, { id: 'time-machine', label: $t('tm.title') }, { id: 'learning', label: $t('lo.title') }, { id: 'library', label: $t('lib.title') }, { id: 'engine', label: $t('eng.title') }, { id: 'sky', label: $t('sky.title') }]}
         on:newoffice={() => openWizard()}
         on:meeting={openMeetingModal}
         on:activity={toggleActivity}
@@ -876,7 +881,7 @@
         on:perf={() => enterWorld(() => world?.togglePerfHud())}
         on:stream={toggleStreamVisible}
         {streamVisible}
-        on:extra={(e) => e.detail.id === 'time-machine' ? enterWorld(() => { tmOpen = true; }) : e.detail.id === 'library' ? enterWorld(() => { libLesson = ''; libOpen = true; engOpen = false; }) : e.detail.id === 'engine' ? enterWorld(() => { engOpen = true; libOpen = false; skyOpen = false; }) : e.detail.id === 'sky' ? enterWorld(() => { skyOpen = true; libOpen = false; engOpen = false; }) : enterWorld(() => { worldViewItems.find((i) => i.id === e.detail.id)?.run(); worldViewItems = world?.pluginViewItems() ?? []; })}
+        on:extra={(e) => e.detail.id === 'time-machine' ? enterWorld(() => { tmOpen = true; }) : e.detail.id === 'learning' ? enterWorld(() => { learnOpen = true; libOpen = false; skyOpen = false; engOpen = false; }) : e.detail.id === 'library' ? enterWorld(() => { libLesson = ''; libOpen = true; engOpen = false; }) : e.detail.id === 'engine' ? enterWorld(() => { engOpen = true; libOpen = false; skyOpen = false; }) : e.detail.id === 'sky' ? enterWorld(() => { skyOpen = true; libOpen = false; engOpen = false; }) : enterWorld(() => { worldViewItems.find((i) => i.id === e.detail.id)?.run(); worldViewItems = world?.pluginViewItems() ?? []; })}
         on:inbox={() => enterWorld(() => world?.openHeadquartersInbox())}
         on:registerrepo={() => enterWorld(() => world?.openRegisterRepo())}
       />
@@ -923,6 +928,11 @@
         {#if libOpen && !directoryView}
           <LearningLibrary world={world} flows={worldFlows.map((f) => ({ id: f.id, name: f.name }))} learningId={libLesson}
             on:close={() => { libOpen = false; libLesson = ''; }} />
+        {/if}
+        {#if learnOpen && !directoryView}
+          <LearningOverview flows={worldFlows.map((f) => ({ id: f.id, name: f.name }))}
+            on:close={() => { learnOpen = false; }}
+            on:lineage={(e) => { learnOpen = false; libLesson = e.detail.id; libOpen = true; }} />
         {/if}
         {#if skyOpen && !directoryView && !libOpen && !engOpen}
           <Constellation world={world} on:close={() => { skyOpen = false; }} />
