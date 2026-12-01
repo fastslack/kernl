@@ -14,11 +14,33 @@
  * reader opens an item with no body, the body has to be fetched from the page
  * the link points at and reduced to prose.
  *
- * Deliberately not a full Readability port: no DOM, no dependency. Strip the
- * furniture, prefer the element that semantically claims to be the article,
- * keep only the tags a reader needs. The frontend sanitises whatever comes
- * back, so the goal here is "the right text", not "safe HTML".
+ * Two extractors, one answer. defuddle parses the page into a DOM and scores
+ * it. On real feeds (17 articles from nine sites) it kept the same article
+ * paragraphs as the regex extractor below, and left out what sits inside the
+ * article container without being the article: "Most popular" lists, author
+ * rows, a "latest fragments" box, the sharing prompts. On a page that is
+ * almost nothing but a short quote it picked the sponsor and the "recent
+ * articles" list instead. So the regex extractor stays, as the referee and
+ * the fallback: defuddle's text is taken only when most of it is also in what
+ * the regex extractor found (`AGREEMENT`).
+ *
+ * The regex extractor is deliberately not a full Readability port: no DOM, no
+ * dependency. Strip the furniture, prefer the element that semantically
+ * claims to be the article, keep only the tags a reader needs. Both outputs go
+ * through the same `cleanTags`, and the frontend sanitises whatever comes back,
+ * so the goal here is "the right text", not "safe HTML".
  */
+
+// The core build, given a linkedom Document: `defuddle/node` would also bundle
+// its Markdown converter and math renderers (2.6 MB in this extension's bundle),
+// none of which an HTML body needs.
+import DefuddleModule from "defuddle";
+import { parseHTML } from "linkedom";
+
+// defuddle ships a UMD bundle whose module.exports is the class itself, while its
+// types declare it as the default export: under Node16 resolution TypeScript sees
+// the namespace. Take whichever the bundler handed over.
+const Defuddle = ((DefuddleModule as unknown as { default?: unknown }).default ?? DefuddleModule) as typeof DefuddleModule.default;
 
 /** Blocks that are never article text, removed with their contents. */
 const FURNITURE = [
@@ -241,9 +263,61 @@ export interface ExtractedArticle {
 /** Extract from already-fetched HTML. Separated so it can be tested offline. */
 export function extractArticle(pageHtml: string, baseUrl = ""): ExtractedArticle {
   const body = pickBody(stripFurniture(pageHtml));
+  return finish(body, baseUrl);
+}
+
+function finish(body: string, baseUrl: string): ExtractedArticle {
   let html = tidy(cleanTags(body));
   if (baseUrl) html = absolutise(html, baseUrl);
   return { html, length: html.replace(/<[^>]+>/g, "").trim().length };
+}
+
+/**
+ * Share of defuddle's words that must also be in the regex extractor's text.
+ * Measured on the 17 pages: the one where defuddle took the wrong block shared
+ * 73%; every page where it took the article shared 83% or more.
+ */
+const AGREEMENT = 0.8;
+
+/**
+ * A linkedom Document with the two DOM APIs defuddle reads and linkedom lacks
+ * (`styleSheets`, `getComputedStyle`), as `defuddle/node` sets them up.
+ */
+function linkedomDocument(html: string, url: string): Document {
+  const { document } = parseHTML(html);
+  const doc = document as unknown as Document & { styleSheets: unknown; URL: string };
+  if (!doc.styleSheets) (doc as { styleSheets: unknown }).styleSheets = [];
+  const view = doc.defaultView as (Window & { getComputedStyle?: unknown }) | null;
+  if (view && !view.getComputedStyle) (view as { getComputedStyle: unknown }).getComputedStyle = () => ({ display: "" });
+  if (url) (doc as { URL: string }).URL = url;
+  return doc;
+}
+
+/** Distinct words of four letters or more, to compare two extractions of a page. */
+function words(html: string): Set<string> {
+  return new Set(html.replace(/<[^>]+>/g, " ").toLowerCase().match(/\p{L}{4,}/gu) ?? []);
+}
+
+/**
+ * The article as defuddle finds it, when the regex extractor agrees it is the
+ * article; the regex extractor's otherwise (defuddle failed, found too little,
+ * or found a different block).
+ */
+export async function extractArticleBest(pageHtml: string, baseUrl = ""): Promise<ExtractedArticle> {
+  const own = extractArticle(pageHtml, baseUrl);
+  let content = "";
+  try {
+    content = new Defuddle(linkedomDocument(pageHtml, baseUrl), { url: baseUrl || undefined, useAsync: false }).parse().content ?? "";
+  } catch {
+    return own;
+  }
+  const found = finish(content, baseUrl);
+  if (found.length < 200) return own;
+  const mine = words(found.html);
+  const theirs = words(own.html);
+  let shared = 0;
+  for (const w of mine) if (theirs.has(w)) shared++;
+  return shared / (mine.size || 1) >= AGREEMENT ? found : own;
 }
 
 /**
@@ -272,7 +346,7 @@ export async function fetchArticle(url: string): Promise<ExtractedArticle | null
     if (buf.byteLength > MAX_BYTES) return null;
     // res.url, not the argument — relative assets must resolve against wherever
     // the redirects actually landed.
-    const extracted = extractArticle(new TextDecoder("utf-8").decode(buf), res.url || url);
+    const extracted = await extractArticleBest(new TextDecoder("utf-8").decode(buf), res.url || url);
     return extracted.length >= 200 ? extracted : null;
   } catch {
     // Timeout, DNS, TLS, abort — all the same answer: no body available.
