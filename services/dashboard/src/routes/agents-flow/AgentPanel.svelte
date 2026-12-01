@@ -12,7 +12,7 @@
   import { onMount, onDestroy, createEventDispatcher, tick } from 'svelte';
   import { toast, confirm as confirmDialog, describeError } from '$shared/feedback';
   import { wsConnected, type AgentFlowEvent } from '$lib/stores.js';
-  import { runDetailToLiveEvents, pickLiveRun } from '$lib/live-poll.js';
+  import { runDetailToLiveEvents, runDetailToHistorySteps, pickLiveRun } from '$lib/live-poll.js';
   import { rpcOrCall } from '$lib/ws.js';
   import { agentType, type SkinDefinition } from './office3d/index.js';
   import CopyTextBtn from '$lib/components/CopyTextBtn.svelte';
@@ -40,8 +40,7 @@
   import { attachmentMarkers } from '$lib/chat-view.js';
   import { chatProjectChoices, defaultChatProject, chatProjectKey, type ChatProject } from '$lib/chat-project.js';
   import type { AttachmentMeta } from '$lib/attachments/types.js';
-  import { eventLogToFlowEvents, isHistoryEventRow, type HistoryStep } from '$lib/history-steps.js';
-  import { liveEventType } from '$lib/live-steps.js';
+  import type { HistoryStep } from '$lib/history-steps.js';
   import { pendingChatReply } from '$lib/chat-handoff.js';
   import type { WorldAgent, WorldChain, WorldFlow, WorldStats } from './world-types.js';
 
@@ -589,27 +588,7 @@
       // The user may have collapsed or switched runs while we awaited.
       if (expandedRunId !== runId) return;
       if (data?.error) throw new Error(String(data.error));
-      const steps: any[] = data?.steps ?? [];
-      const events: any[] = data?.events ?? [];
-      // Merge the event log (run started/completed, self-grading and the
-      // lessons it drew or retired) into the timeline as the same flow events
-      // LIVE shows, so HISTORY opens them into the same detail. "step" rows
-      // are duplicates of agent_run_steps and are skipped, except the Claude
-      // account ones, which are not stored as run steps.
-      const eventSteps = events
-        .filter((ev: any) => isHistoryEventRow(ev))
-        .flatMap((ev: any) => eventLogToFlowEvents(ev, runId))
-        .map((fe) => ({
-          step_number: 0, type: liveEventType(fe), content: '', tool_name: '',
-          is_event: true, event: fe, created_at: fe.ts,
-        }));
-      // One timeline in time order: "run started" first, the tool loop, then
-      // completion and grading. Stable sort keeps same-instant rows in place.
-      const merged = [...steps.map((s: any) => ({ ...s, is_event: false })), ...eventSteps]
-        .map((m, i) => ({ m, i, t: Date.parse(m.created_at ?? '') || 0 }))
-        .sort((x, y) => x.t - y.t || x.i - y.i)
-        .map(({ m }, n) => ({ ...m, step_number: n + 1 }));
-      runSteps = merged;
+      runSteps = runDetailToHistorySteps(data ?? {}, runId);
     } catch (err) {
       if (expandedRunId === runId) {
         runSteps = [];
@@ -751,42 +730,81 @@
     ? liveEvents.filter(e => e.data.run_id === liveRunId)
     : liveEvents;
 
-  // Without the live socket, read the run from the server every few seconds
-  // and show the same timeline; the socket wins as soon as it delivers.
+  // LIVE reads the run from the server: opening the tab shows everything the
+  // agent already did in it (the socket only brings what happens after the
+  // page loaded), and the timeline keeps refreshing while the run goes on.
+  // With the socket up, a read follows new events; without it, every tick.
   let polledEvents: AgentFlowEvent[] = [];
+  let liveSteps: HistoryStep[] = [];
+  let liveStepsRunId: string | null = null;
+  let liveRunStatus: string | null = null;
+  let liveStepsLoading = false;
+  let liveReadCount = -1;
+  let liveReadAt = 0;
   let polledFor: string | null = null;
   let livePollTimer: ReturnType<typeof setInterval> | null = null;
+  let livePollAgent: string | null = null;
   let livePollBusy = false;
+  let livePollAgain = false;
   $: livePolling = !$wsConnected && !!selectedAgent && panelTab === 'live';
-  $: if (selectedAgent !== polledFor) { polledEvents = []; polledFor = selectedAgent; }
-  $: setLivePoll(livePolling);
-  function setLivePoll(on: boolean) {
-    if (on && !livePollTimer) { void pollLiveRun(); livePollTimer = setInterval(() => { void pollLiveRun(); }, 3000); }
-    if (!on && livePollTimer) { clearInterval(livePollTimer); livePollTimer = null; }
+  $: if (selectedAgent !== polledFor) {
+    polledEvents = []; liveSteps = []; liveStepsRunId = null; liveRunStatus = null;
+    liveReadCount = -1; liveReadAt = 0; polledFor = selectedAgent;
   }
-  async function pollLiveRun() {
+  // Keyed by the agent, not only by "LIVE is open": clicking another agent
+  // with LIVE open keeps the tab open, and the poll has to start over for it.
+  $: setLivePoll(!!selectedAgent && panelTab === 'live' ? selectedAgent : null);
+  function setLivePoll(agent: string | null) {
+    if (livePollTimer && agent !== livePollAgent) { clearInterval(livePollTimer); livePollTimer = null; }
+    livePollAgent = agent;
+    if (agent && !livePollTimer) {
+      liveStepsLoading = liveSteps.length === 0;
+      void pollLiveRun(true);
+      livePollTimer = setInterval(() => { void pollLiveRun(false); }, 2500);
+    }
+  }
+  async function pollLiveRun(force: boolean) {
     const agentId = selectedAgent;
-    if (!agentId || livePollBusy) return;
+    if (!agentId) return;
+    // A read for the previous agent may still be in flight: run this one right after it.
+    if (livePollBusy) { if (force) livePollAgain = true; return; }
+    const seen = socketRunEvents.length;
+    if (!force && liveRunStatus !== null && seen === liveReadCount && $wsConnected
+        && (liveRunStatus !== 'running' || Date.now() - liveReadAt < 15_000)) return;
     livePollBusy = true;
     try {
-      const list: any = await rpcOrCall('agents.runs.list', { agent_id: agentId, limit: 5 }, async () => {
-        const r = await fetch(`/api/agents/${agentId}/runs?limit=5`);
-        return r.json();
-      });
-      const run = pickLiveRun<{ id: string; status?: string }>(list?.runs ?? []);
-      if (!run || selectedAgent !== agentId) return;
-      const detail: any = await rpcOrCall('agents.runs.detail', { id: run.id }, async () => {
-        const r = await fetch(`/api/agents/runs/${run.id}`);
+      let runId: string | null = liveRunId;
+      if (!runId) {
+        const list: any = await rpcOrCall('agents.runs.list', { agent_id: agentId, limit: 5 }, async () => {
+          const r = await fetch(`/api/agents/${agentId}/runs?limit=5`);
+          return r.json();
+        });
+        runId = pickLiveRun<{ id: string; status?: string }>(list?.runs ?? [])?.id ?? null;
+      }
+      if (!runId || selectedAgent !== agentId) return;
+      const id = runId;
+      const detail: any = await rpcOrCall('agents.runs.detail', { id }, async () => {
+        const r = await fetch(`/api/agents/runs/${id}`);
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.json();
       });
       if (selectedAgent !== agentId) return;
-      polledEvents = runDetailToLiveEvents(detail ?? {}, agentId, run.id);
+      polledEvents = runDetailToLiveEvents(detail ?? {}, agentId, id);
+      liveSteps = runDetailToHistorySteps(detail ?? {}, id);
+      liveStepsRunId = id;
+      liveRunStatus = String(detail?.run?.status ?? 'running');
+      liveReadCount = seen;
+      liveReadAt = Date.now();
     } catch { /* next tick retries */ }
-    finally { livePollBusy = false; }
+    finally {
+      livePollBusy = false;
+      if (selectedAgent === agentId) liveStepsLoading = false;
+      if (livePollAgain) { livePollAgain = false; void pollLiveRun(true); }
+    }
   }
-  onDestroy(() => setLivePoll(false));
-  $: liveCurrentRunEvents = socketRunEvents.length || $wsConnected ? socketRunEvents : polledEvents;
+  onDestroy(() => setLivePoll(null));
+  // The head card follows the socket (instant); before it says anything, the stored run.
+  $: liveCurrentRunEvents = socketRunEvents.length ? socketRunEvents : polledEvents;
 
   // Auto-switch to LIVE tab when an agent starts working (but don't hijack if user navigated)
   let lastRunningFor: string | null = null;
@@ -1294,6 +1312,10 @@ Boss says: "${msg || '(see the attached files)'}"`;
       <LiveTab
         agentName={selData.name}
         events={liveCurrentRunEvents}
+        steps={liveSteps}
+        runId={liveStepsRunId}
+        running={liveIsRunning || liveRunStatus === 'running'}
+        stepsLoading={liveStepsLoading}
         polling={livePolling}
         onOutputClick={handleOutputClick}
         onOpenEmail={(id) => openEmail(id)}

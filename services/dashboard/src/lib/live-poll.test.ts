@@ -1,5 +1,5 @@
 import { describe, it, expect } from "bun:test";
-import { runDetailToLiveEvents, pickLiveRun } from "./live-poll.js";
+import { runDetailToLiveEvents, runDetailToHistorySteps, pickLiveRun } from "./live-poll.js";
 import { liveEventType } from "./live-steps.js";
 
 describe("runDetailToLiveEvents", () => {
@@ -17,6 +17,25 @@ describe("runDetailToLiveEvents", () => {
   });
   it("handles an empty detail", () => {
     expect(runDetailToLiveEvents({}, "a", "r")).toEqual([]);
+  });
+});
+
+describe("runDetailToHistorySteps", () => {
+  it("merges steps and the run log oldest first, numbered from 1", () => {
+    const out = runDetailToHistorySteps({
+      steps: [
+        { step_number: 7, type: "tool_call", tool_name: "kernel_tasks_list", tool_input: "{}", created_at: "2026-11-27T10:00:02Z" },
+        { step_number: 8, type: "thinking", content: "plan", created_at: "2026-11-27T10:00:01Z" },
+      ],
+      events: [{ event_type: "run", event_subtype: "started", raw_data: "{}", created_at: "2026-11-27T10:00:00Z" }],
+    }, "run-1");
+    expect(out.map((s) => s.step_number)).toEqual([1, 2, 3]);
+    expect(out.map((s) => s.is_event)).toEqual([true, false, false]);
+    expect(out[1].type).toBe("thinking");
+    expect(out[2].tool_name).toBe("kernel_tasks_list");
+  });
+  it("handles an empty detail", () => {
+    expect(runDetailToHistorySteps({}, "r")).toEqual([]);
   });
 });
 
