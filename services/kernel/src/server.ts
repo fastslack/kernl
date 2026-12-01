@@ -25,6 +25,14 @@ import { authorizeRequest, isSuperAdmin } from "./core/principal.js";
 import { toolPermissionDenial } from "./core/tool-permission-guard.js";
 import { log } from "./core/logger.js";
 import { currentVersion } from "./core/update/version.js";
+import {
+  TOOL_CALL,
+  ToolCallInput,
+  compactEntry,
+  toolSurfaceFromEnv,
+  type ToolSurface,
+  COMPACT_TOOLS,
+} from "./core/mcp-compact-surface.js";
 import { runWithContext, type KernelRequestContext } from "./core/request-context.js";
 import type { SkillRegistry } from "./skills/registry.js";
 import { TaskRegistry } from "./core/task-registry.js";
@@ -160,6 +168,12 @@ export interface CreateMcpServerOptions {
    * the trusted peer.
    */
   mesh?: MeshServiceLike;
+  /**
+   * Which tools `tools/list` shows. "compact" lists only search, describe
+   * and call (core/mcp-compact-surface.ts); every tool stays callable.
+   * Default: KERNL_MCP_TOOLS, else "all".
+   */
+  toolSurface?: ToolSurface;
 }
 
 export function createMcpServer(
@@ -237,9 +251,25 @@ export function createMcpServer(
   // ── ListTools ─────────────────────────────────────────────
   // A user sees only the tools their role lets them call; everyone else
   // (the super admin, local transports, the kernel itself) sees them all.
+  // The compact surface lists search + describe (if registered) and call.
+  const surface: ToolSurface = opts.toolSurface ?? toolSurfaceFromEnv();
+  const compactTools =
+    surface === "compact"
+      ? [
+          ...listToolsResponse.tools.filter((t) => t.name in COMPACT_TOOLS).map(compactEntry),
+          compactEntry({ name: TOOL_CALL, description: "", inputSchema: zodToJsonSchema(ToolCallInput) }),
+        ]
+      : null;
+
   server.setRequestHandler(ListToolsRequestSchema, async () => {
     const principal = getRequestContext().principal;
-    if (!principal || principal.kind === "super_admin") return listToolsResponse;
+    const unrestricted = !principal || principal.kind === "super_admin";
+    if (compactTools) {
+      // kernel_tool_call is checked against each target when it runs.
+      if (unrestricted) return { tools: compactTools };
+      return { tools: compactTools.filter((t) => t.name === TOOL_CALL || toolPermissionDenial(toolMap.get(t.name) ?? { name: t.name }) === null) };
+    }
+    if (unrestricted) return listToolsResponse;
     return { tools: listToolsResponse.tools.filter((_, i) => toolPermissionDenial(allTools[i]) === null) };
   });
 
@@ -474,6 +504,30 @@ export function createMcpServer(
     // dispatching so the cost router can do a pre-flight check.
     const meta = (req.params as { _meta?: { budget?: Budget } })._meta;
     const budget = meta?.budget;
+    const taskMeta = (req.params as { task?: { ttl?: number | null; pollInterval?: number } }).task;
+
+    // kernel_tool_call (compact surface) unwraps into a call to its target,
+    // which then takes exactly the path a direct call would.
+    if (compactTools && req.params.name === TOOL_CALL) {
+      const parsed = ToolCallInput.safeParse(req.params.arguments ?? {});
+      if (!parsed.success) {
+        return toCallToolResult(errorResult(`Invalid kernel_tool_call arguments: ${parsed.error.issues.map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`).join("; ")}`));
+      }
+      if (parsed.data.name === TOOL_CALL) {
+        return toCallToolResult(errorResult("kernel_tool_call cannot run kernel_tool_call; pass the name of the tool you want to run."));
+      }
+      return dispatchCall(parsed.data.name, parsed.data.arguments ?? {}, budget, taskMeta);
+    }
+    return dispatchCall(req.params.name, req.params.arguments, budget, taskMeta);
+  });
+
+  const dispatchCall = async (
+    name: string,
+    args: unknown,
+    budget: Budget | undefined,
+    taskMeta: { ttl?: number | null; pollInterval?: number } | undefined,
+  ): Promise<CallToolResult> => {
+    const req = { params: { name, arguments: args } };
 
     // Permissions first, before any path below: the mesh proxy forwards
     // `peer:` calls without ever reaching a local handler, so the check in
@@ -501,7 +555,6 @@ export function createMcpServer(
     // Task augmentation: when the client passed `params.task`, return a
     // CreateTaskResult immediately and execute in the background. The
     // client polls `tasks/result` for the actual CallToolResult payload.
-    const taskMeta = (req.params as { task?: { ttl?: number | null; pollInterval?: number } }).task;
     if (taskMeta && taskRegistry) {
       const wire = taskRegistry.create(
         { ttl: taskMeta.ttl, pollInterval: taskMeta.pollInterval },
@@ -513,7 +566,7 @@ export function createMcpServer(
       return { task: wire } as unknown as CallToolResult;
     }
     return executeToolCall(req.params.name, req.params.arguments, budget);
-  });
+  };
 
   // ── Tasks (list / get / result / cancel) ──────────────────
   if (taskRegistry) {

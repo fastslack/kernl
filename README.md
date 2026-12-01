@@ -212,6 +212,16 @@ Kernl speaks MCP over **stdio** and **Streamable HTTP** at the same time, so eve
 The MCP HTTP transport is at `http://localhost:3086/mcp` by default (the official Streamable HTTP spec).
 </details>
 
+<details>
+<summary><b>Compact tool list (small context windows)</b></summary>
+
+By default a client sees every tool, well over a hundred. Set `KERNL_MCP_TOOLS=compact` in the kernel's
+environment and it sees three instead: `kernel_tool_search` finds a tool by what it does,
+`kernel_tool_describe` returns its arguments, and `kernel_tool_call` runs it. Every tool stays reachable
+and goes through the same permissions, budget and audit as a direct call; only the list the client
+loads up front gets shorter.
+</details>
+
 ## 🛠️ Build your own
 
 An **extension** is a folder (or a packaged `.kernl`) with a `manifest.json` plus any of: a backend module (new MCP tools + HTTP routes), agents & offices, agent-scoped skills, a theme, a channel, or a sandbox driver.
