@@ -7,6 +7,211 @@ y el proyecto sigue [Versionado Semántico](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-01
+
+### Actualizar desde 0.5.2
+
+- **En Windows, instalá la 0.6.0 a mano esta única vez.** El botón de
+  actualizar de la 0.5.2 cierra Kernl y después no llega a instalar la versión
+  nueva, así que queda cerrado. Por eso la 0.6.0 publica sus archivos de
+  Windows con nombres nuevos (`kernl-0.6.0-windows-x64-setup.msi`,
+  `kernl-0.6.0-windows-x64-portable.zip`), y la 0.5.2 avisa que la
+  actualización no está disponible en vez de intentarla. Bajá el instalador
+  desde lifekernl.com o la página del release y ejecutalo sobre tu
+  instalación; tus datos quedan donde están.
+- **mtwRequest viene encendido por defecto.** `BRIDGE_ENABLED` y
+  `RUST_BRIDGE_ENABLED` quedan encendidos salvo que se pongan en `false`. El
+  stack Docker y la app de escritorio ya traen el broker, así que no hay nada
+  que hacer. La excepción es un kernel solo stdio (uno por sesión de Claude),
+  que queda apagado: varios de esos kernels en un mismo broker contestarían
+  cada uno todos los RPC.
+- **Tu token sigue siendo el superadministrador.** Los usuarios y roles son
+  nuevos y no cambian nada hasta que crees el primer usuario en
+  Configuración → Usuarios.
+- **La base de datos se actualiza sola en el primer arranque**: tablas de
+  usuarios y roles, índices en las corridas de agentes, scripts guardados, la
+  cuenta de Meta de un proyecto y los posts con video de X y LinkedIn. Hacé un
+  respaldo antes de actualizar, como siempre.
+- **Los agentes con más de 128 herramientas arrancan con un conjunto chico y
+  cargan el resto cuando lo necesitan**, tengan como tengan el descubrimiento
+  progresivo. Mandar los primeros 128 esquemas en cada turno gastaba tokens y
+  perdía el resto del catálogo al azar.
+- **Los marcadores de datos personales y el relevo de contexto vienen
+  apagados hasta que los prendas**: `PII_MARKERS` en Configuración →
+  Seguridad, y `handoff_at_tokens` en cada agente.
+- **El menú Social se reorganiza** en Mail, Resumen, Contactos, Compartir, IRC
+  y Foro. La pestaña IRC solo aparece con la extensión de IRC encendida.
+
+### Agregado
+
+- **Usuarios, roles y alcances.** El dueño puede crear usuarios con sus
+  propios tokens y darles roles que otorgan permisos módulo por módulo, con
+  todo negado por defecto. Un usuario puede quedar limitado a algunas oficinas
+  y agentes: lo que queda fuera de su alcance se rechaza o no aparece en la
+  respuesta. Los agentes corren con sus propios permisos, nunca con los de
+  quien los llama.
+- **Usuarios limitados a proyectos.** El alcance de un usuario también puede
+  ser un conjunto de proyectos: trabaja en las oficinas de esos proyectos y ve
+  solo lo que les pertenece (tareas, contactos, agentes, growth, ventas, el
+  outbox). Lo que no tiene proyecto, y los módulos sin datos de proyecto
+  (mail, notas, finanzas…), quedan cerrados digan lo que digan sus roles. El
+  panel de Usuarios muestra los roles como tarjetas, el alcance como Todo /
+  Por proyecto / Por oficina, los tokens con su último uso y un editor de
+  permisos para los roles propios.
+- **Los usuarios también tienen el socket en vivo, con sus permisos.** Con
+  mtwRequest 0.6.0 o posterior, el dashboard de un usuario conectado se
+  conecta al broker: el RPC corre por ahí como ese usuario, con sus roles y
+  oficinas, y la respuesta le llega solo a él. Con un broker anterior los
+  usuarios trabajan por HTTP, como antes.
+- **Las llamadas al LLM pasan por mtwRequest.** La parte HTTP de cada llamada
+  a un proveedor compatible con OpenAI o a Anthropic corre en mtw-ai
+  (mtwRequest 0.6.1 o posterior). La cadena, el fallback, la salud, el
+  limitador de 429, los reintentos, el registro de llamadas y la contabilidad
+  de uso siguen en el kernel; las keys viajan con cada llamada y el broker no
+  guarda ninguna. Con el bridge caído o `LLM_GATEWAY=off`, el kernel llama al
+  proveedor directamente. Los eslabones de Claude Code no cambian.
+- **Una sola Bandeja para preguntas, aprobaciones, tareas y recordatorios.**
+  Cada aprobación dice quién pide, qué y qué hace aprobarla, con contadores
+  por tipo y por proyecto, el borrador completo a un clic y selección en lote
+  con Ctrl-clic, Shift-clic o X.
+- **Una pantalla con todo lo que aprendieron los agentes.** Las lecciones, de
+  dónde salieron, qué agentes las usan, cómo se movió la confianza y si las
+  corridas que usaron una lección sacaron mejor nota que las que no, en
+  gráficos en vez de listas. Carga en menos de un segundo.
+- **La pestaña EN VIVO muestra la corrida actual entera**, dibujada como el
+  HISTORIAL, y la sigue a medida que avanza.
+- **Una corrida se lee de un vistazo.** El objetivo aparece como título con
+  etiquetas, el JSON como chips de colores, la entrada como titular, links
+  cortos, tablas y un diff con colores, y las lecciones tomadas de otros
+  agentes como una tarjeta con quién las aprendió y por qué se eligieron.
+- **Una máquina del tiempo que se recorre con miles de momentos.** Un eje de
+  tiempo real con una franja de densidad de toda la historia, carriles por
+  tipo, zoom y arrastre, los momentos importantes marcados con saltos entre
+  ellos, filtros por tipo, agente y texto, y un panel «En este momento» que
+  lista cada hecho y qué cambió desde el momento anterior.
+- **Marcadores de datos personales.** Con `PII_MARKERS` encendido, los
+  emails, teléfonos, tarjetas, IBAN, números de seguridad social e IP le
+  llegan al modelo como marcadores (`[EMAIL_1]`) y se restituyen en los
+  argumentos de las herramientas y en la respuesta final.
+- **Un chequeo de terminado que el agente no puede discutir.** Un agente puede
+  nombrar un script guardado que decide si su respuesta está de verdad
+  terminada; si falla, el motivo vuelve al modelo y la corrida sigue, hasta un
+  límite.
+- **Las corridas largas se compactan en un relevo.** Pasado el
+  `handoff_at_tokens` del agente, el modelo escribe lo que estableció, lo que
+  cambió y lo que le falta, y la corrida recomienza desde ahí en vez de
+  reenviar una historia que no para de crecer.
+- **Scripts guardados para `kernel_code_run`, y un informe de contexto** que
+  muestra por día y por agente cuántas definiciones de herramientas se
+  mandaron y cuánto quedó dentro del sandbox.
+- **Las herramientas le pasan imágenes al modelo y a los clientes MCP**, en
+  vez de una línea de base64 que el modelo nunca veía.
+- **Una lista de herramientas compacta para clientes MCP con poco contexto.**
+  Con `KERNL_MCP_TOOLS=compact` un cliente carga tres herramientas (buscar,
+  describir, llamar) y sigue llegando a todas, con los mismos permisos y la
+  misma auditoría.
+- **Un filtro de spam por cuenta de mail.** Cada cuenta IMAP elige no hacer
+  nada, listar lo que movería o mover el spam a la carpeta de spam del
+  servidor. El spam no genera borrador, entrada de agenda ni carta a una
+  oficina, y «No es spam» lo deshace.
+- **Posts con video en X y LinkedIn**, y las dos contestan pedidos de
+  publicación de otras extensiones. Las cuentas de LinkedIn se conectan con el
+  inicio de sesión de LinkedIn y avisan antes de que venza su token.
+- **La cuenta de Meta propia de un proyecto** (cuentas publicitarias, Pixel,
+  Instagram), probada antes de guardarse y solo de lectura.
+- **Los conectores de proyecto pueden informar el rol al registrarse, un
+  código de referido y los referidos calificados.**
+- **Las reuniones muestran cómo avanzan y qué decidieron.**
+- **Las cuentas de Claude se reordenan arrastrándolas** en el popover en vivo.
+- **La lista de trabajo dice en qué issue está cada agente.**
+
+### Cambiado
+
+- **Un solo aspecto para todos los desplegables**, y un menú Ver agrupado en
+  secciones con submenús.
+- **El estilo de las oficinas en todo el dashboard**: Proyectos, Agenda,
+  Aprobaciones y Social (Mail, Resumen, Contactos, Compartir, IRC). Los
+  contactos son una lista en vez de tarjetas.
+- **Los paneles de oficina abren en la cola de trabajo**, con las vistas como
+  barra de pestañas, los filtros rápidos al lado del buscador y un detalle de
+  registro que junta lo que se puede hacer en un bloque fijo.
+- **El mundo 3D se dibuja con la quinta parte de las llamadas**, así que
+  anda más fluido en placas de video modestas y notebooks. El vidrio que rodea
+  el piso ya no obliga a dibujar la escena dos veces, las piezas fijas que
+  comparten material se unen una vez armado el mundo, cada figura es un
+  puñado de mallas en vez de una por parte del cuerpo, y las sombras solo se
+  recalculan mientras alguien camina. Además, paredes, salas de reunión y
+  pasillos ganaron detalle. Los paneles del agente, del chief y de la oficina
+  también se abren sin el 3D, y el grupo IA abre en su Resumen.
+- **La Agenda está rediseñada**, con etiquetas de mes que ya no se pisan.
+- **Una corrida al final de su presupuesto de tokens escribe una respuesta**
+  con lo que juntó, en vez de abortar en una llamada más a una herramienta.
+- **El grafo integrado usa Relate 1.4.0.** Es más rápido (auditar toda la
+  memoria tarda alrededor de un 20 % menos) y ahora admite propiedades
+  vectoriales, los procedimientos de escritura de APOC y un tiempo límite por
+  consulta. Los grafos guardados por versiones anteriores abren tal cual.
+- **El lector RSS muestra solo el artículo** cuando un post llega sin su
+  texto: deja afuera las listas, las filas de autor y los avisos para
+  compartir que lo rodean. Si esa lectura no coincide con el texto de la
+  página, el lector se queda con la anterior.
+- **Revisar el mail con su oficina apagada ofrece encenderla** y revisar en un
+  clic.
+
+### Corregido
+
+- **El kernel arranca aunque el broker esté caído** y se conecta cuando
+  aparece. Antes salía con `Bootstrap failed: Client is not connected`.
+- **El RPC por el broker sigue andando después de una reconexión.**
+- **Un kernel ya no le quita el socket del bridge a otro.** Las instalaciones
+  de escritorio tienen su propio socket (`<data>/run/kernl.sock`, o un named
+  pipe en Windows), y el stack Docker público comparte el socket del kernel
+  con mtw-request para que el broker pueda llamarlo.
+- **Una corrida de Claude Code ya no queda colgada horas** después de que su
+  CLI terminó.
+- **El inicio de sesión de Claude muestra el link en un servidor Linux sin
+  escritorio**, como en un contenedor.
+- **Las corridas de agentes en sandbox funcionan en instalaciones deb, rpm y
+  de escritorio.** Fallaban de entrada buscando `/app`.
+- **La rotación de cuentas de Claude sigue** cuando una corrida retomada
+  encuentra la siguiente cuenta sin sesión.
+- **La lista de trabajo es correcta**: el agente de una corrida terminada ya
+  no figura trabajando, y uno ocupado en otro trabajo sí.
+- **Las corridas de Claude Code registran las lecciones que llevaba su
+  prompt.**
+- **El grafo de experiencia guarda vectores del tamaño del modelo activo.**
+- **Mandar la opinión de la IA sobre una pregunta pendiente ya no falla en
+  silencio**, y una opción con el nombre del botón de tomar toma la pregunta.
+- **Los modelos GPT-6 y gpt-5.6 aceptan herramientas.**
+- **Las herramientas llamadas desde `kernel_code_run` conservan el contexto de
+  quien llama.**
+- **El inicio de sesión con Google vuelve a la dirección pública del
+  dashboard.**
+- **El asistente de primer arranque corre una vez por instalación**, no una
+  vez por navegador, y omite los pasos que el usuario no puede configurar.
+- **El socket en vivo se abre en las instalaciones nativas**, y EN VIVO lee la
+  corrida por HTTP cuando el socket está caído.
+- **Un acceso a repositorio rechazado termina en la página que lo otorga.**
+- **X: los campos de la cuenta coinciden con la consola de desarrolladores**,
+  los pedidos GET se firman bien y un error viejo se borra cuando sale un
+  post.
+- **Un hecho que un cambio había cerrado ya no vuelve a aparecer como
+  vigente.** Si dos actualizaciones del mismo hecho se cruzaban, la más vieja
+  podía escribir sus valores encima de la más nueva. La memoria y la máquina
+  del tiempo muestran ahora lo que guarda la base.
+- **En Windows, los botones de actualizar y de reiniciar ya no dejan Kernl
+  cerrado.** El paso que espera que Kernl se cierre antes de instalar o
+  reiniciar nunca terminaba, y no volvía a levantar nada. Ahora espera con
+  PowerShell, y si esa comprobación no puede correr se da por vencido sin
+  tocar la instalación.
+- **Mail muestra un solo buscador**, no dos.
+
+### Seguridad
+
+- **El nginx del dashboard queda fijo en 1.31.9**, que corrige los cinco CVE
+  publicados el 2026-11-18. El dashboard no usaba ninguna de las partes
+  afectadas, pero una etiqueta flotante podía dejar en caché una base
+  vulnerable.
+
 ## [0.5.2] - 2026-11-18
 
 ### Actualizar desde 0.5.1

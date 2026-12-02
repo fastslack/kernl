@@ -35,11 +35,13 @@ import { blobToVector } from "../../../core/ranking/relevance.js";
 import { type GraphRunner, inGraphTransaction } from "../../../sdk/graph-batch.js";
 import { asVector, ensureVectorIndex, fulltextSearchClause, runVectorSearch } from "../../../sdk/graph-vectors.js";
 import { buildConstellation, type Constellation } from "./learning-constellation.js";
+import { runOutcomes, sideOf, weeklySides } from "./learning-stats.js";
 import { subjectKeyOf, subjectRootOf } from "../subject-key.js";
 
 export const LEARNING_VECTOR_INDEX = "agent-learning-embeddings";
 export const LEARNING_TEXT_INDEX = "agent-learning-text";
-const EMBEDDING_DIM = 384;
+/** The vector size when the embeddings client does not say its own (the local default model's). */
+const DEFAULT_EMBEDDING_DIM = 384;
 const BATCH = 500;
 /**
  * Bump when syncRuns writes something new for runs already synced.
@@ -142,13 +144,28 @@ export interface LearningImpact {
   content: string;
   confidence: number;
   active: boolean;
-  /** Runs whose prompt carried it, and how many of them completed. */
-  with: { runs: number; ok: number };
+  created_at: string;
+  /** Runs whose prompt carried it, how many completed, and the grader's mean score (1–5) over the graded ones. */
+  with: ImpactSide;
   /** Runs by the same agents since the lesson exists, without it. */
-  without: { runs: number; ok: number };
+  without: ImpactSide;
+  /** Week by week (Monday, UTC), oldest first: the same two sides. */
+  weekly: Array<{ week: string; with: ImpactSide; without: ImpactSide }>;
   agents: Array<{ id: string; name: string; runs: number; ok: number; shared: boolean }>;
   query_ms: number | null;
   cypher: string;
+}
+
+/**
+ * One side of a lesson's comparison. `completed` alone says little where nearly
+ * every run completes; the grader's score separates good work from closed work.
+ */
+export interface ImpactSide { runs: number; ok: number; graded: number; score: number | null }
+
+/** One teacher → learner pair (LEARNING_TEACHING_CYPHER). */
+export interface TeachingPair {
+  from: { id: string; name: string }; to: { id: string; name: string };
+  runs: number; ok: number; lessons: number;
 }
 
 /** One finished run on an issue, for the "earlier attempts" block. */
@@ -207,8 +224,23 @@ OPTIONAL MATCH (u:Agent)-[:RAN]->(o:AgentRun)
 WHERE u IN users AND NOT o IN carriedRuns AND datetime(o.created_at) >= l.created_at
 WITH l, owner, carried, collect(DISTINCT o) AS others
 RETURN l.type AS type, l.content AS content, l.confidence AS confidence, l.active AS active,
-       owner.id AS ownerId, owner.name AS ownerName, carried,
-       size(others) AS withoutN, size([x IN others WHERE x.status = 'completed']) AS withoutOk`;
+       toString(l.created_at) AS created, owner.id AS ownerId, owner.name AS ownerName, carried,
+       size(others) AS withoutN, size([x IN others WHERE x.status = 'completed']) AS withoutOk,
+       [x IN others | x.id] AS withoutIds`;
+
+/**
+ * Who teaches whom: a lesson one agent learned, carried by another agent's
+ * run (RECALLED marked shared). One row per teacher → learner pair, with how
+ * many runs it reached and how many of them completed.
+ */
+export const LEARNING_TEACHING_CYPHER = `
+MATCH (t:Agent)-[:LEARNED]->(l:AgentLearning)<-[c:RECALLED]-(r:AgentRun)<-[:RAN]-(s:Agent)
+WHERE c.shared = true AND t.id <> s.id AND ($flow = '' OR t.flow_id = $flow OR s.flow_id = $flow)
+WITH t, s, collect(DISTINCT r) AS rs, count(DISTINCT l) AS lessons
+RETURN t.id AS fromId, t.name AS fromName, s.id AS toId, s.name AS toName,
+       size(rs) AS runs, lessons, size([x IN rs WHERE x.status = 'completed']) AS ok
+ORDER BY runs DESC
+LIMIT 40`;
 
 /**
  * Everything that came out of one lesson, in one traversal: a quantified path
@@ -281,7 +313,19 @@ export class AgentExperienceGraph {
     private readonly getGraph: () => GraphDriver | null,
     /** The embedding model the stored vectors were made with (from the embeddings client). */
     private readonly getEmbeddingModel: () => string | null = () => null,
+    /**
+     * The size of those vectors. The graph used to take only 384 (the local model's): an office embedding with a
+     * 1536-dimension model synced 3581 lessons with no vector, found the shared ones by their words only, and sent
+     * every one of them again on each pass, as still waiting for its vector.
+     */
+    private readonly getEmbeddingDim: () => number | null = () => null,
   ) {}
+
+  private dim(): number {
+    const d = this.getEmbeddingDim();
+    return d && d > 0 ? Math.trunc(d) : DEFAULT_EMBEDDING_DIM;
+  }
+  private schemaDim = 0;
 
   private ready(): GraphDriver | null {
     const g = this.getGraph();
@@ -301,7 +345,7 @@ export class AgentExperienceGraph {
   // ── Schema ─────────────────────────────────────────
 
   private async ensureSchema(g: GraphDriver): Promise<void> {
-    if (this.schemaFor === g) return;
+    if (this.schemaFor === g && this.schemaDim === this.dim()) return;
     const statements = [
       "CREATE CONSTRAINT agent_id IF NOT EXISTS FOR (a:Agent) REQUIRE a.id IS UNIQUE",
       "CREATE CONSTRAINT agent_run_id IF NOT EXISTS FOR (r:AgentRun) REQUIRE r.id IS UNIQUE",
@@ -316,10 +360,11 @@ export class AgentExperienceGraph {
     await ensureVectorIndex(g, {
       name: LEARNING_VECTOR_INDEX,
       label: "AgentLearning",
-      dimensions: EMBEDDING_DIM,
+      dimensions: this.dim(),
       filters: ["active", "embedding_model"],
     }).catch((err) => log.warn(`Agent experience graph: vector index skipped — ${err}`));
     this.schemaFor = g;
+    this.schemaDim = this.dim();
   }
 
   // ── Sync (SQLite → graph) ──────────────────────────
@@ -551,6 +596,7 @@ export class AgentExperienceGraph {
     const lateOnly = late.filter((r) => !seen.has(r.id));
     if (changed.length + lateOnly.length === 0) return 0;
 
+    const dim = this.dim();
     const toPayload = (r: LearningRow) => {
       const vec = blobToVector(r.embedding);
       let sources: string[] = [];
@@ -569,8 +615,8 @@ export class AgentExperienceGraph {
         active: r.active === 1,
         project_id: r.project_id,
         created_at: r.created_at || null,
-        embedding: vec && vec.length === EMBEDDING_DIM ? vec : null,
-        embedding_model: vec && vec.length === EMBEDDING_DIM ? r.embedding_model : null,
+        embedding: vec && vec.length === dim ? vec : null,
+        embedding_model: vec && vec.length === dim ? r.embedding_model : null,
         sources,
       };
     };
@@ -676,7 +722,11 @@ export class AgentExperienceGraph {
     const r = await g.run(LEARNING_IMPACT_CYPHER, { id });
     const rec = r.records[0];
     if (!rec) return null;
-    const runs = (rec.get("carried") as Array<Record<string, unknown>> | null) ?? [];
+    const runs = ((rec.get("carried") as Array<Record<string, unknown> | null> | null) ?? [])
+      .filter((c): c is Record<string, unknown> => !!c);
+    // Completed is nearly always true; the grader's score (SQLite) is what tells the two sides apart.
+    const withRuns = runOutcomes(this.db, runs.map((c) => str(c.run)));
+    const withoutRuns = runOutcomes(this.db, ((rec.get("withoutIds") as unknown[] | null) ?? []).map(str).filter(Boolean));
     const byAgent = new Map<string, { id: string; name: string; runs: number; ok: number }>();
     for (const c of runs) {
       const aid = str(c.aid);
@@ -693,8 +743,10 @@ export class AgentExperienceGraph {
       content: str(rec.get("content")),
       confidence: num(rec.get("confidence")),
       active: rec.get("active") === true,
-      with: { runs: runs.length, ok: runs.filter((c) => c.ok === true).length },
-      without: { runs: num(rec.get("withoutN")), ok: num(rec.get("withoutOk")) },
+      created_at: str(rec.get("created")),
+      with: { ...sideOf(withRuns), runs: runs.length, ok: runs.filter((c) => c.ok === true).length },
+      without: { ...sideOf(withoutRuns), runs: num(rec.get("withoutN")), ok: num(rec.get("withoutOk")) },
+      weekly: weeklySides(withRuns, withoutRuns),
       agents: [...byAgent.values()].sort((a, b) => b.runs - a.runs).map((a) => ({ ...a, shared: a.id !== ownerId })),
       query_ms: r.summary?.resultAvailableAfterMs ?? null,
       cypher: LEARNING_IMPACT_CYPHER.trim(),
@@ -748,6 +800,19 @@ export class AgentExperienceGraph {
     return { agents: [...agents.values()], query_ms: r.summary?.resultAvailableAfterMs ?? null, cypher: LEARNING_LIBRARY_CYPHER.trim() };
   }
 
+  /** Who teaches whom (LEARNING_TEACHING_CYPHER), most-travelled pairs first. */
+  async learningTeaching(flowId = ""): Promise<{ pairs: TeachingPair[]; query_ms: number | null; cypher: string } | null> {
+    const g = this.ready();
+    if (!g) return null;
+    const r = await g.run(LEARNING_TEACHING_CYPHER, { flow: flowId });
+    const pairs = r.records.map((rec) => ({
+      from: { id: str(rec.get("fromId")), name: str(rec.get("fromName")) },
+      to: { id: str(rec.get("toId")), name: str(rec.get("toName")) },
+      runs: num(rec.get("runs")), ok: num(rec.get("ok")), lessons: num(rec.get("lessons")),
+    }));
+    return { pairs, query_ms: r.summary?.resultAvailableAfterMs ?? null, cypher: LEARNING_TEACHING_CYPHER.trim() };
+  }
+
   async findSharedLearnings(q: SharedLearningQuery): Promise<SharedLearning[]> {
     const g = this.ready();
     if (!g) return [];
@@ -756,7 +821,7 @@ export class AgentExperienceGraph {
       await this.ensureSchema(g);
       const useVector =
         !!q.goalVector &&
-        q.goalVector.length === EMBEDDING_DIM &&
+        q.goalVector.length === this.dim() &&
         g.capabilities.vectorSimilarity &&
         (!q.embeddingModel || q.embeddingModel === (this.getEmbeddingModel() ?? q.embeddingModel));
       // Vectors only compare within one model, so learnings embedded with

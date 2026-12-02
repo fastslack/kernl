@@ -269,6 +269,8 @@ export class TwitterService {
     phase?: string;
     campaign_anchor?: number;
     parent_post_id?: string;
+    media_path?: string;
+    source_request?: string;
   }): TwitterPostRow {
     const now = isoNow();
     const id = newId();
@@ -278,8 +280,8 @@ export class TwitterService {
         `INSERT INTO twitter_posts
          (id, account_id, content, post_type, status, scheduled_at, reply_to_x_id, quote_x_id,
           format, signal_target, phase, campaign_anchor, parent_post_id,
-          created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          media_path, source_request, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         id,
@@ -295,6 +297,8 @@ export class TwitterService {
         input.phase ?? "",
         input.campaign_anchor ?? 0,
         input.parent_post_id ?? null,
+        input.media_path ?? "",
+        input.source_request ?? "",
         now,
         now,
       );
@@ -495,7 +499,7 @@ export class TwitterService {
     const now = isoNow();
     this.db
       .prepare(
-        "UPDATE twitter_posts SET status = 'posted', x_post_id = ?, posted_at = ?, updated_at = ? WHERE id = ?",
+        "UPDATE twitter_posts SET status = 'posted', x_post_id = ?, posted_at = ?, updated_at = ?, error_message = '' WHERE id = ?",
       )
       .run(xPostId, now, now, id);
     return this.getPost(id);

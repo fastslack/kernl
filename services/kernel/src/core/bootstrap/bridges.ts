@@ -28,6 +28,7 @@ import { RustBridge } from "../rust/bridge.js";
 import { createRustDelegates } from "../rust/delegates.js";
 import { createMcpServer, startStdio } from "../../server.js";
 import type { SkillRegistry } from "../../skills/registry.js";
+import { setLlmGateway } from "../llm/gateway.js";
 
 export interface BridgesResult {
   llmClient: LlmClient;
@@ -74,7 +75,14 @@ export async function initBridgesAndStdio(args: {
       tools: finalTools,
       events,
     });
-    await bridgeServer.start();
+    try {
+      await bridgeServer.start();
+    } catch (err) {
+      // Only mtw-server's calls into the kernel need this socket; the kernel
+      // and the rest of the broker keep working without it.
+      log.error(`Bridge: not listening — ${err instanceof Error ? err.message : String(err)}`);
+      bridgeServer = null;
+    }
   }
 
   // ── Rust Bridge (delegate heavy operations to Rust) ──
@@ -87,6 +95,10 @@ export async function initBridgesAndStdio(args: {
       reconnect: true,
       reconnectDelay: 2000,
     });
+
+    // llm() runs its HTTP calls through mtw-ai while this bridge is up, and
+    // makes them itself while it is not (core/llm/gateway.ts).
+    setLlmGateway(rustBridge);
 
     try {
       await rustBridge.connect();
@@ -120,6 +132,7 @@ export async function initBridgesAndStdio(args: {
         .catch((e) => log.warn(`torrents: setRustBridge failed: ${e}`));
     } catch (err) {
       log.warn(`Rust bridge unavailable, using local fallback: ${err}`);
+      setLlmGateway(null);
       rustBridge = null;
     }
   }

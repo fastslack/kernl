@@ -14,6 +14,8 @@ services:
       - KERNEL_HOST=${KERNEL_HOST}
       - KERNEL_PORT=${KERNEL_PORT}
       - RUST_BRIDGE_SOCKET=/tmp/mtw-rust.sock
+      # The broker checks each WS handshake against the kernel; only the owner gets in.
+      - MTW_AUTH_KERNEL_URL=http://kernel:3087
       # Torrent engine — the librqbit data plane HTTP server. Default
       # is 127.0.0.1 which only the same container can reach; we bind
       # 0.0.0.0 so the kernel container can proxy stream requests via
@@ -242,7 +244,7 @@ services:
   #
   # El profile "build" hace que NO arranque con `docker compose up`.
   dashboard-build:
-    image: oven/bun:1.2
+    image: oven/bun:1.4.5
     container_name: mtw-dashboard-build
     # Run as the host user so that .svelte-kit/, build/, and node_modules/.vite
     # don't end up root-owned (which breaks subsequent host-side `bun run build`
@@ -269,7 +271,7 @@ services:
   #
   # El profile "build" hace que NO arranque con `docker compose up`.
   extensions-build:
-    image: oven/bun:1.2
+    image: oven/bun:1.4.5
     container_name: mtw-extensions-build
     # Same UID/GID story as dashboard-build — keep build artifacts host-owned.
     user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
@@ -299,7 +301,7 @@ services:
   # estático — son independientes. Usá :3086 para production-like, :3088
   # para iterar con hot-reload.
   dashboard-dev:
-    image: oven/bun:1.2
+    image: oven/bun:1.4.5
     container_name: mtw-dashboard-dev
     working_dir: /src
     ports:

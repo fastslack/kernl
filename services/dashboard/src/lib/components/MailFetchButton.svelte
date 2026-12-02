@@ -6,7 +6,7 @@
    */
   import { onDestroy } from 'svelte';
   import { t } from '$lib/i18n/index.js';
-  import { newCountFrom, runInboxFetch } from '$lib/mail-fetch.js';
+  import { newCountFrom, OfficePausedError, resumeOffice, runInboxFetch } from '$lib/mail-fetch.js';
 
   export let onTick: () => void | Promise<void> = () => {};
 
@@ -16,6 +16,8 @@
   let detail = '';
   let clearTimer: ReturnType<typeof setTimeout> | null = null;
   let destroyed = false;
+  /** The fetcher's office is switched off: offer to switch it on right here. */
+  let pausedOffice: { id: string; name: string } | null = null;
 
   function show(text: string, isError = false, why = ''): void {
     note = text; failed = isError; detail = why;
@@ -25,7 +27,7 @@
 
   async function check(): Promise<void> {
     if (busy) return;
-    busy = true; note = ''; detail = '';
+    busy = true; note = ''; detail = ''; pausedOffice = null;
     try {
       const out = await runInboxFetch(() => (destroyed ? undefined : onTick()));
       if (destroyed) return;
@@ -36,10 +38,33 @@
         show(n === null ? $t('mailsync.check.done') : n > 0 ? $t('mailsync.check.found', { n: String(n) }) : $t('mailsync.check.none'));
       }
     } catch (e) {
+      if (destroyed) return;
+      if (e instanceof OfficePausedError) {
+        if (clearTimer) clearTimeout(clearTimer);
+        pausedOffice = { id: e.flowId, name: e.officeName };
+        note = ''; failed = false; detail = '';
+        return;
+      }
       if (!destroyed) show($t('mailsync.check.failed'), true, e instanceof Error ? e.message : String(e));
     } finally {
       busy = false;
     }
+  }
+
+  async function switchOnAndCheck(): Promise<void> {
+    if (!pausedOffice || busy) return;
+    const office = pausedOffice;
+    busy = true;
+    try {
+      await resumeOffice(office.id);
+    } catch (e) {
+      busy = false;
+      if (!destroyed) show($t('mailsync.check.resume_failed'), true, e instanceof Error ? e.message : String(e));
+      return;
+    }
+    busy = false;
+    pausedOffice = null;
+    if (!destroyed) await check();
   }
 
   onDestroy(() => {
@@ -55,7 +80,12 @@
     <path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" />
   </svg>
 </button>
-{#if busy || note}
+{#if pausedOffice && !busy}
+  <span class="mf-note err" role="status" aria-live="polite">
+    {$t('mailsync.check.office_off', { office: pausedOffice.name })}
+  </span>
+  <button type="button" class="mf-on" on:click={switchOnAndCheck}>{$t('mailsync.check.switch_on')}</button>
+{:else if busy || note}
   <span class="mf-note" class:err={failed} role="status" aria-live="polite" title={detail || undefined}>
     {busy ? $t('mailsync.check.running') : note}
   </span>
@@ -85,6 +115,19 @@
     color: var(--text-2, var(--text));
     white-space: nowrap;
   }
+  .mf-on {
+    flex: none;
+    height: 26px;
+    padding: 0 10px;
+    border: 1px solid var(--primary);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--primary);
+    font-size: 11.5px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .mf-on:hover { background: color-mix(in srgb, var(--primary) 14%, transparent); }
   .mf-note.err { color: var(--red, #f87171); cursor: help; }
   @media (prefers-reduced-motion: reduce) { .mf-spin { animation: none; } }
 </style>

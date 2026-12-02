@@ -35,6 +35,9 @@ const es: Record<MailSyncKey, string> = {
   "mailsync.check.done": "Revisado",
   "mailsync.check.slow": "Sigue buscando en segundo plano",
   "mailsync.check.failed": "La búsqueda falló",
+  "mailsync.check.office_off": "La oficina {office} está apagada",
+  "mailsync.check.switch_on": "Encender y buscar",
+  "mailsync.check.resume_failed": "No se pudo encender la oficina",
 };
 
 export default es;

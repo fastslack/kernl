@@ -1,4 +1,5 @@
 import { createHmac, randomBytes } from "node:crypto";
+import { closeSync, openSync, readSync, statSync } from "node:fs";
 import { log } from "@kernl/extension-sdk";
 
 // ── X API v2 Client (OAuth 1.0a) ─────────────────────────
@@ -101,8 +102,15 @@ function buildOAuthHeader(
     oauth_version: "1.0",
   };
 
+  // OAuth 1.0a signs the base URL and the query parameters separately: a query left
+  // inside the URL makes a signature X refuses with 401.
+  const u = new URL(url);
+  const queryParams: Record<string, string> = {};
+  for (const [k, v] of u.searchParams) queryParams[k] = v;
+  const baseUrl = `${u.origin}${u.pathname}`;
+
   // Merge all params for signature base
-  const allParams: Record<string, string> = { ...oauthParams, ...(bodyParams ?? {}) };
+  const allParams: Record<string, string> = { ...oauthParams, ...queryParams, ...(bodyParams ?? {}) };
 
   // Sort and encode
   const paramString = Object.keys(allParams)
@@ -111,7 +119,7 @@ function buildOAuthHeader(
     .join("&");
 
   // Signature base string
-  const baseString = `${method.toUpperCase()}&${percentEncode(url)}&${percentEncode(paramString)}`;
+  const baseString = `${method.toUpperCase()}&${percentEncode(baseUrl)}&${percentEncode(paramString)}`;
 
   // Signing key
   const signingKey = `${percentEncode(creds.apiSecret)}&${percentEncode(creds.accessSecret)}`;
@@ -146,6 +154,7 @@ export class XApiClient {
   async postTweet(text: string, opts?: {
     reply_to_id?: string;
     quote_tweet_id?: string;
+    media_ids?: string[];
   }): Promise<{ ok: true; data: TweetResponse["data"] } | { ok: false; error: string }> {
     const url = `${this.baseUrl}/tweets`;
     const body: Record<string, unknown> = { text };
@@ -155,6 +164,9 @@ export class XApiClient {
     }
     if (opts?.quote_tweet_id) {
       body.quote_tweet_id = opts.quote_tweet_id;
+    }
+    if (opts?.media_ids?.length) {
+      body.media = { media_ids: opts.media_ids };
     }
 
     const authHeader = buildOAuthHeader("POST", url, this.creds);
@@ -181,6 +193,67 @@ export class XApiClient {
       const msg = err instanceof Error ? err.message : String(err);
       log.error(`X API postTweet error: ${msg}`);
       return { ok: false, error: msg };
+    }
+  }
+
+  /**
+   * Upload an MP4 for a post: initialize → append (4 MB chunks) → finalize, then wait while X processes it.
+   * v2 media endpoints; OAuth 1.0a signs only the OAuth and query parameters (JSON and multipart bodies are not
+   * part of the signature).
+   */
+  async uploadVideo(path: string, opts: { sleep?: (ms: number) => Promise<void>; maxWaitMs?: number } = {}): Promise<{ ok: true; media_id: string } | { ok: false; error: string }> {
+    const sleep = opts.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
+    let size: number;
+    try { size = statSync(path).size; } catch { return { ok: false, error: `no video at ${path}` }; }
+    if (size === 0) return { ok: false, error: `empty video at ${path}` };
+    if (size > 512 * 1024 * 1024) return { ok: false, error: "video over 512 MB" };
+
+    const call = async (method: "GET" | "POST", url: string, init: { json?: unknown; form?: FormData; query?: Record<string, string> } = {}) => {
+      const full = init.query ? `${url}?${new URLSearchParams(init.query)}` : url;
+      const headers: Record<string, string> = { Authorization: buildOAuthHeader(method, url, this.creds, init.query) };
+      let body: string | FormData | undefined;
+      if (init.json !== undefined) { headers["Content-Type"] = "application/json"; body = JSON.stringify(init.json); }
+      else if (init.form) body = init.form;
+      const res = await fetch(full, { method, headers, body });
+      const text = await res.text();
+      if (!res.ok) throw new Error(`HTTP ${res.status}: ${text.slice(0, 300)}`);
+      try { return text ? JSON.parse(text) : {}; } catch { return {}; }
+    };
+    const pick = (r: any) => (r?.data ?? r) as { id?: string; media_id_string?: string; processing_info?: { state?: string; check_after_secs?: number; error?: { message?: string } } };
+
+    try {
+      const init = pick(await call("POST", `${this.baseUrl}/media/upload/initialize`, { json: { media_type: "video/mp4", total_bytes: size, media_category: "tweet_video" } }));
+      const id = init.id ?? init.media_id_string;
+      if (!id) return { ok: false, error: "X did not return a media id" };
+
+      const CHUNK = 4 * 1024 * 1024;
+      const fd = openSync(path, "r");
+      try {
+        for (let offset = 0, i = 0; offset < size; offset += CHUNK, i++) {
+          const n = Math.min(CHUNK, size - offset);
+          const buf = Buffer.alloc(n);
+          readSync(fd, buf, 0, n, offset);
+          const form = new FormData();
+          form.append("segment_index", String(i));
+          form.append("media", new Blob([buf], { type: "application/octet-stream" }), "chunk");
+          await call("POST", `${this.baseUrl}/media/upload/${id}/append`, { form });
+        }
+      } finally {
+        closeSync(fd);
+      }
+
+      let info = pick(await call("POST", `${this.baseUrl}/media/upload/${id}/finalize`)).processing_info;
+      const until = Date.now() + (opts.maxWaitMs ?? 10 * 60_000);
+      while (info && (info.state === "pending" || info.state === "in_progress")) {
+        if (Date.now() > until) return { ok: false, error: "X is still processing the video after 10 minutes" };
+        await sleep(Math.max(1, info.check_after_secs ?? 5) * 1000);
+        info = pick(await call("GET", `${this.baseUrl}/media/upload`, { query: { command: "STATUS", media_id: id } })).processing_info;
+      }
+      if (info?.state === "failed") return { ok: false, error: `X could not process the video: ${info.error?.message ?? "unknown reason"}` };
+      return { ok: true, media_id: id };
+    } catch (e) {
+      log.error(`X API uploadVideo failed: ${(e as Error).message}`);
+      return { ok: false, error: (e as Error).message };
     }
   }
 

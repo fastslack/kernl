@@ -9,6 +9,7 @@
   import { formatRunOutput } from '$lib/run-format.js';
   import type { LiveEventDetail, DetailTone } from '$lib/live-event-detail.js';
   import LessonImpact from './LessonImpact.svelte';
+  import SharedLessons from './SharedLessons.svelte';
 
   export let detail: LiveEventDetail;
   /** UUID chips inside rendered markdown open the entity preview. */
@@ -75,12 +76,55 @@
             <dt>{f.label}</dt>
             <dd class:mono={f.mono} class="led-tone-{f.tone ?? 'neutral'}">
               {#if f.tone && f.tone !== 'neutral'}<span class="led-dot" aria-hidden="true"></span>{/if}
-              <span class="led-val">{f.value}</span>
+              {#if f.href}<a class="led-val led-link" href={f.href} target="_blank" rel="noopener noreferrer" title={f.title ?? f.href}>{f.value}<span aria-hidden="true"> ↗</span></a>
+              {:else}<span class="led-val" title={f.title}>{f.value}</span>{/if}
               {#if f.hint}<span class="led-hint">{f.hint}</span>{/if}
             </dd>
           </div>
         {/each}
       </dl>
+    {:else if s.kind === 'headline'}
+      <h3 class="led-headline" title={s.label}>{s.text}</h3>
+    {:else if s.kind === 'texts'}
+      <div class="led-texts">
+        {#each s.items as t (t.label)}
+          <section class="led-sec">
+            <h4 class="led-label">{t.label}</h4>
+            <div class="led-text led-md" on:click={onOutputClick} role="presentation">{@html formatRunOutput(t.body)}</div>
+          </section>
+        {/each}
+      </div>
+    {:else if s.kind === 'table'}
+      <section class="led-sec">
+        <h4 class="led-label">{s.label}<span class="led-count">{s.rows.length}</span></h4>
+        <div class="led-table-wrap">
+          <table class="led-table">
+            <thead><tr>{#each s.columns as c (c)}<th>{c}</th>{/each}</tr></thead>
+            <tbody>
+              {#each s.rows as r, ri (ri)}
+                <tr>{#each r as cell, ci (ci)}<td class:led-key={ci === 0}>{#if ci === 0 && cell.length <= 32}<span class="led-pill">{cell}</span>{:else}{cell}{/if}</td>{/each}</tr>
+              {/each}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    {:else if s.kind === 'chips'}
+      <section class="led-sec">
+        <h4 class="led-label">{s.label}<span class="led-count">{s.items.length}</span></h4>
+        <div class="led-chips">{#each s.items as c, ci (ci)}<span class="led-pill">{c}</span>{/each}</div>
+      </section>
+    {:else if s.kind === 'diff'}
+      <section class="led-sec">
+        <h4 class="led-label">{s.label}
+          <span class="led-count">{s.files} {s.files === 1 ? 'file' : 'files'}</span>
+          <span class="led-add">+{s.adds}</span><span class="led-del">−{s.dels}</span>
+          <span class="led-diffbar" aria-hidden="true"><span style="flex:{s.adds}" class="a"></span><span style="flex:{s.dels}" class="d"></span></span>
+        </h4>
+        <pre class="led-diff">{#each s.body.split('\n') as line, li (li)}<span class={line.startsWith('diff --git') ? 'f' : line.startsWith('@@') ? 'h' : line.startsWith('+') && !line.startsWith('+++') ? 'a' : line.startsWith('-') && !line.startsWith('---') ? 'd' : ''}>{line}
+</span>{/each}</pre>
+      </section>
+    {:else if s.kind === 'lessons'}
+      <SharedLessons items={s.items} mode={s.mode} />
     {:else if s.kind === 'note'}
       <p class="led-note">
         <svg class="led-note-ico" viewBox="0 0 16 16" aria-hidden="true">
@@ -174,6 +218,35 @@
     background:rgba(120,130,160,.12);color:#a0a5b8;white-space:nowrap;
   }
   .led-empty{margin:0;font:italic 400 11.5px 'Manrope',sans-serif;color:#7d839c}
+
+  /* The run's input, at a glance. */
+  .led-headline{margin:0;font:700 14px/1.4 'Manrope',sans-serif;color:#fff;padding:8px 11px;border-radius:8px;
+    background:linear-gradient(90deg,rgba(34,211,238,.10),rgba(167,139,250,.06));border-left:3px solid #22d3ee}
+  .led-link{color:#7cc4ff;text-decoration:none;border-bottom:1px dashed rgba(124,196,255,.45)}
+  .led-link:hover{color:#b3dcff;border-bottom-style:solid}
+  .led-texts{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}
+  .led-texts .led-text{max-height:220px}
+  .led-table-wrap{overflow-x:auto;border-radius:8px;border:1px solid rgba(120,130,160,.16)}
+  .led-table{width:100%;border-collapse:collapse;font:400 11.5px/1.45 'Manrope',sans-serif;color:#dfe3ee}
+  .led-table th{position:sticky;top:0;text-align:left;padding:6px 10px;background:rgba(120,130,160,.10);
+    font:700 9px 'Manrope',sans-serif;letter-spacing:.7px;text-transform:uppercase;color:#a0a5b8}
+  .led-table td{padding:6px 10px;border-top:1px solid rgba(120,130,160,.10);vertical-align:top;word-break:break-word}
+  .led-table tr:hover td{background:rgba(255,255,255,.025)}
+  .led-table td.led-key{white-space:nowrap;width:1%}
+  .led-pill{display:inline-block;padding:1px 8px;border-radius:999px;font:600 10.5px 'JetBrains Mono',monospace;
+    color:#c9e6ff;background:rgba(51,140,237,.14);border:1px solid rgba(51,140,237,.38)}
+  .led-chips{display:flex;flex-wrap:wrap;gap:5px}
+  .led-add{font:700 10px 'JetBrains Mono',monospace;color:#2fd1a9;letter-spacing:0}
+  .led-del{font:700 10px 'JetBrains Mono',monospace;color:#f08a52;letter-spacing:0}
+  .led-diffbar{display:inline-flex;width:70px;height:6px;border-radius:3px;overflow:hidden;gap:1px;background:rgba(120,130,160,.15)}
+  .led-diffbar .a{background:#00a888}.led-diffbar .d{background:#e76624}
+  .led-diff{margin:0;max-height:360px;overflow:auto;padding:8px 0;border-radius:8px;background:rgba(0,0,0,.35);
+    font:400 11px/1.5 'JetBrains Mono',monospace;color:#c8cde0;scrollbar-width:thin}
+  .led-diff span{display:block;padding:0 10px;white-space:pre}
+  .led-diff .a{background:rgba(0,168,136,.12);color:#9ee8cf}
+  .led-diff .d{background:rgba(231,102,36,.12);color:#f6bf9f}
+  .led-diff .h{color:#8fb6ff}
+  .led-diff .f{color:#fff;font-weight:700;margin-top:6px;background:rgba(120,130,160,.14)}
 
   /* Explanation of what the event means. */
   .led-note{

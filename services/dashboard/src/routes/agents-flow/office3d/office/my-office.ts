@@ -675,7 +675,7 @@ export function buildMyOffice(
   // Invisible hitbox covering the entire office — for click detection
   const hitbox = new rt.THREE.Mesh(
     new rt.THREE.BoxGeometry(w * 0.8, 3.0, d * 0.8),
-    new rt.THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
+    new rt.THREE.MeshBasicMaterial({ visible: false }), // never drawn, still hit by the raycaster
   );
   hitbox.position.set(cx, 1.5, cz);
   hitbox.renderOrder = -1;

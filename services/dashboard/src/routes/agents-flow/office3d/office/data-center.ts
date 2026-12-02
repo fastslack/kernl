@@ -77,12 +77,12 @@ export function updateDataCenter(timeSec: number): void {
   }
 }
 
-/** An invisible box the raycaster can hit. Opacity 0 rather than
- *  `visible: false`, which the raycaster skips. */
+/** An invisible box the raycaster can hit. The material is invisible, not
+ *  the mesh: the renderer never draws it, the raycaster still hits it. */
 function hitbox(wx: number, hy: number, wz: number): any {
   const m = new rt.THREE.Mesh(
     new rt.THREE.BoxGeometry(wx, hy, wz),
-    new rt.THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
+    new rt.THREE.MeshBasicMaterial({ visible: false }),
   );
   m.renderOrder = -1;
   return m;

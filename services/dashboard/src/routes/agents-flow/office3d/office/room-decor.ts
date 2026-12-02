@@ -138,14 +138,18 @@ function prng(seed: number): () => number {
 }
 
 /** Rug, plants and the wall piece of a room, as offsets from its centre. `color` is the office's. */
-export function furnishRoom(p: RoomPieces, w: number, d: number, door: DoorDir, color: string, variant: number): void {
+export function furnishRoom(
+  p: RoomPieces, w: number, d: number, door: DoorDir, color: string, variant: number,
+  /** A rug of this size at the centre instead of one that fills the room. */
+  rug?: { w: number; d: number },
+): void {
   const T = rt.THREE;
   const layout = roomDecorLayout(w, d, door, variant);
   const rand = prng(variant * 97 + 13);
 
   // ── Rug: the field and four strips round it, one height (nothing stacks, nothing flickers) ──
   const RUG_Y = 0.03, B = 0.22;
-  const { w: rw, d: rd } = layout.rug;
+  const { w: rw, d: rd } = rug ?? layout.rug;
   const base = new T.Color(color);
   // Muted on purpose: the agents wear the office's colour and must stand out against it.
   p.flat(base.clone().lerp(hex(0x262a33), 0.86), rw - 2 * B, rd - 2 * B, 0, RUG_Y, 0);

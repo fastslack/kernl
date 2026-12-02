@@ -9,6 +9,7 @@ import {
   blobToVector,
 } from "../../../core/ranking/relevance.js";
 import type { AgentLearning, AgentRun } from "../types.js";
+import { sampleEvenly } from "./learning-stats.js";
 
 /** One conversational memory entry. `attachments`: chat attachment ids it carried. */
 export interface MemoryEntry {
@@ -68,16 +69,23 @@ export class AgentMemoryService {
     }
   }
 
-  /** A learning's confidence over time, oldest first, with the run (and agent) that moved it. */
-  getConfidenceHistory(learningId: string, limit = 200): Array<{ at: string; before: number | null; after: number; delta: number; run_id: string; agent_id: string; agent_name: string; cause: string }> {
+  /**
+   * A learning's confidence over time, oldest first, with the run (and agent)
+   * that moved it. A lesson carried by a thousand runs moved a thousand times:
+   * past `limit` rows the series is sampled evenly over its whole life (first
+   * and last kept) instead of cut after the first `limit`, which drew only its
+   * beginning. `total` is how many changes there were.
+   */
+  getConfidenceHistory(learningId: string, limit = 240): Array<{ at: string; before: number | null; after: number; delta: number; run_id: string; agent_id: string; agent_name: string; cause: string; total: number }> {
     try {
-      return this.db
+      const rows = this.db
         .prepare(
           `SELECT h.at, h.before, h.after, h.delta, h.run_id, h.agent_id, COALESCE(a.name, '') AS agent_name, h.cause
              FROM agent_learning_confidence h LEFT JOIN agents a ON a.id = h.agent_id
-            WHERE h.learning_id = ? ORDER BY h.at, h.rowid LIMIT ?`,
+            WHERE h.learning_id = ? ORDER BY h.at, h.rowid`,
         )
-        .all(learningId, limit) as never;
+        .all(learningId) as Array<{ at: string; before: number | null; after: number; delta: number; run_id: string; agent_id: string; agent_name: string; cause: string }>;
+      return sampleEvenly(rows, limit).map((r) => ({ ...r, total: rows.length }));
     } catch {
       return [];
     }

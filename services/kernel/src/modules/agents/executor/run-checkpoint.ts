@@ -40,5 +40,10 @@ export function parseCheckpoint(data: string): RunCheckpoint | null {
     elapsedMs: c.elapsedMs!,
     chainIdx: c.chainIdx!,
     stepNumber: c.stepNumber!,
+    ...(validVault(c.piiVault) ? { piiVault: c.piiVault } : {}),
   };
+}
+
+function validVault(v: unknown): v is Array<[string, string]> {
+  return Array.isArray(v) && v.every((p) => Array.isArray(p) && p.length === 2 && typeof p[0] === "string" && typeof p[1] === "string");
 }

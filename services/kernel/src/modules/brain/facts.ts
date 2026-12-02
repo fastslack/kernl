@@ -342,7 +342,7 @@ export class FactStore {
     if (!graph?.capabilities.cypher || facts.length === 0) return 0;
     try {
       await this.ensureGraphSchema(graph);
-      const rows = facts.map((f) => {
+      const toRow = (f: Fact) => {
         const m = REF.exec(f.subject);
         const label = m && GRAPH_LABELS.has(m[1]) ? m[1] : null;
         return {
@@ -359,9 +359,17 @@ export class FactStore {
           label,
           ref: m ? m[2] : null,
         };
-      });
+      };
       // The nodes, their subjects and what replaced what land together.
       const write = async (tx: Pick<GraphDriver, "run">) => {
+        // Re-read each fact here, inside the transaction, rather than trusting
+        // the copy we were handed. assert() projects in the background, so an
+        // older projection of a fact can reach the writer after a newer one;
+        // with the caller's copy it would SET the old values back (a fact a
+        // change had ended showing as current again). The database is the
+        // truth, and whichever projection commits last now writes it.
+        const current = facts.map((f) => this.get(f.id) ?? f);
+        const rows = current.map(toRow);
         await tx.run(
           `UNWIND $rows AS r MERGE (f:Fact {id: r.id}) SET f += r.props,
              f.valid_from = datetime(r.times.valid_from), f.valid_to = datetime(r.times.valid_to),
@@ -380,7 +388,7 @@ export class FactStore {
             { rows: list },
           );
         }
-        for (const f of facts) {
+        for (const f of current) {
           const next = f.superseded_by ?? f.ended_by;
           if (next) {
             await tx.run(
@@ -392,7 +400,7 @@ export class FactStore {
       };
       if (graph.withTransaction) await graph.withTransaction(write);
       else await write(graph);
-      return rows.length;
+      return facts.length;
     } catch (err) {
       log.debug(`facts: graph projection failed — ${err instanceof Error ? err.message : String(err)}`);
       return 0;

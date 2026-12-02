@@ -3,9 +3,9 @@
   "id": "com.kernl.linkedin",
   "slug": "linkedin",
   "name": "LinkedIn",
-  "version": "1.0.1",
+  "version": "1.2.0",
   "type": "module",
-  "description": "LinkedIn personal-profile + company-page posting via OAuth2 (UGC Posts API).",
+  "description": "LinkedIn posting from your profile: text, images and video, through the official API. Connect it on its page through LinkedIn's consent page with your own LinkedIn app; Kernl renews the token when LinkedIn allows it and warns you a week before it has to be reconnected. Promo Studio can send it videos to publish once you approve them.",
   "author": "Kernl",
   "license": "Apache-2.0",
   "category": "social",
@@ -28,5 +28,52 @@
       "uuid": "11.1.1",
       "zod": "3.25.76"
     }
+  },
+  "frontend": {
+    "pages": [
+      {
+        "view": "linkedin",
+        "entry": "frontend/entry.js",
+        "title": "LinkedIn"
+      }
+    ]
+  },
+  "settings": {
+    "section": {
+      "id": "linkedin",
+      "label": {
+        "es": "LinkedIn",
+        "en": "LinkedIn"
+      },
+      "icon": "in"
+    },
+    "fields": [
+      {
+        "key": "LINKEDIN_PUBLISH_ACCOUNT",
+        "type": "string",
+        "label": {
+          "es": "Cuenta para publicaciones de otras extensiones",
+          "en": "Account for posts from other extensions"
+        },
+        "description": {
+          "es": "Nombre o id de la cuenta que publica lo que llega de Promo Studio. Vacío = la única cuenta conectada, o la de rol brand.",
+          "en": "Name or id of the account that posts what Promo Studio sends. Empty = the only connected account, or the brand one."
+        },
+        "default": ""
+      },
+      {
+        "key": "LINKEDIN_API_VERSION",
+        "type": "string",
+        "label": {
+          "es": "Versión de la API de LinkedIn",
+          "en": "LinkedIn API version"
+        },
+        "description": {
+          "es": "YYYYMM para la API /rest (videos y posts). Vacío = 202610. LinkedIn retira cada versión al año.",
+          "en": "YYYYMM for the /rest API (videos and posts). Empty = 202610. LinkedIn retires each version after a year."
+        },
+        "default": ""
+      }
+    ]
   }
 }

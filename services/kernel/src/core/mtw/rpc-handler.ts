@@ -12,6 +12,11 @@
  * Pattern inspired by BridgeServer.handleFrame() (toolMap dispatch).
  */
 
+import { assertScope, filterForScope } from "../scope.js";
+import { formatRequirement, requirementForRpcAction } from "../permissions.js";
+import { SUPER_ADMIN, principalCan, resolveUserId, type Principal } from "../principal.js";
+import { runWithContext } from "../request-context.js";
+import { isHttpError } from "../../sdk/http-error.js";
 import type { MtwConnection, MtwMessage } from "@matware/mtw-request-ts-client";
 import { createMessage, jsonPayload, emptyPayload } from "@matware/mtw-request-ts-client";
 import { log } from "../logger.js";
@@ -36,6 +41,32 @@ interface RpcHandlerOptions {
 
 /** Modules whose mutations should NOT auto-emit data.changed (read-only actions) */
 const READ_ONLY_SUFFIXES = [".list", ".detail", ".get", ".search", ".count", ".stats", ".export"];
+
+/**
+ * Who sent an RPC request over the broker.
+ *
+ * A broker that admits users (core/mtw/broker-features.ts) writes
+ * `metadata.principal` on every RPC request over whatever the client sent:
+ * `{kind:"super_admin"}` for the owner, `{kind:"user", id}` for a user. An
+ * older broker writes nothing, and lets in only the owner. So no principal
+ * is the owner; a user is looked up again on every request, so one disabled
+ * or deleted since they connected is refused; anything else is refused.
+ */
+export function callerOf(msg: MtwMessage): Principal | null {
+  const p = (msg.metadata as Record<string, unknown> | undefined)?.principal;
+  if (p === undefined || p === null) return SUPER_ADMIN;
+  if (typeof p !== "object") return null;
+  const { kind, id } = p as { kind?: unknown; id?: unknown };
+  if (kind === "super_admin") return SUPER_ADMIN;
+  if (kind === "user" && typeof id === "string") return resolveUserId(id);
+  return null;
+}
+
+/** A reply names the requester's connection, so the broker sends it to them alone. */
+function replyMetadata(req: MtwMessage): Record<string, unknown> {
+  const to = (req.metadata as Record<string, unknown> | undefined)?.reply_to;
+  return typeof to === "string" && to ? { reply_to: to } : {};
+}
 
 export class MtwRpcHandler {
   private actionMap = new Map<string, RpcAction>();
@@ -75,12 +106,9 @@ export class MtwRpcHandler {
       log.info(`RPC: no WS connection — serving ${this.actionMap.size} actions over HTTP only`);
       return;
     }
-    // Subscribe to rpc channel
-    conn.send(
-      createMessage("subscribe", emptyPayload(), { channel: "rpc" }),
-    );
-
-    // Listen for request messages (accept both 'request' and 'publish' types for browser compatibility)
+    // Listen for request messages (accept both 'request' and 'publish' types
+    // for browser compatibility). The handler lives on the client, so it
+    // survives reconnects; the broker-side subscription does not.
     conn.onChannel("rpc", (msg: MtwMessage) => {
       if (msg.type !== "request" && msg.type !== "publish" && msg.type !== "event") return;
       this.handleRequest(msg).catch((err) => {
@@ -88,7 +116,26 @@ export class MtwRpcHandler {
       });
     });
 
+    // Subscribe on every (re)connection. The broker may not be up yet when
+    // the kernel boots, and a new socket starts with no subscriptions, so a
+    // one-off subscribe here would leave RPC deaf after the first drop.
+    // Client 0.1.0 emits "connected" on reconnects too; "reconnected" covers
+    // a client that tells them apart.
+    conn.on("connected", () => this.subscribe(conn));
+    conn.on("reconnected", () => this.subscribe(conn));
+    if (conn.connected) this.subscribe(conn);
+    else log.info("RPC: broker not connected yet — will subscribe to 'rpc' once it is");
+
     log.info(`RPC: listening on 'rpc' channel (${this.actionMap.size} actions registered)`);
+  }
+
+  private subscribe(conn: MtwConnection): void {
+    try {
+      conn.send(createMessage("subscribe", emptyPayload(), { channel: "rpc" }));
+    } catch (err) {
+      // Dropped between the check and the send: the next "connected" retries.
+      log.debug(`RPC: subscribe to 'rpc' deferred — ${err}`);
+    }
   }
 
   private async handleRequest(msg: MtwMessage): Promise<void> {
@@ -115,6 +162,18 @@ export class MtwRpcHandler {
       return;
     }
 
+    // Who sent it, as the broker stamped it, and whether they may.
+    const caller = callerOf(msg);
+    if (!caller) {
+      this.sendError(msg, "Forbidden", "FORBIDDEN", requestId);
+      return;
+    }
+    const need = requirementForRpcAction(action);
+    if (!principalCan(caller, need)) {
+      this.sendError(msg, `Forbidden: needs ${formatRequirement(need)}`, "FORBIDDEN", requestId);
+      return;
+    }
+
     try {
       const rpcT0 = Date.now();
       // Args arrive from external browser/mtwRequest clients — strip
@@ -122,15 +181,27 @@ export class MtwRpcHandler {
       // with server.ts / bridge-server.ts. No RpcAction handler currently
       // reads a `__`-prefixed key (verified by repo-wide grep), so this is
       // behavior-preserving today.
-      const result = await handler.handler(stripInternalArgs(args) as Record<string, unknown>);
+      //
+      // Run as the caller, exactly like POST /api/rpc/<action>: a user held
+      // to some offices may not name others and gets results without them
+      // (core/scope.ts). Both are no-ops for the super admin.
+      const clean = stripInternalArgs(args) as Record<string, unknown>;
+      const result = await runWithContext(
+        { callerAgentId: "", callerRunId: "", callerDepth: 0, principal: caller },
+        async () => {
+          assertScope(clean, need.level, need.module);
+          return filterForScope(await handler.handler(clean));
+        },
+      );
       const rpcMs = Date.now() - rpcT0;
 
       // Send success response — use requestId from browser for correlation.
       // handleRequest only runs off a WS message, so conn is always set here.
-      this.conn?.send(
+      this.reply(
         createMessage("response", jsonPayload({ ok: true, data: result }), {
           channel: "rpc",
           ref_id: requestId,
+          metadata: replyMetadata(msg),
         }),
       );
 
@@ -148,16 +219,27 @@ export class MtwRpcHandler {
       else log.debug(`RPC: ${action} → ${rpcMs}ms`);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      this.sendError(msg, message, "INTERNAL", requestId);
+      this.sendError(msg, message, isHttpError(err) && err.status === 403 ? "FORBIDDEN" : "INTERNAL", requestId);
       log.warn(`RPC: ${action} → error: ${message}`);
     }
   }
 
+  /** Send a reply; one that finds the socket gone is dropped (the browser's
+   *  own timeout and HTTP fallback take over). */
+  private reply(msg: MtwMessage): void {
+    try {
+      this.conn?.send(msg);
+    } catch (err) {
+      log.debug(`RPC: reply dropped, broker not connected — ${err}`);
+    }
+  }
+
   private sendError(reqMsg: MtwMessage, error: string, code: string, overrideRefId?: string): void {
-    this.conn?.send(
+    this.reply(
       createMessage("error", jsonPayload({ ok: false, error, code }), {
         channel: "rpc",
         ref_id: overrideRefId ?? reqMsg.id,
+        metadata: replyMetadata(reqMsg),
       }),
     );
   }
@@ -176,6 +258,13 @@ export class MtwRpcHandler {
   async callAction(action: string, args: Record<string, unknown>): Promise<unknown> {
     const handler = this.actionMap.get(action);
     if (!handler) throw new Error(`Unknown action: ${action}`);
-    return handler.handler(stripInternalArgs(args) as Record<string, unknown>);
+    // A user restricted to some offices may not name an agent, office or
+    // run outside them, and gets results without them (core/scope.ts).
+    // Over HTTP the caller is the request's principal; over the broker,
+    // handleRequest sets the one the broker stamped.
+    const clean = stripInternalArgs(args) as Record<string, unknown>;
+    const need = requirementForRpcAction(action);
+    assertScope(clean, need.level, need.module);
+    return filterForScope(await handler.handler(clean));
   }
 }

@@ -3,14 +3,16 @@ import { runWithContext } from "../../core/request-context.js";
 import { mustDraft } from "../../core/outbound-guard.js";
 import { isoNow } from "../../core/helpers.js";
 import { zodToJsonSchema } from "../../core/zod-to-json.js";
-import type { ToolDefinition, ToolResult } from "../../core/types.js";
+import type { ToolDefinition, ToolResult, ToolImage } from "../../core/types.js";
 import type { KernelConfig, KernelLanguage } from "../../core/config.js";
 import { isProviderExhausted, isQuotaExhaustion, markProviderExhausted } from "../../core/llm/chat-adapters.js";
 import * as providerHealth from "../../core/llm/provider-health.js";
 import type { ChatLlmProvider } from "../../core/llm/chat-adapters.js";
 import type { ChatMessage } from "../chat/types.js";
-import { runToolLoop, prepareResumeMessages } from "../../core/llm/tool-loop.js";
-import type { LlmLoopTool, LlmLoopResult, LlmLoopBudgets, LlmLoopConfig } from "../../core/llm/tool-loop.js";
+import { runToolLoop, prepareResumeMessages, estimateTokens } from "../../core/llm/tool-loop.js";
+import { DISCOVERY_TOOLS, recordContextMetric } from "../../core/llm/context-metrics.js";
+import { PiiVault } from "../../core/pii-vault.js";
+import type { LlmLoopTool, LlmLoopResult, LlmLoopBudgets, LlmLoopConfig, LoopDoneCheck } from "../../core/llm/tool-loop.js";
 import { buildToolSearch, buildToolDescribe, buildCodeRun } from "../meta/index.js";
 import { RankingService } from "../../core/ranking/service.js";
 import type { EmbeddingsClient } from "../../core/embeddings/client.js";
@@ -27,7 +29,8 @@ import {
   type ExecutionResult,
 } from "./executor/shared.js";
 import { wrapExternal, type ExternalMeta } from "../../sdk/external-content.js";
-import { agentAllowedTools, agentDeniedTools, agentVariables } from "./agent-fields.js";
+import { agentAllowedTools, agentDeniedTools, agentDoneCheck, agentVariables } from "./agent-fields.js";
+import { runDoneCheck, type ToolHandler } from "./executor/done-check.js";
 import { buildModelChain, type ModelChainEntry, type ModelChainResolution } from "./executor/model-chain.js";
 import { assembleSystemPrompt } from "./executor/system-prompt.js";
 import { goalForRun } from "./unattended-asks.js";
@@ -93,6 +96,12 @@ interface NativeLoopRun {
   chain: ModelChainEntry[];
   llmTools: LlmToolDef[];
   toolExecutor: ToolExecutorMap;
+  /** Agent-scoped kernel_code_run, which runs the agent's done check. */
+  codeRun: ToolHandler;
+  /** Estimated tokens of the agent's whole catalog, set under progressive discovery. */
+  catalogTokens?: number;
+  /** The run's personal-data vault when PII_MARKERS is on (set by runNativeLoop). */
+  privacy?: PiiVault;
   systemText: string;
   effectiveGoal: string;
   goalWithMemory: string;
@@ -215,6 +224,18 @@ function claudeAccessChain(
 
 /** Failed grading attempts in a row before the user is told (once per streak). */
 export const EVAL_FAILURE_ALERT_STREAK = 3;
+
+/**
+ * Above this many tools an agent runs with progressive discovery even when it is off. OpenAI takes at most 128 tools
+ * and the chat adapters cut the rest blindly (the first N of the catalog), so an agent with every tool enabled lost
+ * most of them at random and still paid ~17k tokens of schemas on every turn.
+ */
+export const AUTO_PROGRESSIVE_ABOVE = 128;
+
+/** Whether a run starts from the small bootstrap set and activates tools on demand. */
+export function usesProgressiveDiscovery(enabled: boolean, catalogSize: number): boolean {
+  return enabled || catalogSize > AUTO_PROGRESSIVE_ABOVE;
+}
 
 export class AgentExecutor {
   private allTools: ToolDefinition[] = [];
@@ -353,7 +374,7 @@ export class AgentExecutor {
       });
 
       // 1-2. Tools, with the per-run kernel_agents_invoke handler.
-      const { llmTools, toolExecutor } = this.resolveRunTools(agent, run, service, events, depth);
+      const { llmTools, toolExecutor, catalogTokens, codeRun } = this.resolveRunTools(agent, run, service, events, depth);
       const denied = new Set(agentDeniedTools(agent));
       const allowed = agentAllowedTools(agent);
       for (const tool of params.runScopedTools ?? []) {
@@ -392,7 +413,11 @@ export class AgentExecutor {
       const effectiveGoal = goalForRun(interpolated.effectiveGoal, run, agent);
 
       // 5. Build system prompt (enriched with learnings)
+      // The run's vault exists before the prompt is assembled: history is
+      // masked before it is cut short (system-prompt.ts, `mask`).
+      const privacy = this.piiMarkersOn() ? new PiiVault(undefined, params.resume?.piiVault) : undefined;
       const assembling = assembleSystemPrompt({
+        mask: privacy ? (text) => privacy.pseudonymize(text) : undefined,
         agent, service, recorder,
         config: this.configRef,
         skillResolver: this.skillResolver,
@@ -424,7 +449,7 @@ export class AgentExecutor {
       return await this.runNativeLoop({
         agent, run, service, events, depth, runState, recorder,
         chain: chainResolution.chain,
-        llmTools, toolExecutor, systemText: params.fallbackPrompt ? `${systemText}\n\n${params.fallbackPrompt}` : systemText, effectiveGoal, goalWithMemory,
+        llmTools, toolExecutor, catalogTokens, codeRun, privacy, systemText: params.fallbackPrompt ? `${systemText}\n\n${params.fallbackPrompt}` : systemText, effectiveGoal, goalWithMemory,
         attachments: runAttachments(run),
         resume: params.resume,
         requireCodingToolUse: params.requireCodingToolUse,
@@ -601,8 +626,8 @@ export class AgentExecutor {
     service: AgentService,
     events: EventBus | undefined,
     depth: number,
-  ): { llmTools: LlmToolDef[]; toolExecutor: ToolExecutorMap } {
-    const { llmTools, toolExecutor } = this.resolveTools(agent, service.getEmbeddingsClient(), {
+  ): { llmTools: LlmToolDef[]; toolExecutor: ToolExecutorMap; catalogTokens?: number; codeRun: ToolHandler } {
+    const { llmTools, toolExecutor, catalogTokens, codeRun } = this.resolveTools(agent, service.getEmbeddingsClient(), {
       projectId: run.project_id ?? null,
     });
 
@@ -619,7 +644,7 @@ export class AgentExecutor {
       cancelRun: (runId) => this.cancelRun(runId),
     }));
 
-    return { llmTools, toolExecutor };
+    return { llmTools, toolExecutor, catalogTokens, codeRun };
   }
 
   private noToolsResolved(agent: Agent): ExecutionResult {
@@ -685,6 +710,11 @@ export class AgentExecutor {
    *    Persistence, event emission, and pretty logging are wired via hooks so the
    *    loop stays provider-agnostic and reusable from chat/eval/triage.
    */
+  /** Reversible personal-data markers (PII_MARKERS): the setting, else the environment. */
+  private piiMarkersOn(): boolean {
+    return this.configRef?.pii?.markers ?? process.env.PII_MARKERS === "true";
+  }
+
   private async runNativeLoop(r: NativeLoopRun): Promise<ExecutionResult> {
     const { agent, run, service, events, depth, recorder } = r;
     const maxIter = agent.max_iterations;
@@ -694,9 +724,13 @@ export class AgentExecutor {
     // `provider` is kept for backward compat with downstream code — it tracks
     // whichever entry in the chain is currently active.
     const active = { provider: r.chain[0].provider };
+    // One vault for the whole run — chain entries, a resume and the grading
+    // after it: the same value keeps its marker.
+    if (!r.privacy && this.piiMarkersOn()) r.privacy = new PiiVault(undefined, r.resume?.piiVault);
 
     try {
       const loopResult = await this.runModelChain(r, active);
+      recordLoopContext(agent.name, loopResult, r.catalogTokens);
 
       finalContent = loopResult.finalContent;
       const abortReason = loopResult.abortReason;
@@ -772,7 +806,7 @@ export class AgentExecutor {
       }
 
       // 7. Post-completion: auto-evaluate and close feedback loop
-      await this.autoEvaluate(agent, run, r.effectiveGoal, execResult, [...recorder.toolsUsed], service, events);
+      await this.autoEvaluate(agent, run, r.effectiveGoal, execResult, [...recorder.toolsUsed], service, events, r.privacy);
 
       // 8. Post-completion: execute declarative chains
       this.executeDeclarativeChains(agent, run, execResult, service, depth, events);
@@ -804,7 +838,7 @@ export class AgentExecutor {
       };
 
       // Auto-evaluate the failure so we still extract a lesson for next time
-      await this.autoEvaluate(agent, run, r.effectiveGoal, failedResult, [...recorder.toolsUsed], service, events);
+      await this.autoEvaluate(agent, run, r.effectiveGoal, failedResult, [...recorder.toolsUsed], service, events, r.privacy);
 
       return failedResult;
     } finally {
@@ -821,6 +855,9 @@ export class AgentExecutor {
       // Clamp: a negative or absurd value from a hand-edited row must not
       // disable the loop's safety or trim the current turn.
       keepFullToolTurns: Math.min(Math.max(Math.trunc(agent.keep_full_tool_turns ?? 3), 0), 50),
+      // Off (0) unless set. A floor of 4000 so a typo cannot reset the
+      // context on every turn.
+      handoffAtTokens: (agent.handoff_at_tokens ?? 0) > 0 ? Math.max(Math.trunc(agent.handoff_at_tokens!), 4000) : 0,
       // Reasoning models (MiniMax, DeepSeek…) think before they answer; at the
       // adapter's 4096 default a long tool result can use it all up and the
       // turn comes back empty.
@@ -834,6 +871,21 @@ export class AgentExecutor {
    * tools read it: kernel_outbox_propose, post_to_colleague, kernel_agents_run,
    * call_meeting, inbox, add_learning — and the outbound guard.
    */
+  /**
+   * The agent's `__done_check__`: a saved code skill run, through the
+   * agent-scoped kernel_code_run, on every final answer before the loop
+   * accepts it. Undefined when the agent has none.
+   */
+  private doneCheckFor(r: NativeLoopRun): LoopDoneCheck | undefined {
+    const cfg = agentDoneCheck(r.agent);
+    if (!cfg) return undefined;
+    const ctx = { callerAgentId: r.agent.id, callerRunId: r.run.id, callerDepth: r.depth };
+    return {
+      maxRetries: cfg.maxRetries,
+      run: (answer) => runWithContext(ctx, () => runDoneCheck(r.codeRun, cfg, { answer, run_id: r.run.id })),
+    };
+  }
+
   private toolRunner(toolExecutor: ToolExecutorMap, agent: Agent, run: AgentRun, depth: number) {
     const ctx = { callerAgentId: agent.id, callerRunId: run.id, callerDepth: depth };
     return (name: string, input: Record<string, unknown>) =>
@@ -859,6 +911,7 @@ export class AgentExecutor {
     const llmMessages: ChatMessage[] = [];
     let loopResult: LlmLoopResult | undefined;
     let chainIdx = 0;
+    const privacy = r.privacy;
     // Start (or restart) the conversation from the goal at the top of the loop.
     let needsReset = !resume;
     // One retry per entry with every attachment as text, when the model
@@ -917,6 +970,8 @@ export class AgentExecutor {
           budgets: this.loopBudgets(agent),
           isCancelled: () => r.runState.cancelled,
           resumeFrom,
+          privacy,
+          doneCheck: this.doneCheckFor(r),
           hooks: {
             ...recorder.loopHooks(),
             onCheckpoint: (cp) => {
@@ -1017,7 +1072,10 @@ export class AgentExecutor {
           caller: `agent:${agent.name}/retry`,
           budgets: this.loopBudgets(agent),
           isCancelled: () => r.runState.cancelled,
+          privacy: r.privacy,
+          doneCheck: this.doneCheckFor(r),
         });
+        recordLoopContext(agent.name, retryResult, r.catalogTokens);
         const retryExecResult: ExecutionResult = {
           status: retryResult.abortReason ? "failed" : "completed",
           result: retryResult.finalContent,
@@ -1074,6 +1132,7 @@ export class AgentExecutor {
     toolsUsed: string[],
     service: AgentService,
     events?: EventBus,
+    privacy?: PiiVault,
   ): Promise<void> {
     if (!this.evalService || !this.evalService.isEnabled()) return;
     // Opt-out per agent (`__self_improve__: false`): no grading means no feedback,
@@ -1088,16 +1147,21 @@ export class AgentExecutor {
     });
 
     try {
-      const evalResult = await this.evalService.evaluate({
-        goal,
-        result: execResult.result,
-        error: execResult.error,
+      // The grader is another model call: it reads the run masked, like the
+      // run itself, and its lesson comes back with the real values so a
+      // learning never carries this run's markers into another run.
+      const mask = (t: string) => (privacy ? privacy.pseudonymize(t) : t);
+      const graded = await this.evalService.evaluate({
+        goal: mask(goal),
+        result: mask(execResult.result),
+        error: mask(execResult.error),
         steps_count: execResult.steps_count,
         tools_used: toolsUsed,
         status: execResult.status,
         agent,
         service,
       });
+      const evalResult = graded && privacy ? privacy.restoreDeep(graded) : graded;
       if (!evalResult) {
         events?.emit("agent:flow:auto_eval_skipped", {
           agent_id: agent.id,
@@ -1391,6 +1455,9 @@ export class AgentExecutor {
   ): {
     llmTools: LlmToolDef[];
     toolExecutor: Map<string, (args: unknown) => Promise<ToolResult>>;
+    catalogTokens?: number;
+    /** kernel_code_run scoped to this agent's tools, whether or not the agent may call it (done check). */
+    codeRun: (args: unknown) => Promise<ToolResult>;
   } {
     const allowed = agentAllowedTools(agent);
     const denied = agentDeniedTools(agent);
@@ -1476,8 +1543,11 @@ export class AgentExecutor {
     if (toolExecutor.has("kernel_tool_describe")) toolExecutor.set("kernel_tool_describe", scopedDescribe.handler);
     if (toolExecutor.has("kernel_code_run")) toolExecutor.set("kernel_code_run", scopedCodeRun.handler);
 
+    if (!usesProgressiveDiscovery(!!agent.progressive_discovery, fullCatalog.length)) {
+      return { llmTools: fullCatalog, toolExecutor, codeRun: scopedCodeRun.handler };
+    }
     if (!agent.progressive_discovery) {
-      return { llmTools: fullCatalog, toolExecutor };
+      log.info(`AgentExecutor: agent "${agent.name}" has ${fullCatalog.length} tools, more than a provider takes (${AUTO_PROGRESSIVE_ABOVE}) — using progressive discovery.`);
     }
 
     // Progressive discovery path. The LLM starts with a tiny bootstrap that
@@ -1500,6 +1570,8 @@ export class AgentExecutor {
       "kernel_tool_search",
       "kernel_tool_describe",
       "kernel_code_run",
+      // Saved scripts: one call to see what can be run by name.
+      "kernel_code_skill_list",
     ]);
     const llmTools: LlmToolDef[] = fullCatalog.filter((t) => BOOTSTRAP_NAMES.has(t.name));
     const activatedNames = new Set(llmTools.map((t) => t.name));
@@ -1587,14 +1659,15 @@ export class AgentExecutor {
       `${llmTools.length} bootstrap tools, ${fullCatalog.length} discoverable.`,
     );
 
-    return { llmTools, toolExecutor };
+    // What sending the whole catalog would cost each call, for the context report.
+    return { llmTools, toolExecutor, catalogTokens: estimateTokens(JSON.stringify(fullCatalog)), codeRun: scopedCodeRun.handler };
   }
 
   private async executeTool(
     executor: Map<string, (args: unknown) => Promise<ToolResult>>,
     toolName: string,
     toolInput: Record<string, unknown>,
-  ): Promise<{ text: string; isError: boolean }> {
+  ): Promise<{ text: string; isError: boolean; images?: ToolImage[] }> {
     const handler = executor.get(toolName);
     if (!handler) {
       log.warn(`Agent tool not found: ${toolName}`);
@@ -1604,7 +1677,7 @@ export class AgentExecutor {
     try {
       const result = await handler(toolInput);
       const text = result.content.map((c) => c.text).join("\n");
-      return { text, isError: result.isError ?? false };
+      return { text, isError: result.isError ?? false, ...(result.images?.length ? { images: result.images } : {}) };
     } catch (err) {
       log.error(`Agent tool execution error (${toolName}):`, err);
       return {
@@ -1622,6 +1695,7 @@ export function abortCategory(abortReason: string): string {
   if (abortReason.startsWith("Token budget")) return "TokenBudget";
   if (abortReason.includes("consecutive tool errors")) return "ToolErrors";
   if (abortReason.includes("stuck in a loop")) return "StuckLoop";
+  if (abortReason.startsWith("Done check failed")) return "DoneCheck";
   return "Other";
 }
 
@@ -1706,4 +1780,30 @@ function runAttachments(run: Pick<AgentRun, "trigger_payload">): AttachmentRecor
 export function openingContent(goal: string, attachments: readonly AttachmentRecord[], caps: InputCaps): string | ContentBlock[] {
   if (attachments.length === 0) return goal;
   return [...buildAttachmentBlocks(attachments, caps, 0), { type: "text", text: goal }];
+}
+
+/**
+ * Feed the context report (kernel_meta_context_report) from a finished
+ * loop. Without `catalogTokens` the agent sent its whole catalog: the
+ * baseline is what it sent, and nothing was saved.
+ */
+function recordLoopContext(agentName: string, result: LlmLoopResult, catalogTokens: number | undefined): void {
+  const { context, privacy } = result;
+  if (context.llmCalls > 0) {
+    recordContextMetric({
+      kind: "tool_defs",
+      subject: agentName,
+      events: context.llmCalls,
+      sent: context.toolDefTokens,
+      baseline: catalogTokens !== undefined ? catalogTokens * context.llmCalls : context.toolDefTokens,
+    });
+  }
+  let lookups = 0;
+  for (const [name, tokens] of Object.entries(context.toolResultTokens)) {
+    if (DISCOVERY_TOOLS.has(name)) lookups += tokens;
+  }
+  if (lookups > 0) recordContextMetric({ kind: "discovery", subject: agentName, events: 1, sent: lookups, baseline: 0 });
+  if (privacy && privacy.substitutions > 0) {
+    recordContextMetric({ kind: "pii", subject: agentName, events: 1, sent: privacy.substitutions, baseline: privacy.markers });
+  }
 }

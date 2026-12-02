@@ -52,6 +52,20 @@ describe("connector funnel events", () => {
     expect(post({ event_id: "bad", type: "user.activated", occurred_at: "2026-10-15T10:00:00Z", data: { at: "2026-10-15T10:00:00Z" } }).status).toBe(400);
   });
 
+  it("signup keeps role and ref_code, reads utm_* as source/medium/campaign/content", () => {
+    expect(post({ event_id: "s9", type: "user.signed_up", occurred_at: "2026-10-15T10:00:00Z",
+      data: { user_ref: "u9", at: "2026-10-15T10:00:00Z", role: "professional", ref_code: "ab12", utm_source: "referral", utm_medium: "colega", utm_campaign: "c", utm_content: "x", source: "" } }).status).toBe(200);
+    const rec = conn.records(projects.get("acme")!.id, "funnel_event").find((r) => r.external_id === "s9")!;
+    expect(rec.data).toMatchObject({ role: "professional", ref_code: "ab12", medium: "colega", campaign: "c", content: "x", source: "" });
+    expect(JSON.stringify(rec.data)).not.toContain("utm_");
+  });
+
+  it("accepts referral.qualified with both refs and rejects it without invitee_ref", () => {
+    const ok = { event_id: "q1", type: "referral.qualified", occurred_at: "2026-10-15T10:00:00Z", data: { user_ref: "inv", at: "2026-10-15T10:00:00Z", inviter_ref: "inv", invitee_ref: "new" } };
+    expect(post(ok).status).toBe(200);
+    expect(post({ ...ok, event_id: "q2", data: { user_ref: "inv", at: "2026-10-15T10:00:00Z", inviter_ref: "inv" } }).status).toBe(400);
+  });
+
   it("v1 events still work", () => {
     const inst = { id: "i1", name: "Clínica", country: "AR", plan: "free", created_at: "2026-10-01T00:00:00Z",
       usage: { users: 1, practitioners: 1, encounters_30d: 0, appointments_30d: 0 }, admin: { name: "A", email: "a@b.c" } };

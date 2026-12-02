@@ -189,7 +189,7 @@ export function buildPowerConsole(
   // ── Click hitbox over the whole console (toggles the ops board) ──
   const hitbox = new THREE.Mesh(
     new THREE.BoxGeometry(1.9, 2.0, 1.0),
-    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
+    new THREE.MeshBasicMaterial({ visible: false }), // never drawn, still hit by the raycaster
   );
   hitbox.position.set(0, 1.0, 0.1);
   hitbox.renderOrder = -1;

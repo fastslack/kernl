@@ -50,11 +50,23 @@ export type SnapshotV1 = z.infer<typeof SnapshotV1Schema>;
  * attributes: unknown keys (email, name, clinical data) are stripped, never stored.
  */
 const FunnelBase = z.object({ user_ref: z.string().min(1).max(200), at: z.string() });
-export const FunnelSignupV2 = FunnelBase.extend({
+const UTM_ALIASES: Record<string, string> = { utm_source: "source", utm_medium: "medium", utm_campaign: "campaign", utm_content: "content" };
+/** `utm_source` & co. are what a signup form has at hand: read as `source` & co. when those are absent. */
+const utmAliases = (v: unknown) => {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return v;
+  const o = { ...(v as Record<string, unknown>) };
+  for (const [from, to] of Object.entries(UTM_ALIASES)) if (o[to] === undefined && typeof o[from] === "string") o[to] = o[from];
+  return o;
+};
+export const FunnelSignupV2 = z.preprocess(utmAliases, FunnelBase.extend({
   source: z.string().max(100).optional(), medium: z.string().max(100).optional(),
   campaign: z.string().max(200).optional(), content: z.string().max(200).optional(),
   specialty: z.string().max(100).optional(), province: z.string().max(100).optional(),
-}).strip();
+  /** The kind of account (e.g. a professional or a patient), as the project names it. */
+  role: z.string().max(50).optional(),
+  /** The referral code the signup arrived with: ties the signup to the one who invited. */
+  ref_code: z.string().max(100).optional(),
+}).strip());
 export const FunnelProfileV2 = FunnelBase.extend({
   specialty: z.string().max(100).optional(), province: z.string().max(100).optional(),
 }).strip();
@@ -63,8 +75,10 @@ export const FunnelChurnedV2 = FunnelBase.extend({ reason: z.string().max(200).o
 /** Referrals: who invited whom, both as opaque refs. */
 export const ReferralInvitedV2 = FunnelBase.extend({ invitee_ref: z.string().min(1).max(200), channel: z.string().max(50).optional() }).strip();
 export const ReferralAcceptedV2 = FunnelBase.extend({ inviter_ref: z.string().min(1).max(200) }).strip();
+/** The invitee met the project's bar (for example: activated and served its first patients): the inviter earns the reward. */
+export const ReferralQualifiedV2 = FunnelBase.extend({ inviter_ref: z.string().min(1).max(200), invitee_ref: z.string().min(1).max(200) }).strip();
 export const FUNNEL_TYPES = ["user.signed_up", "user.email_verified", "user.profile_completed",
-  "professional.verified", "user.activated", "user.churned", "referral.invited", "referral.accepted"] as const;
+  "professional.verified", "user.activated", "user.churned", "referral.invited", "referral.accepted", "referral.qualified"] as const;
 export type FunnelType = typeof FUNNEL_TYPES[number];
 const funnel = <T extends string, S extends z.ZodTypeAny>(type: T, data: S) =>
   z.object({ event_id: z.string(), type: z.literal(type), occurred_at: z.string(), data }).strip();
@@ -88,6 +102,7 @@ export const WebhookEventSchema = z.discriminatedUnion("type", [
   funnel("user.churned", FunnelChurnedV2),
   funnel("referral.invited", ReferralInvitedV2),
   funnel("referral.accepted", ReferralAcceptedV2),
+  funnel("referral.qualified", ReferralQualifiedV2),
 ]);
 export type WebhookEvent = z.infer<typeof WebhookEventSchema>;
 

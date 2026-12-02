@@ -3,6 +3,7 @@ import { rt } from '../runtime.js';
 import { CORRIDOR_CARPET } from './_shared.js';
 import { applyPBR, bakeVertexAO } from './_materials.js';
 import { applyWorldTexture, scaleUV } from '../textures.js';
+import { RoomPieces } from './room-decor.js';
 
 /**
  * Realistic streetscape with a single front-entrance staircase.
@@ -581,6 +582,20 @@ export function buildStreets(
 }
 
 export function buildCorridorGrid(scene: any, grid: CorridorGrid) {
+  // Shared by every segment, so the whole grid can be drawn together.
+  const corridorMat = new rt.THREE.MeshStandardMaterial({
+    color: CORRIDOR_CARPET, roughness: 0.6, metalness: 0.05,
+  });
+  applyPBR(corridorMat, 'carpet');
+  applyWorldTexture(corridorMat, 'carpet');
+  const baseMat = new rt.THREE.MeshStandardMaterial({ color: 0x2a3555, roughness: 0.5, metalness: 0.2 });
+  const inlayMat = new rt.THREE.MeshStandardMaterial({
+    roughness: 0.7, metalness: 0, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+  });
+  const carpet = new rt.THREE.Color(CORRIDOR_CARPET);
+  const jointCol = carpet.clone().multiplyScalar(0.5);
+  const borderCol = carpet.clone().lerp(new rt.THREE.Color(0x8fa6d8), 0.46);
+  const TILE = 2.4, EDGE = 0.55;
   for (const seg of grid.segments) {
     if (seg.outdoor) continue;
     const isH = Math.abs(seg.z1 - seg.z2) < 0.1;
@@ -590,11 +605,6 @@ export function buildCorridorGrid(scene: any, grid: CorridorGrid) {
 
     // Polished corridor floor — slight reflectivity
     const fGeo = isH ? new rt.THREE.PlaneGeometry(len, seg.width) : new rt.THREE.PlaneGeometry(seg.width, len);
-    const corridorMat = new rt.THREE.MeshStandardMaterial({
-      color: CORRIDOR_CARPET, roughness: 0.6, metalness: 0.05,
-    });
-    applyPBR(corridorMat, 'carpet');
-    applyWorldTexture(corridorMat, 'carpet');
     // PlaneGeometry(u, v) → tiles follow each constructor axis (1 tile ≈ 6u).
     if (isH) scaleUV(fGeo, len / 6, seg.width / 6);
     else scaleUV(fGeo, seg.width / 6, len / 6);
@@ -603,8 +613,26 @@ export function buildCorridorGrid(scene: any, grid: CorridorGrid) {
     scene.add(f);
 
     // Baseboard strips along corridor edges
+    // Carpet tiles: a joint across the corridor every TILE, and a lighter
+    // line running along each side. One mesh per segment.
+    if (seg.width > 2 * EDGE + 0.4 && len > 1) {
+      const inlay = new RoomPieces();
+      const line = (along: number, across: number, lenAlong: number, lenAcross: number, col: any) => {
+        if (isH) inlay.flat(col, lenAlong, lenAcross, along, 0, across);
+        else inlay.flat(col, lenAcross, lenAlong, across, 0, along);
+      };
+      const n = Math.floor(len / TILE);
+      for (let k = 1; k <= n; k++) {
+        const at = -len / 2 + (len - n * TILE) / 2 + k * TILE - TILE / 2;
+        line(at, 0, 0.08, seg.width - 2 * EDGE, jointCol);
+      }
+      for (const s of [-1, 1]) line(0, s * (seg.width / 2 - EDGE), len, 0.14, borderCol);
+      const m = inlay.mesh(inlayMat);
+      m.position.set(cx, 0.018, cz);
+      scene.add(m);
+    }
+
     const baseH = 0.12, baseT = 0.04;
-    const baseMat = new rt.THREE.MeshStandardMaterial({ color: 0x2a3555, roughness: 0.5, metalness: 0.2 });
     if (isH) {
       for (const zOff of [-seg.width / 2, seg.width / 2]) {
         const bb = new rt.THREE.Mesh(new rt.THREE.BoxGeometry(len, baseH, baseT), baseMat);

@@ -25,6 +25,16 @@ export interface ToolResult {
   structuredContent?: unknown;
   /** UI content for "MCP applications". Rendered by clients that opt in. */
   ui?: { mimeType: string; body: string };
+  /**
+   * Pictures the tool returns (an MCP server's image content, a video frame…), base64. Kept beside `content` so
+   * text-only readers stay as they are; MCP clients get them as image content, and a native agent's model sees them.
+   */
+  images?: ToolImage[];
+}
+
+export interface ToolImage {
+  data: string;
+  mimeType: string;
 }
 
 /**
@@ -49,6 +59,12 @@ export interface ToolDefinition {
    * Surfaces in the signed attestation receipt — see `core/attestation.ts`.
    */
   sideEffects?: string[];
+  /**
+   * What a user's role must grant to call this tool, `<module>:<read|write>`.
+   * Absent: read off the name (`kernel_tasks_list` → `tasks:read`; see
+   * core/permissions.ts). Set it when the name says the wrong thing.
+   */
+  permission?: string;
   /**
    * Publishes or sends something outside Kernl (post, email, message, upload).
    * Runs that work for a project never get these — they draft through
@@ -514,6 +530,12 @@ export interface DashboardNavItem {
    * items whose id already resolves (matching module, extPage, or core route).
    */
   requires?: string;
+  /**
+   * The module or extension that contributed the item, filled in by the
+   * dashboard registry. The dashboard hides an item from a user whose roles
+   * grant no read on it (a hint only: the kernel checks every call).
+   */
+  module?: string;
 }
 
 /** Top-level sidebar group. Extensions can contribute new groups dynamically. */

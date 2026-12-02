@@ -703,18 +703,26 @@
         </div>
       </div>
 
-      <div class="field-separator">API Credentials (from developer.x.com)</div>
+      <div class="field-hint">
+        developer.x.com → Apps → your app → <strong>Keys and tokens</strong>. Kernl uses the OAuth 1.0a keys below,
+        not the OAuth 2.0 Client ID / Client Secret. Set the app's permissions to <strong>Read and write</strong>
+        before generating the Access Token.
+      </div>
+
+      <div class="field-separator">Consumer Keys</div>
 
       <div class="field-row">
         <div class="field">
-          <label>API Key (Consumer Key)</label>
+          <label>API Key</label>
           <input type="password" bind:value={accApiKey} placeholder={secretPlaceholder(editingAccount?.has_api_key)} />
         </div>
         <div class="field">
-          <label>API Secret (Consumer Secret)</label>
+          <label>API Key Secret</label>
           <input type="password" bind:value={accApiSecret} placeholder={secretPlaceholder(editingAccount?.has_api_secret)} />
         </div>
       </div>
+
+      <div class="field-separator">Access Token and Secret</div>
 
       <div class="field-row">
         <div class="field">
@@ -875,6 +883,7 @@
   }
   .field textarea { resize: vertical; }
   .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+  .field-hint { font-size: 0.75rem; line-height: 1.5; color: var(--text-2); margin: 0.25rem 0 0.5rem; }
   .field-separator {
     font-size: 0.75rem; font-weight: 600; color: var(--text-3); margin: 0.5rem 0;
     padding-top: 0.5rem; border-top: 1px solid var(--border);

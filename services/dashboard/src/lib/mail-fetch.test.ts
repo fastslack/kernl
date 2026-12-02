@@ -1,5 +1,5 @@
 import { describe, it, expect } from "bun:test";
-import { FETCHER_HANDLER, newCountFrom, pickFetcher, runStillGoing } from "./mail-fetch.js";
+import { FETCHER_HANDLER, newCountFrom, pausedOffice, pickFetcher, pickFetcherAgent, runStillGoing } from "./mail-fetch.js";
 
 describe("pickFetcher", () => {
   const agents = [
@@ -44,5 +44,30 @@ describe("newCountFrom", () => {
   it("does not guess when the run said something else", () => {
     expect(newCountFrom("No IMAP/Gmail accounts configured — nothing to fetch.")).toBeNull();
     expect(newCountFrom("")).toBeNull();
+  });
+});
+
+describe("pausedOffice", () => {
+  const flows = { flows: [
+    { id: "f1", name: "Communications", paused: 1 },
+    { id: "f2", name: "Sales", paused: 0 },
+  ] };
+
+  it("names the office when the fetcher's office is switched off", () => {
+    expect(pausedOffice(flows, "f1")).toEqual({ id: "f1", name: "Communications" });
+  });
+
+  it("answers null for an office that is on, unknown, or no office at all", () => {
+    expect(pausedOffice(flows, "f2")).toBeNull();
+    expect(pausedOffice(flows, "zz")).toBeNull();
+    expect(pausedOffice(flows, "")).toBeNull();
+    expect(pausedOffice(null, "f1")).toBeNull();
+  });
+});
+
+describe("pickFetcherAgent", () => {
+  it("carries the fetcher's office", () => {
+    expect(pickFetcherAgent([{ id: "a2", builtin_handler: FETCHER_HANDLER, flow_id: "f1" }])).toEqual({ id: "a2", flow_id: "f1" });
+    expect(pickFetcherAgent([{ id: "a2", builtin_handler: FETCHER_HANDLER }])).toEqual({ id: "a2", flow_id: "" });
   });
 });

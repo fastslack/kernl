@@ -320,6 +320,10 @@ export function twitterTools(service: TwitterService): ToolDefinition[] {
           .describe(
             "Parent post ID (for thread continuations or self-replies). Use the link-in-reply pattern: hero tweet → reply containing the link.",
           ),
+        media_path: z
+          .string()
+          .optional()
+          .describe("Absolute path of a local MP4 (H.264, ≤512 MB, ≤140 s on standard accounts) to attach; uploaded when the post goes out."),
       }),
       handler: async (input) => {
         const account = service.getAccount(input.account_id);

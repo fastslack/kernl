@@ -547,6 +547,17 @@ const SETTING_CATALOG: SettingDef[] = [
     applyToConfig: (v, c) => { c.pii.redactNames = v === "true"; },
   },
   {
+    key: "PII_MARKERS",
+    label: { en: "Personal data markers for agents", es: "Marcadores de datos personales en agentes" },
+    description: {
+      en: "Agents see emails, phones, card and account numbers as markers ([EMAIL_1], [PHONE_1]…) instead of the real values. Tools still receive the real values, and results and logs keep them. The model provider never sees them.",
+      es: "Los agentes ven los emails, teléfonos y números de tarjeta y de cuenta como marcadores ([EMAIL_1], [PHONE_1]…) en lugar de los valores reales. Las herramientas siguen recibiendo los valores reales, y los resultados y registros los conservan. El proveedor del modelo nunca los ve.",
+    },
+    category: "security",
+    type: "boolean",
+    applyToConfig: (v, c) => { c.pii.markers = v === "true"; },
+  },
+  {
     key: "LOG_LEVEL",
     label: { en: "Log Level", es: "Nivel de registro" },
     description: { en: "Logging verbosity: debug | info | warn | error.", es: "Detalle del registro: debug | info | warn | error." },

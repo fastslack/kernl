@@ -25,6 +25,7 @@ import type {
 } from "./advanced-types.js";
 import { rankSkillsForAgent, skillRowText, agentRowText } from "./skill-scoring.js";
 import { agentAllowedTools, agentDeniedTools, agentSkills, agentVariables } from "./agent-fields.js";
+import { qualityByWeek } from "./services/learning-stats.js";
 import { registerClaudeConfigRoutes } from "./routes/claude-config-routes.js";
 import { registerPrivateAssetRoutes } from "./routes/private-assets-routes.js";
 import { registerWorkspaceFileRoutes } from "./routes/workspace-file-routes.js";
@@ -520,6 +521,42 @@ export function registerAgentRoutes(
     if (!lib) return { agents: [], timelines: {}, query_ms: null, cypher: "", graph: false };
     const ids = lib.agents.flatMap((a) => a.books.map((b) => b.id));
     return { ...lib, timelines: service.getConfidenceTimelines(ids), graph: true };
+  });
+
+  // GET /api/agents/learnings/overview?flow=&weeks= — the whole picture of what
+  // the agents learned, on one screen: every lesson (graph) with its confidence
+  // timeline (SQLite), who taught whom (graph), and the office's work week by
+  // week — runs, completed, the grader's mean score — to set the knowledge
+  // against. The graph parts are empty without one; the quality series is not.
+  server.route("GET", "/api/agents/learnings/overview", async ({ query }) => {
+    const graph = service.getExperienceGraph();
+    const flow = query.get("flow") ?? "";
+    const weeks = Math.min(52, Math.max(4, Number(query.get("weeks")) || 16));
+    const since = new Date(Date.now() - weeks * 7 * 86_400_000).toISOString();
+    // The two graph reads are independent: run them side by side.
+    const [lib, teaching] = graph?.available
+      ? await Promise.all([
+          graph.learningLibrary(flow).catch((err) => {
+            log.debug(`Learning overview (library) failed: ${err instanceof Error ? err.message : String(err)}`);
+            return null;
+          }),
+          graph.learningTeaching(flow).catch((err) => {
+            log.debug(`Learning overview (teaching) failed: ${err instanceof Error ? err.message : String(err)}`);
+            return null;
+          }),
+        ])
+      : [null, null];
+    const ids = lib ? lib.agents.flatMap((a) => a.books.map((b) => b.id)) : [];
+    return {
+      graph: !!lib,
+      agents: lib?.agents ?? [],
+      timelines: service.getConfidenceTimelines(ids),
+      teaching: teaching?.pairs ?? [],
+      quality: qualityByWeek(service.getDb(), flow, since),
+      since,
+      query_ms: { library: lib?.query_ms ?? null, teaching: teaching?.query_ms ?? null },
+      cypher: { library: lib?.cypher ?? "", teaching: teaching?.cypher ?? "" },
+    };
   });
 
   // GET /api/agents/learnings/constellation — every lesson as a star placed by

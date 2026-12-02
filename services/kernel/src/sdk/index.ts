@@ -23,6 +23,7 @@
 export { SDK_MAJOR, KernlHostVersionError, type KernlHost, type Logger } from "./host.js";
 export { log } from "./log.js";
 export * from "./facades.js";
+export * from "./access.js";
 export * from "./types.js";
 
 export * from "./helpers.js";
@@ -49,6 +50,8 @@ export * from "./claude-cli.js";
 export * from "./claude-accounts.js";
 export * from "./claude-limits.js";
 export * from "./llm-inflight.js";
+export * from "./agent-busy.js";
+export * from "./claude-stream.js";
 export * from "./claude-access.js";
 export * from "./mcp-transport.js";
 export * from "./url-guard.js";

@@ -71,11 +71,46 @@ export interface SystemPromptContext {
   minS?: number;
   /** Memory block appended to the goal (not the system prompt). */
   memoryGoalSuffix: string;
+  /**
+   * The run's personal-data masking (PII_MARKERS), applied before any text
+   * is cut short: a value cut in half no longer matches its pattern and would
+   * reach the model as it is. The loop masks the assembled prompt again.
+   */
+  mask?: (text: string) => string;
+}
+
+/**
+ * Mask first, then cut: see `SystemPromptContext.mask`. A marker the cut
+ * lands in ("…contact [EMAIL") is dropped rather than left half-written.
+ */
+function clip(ctx: { mask?: (text: string) => string }, text: string, max: number): string {
+  if (!ctx.mask) return text.slice(0, max);
+  const masked = ctx.mask(text);
+  if (masked.length <= max) return masked;
+  return masked.slice(0, max).replace(/\[[A-Z]*(?:_\d*)?$/, "");
 }
 
 export type SystemPromptStep = (
   ctx: SystemPromptContext,
 ) => string | null | Promise<string | null>;
+
+/**
+ * What the learnings steps read. The native executor passes its whole context; the Claude Code executor, which builds
+ * its own prompt, passes this much (AgentService.promptLearningsFor) and gets the same learnings, recorded the same way.
+ */
+export interface LearningsContext {
+  agent: Agent;
+  service: AgentService;
+  config: KernelConfig | null;
+  lang: KernelLanguage;
+  effectiveGoal: string;
+  projectId: string | null;
+  recorder: Pick<RunRecorder, "runId" | "logEvent" | "emit">;
+  goalVector: number[] | null;
+  cosW?: number;
+  minS?: number;
+}
+type LearningsStep = (ctx: LearningsContext) => string | null | Promise<string | null>;
 
 // ── Steps (in prompt order) ─────────────────────────────────────────────
 
@@ -167,7 +202,7 @@ const projectContext: SystemPromptStep = (ctx) => {
 // is off, the embeddings client isn't wired, or the embed call fails.
 // Costs ~50-100ms (local MiniLM) / <30ms (LMStudio) per run when enabled.
 // Contributes no text; only awaits when there is an embed call to make.
-const semanticRankingGate: SystemPromptStep = (ctx) => {
+const semanticRankingGate: LearningsStep = (ctx) => {
   const useSemantic = !!ctx.config?.agents?.useSemanticRanking;
   const embedClient = useSemantic ? ctx.service.getEmbeddingsClient() : null;
   const finish = () => {
@@ -188,16 +223,37 @@ const semanticRankingGate: SystemPromptStep = (ctx) => {
 };
 
 // Inject learnings — ranked by relevance to current goal, not blind top-confidence
-const learnings: SystemPromptStep = (ctx) => {
+const learnings: LearningsStep = (ctx) => {
   const { service, agent, effectiveGoal, goalVector, cosW, minS } = ctx;
   const items = goalVector
     ? service.getRelevantLearningsByEmbedding(agent.id, effectiveGoal, goalVector, 15, cosW, minS, ctx.projectId)
     : service.getRelevantLearnings(agent.id, effectiveGoal, 15, ctx.projectId);
   // What this prompt carries is what grading credits or blames (memory-service).
-  try {
-    service.recordInjectedLearnings(ctx.recorder.runId, items.map((l) => l.id), false);
-  } catch (err) {
-    log.debug(`Recording injected learnings failed: ${err instanceof Error ? err.message : String(err)}`);
+  if (ctx.recorder.runId) {
+    try {
+      service.recordInjectedLearnings(ctx.recorder.runId, items.map((l) => l.id), false);
+    } catch (err) {
+      log.debug(`Recording injected learnings failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+  // Said on the run's timeline, live and in its history: they rode inside the prompt, where nobody saw them, and an
+  // office whose agents had sixty lessons each read that they never loaded any.
+  if (items.length > 0) {
+    const recalled = items.map((l) => ({
+      learning_id: l.id, source_agent_id: agent.id, source_agent_name: agent.name,
+      learning_type: l.type, content: l.content, confidence: l.confidence, own: true,
+    }));
+    const mode = goalVector ? "vector" : "lexical";
+    try {
+      ctx.recorder.logEvent({
+        event_type: "run", event_subtype: "learning_recalled",
+        detail: `${items.length} of its own learning(s) in the prompt`,
+        raw_data: { items: recalled, mode },
+      });
+      ctx.recorder.emit("agent:flow:learning_recalled", { items: recalled, mode });
+    } catch (err) {
+      log.debug(`Reporting injected learnings failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
   }
   return promptLearningsBlock(ctx.lang, items) || null;
 };
@@ -207,7 +263,7 @@ const learnings: SystemPromptStep = (ctx) => {
 // embeds the goal itself otherwise, and falls back to full-text search when no
 // embeddings client is wired. Never blocks a run: any failure contributes
 // nothing. The injected ids are logged so their effect can be measured.
-export const sharedLearnings: SystemPromptStep = (ctx) => {
+export const sharedLearnings: LearningsStep = (ctx) => {
   if (ctx.config?.agents?.sharedLearnings === false) return null;
   const graph = ctx.service.getExperienceGraph();
   if (!graph?.available) return null;
@@ -248,13 +304,15 @@ export const sharedLearnings: SystemPromptStep = (ctx) => {
         });
       }
       if (items.length === 0) return null;
-      ctx.service.recordInjectedLearnings(ctx.recorder.runId, items.map((i) => i.id), true);
+      if (ctx.recorder.runId) ctx.service.recordInjectedLearnings(ctx.recorder.runId, items.map((i) => i.id), true);
       ctx.recorder.logEvent({
         event_type: "run", event_subtype: "shared_learnings_injected",
         detail: `${items.length} learning(s) from other agents`,
         raw_data: {
-          items: items.map((i) => ({
-            id: i.id, agent_id: i.agentId, score: Number(i.score.toFixed(3)),
+          // The lesson itself rides along, so the run's history can show what was learned and from whom.
+          items: found.filter((f) => items.some((k) => k.id === f.id)).map((i) => ({
+            id: i.id, agent_id: i.agentId, agent_name: i.agentName, type: i.type, content: i.content.slice(0, 600),
+            confidence: Number(i.confidence.toFixed(3)), score: Number(i.score.toFixed(3)),
             relevance: Number(i.relevance.toFixed(3)), tool_overlap: i.toolOverlap, same_office: i.sameOffice,
           })),
           mode: vector ? "vector" : "fulltext",
@@ -296,7 +354,7 @@ export const toolFailureWarnings: SystemPromptStep = (ctx) => {
     return promptToolFailuresBlock(
       ctx.lang,
       failing.map((f) => {
-        const text = f.lastError.replace(/\s+/g, " ").trim().slice(0, 200);
+        const text = clip(ctx, f.lastError.replace(/\s+/g, " ").trim(), 200);
         return {
           ...f,
           lastError: text && sanitizePromptText(text).ok ? wrapExternal(text, { source: "tool-error", from: f.tool }) : "",
@@ -321,8 +379,8 @@ const similarRuns: SystemPromptStep = (ctx) => {
     ctx.lang,
     runs.map((r) => ({
       ok: r.status === "completed",
-      goal: r.goal.slice(0, 200).replace(/\s+/g, " "),
-      result: (r.result || r.error || "(empty)").slice(0, 300).replace(/\s+/g, " "),
+      goal: clip(ctx, r.goal, 200).replace(/\s+/g, " "),
+      result: clip(ctx, r.result || r.error || "(empty)", 300).replace(/\s+/g, " "),
     })),
   );
 };
@@ -354,7 +412,7 @@ const earlierAttempts: SystemPromptStep = (ctx) => {
         when: f.at.slice(0, 16).replace("T", " "),
         key: f.key,
         // Earlier runs quote issues and mails: third-party text, kept short.
-        outcome: f.outcome.slice(0, 350),
+        outcome: clip(ctx, f.outcome, 350),
       }))) || null;
     } catch (err) {
       log.debug(`Earlier attempts skipped: ${err instanceof Error ? err.message : String(err)}`);
@@ -382,14 +440,14 @@ const conversationalMemory: SystemPromptStep = (ctx) => {
   const summaryEntries = [...memory].reverse().map((m) => ({
     role: m.role,
     timestamp: m.created_at.slice(5, 16).replace("T", " "),
-    content: withAttachments(m.content.slice(0, 200), m.attachments),
+    content: withAttachments(clip(ctx, m.content, 200), m.attachments),
   }));
 
   // Short memory block injected directly into the goal (top 10 most relevant)
   const suffixEntries = memory.slice(0, 10).map((m) => ({
     role: m.role,
     timestamp: m.created_at.slice(5, 16).replace("T", " "),
-    content: withAttachments(m.content.slice(0, 300), m.attachments),
+    content: withAttachments(clip(ctx, m.content, 300), m.attachments),
   }));
   ctx.memoryGoalSuffix = promptMemoryGoalSuffix(lang, suffixEntries);
   return promptMemorySummaryBlock(lang, summaryEntries);
@@ -435,6 +493,19 @@ export const SYSTEM_PROMPT_STEPS: ReadonlyArray<SystemPromptStep> = [
   workspaceMandate,
   styleDirective,
 ];
+
+/**
+ * The learnings blocks of a prompt — the agent's own, ranked by the goal, then what other agents learned in situations
+ * like this one — for an executor that builds its own prompt. Same steps, same recording, as the native prompt.
+ */
+export async function learningsBlocks(ctx: LearningsContext): Promise<string[]> {
+  const out: string[] = [];
+  for (const step of [semanticRankingGate, learnings, sharedLearnings]) {
+    const text = await step(ctx);
+    if (text) out.push(text);
+  }
+  return out;
+}
 
 /**
  * Run the steps in order and join their blocks. Returns the system text and

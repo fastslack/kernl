@@ -6,7 +6,7 @@
   import { slide } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
   import PerfOverlay from './PerfOverlay.svelte';
-  import type { AgentFlowEvent } from '$lib/stores.js';
+  import { agentFlowEvents, type AgentFlowEvent } from '$lib/stores.js';
   import { rpcOrCall, rpc } from '$lib/ws.js';
   import { escapeHtml } from '$shared/sanitize';
   import { traitsOf } from '$lib/office/office-kinds.js';
@@ -25,8 +25,8 @@
     resetInfraConsole, toggleInfraBoard, INFRA_VIS, type InfraState,
     sendWalker, sendWalkerToPoint, sendCommuteWalker, updateWalkers, removeArrivedWalkers, syncSeatedVisibility, animateSitting,
     setWalkZones, setWalkerStatusMount, receptionObstacles,
-    initDelivery, initDeliveryScene, enqueueDelivery, resetDelivery, markPackagePickedUp, updateDelivery,
-    initTaxi, initTaxiScene, enqueueTaxi, updateTaxis, resetTaxis,
+    initDelivery, initDeliveryScene, enqueueDelivery, resetDelivery, markPackagePickedUp, updateDelivery, deliveryActive,
+    initTaxi, initTaxiScene, enqueueTaxi, updateTaxis, resetTaxis, taxisActive,
     createAnimationRegistry, initAnimEffects,
     cameraTween, haloPulse, risingParticles, bubbleFade, materialPulse,
     floatingGlyph, shake, convergingParticles,
@@ -54,6 +54,7 @@
   import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
   import { applyPBR } from './office3d/office/_materials.js';
   import { applyWorldTexture, scaleUV } from './office3d/textures.js';
+  import { bakeStaticMeshes, staticBakeEnabled } from './office3d/static-bake.js';
   import { extWorlds, loadWorldPlugin, worldForKind } from '$lib/world-plugins.js';
   import { takesNoLot } from '$shared/office-lots.js';
   import type { OffGridSite, WorldHit, WorldHost, WorldPlugin, WorldPluginInstance, WorldStats as PluginStats, WorldViewItem } from '$shared/world-plugin.js';
@@ -66,6 +67,7 @@
   import RegisterRepoModal from './RegisterRepoModal.svelte';
   import EmailModal from './EmailModal.svelte';
   import DraftModal from './DraftModal.svelte';
+  import './panel-globals.css';
   import BootLoader from './BootLoader.svelte';
   import MeetingPanels from './MeetingPanels.svelte';
   import MyOfficePanel from './MyOfficePanel.svelte';
@@ -86,6 +88,8 @@
     CoordInfo, ActiveCoord, MeetingChatLine,
   } from './world-types.js';
   import CoordinationCard from './CoordinationCard.svelte';
+  import WorkingHud, { type WorkingItem } from './WorkingHud.svelte';
+  import { liveEventType, liveStepIcon, liveStepLabel, liveStepSummary, runTokensTotal } from '$lib/live-steps.js';
 
   export let agents: WorldAgent[] = [];
   export let chains: WorldChain[] = [];
@@ -95,6 +99,8 @@
   export let ranks: WorldRank[] = [];
   export let flowEvents: AgentFlowEvent[] = [];
   export let runningAgentIds: Set<string> = new Set();
+  /** Agent id → what its open run is about ("web #2903" + title), for the WORKING list. */
+  export let workingOn: Map<string, { tag: string; title: string }> = new Map();
   export let stats: WorldStats = {};
   // Parent's first-fetch lifecycle (graphData). The boot loader stays up until
   // `dataLoaded` is true so the offices are never revealed empty mid-fetch.
@@ -872,9 +878,16 @@
     return null;
   }
 
-  /** View-menu entries the mounted plugins offer (the shell lists them under Vista). */
-  export function pluginViewItems(): WorldViewItem[] {
-    return [...worldInstances.values()].flatMap(inst => inst.viewItems?.() ?? []);
+  /**
+   * View-menu entries the mounted plugins offer (the shell lists them under Vista),
+   * each tagged with its building's section: the plugin's own title, else the
+   * title of the stats it publishes, else the name of its office.
+   */
+  export function pluginViewItems(): Array<WorldViewItem & { section: string }> {
+    return [...worldInstances.entries()].flatMap(([kind, inst]) => {
+      const section = inst.viewTitle?.() || worldStats.get(kind)?.title || flows.find((f) => (f.kind ?? '') === kind)?.name || kind;
+      return (inst.viewItems?.() ?? []).map((item) => ({ ...item, section }));
+    });
   }
 
   function lotLabels() {
@@ -1319,6 +1332,30 @@
   }
 
   function flowColor(aid: string) { return resolveFlowColor(aid, agents, flows); }
+  // The WORKING list: every running agent, with the issue its run names as a chip or, without one, what it does.
+  $: hudItems = [...runningAgentIds].flatMap((rid): WorkingItem[] => {
+    const a = agents.find((x) => x.id === rid);
+    if (!a) return [];
+    const on = workingOn.get(rid);
+    // Its current run, from the live buffer (newest first): the newest event's run, all of it.
+    const mine = flowEvents.filter((e) => e.data.agent_id === rid);
+    const runId = mine.find((e) => e.data.run_id)?.data.run_id;
+    const run = runId ? mine.filter((e) => e.data.run_id === runId) : mine;
+    const started = run.find((e) => liveEventType(e) === 'run_started') ?? run[run.length - 1];
+    const newest = run[0];
+    const flow = flows.find((f) => f.id === a.flow_id);
+    const exec = a.executor_type === 'claude_code' ? 'Claude Code' : a.provider || '';
+    return [{
+      id: rid, name: a.name, color: flowColor(rid),
+      tag: on?.tag || undefined, text: on && !on.tag ? on.title : undefined, title: on?.tag ? on.title : undefined,
+      office: flow?.name, officeColor: flow?.color,
+      model: [exec, a.model].filter(Boolean).join(' · ') || undefined,
+      startedAt: started?.ts,
+      last: newest ? { type: liveEventType(newest), icon: liveStepIcon(liveEventType(newest)), label: liveStepLabel(liveEventType(newest)), text: liveStepSummary(newest), at: newest.ts } : undefined,
+      tools: run.filter((e) => liveEventType(e) === 'tool_call').length,
+      tokens: runTokensTotal(run),
+    }];
+  });
 
   // ── Delivery glue ─────────────────────────────────────────────
   // Patterns that mark a flow as "inbound" — external transports whose agents
@@ -1588,6 +1625,9 @@
         const pc = buildPowerConsole(officeGroup, room, infraOffices, handles?.powerConsoleSpot);
         if (pc) { reposOperatorPos = pc.operatorPos; officeProps.push(pc.hitbox); }
       }
+      // A themed office is hundreds of small props; what moves or can be
+      // clicked sits in its own group or carries userData, and stays as is.
+      if (staticBakeEnabled()) bakeStaticMeshes(officeGroup, THREE);
     }
     // Paint whatever infra state we already know onto the fresh console. The
     // 3D breaker LEDs update synchronously; the door-sign CSS2D elements only
@@ -1755,7 +1795,7 @@
     // clicks route to him, not to the broader My Office room hitbox.
     const hitbox = new THREE.Mesh(
       new THREE.BoxGeometry(1.0, 1.6, 1.0),
-      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ visible: false }), // never drawn, still hit by the raycaster
     );
     hitbox.position.set(0, 0.9, 0);
     hitbox.userData.isTopAgent = true;
@@ -2478,6 +2518,7 @@
       }
       buildDoorLeds(staticGroup, roomMap);
       // buildElevator(staticGroup, corGrid.buildingBounds); // hidden for now
+      if (staticBakeEnabled()) bakeStaticMeshes(staticGroup, THREE);
       scene.add(staticGroup);
     }
     // Office shell is now in the scene — the loader can show "waiting for staff".
@@ -2536,6 +2577,47 @@
       active: construction.active(),
       hidden: [...construction.hiddenFlowIds()],
       stage: constructionStage?.debug() ?? null,
+    });
+    // Film rig: lets a script shoot promo footage from inside the world. It hands
+    // over the camera, the orbit target and where each office sits; `hold()` marks
+    // the camera as steered so the auto-framing (construction, deliveries) leaves
+    // it alone while a shot is scripted. Cosmetic only, like the demos above.
+    (window as any).__filmRig = () => ({
+      camera,
+      controls,
+      offices: [...roomMap.entries()].map(([id, r]) => ({ id, name: flows.find(f => f.id === id)?.name ?? r.name, kind: flows.find(f => f.id === id)?.kind, cx: r.cx, cz: r.cz, w: r.w, d: r.d, agents: officeAgents(id).length })),
+      hold: () => { lastUserSteerAt = performance.now(); animRegistry.cancelByTag('camera-tween'); },
+      tweenTo: tweenCameraTo,
+      focusOffice,
+      focusAgentById,
+      sceneTime: () => sceneTimeSec,
+      agents: agents.map(a => ({ id: a.id, name: a.name, flow_id: a.flow_id })),
+      topAgentId: () => topAgentId,
+      desk: (id: string) => deskPos.get(id) ?? null,
+      myOffice: () => myOfficePos,
+      // Where an agent is right now: its walker while it walks, else its desk.
+      agentPos: (id: string) => {
+        const w = walkers.find(w => w.sourceId === id) as any;
+        const g = w?.group?.root ?? w?.group?.group ?? w?.group;
+        if (g?.position) return { x: g.position.x, y: 0, z: g.position.z, walking: true };
+        const d = deskPos.get(id);
+        return d ? { x: d.x, y: 0, z: d.z, walking: false } : null;
+      },
+      // Seat an office's team at once (skips the long commute after a construction).
+      seatOffice: (flowId: string) => {
+        const ids = new Set(officeAgents(flowId).map(a => a.id));
+        for (const w of walkers.filter(w => ids.has(w.sourceId))) {
+          if ((w as any).group) scene.remove((w as any).group);
+          if ((w as any).bubble?.parent) (w as any).bubble.parent.remove((w as any).bubble);
+        }
+        walkers = walkers.filter(w => !ids.has(w.sourceId));
+        releaseSeated(flowId);
+      },
+      meetingRooms: () => meetingRoomSlots,
+      // Feed the live-event dispatcher as if the kernel had sent it (runs, steps,
+      // meetings, questions, lessons…): the world acts it out, nothing runs.
+      emit: (event: string, data: Record<string, unknown>) =>
+        agentFlowEvents.update(ev => [{ event, data, ts: new Date().toISOString() }, ...ev].slice(0, 1000)),
     });
     (window as any).__animDemos = () => {
       const list = [
@@ -4125,11 +4207,17 @@
     // as risingParticles() tickers; they self-dispose at maxAge.
 
     processEvents();
-    // Shadow pass cadence — see renderer init (autoUpdate=false). While walkers
-    // are on the move re-bake EVERY frame so their shadow tracks the body
-    // instead of trailing it at 30Hz (the half-rate shadow reads as lag). When
-    // the floor is idle, the cheaper even-frame cadence is indistinguishable.
-    if (walkers.length > 0 || fc % 2 === 0) renderer.shadowMap.needsUpdate = true;
+    // Shadow pass cadence — see renderer init (autoUpdate=false). While
+    // something that casts a shadow is travelling (walkers, a taxi, the
+    // delivery truck, a build or a demolition) re-bake EVERY frame so the
+    // shadow tracks the body instead of trailing it. Otherwise the key light
+    // and the casters stand still: an extension building may still move its
+    // own casters, so with one present keep the even-frame cadence; with none,
+    // every 6th frame is enough to pick up a desk that appears or leaves.
+    const shadowsTravelling = walkers.length > 0 || taxisActive() || deliveryActive()
+      || !!construction.active() || !!demolition.active();
+    const idleShadowEvery = worldInstances.size > 0 ? 2 : 6;
+    if (shadowsTravelling || fc % idleShadowEvery === 0) renderer.shadowMap.needsUpdate = true;
     // Reset stats just before rendering so the per-frame accumulator captures
     // exactly this frame's draws / tris (across all passes).
     renderer.info.reset();
@@ -4484,6 +4572,8 @@
       // ── Red Alert decor — additive props, no geometry changes ─────
       buildRedAlertDecor(staticGroup, entranceHint);
 
+      // Fold the meshes that share a material into one draw each (static-bake.ts).
+      if (staticBakeEnabled()) bakeStaticMeshes(staticGroup, THREE);
       scene.add(staticGroup);
       resetDelivery();
       resetTaxis(scene);
@@ -5228,15 +5318,7 @@ Respond to the latest message as ${agent.name}. Be concrete. Reference your actu
     on:timemachine
   />
 
-  {#if runningAgentIds.size > 0}
-    <div class="hud">
-      <div class="hud-t"><span class="hud-p"></span> WORKING</div>
-      {#each [...runningAgentIds] as rid}
-        {@const a = agents.find(x => x.id === rid)}
-        {#if a}<div class="hud-i" on:click={() => { selectedAgent = rid; }} on:keydown role="button" tabindex="0"><span class="hud-d" style="background:{flowColor(rid)}"></span>{a.name}</div>{/if}
-      {/each}
-    </div>
-  {/if}
+  <WorkingHud items={hudItems} on:select={(e) => { selectedAgent = e.detail; }} />
 
   <!-- Draft preview modal — see DraftModal.svelte. handleOutputClick opens
        it when a UUID chip in any run output is clicked. -->
@@ -5256,10 +5338,6 @@ Respond to the latest message as ${agent.name}. Be concrete. Reference your actu
   .fb{position:absolute;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;gap:8px;background:#0d0f18;font:400 12px 'Manrope',sans-serif;color:#8a8fa8}
   .fb-icon{font-size:20px;color:#d4a84b}
 
-  /* Containers that host a <CopyTextBtn /> overlay. The component positions
-     itself absolutely in the top-right corner and fades in on hover. */
-  :global(.copy-wrap){position:relative}
-
   /* Skip chip while a construction crew builds a new office. */
   .construction-skip{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);z-index:12;
     padding:7px 16px;border-radius:999px;cursor:pointer;
@@ -5268,75 +5346,7 @@ Respond to the latest message as ${agent.name}. Be concrete. Reference your actu
     box-shadow:0 6px 18px rgba(0,0,0,.45);transition:border-color .15s,color .15s}
   .construction-skip:hover{color:#ffe7a8;border-color:#f2b705}
   .construction-skip:focus-visible{outline:2px solid #f2b705;outline-offset:2px}
-  .hud{position:absolute;bottom:12px;left:12px;background:rgba(14,16,24,.9);backdrop-filter:blur(12px);border:1px solid rgba(16,185,129,.2);border-radius:10px;padding:10px 14px;z-index:10}
-  .hud-t{display:flex;align-items:center;gap:6px;font:700 8px 'Syne',sans-serif;color:var(--green,#3dd68c);letter-spacing:1.5px;margin-bottom:6px}
-  .hud-p{width:6px;height:6px;border-radius:50%;background:var(--green,#3dd68c);animation:p 1.5s ease-in-out infinite}
-  @keyframes p{0%,100%{opacity:1;box-shadow:0 0 4px var(--green)}50%{opacity:.5;box-shadow:0 0 8px var(--green)}}
-  .hud-i{display:flex;align-items:center;gap:6px;font:500 10px 'Manrope',sans-serif;color:var(--text-2);padding:3px 0;cursor:pointer;transition:color .15s}
-  .hud-i:hover{color:var(--text-1)}
-  .hud-d{width:6px;height:6px;border-radius:50%;flex-shrink:0}
 
-  /* ── Markdown output (run.result / step.content) ──
-     Global, so it styles every `.ip-out-md` pane — the drawer's, My Office's
-     and the meeting panels' — from here. Each of those components carries its
-     own scoped `.ip-out-md` box rule. */
-  :global(.ip-out-md .md-h){font:700 13px 'Syne',sans-serif;color:#e5e8f0;margin:12px 0 5px;letter-spacing:.3px}
-  :global(.ip-out-md h3.md-h){font-size:14.5px;color:#fff}
-  :global(.ip-out-md h4.md-h){font-size:13px;color:#e5e8f0}
-  :global(.ip-out-md h5.md-h){font-size:12px;color:#c8ccd8;text-transform:uppercase;letter-spacing:.6px}
-  :global(.ip-out-md .md-p){margin:6px 0}
-  :global(.ip-out-md .md-ul),
-  :global(.ip-out-md .md-ol){margin:4px 0 4px 18px;padding:0}
-  :global(.ip-out-md .md-ul li),
-  :global(.ip-out-md .md-ol li){margin:2px 0}
-  :global(.ip-out-md strong){color:#fff;font-weight:600}
-  :global(.ip-out-md em){color:#c8ccd8;font-style:italic}
-  :global(.ip-out-md .md-code){
-    font:500 10px 'JetBrains Mono',monospace;
-    background:rgba(120,130,160,.14);color:#e0e4f0;padding:1px 5px;border-radius:3px;
-  }
-  :global(.ip-out-md .md-codeblock){
-    font:500 10px/1.55 'JetBrains Mono',monospace;
-    background:rgba(0,0,0,.38);color:#d8dcea;
-    border:1px solid rgba(120,130,160,.18);border-radius:6px;
-    padding:8px 10px;margin:6px 0;
-    white-space:pre-wrap;word-break:break-word;overflow-wrap:anywhere;
-    max-height:320px;overflow-y:auto;
-    scrollbar-width:thin;scrollbar-color:rgba(120,130,160,.25) transparent;
-  }
-  :global(.ip-out-md .md-trunc-hint){
-    margin:8px 0 2px;padding:6px 10px;
-    font:500 10px/1.4 'JetBrains Mono',monospace;
-    color:#c9a84c;background:rgba(201,168,76,.08);
-    border:1px dashed rgba(201,168,76,.35);border-radius:5px;
-    letter-spacing:.2px;
-  }
-  :global(.ip-out-md .md-envelope){
-    margin-top:10px; border:1px solid rgba(120,130,160,.18);
-    border-radius:5px; background:rgba(255,255,255,.02);
-  }
-  :global(.ip-out-md .md-envelope > summary){
-    cursor:pointer; padding:5px 10px; font:600 9px 'JetBrains Mono',monospace;
-    color:#7e84a3; letter-spacing:.7px; text-transform:uppercase;
-    list-style:none;
-  }
-  :global(.ip-out-md .md-envelope > summary::-webkit-details-marker){display:none;}
-  :global(.ip-out-md .md-envelope > summary::before){content:'▸  ';color:#5a5f7a;}
-  :global(.ip-out-md .md-envelope[open] > summary::before){content:'▾  ';}
-  :global(.ip-out-md .md-envelope > summary:hover){color:#cbd0e8;}
-  :global(.ip-out-md .md-envelope[open]){background:rgba(255,255,255,.04);}
-  :global(.ip-out-md .md-envelope > .md-codeblock){margin:0;border:none;border-top:1px solid rgba(120,130,160,.12);border-radius:0;}
-  :global(.ip-out-md a){color:#8ab4ff;text-decoration:underline;text-underline-offset:2px}
-  :global(.ip-out-md a:hover){color:#b3cfff}
-  :global(.ip-out-md .ip-uuid-link){
-    display:inline-flex;align-items:center;gap:4px;
-    font:600 10px 'JetBrains Mono',monospace;
-    padding:1px 6px;margin:0 1px;border-radius:4px;
-    background:rgba(99,102,241,.18);border:1px solid rgba(99,102,241,.38);color:#a4a8ff;
-    cursor:pointer;transition:all .12s;
-  }
-  :global(.ip-out-md .ip-uuid-link::before){content:'📄';font-size:9px;filter:saturate(.7)}
-  :global(.ip-out-md .ip-uuid-link:hover){background:rgba(99,102,241,.32);border-color:#8b8cf6;color:#d8daff}
   /* Floating toast that confirms a "send to fixer" dispatch after the
      report modal closes. Anchored top-center to stay clear of the HQ bar. */
   .fixer-toast{

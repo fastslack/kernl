@@ -19,6 +19,9 @@ import { recordToolCall } from "../../provenance/service.js";
 
 type LogEventInput = Parameters<AgentService["logEvent"]>[0];
 
+/** tool_name of the steps that record a done check (see onDoneCheck). */
+export const DONE_CHECK_STEP = "done_check";
+
 export class RunRecorder {
   stepNumber = 0;
   /**
@@ -99,6 +102,44 @@ export class RunRecorder {
       },
       onFinal: onText("final"),
       onThought: onText("thought"),
+      // The history was compacted into a handoff (tool-loop handoffAtTokens).
+      // Shown as a thought, since it is the model's own brief and the run's
+      // timeline is the only place it can be read back.
+      onHandoff: ({ handoff, contextTokens, tokens, messagesBefore }) => {
+        log.info(`Agent "${agent.name}": context handoff at ~${contextTokens} tokens (${messagesBefore} messages)`);
+        onText("thought")({ content: `[HANDOFF at ~${contextTokens} context tokens]\n\n${handoff}`, tokens });
+        this.logEvent({
+          event_type: "step", event_subtype: "handoff",
+          detail: `Context compacted at ~${contextTokens} tokens (${messagesBefore} messages)`,
+          raw_data: { step_number: this.stepNumber, context_tokens: contextTokens, messages_before: messagesBefore },
+          tokens_used: tokens,
+        });
+      },
+      // The deterministic done check ran on a final answer. agent_run_steps
+      // takes no new step type without rebuilding the table, so it is a
+      // tool_result of the pseudo-tool `done_check`: verdict in tool_input,
+      // reason in tool_output, the way every result row reads.
+      onDoneCheck: ({ ok, reason, attempt, outcome }) => {
+        this.stepNumber++;
+        const text = ok
+          ? `Done check passed${reason ? `: ${reason}` : ""}`
+          : `Done check failed (${outcome === "retry" ? "sent back to the model" : "run stopped"}): ${reason}`;
+        service.addStep({
+          run_id: run.id, step_number: this.stepNumber, type: "tool_result",
+          tool_name: DONE_CHECK_STEP, tool_input: { is_error: !ok, ok, attempt, outcome }, tool_output: text,
+        });
+        this.emit("agent:flow:step", {
+          step_number: this.stepNumber, type: "tool_result", tool_name: DONE_CHECK_STEP,
+          content_preview: text.slice(0, 2000),
+          is_error: !ok,
+          tokens_total: this.runningTokens,
+        });
+        this.logEvent({
+          event_type: "step", event_subtype: "done_check",
+          detail: text.slice(0, 200),
+          raw_data: { step_number: this.stepNumber, ok, attempt, outcome, reason },
+        });
+      },
       onToolCall: ({ tool_name, tool_input, preview }) => {
         this.stepNumber++;
         this.toolsUsed.add(tool_name);

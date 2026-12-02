@@ -1,5 +1,6 @@
 import type { ChatLlmProvider } from "./chat-adapters.js";
 import type { ChatCompletionOptions, ChatMessage, ContentBlock } from "./chat-types.js";
+import { MARKER_NOTE, type PiiVault, type PiiVaultStats } from "../pii-vault.js";
 
 /** Tool definition in the shape LLM APIs accept (Anthropic/OpenAI). */
 export interface LlmLoopTool {
@@ -27,6 +28,14 @@ export interface LlmLoopBudgets {
    * spend entirely on its hidden thinking and answer with nothing.
    */
   maxOutputTokens?: number;
+  /**
+   * End-of-conversation compaction (arXiv 2611.05306, "EoCC"): once a turn's
+   * context reaches this many tokens, the model writes a structured handoff
+   * and the loop starts over from the task plus that handoff, instead of
+   * re-sending a history that keeps growing. 0 or unset keeps the whole
+   * history, the old behaviour. See writeHandoff.
+   */
+  handoffAtTokens?: number;
 }
 
 /** A result longer than this is cut once it ages out; shorter ones stay. */
@@ -34,6 +43,12 @@ const COMPACT_MIN_CHARS = 800;
 /** How much of a cut result is kept: enough to recognise it and its shape. */
 const COMPACT_HEAD_CHARS = 300;
 const COMPACT_MARK = "[TRIMMED";
+/** Labels a picture a tool returned, in the user turn that carries the tool results. */
+const TOOL_IMAGE_MARK = "[Image";
+const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
+const IMAGES_WITHHELD =
+  "[{n} image(s) withheld: personal-data markers are on and a picture cannot be masked. Work from the text above.]";
+type ImageMediaType = "image/png" | "image/jpeg" | "image/gif" | "image/webp";
 
 /**
  * Every turn re-sends the whole conversation, so a tool result costs its
@@ -61,6 +76,12 @@ export function compactOldToolResults(messages: ChatMessage[], keepTurns: number
     if (!blocks.some((b) => b.type === "tool_result")) continue;
     toolTurnsSeen++;
     if (toolTurnsSeen <= keepTurns) continue;
+    // A picture costs far more than its marker on every later call, and the model has already looked at it.
+    for (let j = 0; j < blocks.length; j++) {
+      if (blocks[j].type === "image" && blocks.some((b) => b.type === "text" && b.text.startsWith(TOOL_IMAGE_MARK))) {
+        blocks[j] = { type: "text", text: `${COMPACT_MARK} — image shown ${keepTurns} turns ago and already used.]` };
+      }
+    }
     for (const b of blocks) {
       if (b.type !== "tool_result" || typeof b.content !== "string") continue;
       if (b.content.length <= COMPACT_MIN_CHARS || b.content.startsWith(COMPACT_MARK)) continue;
@@ -88,7 +109,32 @@ export interface LlmLoopHooks {
    * Called synchronously — serialize inside the hook, the arrays are live.
    */
   onCheckpoint?(checkpoint: LoopCheckpoint): void;
+  /** The history was replaced by the task plus a handoff (see `handoffAtTokens`). */
+  onHandoff?(payload: { handoff: string; contextTokens: number; tokens: number; messagesBefore: number }): void;
+  /** The done check ran on a final answer (see `doneCheck`); `attempt` counts from 1. */
+  onDoneCheck?(payload: { ok: boolean; reason: string; attempt: number; outcome: "accepted" | "retry" | "aborted" }): void;
 }
+
+/** What a done check says about a final answer. */
+export interface DoneCheckVerdict {
+  ok: boolean;
+  reason?: string;
+}
+
+/**
+ * A deterministic gate on the model's stop: the loop ends when the model
+ * stops calling tools, so without one the model alone decides it is done.
+ * `run` gets the final answer (real values, not markers); a throw counts as
+ * a failed check that cannot be retried.
+ */
+export interface LoopDoneCheck {
+  run(answer: string): Promise<DoneCheckVerdict>;
+  /** Failed checks sent back to the model before the run aborts. Default 2. */
+  maxRetries?: number;
+}
+
+/** Opens the turn that hands a failed check's reason back to the model. */
+export const DONE_CHECK_MARK = "[DONE CHECK FAILED]";
 
 /** What a run needs to pick up where it stopped. */
 export interface LoopCheckpoint {
@@ -98,6 +144,8 @@ export interface LoopCheckpoint {
   totalTokens: number;
   /** Wall-clock time the loop had already spent, counted against `timeoutMs`. */
   elapsedMs: number;
+  /** Marker → value pairs of the run's personal-data vault (see `privacy`). */
+  piiVault?: Array<[string, string]>;
 }
 
 export interface LlmLoopConfig {
@@ -110,7 +158,7 @@ export interface LlmLoopConfig {
   executeTool: (
     name: string,
     input: Record<string, unknown>,
-  ) => Promise<{ text: string; isError: boolean }>;
+  ) => Promise<{ text: string; isError: boolean; images?: Array<{ data: string; mimeType: string }> }>;
   budgets: LlmLoopBudgets;
   isCancelled?: () => boolean;
   hooks?: LlmLoopHooks;
@@ -121,6 +169,16 @@ export interface LlmLoopConfig {
    * Pass the checkpoint's messages through `prepareResumeMessages` first.
    */
   resumeFrom?: Pick<LoopCheckpoint, "iterations" | "totalTokens" | "elapsedMs">;
+  /**
+   * Reversible personal-data markers (core/pii-vault.ts). The model gets the
+   * system prompt, the messages and every tool result with personal data
+   * swapped for markers; tool arguments, hooks and the final answer get the
+   * real values back. Hooks and the answer stay local; the history (and its
+   * checkpoint) keeps the markers, the checkpoint the vault beside them.
+   */
+  privacy?: PiiVault;
+  /** Checked on every final answer before the loop accepts it. */
+  doneCheck?: LoopDoneCheck;
 }
 
 export interface LlmLoopResult {
@@ -132,6 +190,41 @@ export interface LlmLoopResult {
   /** Empty when status === "completed". */
   abortReason: string;
   hitMaxIterations: boolean;
+  /** Times the history was compacted into a handoff (0 when `handoffAtTokens` is off). */
+  handoffs: number;
+  /** What the run sent the model, for the context report (core/llm/context-metrics.ts). */
+  context: LoopContextStats;
+  /** Personal-data markers of the run, when `privacy` was on. */
+  privacy?: PiiVaultStats;
+}
+
+export interface LoopContextStats {
+  /** Completions that carried the tool definitions. */
+  llmCalls: number;
+  /** Estimated tokens of tool definitions, summed over those calls. */
+  toolDefTokens: number;
+  /** Estimated tokens of the results each tool put in the history, by tool. */
+  toolResultTokens: Record<string, number>;
+}
+
+/** The usual ~4 characters per token: good enough to compare, not to bill. */
+export function estimateTokens(text: string): number {
+  return Math.ceil(text.length / 4);
+}
+
+/** Text the model reads: string content, text blocks and tool results. */
+export function pseudonymizeMessages(messages: ChatMessage[], vault: PiiVault): void {
+  for (const m of messages) {
+    if (typeof m.content === "string") {
+      m.content = vault.pseudonymize(m.content);
+      continue;
+    }
+    if (!Array.isArray(m.content)) continue;
+    for (const b of m.content as ContentBlock[]) {
+      if (b.type === "text") b.text = vault.pseudonymize(b.text);
+      else if (b.type === "tool_result" && typeof b.content === "string") b.content = vault.pseudonymize(b.content);
+    }
+  }
 }
 
 /** Short, human-readable one-liner of tool args for log lines. */
@@ -237,6 +330,84 @@ export function prepareResumeMessages(input: ChatMessage[]): {
   return { messages, unknownToolCalls };
 }
 
+/** Opens every handoff the loop writes into the conversation. */
+export const HANDOFF_MARK = "[HANDOFF";
+
+/**
+ * Asked of the model, with tools off, when the context crosses
+ * `handoffAtTokens`. A brief of the work left, in fixed sections — not a
+ * narrative summary, which over-weights whatever repeated most (arXiv
+ * 2611.05306, appendix A). An earlier handoff in the conversation is merged
+ * in, so a second compaction keeps what the first one carried.
+ */
+const HANDOFF_INSTRUCTION =
+  "[CONTEXT HANDOFF] Your context is about to be reset. The next conversation will see only the original task and " +
+  "what you write now; tool results above will be gone (the environment — files, records, anything your tools changed — " +
+  "stays as it is). Write a handoff for yourself, with exactly these sections:\n" +
+  "## Goal — the task in one or two sentences, with any completion criteria.\n" +
+  "## Established facts — what you found that is still needed: exact values, ids, paths, names. Copy them verbatim.\n" +
+  "## Changes made — every action that changed state (writes, sends, creates), so none is repeated.\n" +
+  "## Verification — what you checked and its outcome.\n" +
+  "## Dead ends — approaches that failed and why, so they are not retried.\n" +
+  "## Remaining plan — the next concrete steps, in order.\n" +
+  "If an earlier handoff appears above, carry everything in it that still holds into this one. " +
+  "Do not call tools. Write only the handoff.";
+
+const HANDOFF_MAX_OUTPUT_TOKENS = 2048;
+
+function textOf(content: ChatMessage["content"]): string {
+  if (typeof content === "string") return content;
+  return (content as ContentBlock[])
+    .filter((b): b is Extract<ContentBlock, { type: "text" }> => b.type === "text")
+    .map((b) => b.text)
+    .join("\n");
+}
+
+/**
+ * The task the loop was given: the messages before the first assistant turn,
+ * without any handoff an earlier compaction appended to them. Copies, so the
+ * live history is never touched.
+ */
+export function taskMessages(messages: ChatMessage[]): ChatMessage[] {
+  const firstAssistant = messages.findIndex((m) => m.role === "assistant");
+  const lead = firstAssistant < 0 ? messages : messages.slice(0, firstAssistant);
+  const out: ChatMessage[] = [];
+  for (const m of lead) {
+    if (typeof m.content === "string") {
+      if (!m.content.startsWith(HANDOFF_MARK)) out.push({ ...m });
+      continue;
+    }
+    const blocks = (m.content as ContentBlock[]).filter(
+      (b) => !(b.type === "text" && b.text.startsWith(HANDOFF_MARK)),
+    );
+    if (blocks.length > 0) out.push({ ...m, content: blocks });
+  }
+  return out;
+}
+
+/**
+ * Task plus handoff, as the next conversation starts. The handoff rides on
+ * the task's last user turn when there is one, so roles keep alternating.
+ */
+export function buildHandoffConversation(task: ChatMessage[], handoff: string, n: number): ChatMessage[] {
+  const text =
+    `${HANDOFF_MARK} #${n}] The conversation was compacted to keep the context short. ` +
+    `This is your own handoff from before the reset; continue the task from its remaining plan.\n\n${handoff.trim()}`;
+  const out = task.slice();
+  const last = out[out.length - 1];
+  if (last?.role === "user") {
+    const blocks: ContentBlock[] =
+      typeof last.content === "string"
+        ? [{ type: "text", text: last.content }]
+        : (last.content as ContentBlock[]).slice();
+    blocks.push({ type: "text", text });
+    out[out.length - 1] = { ...last, content: blocks };
+  } else {
+    out.push({ role: "user", content: text });
+  }
+  return out;
+}
+
 /**
  * Provider-agnostic LLM tool-use loop with safety controls.
  *
@@ -251,7 +422,20 @@ export function prepareResumeMessages(input: ChatMessage[]): {
  *   - invoking `hooks` for step-level observability (persistence/events live upstream)
  */
 export async function runToolLoop(config: LlmLoopConfig): Promise<LlmLoopResult> {
-  const { provider, systemText, model, messages, tools, executeTool, budgets, isCancelled, hooks, caller, resumeFrom } = config;
+  const { provider, model, messages, tools, executeTool, budgets, isCancelled, hooks, caller, resumeFrom, privacy, doneCheck } = config;
+  const doneCheckRetries = Math.max(0, doneCheck?.maxRetries ?? 2);
+  let doneCheckAttempts = 0;
+  let lastDoneCheckReason: string | null = null;
+  /** A final answer passed the check; the run may complete. */
+  let doneCheckAccepted = false;
+  // From here on the model sees markers only (a no-op on text already masked).
+  const systemText = privacy ? `${privacy.pseudonymize(config.systemText)}\n\n${MARKER_NOTE}` : config.systemText;
+  if (privacy) pseudonymizeMessages(messages, privacy);
+  const reveal = (text: string): string => (privacy ? privacy.restore(text) : text);
+  const context: LoopContextStats = { llmCalls: 0, toolDefTokens: 0, toolResultTokens: {} };
+  // `tools` only grows (progressive discovery pushes into it): re-measure on change.
+  let measuredTools = -1;
+  let toolsTokens = 0;
   const { maxIterations, maxTokens, maxErrors, timeoutMs } = budgets;
   const loopThreshold = budgets.toolLoopThreshold ?? 3;
 
@@ -264,6 +448,8 @@ export async function runToolLoop(config: LlmLoopConfig): Promise<LlmLoopResult>
   let consecutiveErrors = 0;
   let abortReason = "";
   let emptyNudges = 0;
+  /** Stopped calling tools to keep one turn of budget for the answer. */
+  let budgetWrapUp = false;
 
   const toolCallCounts = new Map<string, number>();
   const toolResultCache = new Map<string, string>();
@@ -272,6 +458,10 @@ export async function runToolLoop(config: LlmLoopConfig): Promise<LlmLoopResult>
   const callKeyById = new Map<string, string>();
   /** Call keys whose result was cut from the history. */
   const trimmedKeys = new Set<string>();
+  const handoffAtTokens = budgets.handoffAtTokens && budgets.handoffAtTokens > 0 ? budgets.handoffAtTokens : 0;
+  let handoffs = 0;
+  /** Context size of the last call: its prompt when the provider splits usage, else its total. */
+  let lastContextTokens = 0;
 
   const priorElapsedMs = resumeFrom?.elapsedMs ?? 0;
   const startedAt = Date.now();
@@ -281,6 +471,7 @@ export async function runToolLoop(config: LlmLoopConfig): Promise<LlmLoopResult>
       iterations,
       totalTokens,
       elapsedMs: priorElapsedMs + (Date.now() - startedAt),
+      ...(privacy ? { piiVault: privacy.snapshot() } : {}),
     });
   };
 
@@ -299,11 +490,77 @@ export async function runToolLoop(config: LlmLoopConfig): Promise<LlmLoopResult>
       // turn that crosses the line run in full (174k on a 150k budget). Every
       // turn re-sends the whole history, so the last one is a floor for the
       // next: stop before a call that would land past the budget.
+      // Keep one turn in reserve: stop calling tools while there is still room
+      // for the answer, so a long run ends with a synthesis instead of an abort.
+      if (lastTurnTokens > 0 && totalTokens + 2 * lastTurnTokens > maxTokens && totalTokens + lastTurnTokens <= maxTokens) {
+        budgetWrapUp = true;
+        break;
+      }
       if (lastTurnTokens > 0 && totalTokens + lastTurnTokens > maxTokens) {
         abortReason = `Token budget would be exceeded by the next turn (${totalTokens} spent + ~${lastTurnTokens} for the next turn > ${maxTokens})`;
         break;
       }
       if (consecutiveErrors >= maxErrors) { abortReason = `${maxErrors} consecutive tool errors`; break; }
+
+      // Compact before the call that would carry an over-threshold history.
+      // Only mid-task (last turn is tool results): a handoff with nothing done
+      // since the last reset would just restate it.
+      const tail = messages[messages.length - 1];
+      if (
+        handoffAtTokens > 0 &&
+        lastContextTokens >= handoffAtTokens &&
+        tail?.role === "user" &&
+        Array.isArray(tail.content) &&
+        (tail.content as ContentBlock[]).some((b) => b.type === "tool_result")
+      ) {
+        let handoff = "";
+        let handoffTokens = 0;
+        try {
+          // The instruction rides on the tool-result turn (a copy), so roles
+          // keep alternating for providers that insist on it.
+          const ask: ChatMessage = {
+            role: "user",
+            content: [...(tail.content as ContentBlock[]), { type: "text", text: HANDOFF_INSTRUCTION }],
+          };
+          const h = await provider.chatCompletion(
+            [...messages.slice(0, -1), ask],
+            {
+              model: model || undefined,
+              system: systemText,
+              tools: undefined,
+              max_tokens: HANDOFF_MAX_OUTPUT_TOKENS,
+              caller: caller ? `${caller}/handoff` : "handoff",
+            },
+          );
+          handoffTokens = h.tokens_used;
+          handoff = h.tool_calls && h.tool_calls.length > 0 ? "" : (h.content ?? "").trim();
+        } catch {
+          handoff = "";
+        }
+        totalTokens += handoffTokens;
+        if (handoff) {
+          handoffs++;
+          const messagesBefore = messages.length;
+          const contextTokens = lastContextTokens;
+          const next = buildHandoffConversation(taskMessages(messages), handoff, handoffs);
+          messages.splice(0, messages.length, ...next);
+          // The results these remember are gone from the history; a call
+          // after the reset reads the environment afresh.
+          toolCallCounts.clear();
+          toolResultCache.clear();
+          callKeyById.clear();
+          trimmedKeys.clear();
+          lastTurnTokens = 0;
+          lastContextTokens = 0;
+          hooks?.onHandoff?.({ handoff: reveal(handoff), contextTokens, tokens: handoffTokens, messagesBefore });
+          checkpoint();
+        } else {
+          // Failed or empty: carry on with the full history, try again next turn.
+          lastContextTokens = 0;
+        }
+        if (isCancelled?.()) { abortReason = "Cancelled by user"; break; }
+        if (totalTokens >= maxTokens) { abortReason = `Token budget exhausted (${totalTokens}/${maxTokens})`; break; }
+      }
 
       iterations++;
 
@@ -328,9 +585,23 @@ export async function runToolLoop(config: LlmLoopConfig): Promise<LlmLoopResult>
         if (key) trimmedKeys.add(key);
       }
 
+      if (tools.length > 0) {
+        if (tools.length !== measuredTools) {
+          measuredTools = tools.length;
+          toolsTokens = estimateTokens(JSON.stringify(tools));
+        }
+        context.llmCalls++;
+        context.toolDefTokens += toolsTokens;
+      }
+
       const completion = await provider.chatCompletion(messages, opts);
       totalTokens += completion.tokens_used;
       lastTurnTokens = completion.tokens_used;
+      // Anthropic counts cached prompt tokens apart from input_tokens.
+      lastContextTokens =
+        completion.input_tokens !== undefined
+          ? completion.input_tokens + (completion.cache_read_tokens ?? 0) + (completion.cache_write_tokens ?? 0)
+          : completion.tokens_used;
 
       if (isCancelled?.()) { abortReason = "Cancelled by user"; break; }
 
@@ -351,14 +622,64 @@ export async function runToolLoop(config: LlmLoopConfig): Promise<LlmLoopResult>
           (last.content as ContentBlock[]).push({ type: "text", text: EMPTY_TURN_NUDGE });
           continue;
         }
+        if (doneCheck) {
+          doneCheckAttempts++;
+          let verdict: { ok: boolean; reason: string };
+          let broken = false;
+          try {
+            const v = await doneCheck.run(reveal(completion.content ?? ""));
+            verdict = { ok: v.ok === true, reason: String(v.reason ?? "").trim() };
+          } catch (err) {
+            broken = true;
+            verdict = { ok: false, reason: `the check could not run: ${err instanceof Error ? err.message : String(err)}` };
+          }
+          if (!verdict.ok) {
+            const reason = verdict.reason || "the check returned ok: false without a reason";
+            const stalled = lastDoneCheckReason !== null && reason === lastDoneCheckReason;
+            const outOfRetries = doneCheckAttempts > doneCheckRetries;
+            // The rejected answer goes on record first, then the verdict on it.
+            if (completion.content) {
+              hooks?.onThought?.({ content: reveal(completion.content), tokens: completion.tokens_used });
+            }
+            if (broken || stalled || outOfRetries) {
+              hooks?.onDoneCheck?.({ ok: false, reason, attempt: doneCheckAttempts, outcome: "aborted" });
+              if (completion.content) finalContent += completion.content;
+              abortReason = `Done check failed: ${reason}`;
+              break;
+            }
+            lastDoneCheckReason = reason;
+            hooks?.onDoneCheck?.({ ok: false, reason, attempt: doneCheckAttempts, outcome: "retry" });
+            // The reason goes back verbatim (masked like any text the model reads).
+            const turn = `${DONE_CHECK_MARK} Your answer was not accepted, the task is not finished: ${reason}\n` +
+              "Continue working on the task, then give your final answer again.";
+            const text = privacy ? privacy.pseudonymize(turn) : turn;
+            if (completion.content) {
+              messages.push({ role: "assistant", content: [{ type: "text", text: completion.content }] });
+              messages.push({ role: "user", content: text });
+            } else if (last?.role === "user") {
+              // Nothing to answer with: ride on the last user turn so roles keep alternating.
+              const blocks: ContentBlock[] = typeof last.content === "string"
+                ? [{ type: "text", text: last.content }]
+                : (last.content as ContentBlock[]);
+              blocks.push({ type: "text", text });
+              last.content = blocks;
+            } else {
+              messages.push({ role: "user", content: text });
+            }
+            checkpoint();
+            continue;
+          }
+          doneCheckAccepted = true;
+          hooks?.onDoneCheck?.({ ok: true, reason: verdict.reason, attempt: doneCheckAttempts, outcome: "accepted" });
+        }
         finalContent += completion.content;
-        hooks?.onFinal?.({ content: completion.content, tokens: completion.tokens_used });
+        hooks?.onFinal?.({ content: reveal(completion.content), tokens: completion.tokens_used });
         break;
       }
 
       // Thought alongside tool calls (reasoning text the model produced)
       if (completion.content) {
-        hooks?.onThought?.({ content: completion.content, tokens: completion.tokens_used });
+        hooks?.onThought?.({ content: reveal(completion.content), tokens: completion.tokens_used });
       }
 
       // Build assistant turn with mixed text + tool_use blocks
@@ -370,6 +691,8 @@ export async function runToolLoop(config: LlmLoopConfig): Promise<LlmLoopResult>
 
       // Execute each tool call
       const toolResultBlocks: ContentBlock[] = [];
+      // Pictures the tools returned this turn: they follow every tool_result in the same user turn.
+      const toolImageBlocks: ContentBlock[] = [];
       let batchHadError = false;
 
       for (const tc of completion.tool_calls) {
@@ -377,10 +700,12 @@ export async function runToolLoop(config: LlmLoopConfig): Promise<LlmLoopResult>
 
         toolsUsed.add(tc.name);
         const toolInput = tc.input as Record<string, unknown>;
+        // The tool (and the run's own log) gets the real values back.
+        const realInput = privacy ? privacy.restoreDeep(toolInput) : toolInput;
         hooks?.onToolCall?.({
           tool_name: tc.name,
-          tool_input: toolInput,
-          preview: summarizeToolInput(toolInput),
+          tool_input: realInput,
+          preview: summarizeToolInput(realInput),
         });
 
         // Check if this exact call was already made — return cached result
@@ -389,7 +714,7 @@ export async function runToolLoop(config: LlmLoopConfig): Promise<LlmLoopResult>
         const prevCount = (toolCallCounts.get(callKey) ?? 0);
         callKeyById.set(tc.id, callKey);
         let refetchedTrimmed = false;
-        let result: { text: string; isError: boolean };
+        let result: { text: string; isError: boolean; images?: Array<{ data: string; mimeType: string }> };
         if (prevCount > 0 && trimmedKeys.has(callKey) && toolResultCache.has(callKey)) {
           // Its earlier copy was trimmed from the history: asking again is
           // the documented way back to the full text, not a loop.
@@ -404,11 +729,18 @@ export async function runToolLoop(config: LlmLoopConfig): Promise<LlmLoopResult>
             isError: false,
           };
         } else {
-          result = await executeTool(tc.name, toolInput);
+          const real = await executeTool(tc.name, realInput);
+          hooks?.onToolResult?.({ tool_name: tc.name, text: real.text, isError: real.isError });
+          // A picture cannot be masked: with markers on it never reaches the
+          // model, and the result says so instead of looking empty.
+          const withheld = privacy && real.images?.length
+            ? `\n${IMAGES_WITHHELD.replace("{n}", String(real.images.length))}`
+            : "";
+          result = privacy ? { text: privacy.pseudonymize(real.text) + withheld, isError: real.isError } : real;
           toolResultCache.set(callKey, result.text);
         }
-
-        hooks?.onToolResult?.({ tool_name: tc.name, text: result.text, isError: result.isError });
+        if (prevCount > 0) hooks?.onToolResult?.({ tool_name: tc.name, text: reveal(result.text), isError: result.isError });
+        context.toolResultTokens[tc.name] = (context.toolResultTokens[tc.name] ?? 0) + estimateTokens(result.text);
 
         if (result.isError) batchHadError = true;
 
@@ -428,6 +760,12 @@ export async function runToolLoop(config: LlmLoopConfig): Promise<LlmLoopResult>
           content: result.text,
           is_error: result.isError,
         });
+        for (const [i, img] of (result.images ?? []).entries()) {
+          const mediaType = IMAGE_TYPES.has(img.mimeType) ? (img.mimeType as ImageMediaType) : null;
+          if (!mediaType) continue;
+          toolImageBlocks.push({ type: "text", text: `${TOOL_IMAGE_MARK} ${i + 1} returned by ${tc.name}]` });
+          toolImageBlocks.push({ type: "image", source: { type: "base64", media_type: mediaType, data: img.data } });
+        }
         checkpoint(toolResultBlocks);
       }
 
@@ -435,7 +773,7 @@ export async function runToolLoop(config: LlmLoopConfig): Promise<LlmLoopResult>
 
       if (abortReason) break;
 
-      messages.push({ role: "user", content: toolResultBlocks });
+      messages.push({ role: "user", content: [...toolResultBlocks, ...toolImageBlocks] });
 
       if (completion.content) finalContent += completion.content + "\n";
     }
@@ -451,14 +789,18 @@ export async function runToolLoop(config: LlmLoopConfig): Promise<LlmLoopResult>
   // leaving the user with a "[Reached maximum iterations]" stub.
   const lastMessage = messages[messages.length - 1];
   const stuckInToolUse =
-    hitMaxIterations &&
+    (hitMaxIterations || budgetWrapUp) &&
     lastMessage?.role === "user" &&
     Array.isArray(lastMessage.content) &&
     (lastMessage.content as ContentBlock[]).some(b => b.type === "tool_result");
 
+  let synthesized = "";
   if (stuckInToolUse) {
     try {
-      const synthesisSystem = `${systemText}\n\n[BUDGET EXHAUSTED] You have used all ${maxIterations} tool-use turns. You MUST now write your final answer using only the tool results already in this conversation. Do NOT request more tools — they are disabled. Be direct and concise.`;
+      const spent = budgetWrapUp
+        ? `You have used almost all of your token budget (${totalTokens}/${maxTokens}).`
+        : `You have used all ${maxIterations} tool-use turns.`;
+      const synthesisSystem = `${systemText}\n\n[BUDGET EXHAUSTED] ${spent} You MUST now write your final answer using only the tool results already in this conversation. Do NOT request more tools — they are disabled. Be direct and concise.`;
       const synthesis = await provider.chatCompletion(messages, {
         model: model || undefined,
         system: synthesisSystem,
@@ -467,24 +809,51 @@ export async function runToolLoop(config: LlmLoopConfig): Promise<LlmLoopResult>
       });
       totalTokens += synthesis.tokens_used;
       if (synthesis.content) {
+        synthesized = synthesis.content;
         finalContent = (finalContent ? finalContent + "\n" : "") + synthesis.content;
-        hooks?.onFinal?.({ content: synthesis.content, tokens: synthesis.tokens_used });
+        hooks?.onFinal?.({ content: reveal(synthesis.content), tokens: synthesis.tokens_used });
       }
     } catch {
       // Synthesis pass is best-effort — fall through to the legacy stub.
-      finalContent += "\n[Reached maximum iterations]";
+      if (hitMaxIterations) finalContent += "\n[Reached maximum iterations]";
+    }
+    if (budgetWrapUp && !finalContent.trim()) {
+      abortReason = `Token budget would be exceeded by the next turn (${totalTokens}/${maxTokens}) and the final answer came back empty`;
     }
   } else if (hitMaxIterations) {
     finalContent += "\n[Reached maximum iterations]";
   }
 
+  // The run ran out of turns or budget before an answer passed the check:
+  // the forced synthesis gets one check (no tools are left to fix anything),
+  // and with no answer at all the last failure stands.
+  if (doneCheck && !abortReason && !doneCheckAccepted) {
+    let reason = lastDoneCheckReason ?? "the run ended before a final answer passed the check";
+    let ok = false;
+    if (synthesized) {
+      doneCheckAttempts++;
+      try {
+        const v = await doneCheck.run(reveal(synthesized));
+        ok = v.ok === true;
+        reason = String(v.reason ?? "").trim() || (ok ? "" : "the check returned ok: false without a reason");
+      } catch (err) {
+        reason = `the check could not run: ${err instanceof Error ? err.message : String(err)}`;
+      }
+    }
+    hooks?.onDoneCheck?.({ ok, reason, attempt: doneCheckAttempts, outcome: ok ? "accepted" : "aborted" });
+    if (!ok) abortReason = `Done check failed: ${reason}`;
+  }
+
   return {
     status: abortReason ? "aborted" : "completed",
-    finalContent,
+    finalContent: reveal(finalContent),
     totalTokens,
     iterations,
     toolsUsed: [...toolsUsed],
     abortReason,
     hitMaxIterations,
+    handoffs,
+    context,
+    ...(privacy ? { privacy: privacy.stats() } : {}),
   };
 }

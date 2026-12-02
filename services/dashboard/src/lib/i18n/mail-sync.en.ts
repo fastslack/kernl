@@ -32,6 +32,9 @@ const en = {
   "mailsync.check.done": "Checked",
   "mailsync.check.slow": "Still checking in the background",
   "mailsync.check.failed": "The check failed",
+  "mailsync.check.office_off": "The {office} office is switched off",
+  "mailsync.check.switch_on": "Switch on and check",
+  "mailsync.check.resume_failed": "Could not switch the office on",
 };
 
 /** Every key of the mail-sync banner strings. `mail-sync.es.ts` is typed against it. */

@@ -35,6 +35,15 @@ import { errorResult, structuredResult, textResult, uiResult } from "../../core/
 import { defineTool, defineToolNoInput } from "../../core/tool-builder.js";
 import { elicit } from "../../core/elicit.js";
 import { runScript } from "./code-runner.js";
+import { buildCodeSkillTools, CodeSkillStore, getCodeSkillStore, setCodeSkillStore } from "./code-skills.js";
+import { metaMigrations } from "./migrations.js";
+import { runMigrations } from "../../core/db/migrations.js";
+import {
+  attachContextMetricsDb,
+  readContextMetrics,
+  recordContextMetric,
+  type ContextMetricRow,
+} from "../../core/llm/context-metrics.js";
 import {
   verifyChain,
   verifyReceipt,
@@ -88,6 +97,8 @@ export function createMetaModule(opts: MetaModuleOptions): KernelModule {
     buildAttestVerify(),
     buildAttestVerifyChain(),
     buildCostReport(opts.getCostRouter),
+    buildContextReport(),
+    ...buildCodeSkillTools(),
   ];
 
   // Research-digest is only wired when a completer is actually available —
@@ -113,8 +124,11 @@ export function createMetaModule(opts: MetaModuleOptions): KernelModule {
 
   return {
     name: "meta",
-    async initialize(_ctx: ModuleContext): Promise<void> {
-      // Stateless module — nothing to bootstrap.
+    async initialize(ctx: ModuleContext): Promise<void> {
+      // Saved code skills and the context report are its only state.
+      runMigrations(ctx.sqlite, "meta", metaMigrations);
+      setCodeSkillStore(new CodeSkillStore(ctx.sqlite));
+      attachContextMetricsDb(ctx.sqlite);
     },
     getTools(): ToolDefinition[] {
       return tools;
@@ -268,11 +282,17 @@ const CodeRunInput = z.object({
   script: z
     .string()
     .max(64 * 1024)
+    .optional()
     .describe(
       "JavaScript source. Available globals: `tool(name, args)` (async — calls " +
         "any kernel tool), `log(msg)`, `input` (the `vars` object below). " +
-        "Return a value from the script body to expose it as `result`.",
+        "Return a value from the script body to expose it as `result`. " +
+        "Omit it to run a saved script by `skill`.",
     ),
+  skill: z
+    .string()
+    .optional()
+    .describe("Name of a saved script (kernel_code_skill_list) to run instead of `script`."),
   vars: z
     .record(z.string(), z.unknown())
     .optional()
@@ -304,13 +324,36 @@ export function buildCodeRun(
       "list-then-filter, create-then-run). Sandbox: no FS, no network, no require, " +
       "5s default wall-clock. Available helpers: `tool(name, args)` (async), `log(msg)`, " +
       "`input` (the `vars` object). Example: `const r = await tool(\"kernel_tasks_list\", {}); " +
-      "return r.tasks.length`.",
+      "return r.tasks.length`. A script that worked can be kept with kernel_code_skill_save and " +
+      "run again with `{ skill: \"<name>\", vars }` (kernel_code_skill_list shows the saved ones).",
     schema: CodeRunInput,
     outputSchema: CodeRunOutput,
     tags: ["meta", "code", "compose"],
     handler: async (input): Promise<ToolResult> => {
-      const out = await runScript(input, getCatalog, sandboxDeps);
-      return structuredResult(out);
+      let script = input.script;
+      if (input.skill) {
+        if (script) return errorResult("Pass either `script` or `skill`, not both.");
+        const store = getCodeSkillStore();
+        const skill = store?.get(input.skill);
+        if (!skill) return errorResult(`No code skill named "${input.skill}". kernel_code_skill_list shows the saved ones.`);
+        script = skill.script;
+      }
+      if (!script) return errorResult("Pass the `script` to run, or the name of a saved `skill`.");
+      try {
+        const { stats, ...out } = await runScript({ script, vars: input.vars, timeoutMs: input.timeoutMs }, getCatalog, sandboxDeps);
+        if (input.skill) getCodeSkillStore()?.recordUse(input.skill, true);
+        recordContextMetric({
+          kind: "code_run",
+          subject: input.skill ? `skill:${input.skill}` : "inline",
+          events: 1,
+          sent: stats.returnedTokens,
+          baseline: stats.toolResultTokens,
+        });
+        return structuredResult(out);
+      } catch (err) {
+        if (input.skill) getCodeSkillStore()?.recordUse(input.skill, false);
+        throw err;
+      }
     },
   });
 }
@@ -647,6 +690,131 @@ export function buildCostReport(getCostRouter?: () => CostRouter | undefined): T
       const rows = router.topByCost(limit);
       return structuredResult({ enabled: true, rows });
     },
+  });
+}
+
+// ── kernel_meta_context_report ────────────────────────────────────
+// What progressive discovery, kernel_code_run and the personal-data
+// markers save, from the rows core/llm/context-metrics.ts records on real
+// runs. Token counts are estimates (~4 characters per token).
+
+const ContextReportInput = z.object({
+  days: z.number().int().positive().max(365).default(30).describe("How many days back, today included."),
+  limit: z.number().int().positive().max(50).default(10).describe("Top subjects per section."),
+});
+
+interface SubjectTotals {
+  subject: string;
+  events: number;
+  sent: number;
+  baseline: number;
+}
+
+function totalsBySubject(rows: ContextMetricRow[], kind: ContextMetricRow["kind"]): SubjectTotals[] {
+  const by = new Map<string, SubjectTotals>();
+  for (const r of rows) {
+    if (r.kind !== kind) continue;
+    const t = by.get(r.subject) ?? { subject: r.subject, events: 0, sent: 0, baseline: 0 };
+    t.events += r.events;
+    t.sent += r.sent;
+    t.baseline += r.baseline;
+    by.set(r.subject, t);
+  }
+  return [...by.values()];
+}
+
+function sum(list: SubjectTotals[]): { events: number; sent: number; baseline: number } {
+  return list.reduce((a, t) => ({ events: a.events + t.events, sent: a.sent + t.sent, baseline: a.baseline + t.baseline }), { events: 0, sent: 0, baseline: 0 });
+}
+
+const pct = (saved: number, baseline: number) => (baseline > 0 ? Math.round((saved / baseline) * 1000) / 10 : 0);
+
+/** The report, apart from the tool so the dashboard can serve it too. */
+export function buildContextReportData(days: number, limit: number) {
+  const since = new Date(Date.now() - (days - 1) * 86_400_000).toISOString().slice(0, 10);
+  const rows = readContextMetrics(since);
+
+  const defs = totalsBySubject(rows, "tool_defs");
+  const discovery = totalsBySubject(rows, "discovery");
+  const discoveryBy = new Map(discovery.map((d) => [d.subject, d.sent]));
+  const agents = defs
+    .map((d) => {
+      const lookups = discoveryBy.get(d.subject) ?? 0;
+      const saved = d.baseline - d.sent - lookups;
+      return {
+        agent: d.subject,
+        llmCalls: d.events,
+        toolDefTokensSent: d.sent,
+        discoveryTokens: lookups,
+        fullCatalogTokens: d.baseline,
+        savedTokens: saved,
+        savedPct: pct(saved, d.baseline),
+      };
+    })
+    .sort((a, b) => b.savedTokens - a.savedTokens);
+  const defsTotal = sum(defs);
+  const discoveryTotal = sum(discovery).sent;
+  const defsSaved = defsTotal.baseline - defsTotal.sent - discoveryTotal;
+
+  const runs = totalsBySubject(rows, "code_run")
+    .map((c) => ({
+      subject: c.subject,
+      runs: c.events,
+      toolResultTokens: c.baseline,
+      returnedTokens: c.sent,
+      keptOutTokens: c.baseline - c.sent,
+    }))
+    .sort((a, b) => b.keptOutTokens - a.keptOutTokens);
+  const runsTotal = sum(totalsBySubject(rows, "code_run"));
+
+  const pii = totalsBySubject(rows, "pii");
+  const piiTotal = sum(pii);
+
+  return {
+    since,
+    estimate: "~4 characters per token",
+    progressiveDiscovery: {
+      llmCalls: defsTotal.events,
+      toolDefTokensSent: defsTotal.sent,
+      discoveryTokens: discoveryTotal,
+      fullCatalogTokens: defsTotal.baseline,
+      savedTokens: defsSaved,
+      savedPct: pct(defsSaved, defsTotal.baseline),
+      agents: agents.slice(0, limit),
+    },
+    codeRun: {
+      runs: runsTotal.events,
+      toolResultTokens: runsTotal.baseline,
+      returnedTokens: runsTotal.sent,
+      keptOutTokens: runsTotal.baseline - runsTotal.sent,
+      keptOutPct: pct(runsTotal.baseline - runsTotal.sent, runsTotal.baseline),
+      bySubject: runs.slice(0, limit),
+    },
+    piiMarkers: {
+      runs: piiTotal.events,
+      substitutions: piiTotal.sent,
+      distinctValues: piiTotal.baseline,
+      agents: pii
+        .map((p) => ({ agent: p.subject, runs: p.events, substitutions: p.sent, distinctValues: p.baseline }))
+        .sort((a, b) => b.substitutions - a.substitutions)
+        .slice(0, limit),
+    },
+  };
+}
+
+export function buildContextReport(): ToolDefinition {
+  return defineTool({
+    name: "kernel_meta_context_report",
+    description:
+      "How many context tokens progressive discovery and kernel_code_run saved, and how much " +
+      "personal data the markers kept from the model, over the last N days. Discovery compares " +
+      "the tool definitions sent (plus the search/describe results read) against the agent's " +
+      "whole catalog on the same calls; code_run compares the tool results a script read inside " +
+      "the sandbox against what it returned. Token counts are estimates.",
+    schema: ContextReportInput,
+    tags: ["meta", "cost", "telemetry", "tokens"],
+    cost: { tokens_p50: 0, usd_p50: 0, latency_p50_ms: 5, reversible: true, cacheable: false },
+    handler: async (input): Promise<ToolResult> => structuredResult(buildContextReportData(input.days, input.limit)),
   });
 }
 

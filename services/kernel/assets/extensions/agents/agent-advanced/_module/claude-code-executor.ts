@@ -75,6 +75,9 @@ import {
   readClaudeIdentity,
   beginLlmCall,
   focusSkillFile,
+  settleClaudeStream,
+  spawnClaudeCodeWithFileStdio,
+  CLAUDE_STREAM_AFTER_RESULT_MS,
 } from "@kernl/extension-sdk";
 import { createNativeCodingTools, nativeFallbackBindSource } from "./native-coding-tools.js";
 import { failureNote } from "./failure-note.js";
@@ -87,7 +90,6 @@ import { resolveAgentSystemPrompt, resolveAgentLanguage } from "../../../../../s
 import {
   promptTodayDate,
   promptClaudeCodeWorkInstructions,
-  promptLearningsBlock,
   promptStyleDirective,
 } from "../../../../../src/core/i18n/prompts.js";
 import type { WorkspaceService } from "./workspace-service.js";
@@ -245,6 +247,12 @@ function isSafeIdentifier(value: unknown): value is string {
  * memory, and the 2000 this used to cut every longer answer mid-sentence.
  */
 const MEMORY_REPLY_MAX = 20_000;
+
+/** How long a CLI stream may stay open after its result (KERNEL_CLAUDE_STREAM_AFTER_RESULT_MS overrides). */
+function afterResultMs(): number {
+  const raw = Number(process.env.KERNEL_CLAUDE_STREAM_AFTER_RESULT_MS);
+  return Number.isFinite(raw) && raw >= 0 ? raw : CLAUDE_STREAM_AFTER_RESULT_MS;
+}
 
 const KERNEL_LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "kernel"]);
 
@@ -792,7 +800,7 @@ export class ClaudeCodeExecutor {
       }
       const vars = this.parseVariables(agent);
       if (officeHomeFlow) await prepareOfficeWorkspace(service, run.id, officeHomeFlow.id, vars);
-      let systemPrompt = this.buildSystemPrompt(agent, goal, service, run.project_id ?? null);
+      let systemPrompt = await this.buildSystemPrompt(agent, goal, service, run.project_id ?? null, run.id, events);
       // When the agent inherited its office home (no per-agent cwd override),
       // tell it where it is and where to persist office knowledge.
       if (officeHomeFlow) {
@@ -1164,6 +1172,24 @@ export class ClaudeCodeExecutor {
           .map(h => ({ type: "local" as const, path: h.path }));
       })();
 
+      // Capture the CLI stderr — essential for diagnosing auth/billing failures
+      // (e.g. "Credit balance is too low") that would otherwise stay hidden
+      // behind the generic "process exited with code 1".
+      const onStderr = (data: string) => {
+        const trimmed = data.trim();
+        if (!trimmed) return;
+        stderrLines.push(trimmed);
+        // Cap de 8KB — protege el log si el CLI escupe MB de errores.
+        if (stderrLines.join("\n").length > 8_192) {
+          stderrLines.splice(0, stderrLines.length / 2);
+        }
+      };
+      // The CLI's stdout goes to a file the kernel reads, not to a pipe: under
+      // load the kernel stopped reading a run's stdout pipe (19/11, the result
+      // left unread in the socket) and the run hung. KERNEL_CLAUDE_FILE_STDIO=0
+      // goes back to the SDK's own spawn.
+      const fileStdio = process.env.KERNEL_CLAUDE_FILE_STDIO !== "0";
+
       const options: Options = {
         abortController,
         model: requestedModel,
@@ -1206,18 +1232,11 @@ export class ClaudeCodeExecutor {
         persistSession: resumable,
         pathToClaudeCodeExecutable: executableToUse,
         env: childEnv,
-        // Capture the CLI stderr — essential for diagnosing auth/billing failures
-        // (e.g. "Credit balance is too low") that would otherwise stay hidden
-        // behind the generic "process exited with code 1".
-        stderr: (data) => {
-          const trimmed = data.trim();
-          if (!trimmed) return;
-          stderrLines.push(trimmed);
-          // Cap de 8KB — protege el log si el CLI escupe MB de errores.
-          if (stderrLines.join("\n").length > 8_192) {
-            stderrLines.splice(0, stderrLines.length / 2);
-          }
-        },
+        // The SDK's own spawn feeds `stderr`; the file-backed one, `onStderr`.
+        stderr: onStderr,
+        ...(fileStdio
+          ? { spawnClaudeCodeProcess: (spawnOpts) => spawnClaudeCodeWithFileStdio(spawnOpts, { onStderr }) }
+          : {}),
         // Rules only when there is NO driver — the sandbox already isolates.
         settings: usingSandbox
           ? undefined
@@ -1345,6 +1364,21 @@ export class ClaudeCodeExecutor {
       // pass it continues; set at most once per run.
       let resumedSession: string | null = null;
       let resumeHit: NonNullable<ClaudeLimitObserver["hit"]> | null = null;
+      // The account dir the cut pass left its transcript in (outside a sandbox):
+      // a resume that has to move on again hands it over from there.
+      let transcriptSourceDir: string | undefined;
+      // Whether a pass on `accountId` will find `session`'s transcript. In a
+      // sandbox it is in the per-run dir every container mounts; otherwise it
+      // is copied into that account's config dir.
+      const transcriptReadyFor = (accountId: string, session: string, fromDir: string | undefined): boolean => {
+        if (usingSandbox) {
+          return transcriptRunDir !== null && findTranscript(transcriptRunDir, SANDBOX_WORKSPACE_PATH, session) !== null;
+        }
+        const toDir = authFor(accountId).auth.CLAUDE_CONFIG_DIR;
+        if (!fromDir || !toDir || !handOverTranscript(fromDir, toDir, cwd, session)) return false;
+        keepTranscript(toDir, cwd, session);
+        return true;
+      };
       // Ends the run with the usage limit: the cut every path short of a
       // finished pass comes back to.
       const cutWithLimit = (hit: NonNullable<ClaudeLimitObserver["hit"]>, produced: boolean) => {
@@ -1408,7 +1442,21 @@ export class ClaudeCodeExecutor {
         let deadSession: { message: string; thrown?: unknown } | null = null;
 
         try {
-          for await (const msg of q) {
+          // Never waits on the query forever: agents.stop ends the loop even
+          // when no message comes, and a stream still open a while after its
+          // result is closed (the run has its answer).
+          const stream = settleClaudeStream(q, {
+            signal: abortController.signal,
+            afterResultMs: afterResultMs(),
+            onCut: (why) => {
+              if (why === "no_end_after_result") {
+                log.warn(`ClaudeCodeExecutor: agent "${agent.name}" run ${run.id} — the CLI stream did not end ${Math.round(afterResultMs() / 1000)}s after its result; closing it`);
+              } else {
+                log.info(`ClaudeCodeExecutor: agent "${agent.name}" run ${run.id} — stopped; closing the CLI stream`);
+              }
+            },
+          });
+          for await (const msg of stream) {
             if (abortController.signal.aborted) break;
             if (msg.type === "system" && msg.subtype === "init" && typeof msg.session_id === "string") {
               passSession = msg.session_id;
@@ -1489,14 +1537,30 @@ export class ClaudeCodeExecutor {
         // when it reported no error: finishing "completed" would hide that the
         // work stopped at A's limit.
         if (!resumeFailure && resumeHit && !resumeOutput && !limit.hit && !abortController.signal.aborted) {
-          resumeFailure = errorMsg
-            ? { message: errorMsg, access: isClaudeAccessError(errorMsg) }
+          // A signed-out CLI can say so only as its result text ("Not logged in").
+          const said = errorMsg || (isClaudeAccessError(finalText) ? finalText : "");
+          resumeFailure = said
+            ? { message: said, access: isClaudeAccessError(said) }
             : { message: "the resumed conversation produced no output", access: false };
         }
-        if (resumeFailure && resumeHit) {
+        if (resumeFailure && resumeHit && resumedSession) {
           log.warn(`ClaudeCodeExecutor: agent "${agent.name}" — resumed conversation failed on ${claudeAccountName(route.accountId)} before doing anything: ${resumeFailure.message.slice(0, 200)}`);
-          if (resumeFailure.access) noteAccountDown(route.accountId, resumeFailure.message);
           finalText = "";
+          if (resumeFailure.access) {
+            noteAccountDown(route.accountId, resumeFailure.message);
+            // The account's session is dead, not the conversation: it goes on
+            // on the next account that can take it, with the same model. Each
+            // dead account sits out, so this ends once no route is left.
+            const next = pickClaudeRoute(requestedModel);
+            if (next && next.model === llmModel && next.accountId !== route.accountId
+              && !abortController.signal.aborted
+              && transcriptReadyFor(next.accountId, resumedSession, transcriptSourceDir)
+              && await moveTo(next, { text: "could not use its session", reason: resumeFailure.message, raw: { error: "session" }, resumed: true })) {
+              // The dead pass's text is not the run's error.
+              errorMsg = "";
+              continue;
+            }
+          }
           cutWithLimit(resumeHit, true);
           break;
         }
@@ -1549,12 +1613,8 @@ export class ClaudeCodeExecutor {
         if (produced && resumable && resumedSession === null && passSession && !abortController.signal.aborted) {
           const candidate = pickClaudeRoute(requestedModel);
           if (candidate && candidate.model === llmModel && candidate.accountId !== route.accountId) {
-            const toDir = authFor(candidate.accountId).auth.CLAUDE_CONFIG_DIR;
-            const ready = usingSandbox
-              ? transcriptRunDir !== null && findTranscript(transcriptRunDir, SANDBOX_WORKSPACE_PATH, passSession) !== null
-              : !!childEnv.CLAUDE_CONFIG_DIR && !!toDir && handOverTranscript(childEnv.CLAUDE_CONFIG_DIR, toDir, cwd, passSession);
-            if (ready) {
-              if (!usingSandbox && toDir) keepTranscript(toDir, cwd, passSession);
+            if (transcriptReadyFor(candidate.accountId, passSession, childEnv.CLAUDE_CONFIG_DIR)) {
+              transcriptSourceDir = childEnv.CLAUDE_CONFIG_DIR;
               next = candidate;
               resume = passSession;
             } else {
@@ -2169,7 +2229,10 @@ export class ClaudeCodeExecutor {
     }
   }
 
-  private buildSystemPrompt(agent: Agent, goal: string, service?: AgentService, projectId: string | null = null): string {
+  private async buildSystemPrompt(
+    agent: Agent, goal: string, service?: AgentService, projectId: string | null = null,
+    runId = "", events?: EventBus | null,
+  ): Promise<string> {
     const lang = resolveAgentLanguage(agent, this.configRef);
     const base = resolveAgentSystemPrompt(agent, lang);
     const parts: string[] = [];
@@ -2209,15 +2272,13 @@ export class ClaudeCodeExecutor {
       } catch { /* inbox table missing in tests / fresh DB — non-fatal */ }
     }
 
-    // Inject learnings ranked by relevance to current goal — same closed-loop
-    // the native executor uses (executor.ts:576). Without this, claude_code
-    // agents fly blind: auto-eval may grade their runs but they never see the
-    // accumulated lessons on the next run.
+    // The learnings, as the native prompt has them: its own ranked by the goal (by meaning when semantic ranking is on)
+    // and what other agents learned, recorded for the run so grading credits or blames only what the prompt carried,
+    // and shown on the run's timeline. Done here by hand, they were ranked by keywords only, never recorded (grading
+    // moved every lesson of the agent on each run) and never shown, and the shared ones never came.
     if (service) {
       try {
-        const learnings = service.getRelevantLearnings(agent.id, goal, 15, projectId);
-        const block = promptLearningsBlock(lang, learnings);
-        if (block) parts.push(block);
+        parts.push(...(await service.promptLearningsFor({ agent, runId, goal, projectId, lang, config: this.configRef, events })));
       } catch { /* learnings table missing in tests / fresh DB — non-fatal */ }
     }
 

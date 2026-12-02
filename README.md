@@ -14,7 +14,10 @@
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue?style=for-the-badge" alt="License"></a>
   <img src="https://img.shields.io/badge/MCP-native-6366f1?style=for-the-badge" alt="MCP native">
   <img src="https://img.shields.io/badge/self--hosted-000?style=for-the-badge" alt="Self-hosted">
+  <a href="https://glama.ai/mcp/servers/fastslack/kernl"><img src="https://glama.ai/mcp/servers/fastslack/kernl/badges/score.svg" alt="kernl MCP server – quality and maintenance score on Glama"></a>
 </p>
+
+<a href="https://glama.ai/mcp/servers/fastslack/kernl"><img src="https://glama.ai/mcp/servers/fastslack/kernl/badges/card.svg" alt="kernl MCP server – quality and maintenance score on Glama"></a>
 
 <a href="#-install-in-one-line"><b>Install</b></a> · <a href="#-watch-them-work"><b>Watch them work</b></a> · <a href="#-why-kernl"><b>Why Kernl</b></a> · <a href="#-mcp-integration"><b>MCP integration</b></a> · <a href="https://lifekernl.com"><b>Website</b></a> · <a href="https://github.com/fastslack/kernl/discussions"><b>Discussions</b></a>
 
@@ -210,6 +213,16 @@ Kernl speaks MCP over **stdio** and **Streamable HTTP** at the same time, so eve
 <summary><b>Any HTTP client</b></summary>
 
 The MCP HTTP transport is at `http://localhost:3086/mcp` by default (the official Streamable HTTP spec).
+</details>
+
+<details>
+<summary><b>Compact tool list (small context windows)</b></summary>
+
+By default a client sees every tool, well over a hundred. Set `KERNL_MCP_TOOLS=compact` in the kernel's
+environment and it sees three instead: `kernel_tool_search` finds a tool by what it does,
+`kernel_tool_describe` returns its arguments, and `kernel_tool_call` runs it. Every tool stays reachable
+and goes through the same permissions, budget and audit as a direct call; only the list the client
+loads up front gets shorter.
 </details>
 
 ## 🛠️ Build your own

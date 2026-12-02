@@ -52,6 +52,23 @@
     lmFollowTail(liveMeetings[activeMeetingId].turns.length);
   }
 
+  /** Where a meeting stands: the round being played and how many turns are in. */
+  function progressOf(lm: LiveMeeting): { round: number; rounds: number; done: number; total: number; pct: number } {
+    const done = lm.turns.length;
+    const lastRound = lm.turns.length ? lm.turns[lm.turns.length - 1].round : 0;
+    const rounds = lm.rounds ?? 0;
+    const round = Math.max(1, Math.min(rounds || Infinity, lm.thinking?.round || lastRound || 1));
+    const total = lm.expectedTurns ?? 0;
+    const pct = lm.status === 'completed' ? 100 : total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
+    return { round, rounds, done, total, pct };
+  }
+
+  function durationOf(lm: LiveMeeting): string {
+    if (!lm.ended_at || !lm.started_at) return '';
+    const s = Math.max(0, Math.round((lm.ended_at - lm.started_at) / 1000));
+    return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`;
+  }
+
   // ── Transcript auto-scroll ────────────────────────────────────────
   // A turn lands every ~25s and the panel does not move, so a reader watching
   // the meeting has to scroll by hand to see who just spoke. Follow the tail
@@ -88,6 +105,7 @@
 <!-- Live Agent-to-Agent Meeting Transcript — side panel so the 3D stays visible -->
 {#if showLiveMeeting && activeMeetingId && liveMeetings[activeMeetingId]}
   {@const lm = liveMeetings[activeMeetingId]}
+  {@const pg = progressOf(lm)}
   <div class="lm-side-panel" role="dialog" tabindex="-1" aria-label={lm.topic || $translate('meeting.activity.no_topic')}>
     <div class="modal live-meeting-modal" role="presentation">
       <div class="lm-head">
@@ -106,8 +124,6 @@
               <span class="lm-attendee" style="background:{flowColor(p.id)}22;border-color:{flowColor(p.id)}">{p.name}</span>
             {/each}
             <span class="lm-parts">·</span>
-            <span class="lm-stat">{$translate('meeting.live.turns', { n: lm.turns.length })}</span>
-            <span class="lm-parts">·</span>
             <span class="lm-stat">{$translate('meeting.live.tokens', { n: lm.turns.reduce((s, turn) => s + (turn.tokens || 0), 0).toLocaleString() })}</span>
           </div>
         </div>
@@ -123,6 +139,25 @@
         </button>
       </div>
 
+      {#if lm.status !== 'failed'}
+        <div class="lm-progress" class:lm-progress-done={lm.status === 'completed'}>
+          <div class="lm-progress-row">
+            <span class="lm-progress-txt">
+              {#if lm.status === 'completed'}{$translate('meeting.live.turns', { n: pg.done })}{#if durationOf(lm)} · {$translate('meeting.live.done_in', { d: durationOf(lm) })}{/if}
+              {:else if pg.rounds && pg.total}{$translate('meeting.live.progress', { r: pg.round, R: pg.rounds, t: Math.min(pg.done + (lm.thinking ? 1 : 0), pg.total), T: pg.total })}
+              {:else if pg.rounds}{$translate('meeting.live.progress_rounds', { r: pg.round, R: pg.rounds, t: pg.done })}
+              {:else}{$translate('meeting.live.turns', { n: pg.done })}{/if}
+            </span>
+            {#if lm.status !== 'completed' && lm.thinking}
+              <span class="lm-progress-who"><span class="lm-dot lm-dot-pulse"></span>{$translate(lm.thinking.role === 'moderator' ? 'meeting.live.thinking_mod' : 'meeting.live.thinking', { name: lm.thinking.name })}</span>
+            {/if}
+          </div>
+          {#if pg.total || lm.status === 'completed'}
+            <div class="lm-bar"><div class="lm-bar-fill" style="width:{pg.pct}%"></div></div>
+          {/if}
+        </div>
+      {/if}
+
       <div class="lm-transcript" bind:this={lmTranscriptEl}>
         {#if lm.turns.length === 0}
           <div class="lm-empty">
@@ -134,7 +169,7 @@
             <div class="lm-turn-head">
               <span class="lm-turn-ico"><Icon name={turn.role === 'moderator' ? 'users' : 'chev-r'} size={13} /></span>
               <span class="lm-turn-name" style="color:{flowColor(turn.agentId)}">{turn.agentName}</span>
-              <span class="lm-turn-meta">{turn.role === 'moderator' ? `${$translate('meeting.live.moderator_role')} · ` : ''}{$translate('meeting.live.round', { n: turn.round })}{turn.tokens > 0 ? ` · ${turn.tokens} tk` : ''}</span>
+              <span class="lm-turn-meta">{turn.role === 'moderator' ? `${$translate('meeting.live.moderator_role')} · ` : ''}{turn.round > 0 ? $translate('meeting.live.round', { n: lm.rounds ? `${turn.round}/${lm.rounds}` : turn.round }) : ''}{turn.tokens > 0 ? ` · ${turn.tokens} tk` : ''}</span>
             </div>
             <div class="copy-wrap lm-turn-body-wrap">
               <CopyTextBtn text={turn.body} title={$translate('meeting.live.copy')} />
@@ -142,10 +177,22 @@
             </div>
           </div>
         {/each}
+        {#if (lm.status === 'started' || lm.status === 'requested') && lm.thinking}
+          <div class="lm-thinking" aria-live="polite">
+            <span class="lm-dot lm-dot-pulse"></span>
+            <span style="color:{flowColor(lm.thinking.id)}">{$translate(lm.thinking.role === 'moderator' ? 'meeting.live.thinking_mod' : 'meeting.live.thinking', { name: lm.thinking.name })}</span>
+          </div>
+        {/if}
       </div>
 
-      {#if lm.status === 'completed' && (lm.decisions?.length || lm.action_items?.length)}
+      {#if lm.status === 'completed'}
         <div class="lm-summary">
+          <div class="lm-summary-title"><Icon name="check" size={13} />{$translate('meeting.live.result')}</div>
+          {#if !(lm.decisions?.length || lm.action_items?.length) && lm.summary}
+            <div class="lm-summary-body ip-out-md">{@html formatRunOutput(lm.summary)}</div>
+          {:else if !(lm.decisions?.length || lm.action_items?.length)}
+            <div class="lm-summary-empty">{$translate('meeting.live.result_pending')}</div>
+          {/if}
           {#if lm.decisions && lm.decisions.length > 0}
             <div class="lm-summary-h"><Icon name="check" size={13} />{$translate('meeting.live.decisions')}</div>
             <ul class="lm-summary-list">
@@ -420,6 +467,20 @@
   .lm-turn-ico{ display:inline-flex; align-items:center; }
   .lm-summary-h{ display:flex; align-items:center; gap:6px; }
 
+  .lm-progress{ flex-shrink:0; padding:8px 16px 10px; border-bottom:1px solid #1f2236; background:#0c0d14; }
+  .lm-progress-row{ display:flex; align-items:center; gap:12px; flex-wrap:wrap;
+    font:600 11px 'JetBrains Mono',monospace; color:#cbd0e8; }
+  .lm-progress-who{ display:inline-flex; align-items:center; gap:6px; color:#8fb2ff; font-weight:500; }
+  .lm-progress-done .lm-progress-txt{ color:#78dc8c; }
+  .lm-bar{ margin-top:7px; height:4px; border-radius:2px; background:#1f2236; overflow:hidden; }
+  .lm-bar-fill{ height:100%; background:linear-gradient(90deg,#5b8def,#8b8cf6); transition:width .4s ease; }
+  .lm-progress-done .lm-bar-fill{ background:#78dc8c; }
+  .lm-thinking{ display:flex; align-items:center; gap:8px; padding:8px 12px; border:1px dashed #2a2f4a;
+    border-radius:6px; font:500 12px 'JetBrains Mono',monospace; color:#8b90af; }
+  .lm-summary-title{ display:flex; align-items:center; gap:6px; font:700 12px 'Manrope',sans-serif;
+    color:#78dc8c; margin:2px 0 8px; letter-spacing:.3px; }
+  .lm-summary-body{ max-height:none; }
+  .lm-summary-empty{ font:400 12px 'Manrope',sans-serif; color:#6b7090; }
   .lm-summary{
     flex-shrink:0;
     /* Cap so a long action_items list doesn't push the panel beyond the

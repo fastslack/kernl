@@ -9,6 +9,8 @@ import { runMigrations } from "../../core/db/migrations.js";
 import { agentsMigrations } from "./migrations.js";
 import { AgentService } from "./service.js";
 import { agentAllowedTools } from "./agent-fields.js";
+import { setCodeSkillWriteGuard } from "../meta/code-skills.js";
+import { doneCheckWriteGuard } from "./done-check-guard.js";
 import { AgentExecutor } from "./executor.js";
 import type { SandboxDriverRegistry } from "../../core/sandbox/registry.js";
 import { ReactiveEngine } from "./reactive-engine.js";
@@ -34,6 +36,18 @@ import { log } from "../../core/logger.js";
 import { onGraphReplaced } from "../../core/graph-backfill.js";
 import { createChatProviders, initProviderStatus } from "../../core/llm/chat-adapters.js";
 import { queryAgents, queryAgentsList } from "./dashboard-queries.js";
+import type { SqliteDb } from "../../core/db/sqlite.js";
+import { currentScope, refAllowed, type Scope } from "../../core/scope.js";
+
+/** The ids of the agents a scope reaches. */
+function agentsInScope(db: SqliteDb, scope: Scope): string[] {
+  try {
+    const rows = db.prepare("SELECT id FROM agents").all() as Array<{ id: string }>;
+    return rows.map((r) => r.id).filter((id) => refAllowed(scope, id, "read"));
+  } catch {
+    return [];
+  }
+}
 import type {
   AltExecutorLike,
   EvalServiceLike,
@@ -150,6 +164,8 @@ export function createAgentsModule(): AgentsModule {
       runMigrations(ctx.sqlite, "agents", agentsMigrations);
 
       agentService = new AgentService(ctx.sqlite, ctx.events, ctx.config);
+      // A done check is a saved code skill: no agent run may rewrite one.
+      setCodeSkillWriteGuard(doneCheckWriteGuard(ctx.sqlite));
 
       // Shared experience graph: runs, tools and learnings projected into the
       // active graph driver so one agent's learnings can reach the others. The
@@ -162,6 +178,7 @@ export function createAgentsModule(): AgentsModule {
           ctx.sqlite,
           () => ctx.graph,
           () => service.getEmbeddingsClient()?.model ?? null,
+          () => service.getEmbeddingsClient()?.dim ?? null,
         );
         service.setExperienceGraph(experience);
         const scheduleSync = (delayMs: number) => {
@@ -481,8 +498,11 @@ export function createAgentsModule(): AgentsModule {
           {
             name: "agents",
             query: (db) => {
-              const d = queryAgents(db);
-              const l = queryAgentsList(db);
+              // A restricted user's totals count their agents only.
+              const scope = currentScope();
+              const only = scope ? agentsInScope(db, scope) : undefined;
+              const d = queryAgents(db, only);
+              const l = queryAgentsList(db, only);
               return (d || l) ? { ...(d ?? {}), ...(l ?? {}) } : null;
             },
           },
@@ -511,6 +531,7 @@ export function createAgentsModule(): AgentsModule {
     },
 
     async shutdown() {
+      setCodeSkillWriteGuard(null);
       for (const off of graphReplacedUnsubs.splice(0)) off();
       if (decisionSyncTimer) clearTimeout(decisionSyncTimer);
       if (evolutionSyncTimer) clearTimeout(evolutionSyncTimer);

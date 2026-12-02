@@ -117,15 +117,18 @@ describe("what differs per platform", () => {
     }
   });
 
-  it("calls Windows' own find, tasklist and msiexec by full path", () => {
-    // Git for Windows puts GNU find on PATH. It does not filter stdin for a
-    // string, so the wait loop ended at once and the swap ran with the kernel
-    // still alive.
+  it("waits for the kernel through Windows PowerShell by full path, never tasklist | find", () => {
+    // Started detached, tasklist prints nothing: piped into find it hung
+    // forever (0.5.2 left Kernl closed), and Git for Windows' GNU find on PATH
+    // ended the wait at once. See helper-wait-probe.ps1.
     for (const kind of ["windows-dir", "windows-msi"] as const) {
       const script = helperFor(kind, { ...args, installer: "C:\\tmp\\kernl.msi" });
-      expect(script).toContain('"%SYS%\\find.exe"');
-      expect(script).toContain('"%SYS%\\tasklist.exe"');
-      expect(script).not.toMatch(/\| find "/);
+      expect(script).toContain('"%SYS%\\WindowsPowerShell\\v1.0\\powershell.exe"');
+      expect(script).toContain(`Get-Process -Id ${args.pid} `);
+      expect(script).not.toContain("tasklist");
+      expect(script).not.toMatch(/\| *"?[^|]*find(\.exe)?"? /);
+      // Only exit 0 means gone: PowerShell failing to start must keep waiting.
+      expect(script).toMatch(/^if not errorlevel 1 goto (swap|upgrade|go)$/m);
     }
     expect(helperFor("windows-msi", { ...args, installer: "C:\\x.msi" })).toContain('"%SYS%\\msiexec.exe"');
   });

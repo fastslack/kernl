@@ -1,12 +1,13 @@
 import type { SqliteDb } from "../../core/db/sqlite.js";
 import type { EventBus } from "../../core/event-bus.js";
-import type { KernelConfig } from "../../core/config.js";
+import type { KernelConfig, KernelLanguage } from "../../core/config.js";
 import type { ProjectGateLike, SchedulePrecheck } from "./advanced-types.js";
 import { findDuplicateQuestion, DUPLICATE_WINDOW_DAYS, type QuestionJudge } from "./question-dedupe.js";
 import { newId, isoNow } from "../../core/helpers.js";
 import { buildPatch, type PatchColumn } from "../../sdk/query-helpers.js";
 import { agentModelChain } from "./agent-fields.js";
 import { log } from "../../core/logger.js";
+import { assertMayCreateAgentIn } from "../../core/scope.js";
 import { readEditionMode, type EditionMode } from "../../core/edition.js";
 import type {
   Agent,
@@ -40,6 +41,7 @@ import { AgentFeedbackService } from "./services/feedback-service.js";
 import { OfficeTeamError, DISTRIBUTE_CHAIN_LABEL, TOP_RANK_IDS_SQL } from "./office-team.js";
 import { protectedReason, ProtectedAgentError } from "./protected-agents.js";
 import { CLAUDE_ACCESS_WAITING, CLAUDE_LIMIT_WAITING } from "../../sdk/claude-access.js";
+import { listAgentsBusy } from "../../sdk/agent-busy.js";
 import { DecisionService, type Suggestion } from "./services/decisions-service.js";
 import { EnvFactsService, type EnvFact } from "./services/env-facts-service.js";
 import { SubjectHoldsService, type HoldKind, type SubjectHold } from "./services/subject-holds-service.js";
@@ -50,6 +52,18 @@ import { subjectKeyOf } from "./subject-key.js";
 export type QuestionStatus = "triage" | "pending" | "owed" | "answered" | "dismissed";
 /** task: picking it leaves the operator a task — the question goes to 'owed', not 'answered'. */
 export type QuestionOption = { label: string; value?: string; url?: string; task?: boolean };
+
+/** The operator's own "I'll take it" button, in every language the panel speaks. */
+const TAKE_LABELS = new Set(["lo veo yo", "i'll handle it"]);
+
+/**
+ * An option an asker named like the operator's "I'll take it" is that: the operator takes the question on and the
+ * asker keeps waiting. Stored as a plain option it was an answer instead, so the asker received the words "Lo veo yo"
+ * and acted on them (an office ticket started another round with them), and the panel drew a second take button.
+ */
+export function asTakeOption(o: QuestionOption): QuestionOption {
+  return !o.task && TAKE_LABELS.has(o.label.trim().toLowerCase()) ? { ...o, task: true } : o;
+}
 /** The investigator's second opinion: '' none asked, running, ready, failed. */
 export type OpinionStatus = "" | "running" | "ready" | "failed";
 export interface AgentQuestion {
@@ -109,6 +123,7 @@ const AGENT_PATCH: Record<string, PatchColumn> = {
   max_tokens: "text",
   max_errors: "text",
   keep_full_tool_turns: "text",
+  handoff_at_tokens: "text",
   variables: "json",
   show_on_dashboard: "bool",
   builtin_handler: "text",
@@ -192,6 +207,32 @@ export class AgentService {
   private experienceGraph: AgentExperienceGraph | null = null;
   setExperienceGraph(graph: AgentExperienceGraph | null): void { this.experienceGraph = graph; }
   getExperienceGraph(): AgentExperienceGraph | null { return this.experienceGraph; }
+
+  /**
+   * The learnings blocks of a run's prompt, for an executor that builds its own (Claude Code): the agent's own, ranked
+   * by the goal, and what other agents learned. Recorded for the run like the native prompt's, so grading credits or
+   * blames what the prompt carried and not every lesson the agent has, and shown on the run's timeline. Without a run
+   * id nothing is recorded. Every agent of an office running on Claude Code got its lessons with none of that: grading
+   * moved all sixty of an agent's lessons on every run, and the timeline never showed one.
+   */
+  async promptLearningsFor(opts: {
+    agent: Agent; runId: string; goal: string; projectId: string | null;
+    lang: KernelLanguage; config: KernelConfig | null; events?: EventBus | null;
+  }): Promise<string[]> {
+    const { agent, runId, events } = opts;
+    const { learningsBlocks } = await import("./executor/system-prompt.js");
+    return learningsBlocks({
+      agent, service: this, config: opts.config, lang: opts.lang, effectiveGoal: opts.goal, projectId: opts.projectId,
+      goalVector: null,
+      recorder: {
+        runId,
+        logEvent: (fields) => {
+          if (runId) this.logEvent({ run_id: runId, agent_id: agent.id, agent_name: agent.name, ...fields } as Parameters<AgentService["logEvent"]>[0]);
+        },
+        emit: (event, fields) => { events?.emit(event, { agent_id: agent.id, agent_name: agent.name, run_id: runId, ...fields }); },
+      },
+    });
+  }
 
   /** Per-flow say on scheduled slots (SchedulePrecheck). Extensions register theirs on init. */
   private schedulePrechecks = new Map<string, SchedulePrecheck>();
@@ -710,6 +751,7 @@ export class AgentService {
      *  agents via the kernel_agents_create policy gate. Defaults to 'worker'. */
     role?: string;
   }): Agent {
+    assertMayCreateAgentIn(input.flow_id);
     const now = isoNow();
     const agent: Agent = {
       id: newId(),
@@ -848,6 +890,7 @@ export class AgentService {
       max_tokens: number;
       max_errors: number;
       keep_full_tool_turns: number;
+      handoff_at_tokens: number;
       variables: Record<string, string>;
       show_on_dashboard: boolean;
       builtin_handler: string;
@@ -1456,6 +1499,7 @@ export class AgentService {
   }): { id: string; status: "triage" | "pending" } {
     const id = newId();
     const askedAt = isoNow();
+    const options = input.options.map(asTakeOption);
     const subject = (input.subject_key ?? "").trim().toLowerCase() || subjectKeyOf(input.question);
     const subjectState = (input.subject_state ?? "").trim() || (subject ? this.getSubjectState(input.flow_id ?? "", subject)?.state ?? "" : "");
     // The chief triages everyone else's questions; its own (or any question
@@ -1473,7 +1517,7 @@ export class AgentService {
       )
       .run(
         id, input.from_agent_id, input.flow_id ?? "", input.meeting_id ?? "", input.run_id ?? "",
-        input.question, input.context ?? "", JSON.stringify(input.options), status, askedAt, toOperator ? 1 : 0,
+        input.question, input.context ?? "", JSON.stringify(options), status, askedAt, toOperator ? 1 : 0,
         subject, normalizeCategory(input.category), subjectState,
       );
     this.events.emit("data.changed", { module: "agents", action: "question_asked" });
@@ -2130,6 +2174,8 @@ export class AgentService {
     stats: Record<string, { total_runs: number; completed: number; failed: number; success_rate: number }>;
     flows: AgentFlow[];
     ranks: AgentRank[];
+    /** Agents busy on work that is not a run of theirs (sdk/agent-busy.ts), by id, with what they are on. */
+    busy: Array<{ agent_id: string; tag: string; title: string }>;
   } {
     // Include inactive agents so the 3D can render pending-approval ones
     // dimmed instead of hiding them entirely. The frontend differentiates
@@ -2148,8 +2194,15 @@ export class AgentService {
     const schedules = this.db
       .prepare("SELECT * FROM agent_schedules WHERE active = 1 ORDER BY created_at DESC")
       .all() as AgentSchedule[];
+    // The latest 50, plus every run still open however old: the dashboard reads who is working from this list, and a
+    // busy instance pushes an open run out of the latest 50 within minutes. A run it saw start live and missed the end of
+    // (a socket reconnect) then stayed "working" for good, as nothing it polled said otherwise.
     const recentRuns = this.db
-      .prepare("SELECT * FROM agent_runs ORDER BY created_at DESC LIMIT 50")
+      .prepare(
+        `SELECT * FROM agent_runs WHERE id IN (SELECT id FROM agent_runs ORDER BY created_at DESC LIMIT 50)
+            OR status IN ('running', 'pending')
+         ORDER BY created_at DESC`,
+      )
       .all() as AgentRun[];
 
     const stats: Record<string, { total_runs: number; completed: number; failed: number; success_rate: number }> = {};
@@ -2169,7 +2222,14 @@ export class AgentService {
 
     const flows = this.listFlows();
     const ranks = this.listRanks();
-    return { agents, chains, triggers, schedules, recentRuns, stats, flows, ranks };
+    // Reported by id or by slug; the dashboard knows agents by id.
+    const byKey = new Map<string, string>();
+    for (const a of agents as Array<Agent & { slug?: string | null }>) { byKey.set(a.id, a.id); if (a.slug) byKey.set(a.slug, a.id); }
+    const busy = listAgentsBusy().flatMap((b) => {
+      const id = byKey.get(b.agent);
+      return id ? [{ agent_id: id, tag: b.tag ?? "", title: b.title ?? "" }] : [];
+    });
+    return { agents, chains, triggers, schedules, recentRuns, stats, flows, ranks, busy };
   }
 
   // ── Prompt version lineage (Autogenesis RSPL) ──────────

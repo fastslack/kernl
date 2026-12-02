@@ -13,6 +13,8 @@
   import LearningLibrary from './LearningLibrary.svelte';
   import EngineRoom from './EngineRoom.svelte';
   import Constellation from './Constellation.svelte';
+  import LearningOverview from './LearningOverview.svelte';
+  import WorldSidePanels from './WorldSidePanels.svelte';
   import OfficeDirectory from '$lib/components/office/OfficeDirectory.svelte';
   import OfficeRail from '$lib/components/office/OfficeRail.svelte';
   import CommandBar from '$lib/components/office/CommandBar.svelte';
@@ -31,6 +33,7 @@
   import { errorMessage } from '$lib/office/office-errors.js';
   import { fetchPanelOffices } from '$lib/panels/client.js';
   import { anchorMap } from '$lib/panels/anchors.js';
+  import { goalBadge } from '$lib/goal-parts.js';
 
   // ── Types ──────────────────────────────────────
   interface AgentData {
@@ -56,7 +59,7 @@
   interface ScheduleData { id: string; agent_id: string; interval_ms: number; cron_expression?: string; active?: number; next_run_at: string; }
   interface RunData {
     id: string; agent_id: string; trigger_type: string;
-    status: string; steps_count: number; tokens_used: number; created_at: string;
+    status: string; steps_count: number; tokens_used: number; created_at: string; goal?: string;
   }
   interface StatsData { total_runs: number; completed: number; failed: number; success_rate: number; }
   interface FlowData {
@@ -78,6 +81,8 @@
     stats: Record<string, StatsData>;
     flows: FlowData[];
     ranks: RankData[];
+    /** Agents busy on work that is not a run of theirs (a DevOps ticket's checks on the host); absent on older kernels. */
+    busy?: Array<{ agent_id: string; tag: string; title: string }>;
   }
   // ── Constants ──────────────────────────────────
   const PALETTE = [
@@ -123,6 +128,9 @@
   // The constellation of lessons: ?sky opens it.
   let skyOpen = false;
   let skyFromUrl = false;
+  // Everything the agents learned, on one screen: ?learning opens it.
+  let learnOpen = false;
+  let learnFromUrl = false;
   let tmSubject = '';
   /** An agent's time machine (opened from its drawer, or ?tm-agent=<id or name>). */
   let tmAgent = '';
@@ -133,6 +141,7 @@
   let tmAgentFromUrl = '';
   $: { if ($page.url.searchParams.has('engine') && !engFromUrl) { engFromUrl = true; engOpen = true; } }
   $: { if ($page.url.searchParams.has('sky') && !skyFromUrl) { skyFromUrl = true; skyOpen = true; } }
+  $: { if ($page.url.searchParams.has('learning') && !learnFromUrl) { learnFromUrl = true; learnOpen = true; } }
   $: { const q = $page.url.searchParams.get('library'); if (q !== null && q !== libFromUrl) { libFromUrl = q; libLesson = q; libOpen = true; } }
   $: { const q = $page.url.searchParams.get('tm-agent'); if (q && q !== tmAgentFromUrl) { tmAgentFromUrl = q; tmAgent = q; tmSubject = ''; tmOpen = true; } }
   async function showWorld(): Promise<void> {
@@ -158,7 +167,7 @@
   let selectedFlowId: string | null = null;
   let flows: FlowData[] = [];
   /** View-menu entries the 3D world's plugins offer (refreshed when the scene is ready and after each one runs). */
-  let worldViewItems: Array<{ id: string; label: string; run(): void }> = [];
+  let worldViewItems: Array<{ id: string; label: string; run(): void; section: string; group?: string }> = [];
   /** Headline numbers the extension buildings publish (the header bar shows them). */
   let worldStats: import('$shared/world-plugin.js').WorldStats[] = [];
   // The directory view unmounts the world: its plugins' numbers (and their camera) are gone with it.
@@ -171,6 +180,9 @@
   $: triggers = graphData?.triggers ?? [];
   $: schedules = graphData?.schedules ?? [];
   $: runs = graphData?.recentRuns ?? [];
+  // Their run ended but the work goes on for them (tests, a preview, end-to-end checks): counted as working, or an
+  // office in full swing read "0 working".
+  $: busyAgents = graphData?.busy ?? [];
   $: stats = graphData?.stats ?? {};
   $: todayRuns = runs.filter(r => (r.created_at || '').startsWith(new Date().toISOString().slice(0, 10))).length;
   $: runningAgents = new Set(runs.filter(r => r.status === 'running').map(r => r.agent_id));
@@ -258,6 +270,10 @@
   // sweep only marks it failed in the DB, and this tab keeps its events across
   // the reconnect. So a run the poll already sees finished counts as completed,
   // or its agent would show as working until the page is reloaded.
+  // The poll lists every open run (the latest 50 plus all still running), so a run this tab saw start before the poll
+  // was asked for, that the poll no longer lists as open, is over too: on a busy instance the finished run is out of the
+  // latest 50 by then, and its agent showed as working, on an issue long closed, until the page was reloaded.
+  $: openRuns = new Set(runs.filter(r => r.status === 'running' || r.status === 'pending').map(r => r.id));
   $: liveRunningAgents = (() => {
     const started = new Set<string>();
     const completedRuns = new Set<string>(
@@ -267,9 +283,10 @@
       if (e.event === 'agent:flow:run_completed') completedRuns.add(String(e.data.run_id));
     }
     for (const e of flowEvents) {
-      if (e.event === 'agent:flow:run_started' && !completedRuns.has(String(e.data.run_id))) {
-        started.add(String(e.data.agent_id));
-      }
+      const id = String(e.data.run_id);
+      if (e.event !== 'agent:flow:run_started' || completedRuns.has(id)) continue;
+      if (polledRunStarts.has(id) && !openRuns.has(id)) continue;
+      started.add(String(e.data.agent_id));
     }
     return started;
   })();
@@ -279,19 +296,42 @@
   // The Deployer "runs" while a deploy is in flight on the host (approve-fix/batch), even
   // when it isn't a Kernl agent_run → so the 3D world animates it when you deploy.
   $: hostDeployerId = hostDeploying ? (agents.find(a => a.name === 'Deployer')?.id ?? null) : null;
-  $: effectiveRunning = new Set([...runningAgents, ...liveRunningAgents,
+  // What each working agent is on, for the WORKING list: the goal of its open
+  // run, from the live run_started when this tab saw it, else from the poll.
+  $: workingOn = (() => {
+    const out = new Map<string, { tag: string; title: string }>();
+    for (const e of flowEvents) {
+      const aid = String(e.data.agent_id ?? '');
+      if (e.event !== 'agent:flow:run_started' || !aid || out.has(aid) || !liveRunningAgents.has(aid)) continue;
+      const goal = String(e.data.goal ?? '').trim();
+      if (goal) out.set(aid, goalBadge(goal));
+    }
+    for (const r of runs) {
+      if (r.status === 'running' && r.goal && !out.has(r.agent_id)) out.set(r.agent_id, goalBadge(r.goal));
+    }
+    for (const b of busyAgents) {
+      if (!out.has(b.agent_id) && (b.tag || b.title)) out.set(b.agent_id, { tag: b.tag, title: b.title });
+    }
+    return out;
+  })();
+  $: effectiveRunning = new Set([...runningAgents, ...liveRunningAgents, ...busyAgents.map(b => b.agent_id),
       ...(hostResolverId ? [hostResolverId] : []), ...(hostDeployerId ? [hostDeployerId] : [])]);
 
   // ── Fetch ──────────────────────────────────────
+  // The runs this tab had seen start when the last poll that answered was asked for (see openRuns).
+  let polledRunStarts = new Set<string>();
   async function fetchGraph() {
+    const seen = new Set(get(agentFlowEvents).filter(e => e.event === 'agent:flow:run_started').map(e => String(e.data.run_id)));
     try {
       const args: Record<string, unknown> = selectedFlowId ? { flow_id: selectedFlowId } : {};
-      return await rpcOrCall<GraphData | null>('agents.graph', args, async () => {
+      const data = await rpcOrCall<GraphData | null>('agents.graph', args, async () => {
         const url = selectedFlowId ? `/api/agents/graph?flow_id=${selectedFlowId}` : '/api/agents/graph';
         const res = await fetch(url);
         if (!res.ok) return null;
         return await res.json() as GraphData;
       });
+      if (data) polledRunStarts = seen;
+      return data;
     } catch { return null; }
   }
 
@@ -307,6 +347,8 @@
   const NO_TOAST: ToastState = { message: '', kind: 'success', actionLabel: '', leadId: '' };
 
   let world: AgentWorld3D | null = null;
+  /** The world's agent and chief panels while the directory (no 3D) is shown. */
+  let sidePanels: WorldSidePanels | null = null;
   let rail: OfficeRail | null = null;
   let wizardOpen = false;
   let panelOfficeId: string | null = null;
@@ -551,6 +593,7 @@
 
   function openPanel(flowId: string) {
     world?.closeRightPanels();
+    sidePanels?.close();
     panelOfficeId = flowId;
     activityOpen = false;
     world?.selectAgent(null);
@@ -829,7 +872,14 @@
         inbox={inboxCount}
         pluginStats={worldStats}
         on:focusplugin={(e) => enterWorld(() => (worldStats.find((s) => s.title === e.detail.stats.title) ?? e.detail.stats).focus?.())}
-        extraItems={[...worldViewItems, { id: 'time-machine', label: $t('tm.title') }, { id: 'library', label: $t('lib.title') }, { id: 'engine', label: $t('eng.title') }, { id: 'sky', label: $t('sky.title') }]}
+        extraItems={[
+          { id: 'learning', label: $t('lo.title'), section: $t('office.bar.sec_learn'), icon: 'spark' },
+          { id: 'library', label: $t('lib.title'), section: $t('office.bar.sec_learn'), icon: 'folder' },
+          { id: 'sky', label: $t('sky.title'), section: $t('office.bar.sec_learn'), icon: 'star' },
+          { id: 'time-machine', label: $t('tm.title'), section: $t('office.bar.sec_learn'), icon: 'clock' },
+          { id: 'engine', label: $t('eng.title'), section: $t('office.bar.sec_learn'), icon: 'server' },
+          ...worldViewItems.map((i) => ({ id: i.id, label: i.label, section: i.section, group: i.group, icon: 'globe' })),
+        ]}
         on:newoffice={() => openWizard()}
         on:meeting={openMeetingModal}
         on:activity={toggleActivity}
@@ -838,7 +888,7 @@
         on:perf={() => enterWorld(() => world?.togglePerfHud())}
         on:stream={toggleStreamVisible}
         {streamVisible}
-        on:extra={(e) => e.detail.id === 'time-machine' ? enterWorld(() => { tmOpen = true; }) : e.detail.id === 'library' ? enterWorld(() => { libLesson = ''; libOpen = true; engOpen = false; }) : e.detail.id === 'engine' ? enterWorld(() => { engOpen = true; libOpen = false; skyOpen = false; }) : e.detail.id === 'sky' ? enterWorld(() => { skyOpen = true; libOpen = false; engOpen = false; }) : enterWorld(() => { worldViewItems.find((i) => i.id === e.detail.id)?.run(); worldViewItems = world?.pluginViewItems() ?? []; })}
+        on:extra={(e) => e.detail.id === 'time-machine' ? enterWorld(() => { tmOpen = true; }) : e.detail.id === 'learning' ? enterWorld(() => { learnOpen = true; libOpen = false; skyOpen = false; engOpen = false; }) : e.detail.id === 'library' ? enterWorld(() => { libLesson = ''; libOpen = true; engOpen = false; }) : e.detail.id === 'engine' ? enterWorld(() => { engOpen = true; libOpen = false; skyOpen = false; }) : e.detail.id === 'sky' ? enterWorld(() => { skyOpen = true; libOpen = false; engOpen = false; }) : enterWorld(() => { worldViewItems.find((i) => i.id === e.detail.id)?.run(); worldViewItems = world?.pluginViewItems() ?? []; })}
         on:inbox={() => enterWorld(() => world?.openHeadquartersInbox())}
         on:registerrepo={() => enterWorld(() => world?.openRegisterRepo())}
       />
@@ -856,6 +906,7 @@
           {dataError}
           flowEvents={$agentFlowEvents}
           runningAgentIds={effectiveRunning}
+          {workingOn}
           {stats}
           on:refresh={refresh}
           on:officeclick={(e) => openPanel(e.detail.flowId)}
@@ -885,6 +936,11 @@
           <LearningLibrary world={world} flows={worldFlows.map((f) => ({ id: f.id, name: f.name }))} learningId={libLesson}
             on:close={() => { libOpen = false; libLesson = ''; }} />
         {/if}
+        {#if learnOpen && !directoryView}
+          <LearningOverview flows={worldFlows.map((f) => ({ id: f.id, name: f.name }))}
+            on:close={() => { learnOpen = false; }}
+            on:lineage={(e) => { learnOpen = false; libLesson = e.detail.id; libOpen = true; }} />
+        {/if}
         {#if skyOpen && !directoryView && !libOpen && !engOpen}
           <Constellation world={world} on:close={() => { skyOpen = false; }} />
         {/if}
@@ -895,9 +951,10 @@
           <OfficeDirectory model={railModel} loading={!dataLoaded} error={dataError} inbox={inboxCount} {powerBusy}
             on:select={(e) => openPanel(e.detail.id)}
             on:power={(e) => setOfficePower(e.detail.id, e.detail.paused)}
-            on:headquarters={() => enterWorld(() => world?.openHeadquartersInbox())}
-            on:agent={(e) => enterWorld(() => world?.focusAgentById(e.detail.id))}
+            on:headquarters={() => { panelOfficeId = null; sidePanels?.openChief(); }}
+            on:agent={(e) => { panelOfficeId = null; sidePanels?.openAgent(e.detail.id); }}
             on:retry={refresh} />
+          <WorldSidePanels bind:this={sidePanels} graph={graphData} on:refresh={refresh} on:inbox={(e) => (inboxCount = e.detail.count)} />
         {/if}
         <OfficePanel
           open={!!panelOffice}
@@ -917,7 +974,7 @@
           initialPanelView={panelInitialView}
           on:close={() => { panelOfficeId = null; panelInitialView = null; }}
           on:changed={refresh}
-          on:agentopen={(e) => { panelOfficeId = null; world?.focusAgentById(e.detail.id); }}
+          on:agentopen={(e) => { panelOfficeId = null; if (directoryView) sidePanels?.openAgent(e.detail.id); else world?.focusAgentById(e.detail.id); }}
           on:deleted={onOfficeDeleted}
         />
         <ActivityPanel

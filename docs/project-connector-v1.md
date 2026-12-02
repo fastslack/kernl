@@ -188,14 +188,20 @@ por el webhook firmado o por el pull de eventos. Los tipos v1 no cambian.
 
 | `type` | `data` |
 |---|---|
-| `user.signed_up` | `{ user_ref, at, source?, medium?, campaign?, content?, specialty?, province? }` |
+| `user.signed_up` | `{ user_ref, at, source?, medium?, campaign?, content?, specialty?, province?, role?, ref_code? }` |
 | `user.email_verified` | `{ user_ref, at }` |
 | `user.profile_completed` | `{ user_ref, at, specialty?, province? }` |
 | `professional.verified` | `{ user_ref, at }` |
 | `user.activated` | `{ user_ref, at, rule }` |
 | `user.churned` | `{ user_ref, at, reason? }` |
+| `referral.invited` | `{ user_ref, at, invitee_ref, channel? }` — `user_ref` es quien invita |
+| `referral.accepted` | `{ user_ref, at, inviter_ref }` — `user_ref` es el invitado que se registró |
+| `referral.qualified` | `{ user_ref, at, inviter_ref, invitee_ref }` — el invitado cumplió la condición del programa; `user_ref` es quien invita |
 
 - `user_ref` es un id opaco y estable (un hash o uuid), **nunca** email ni nombre.
+- En `user.signed_up` también se aceptan `utm_source`, `utm_medium`, `utm_campaign` y `utm_content`
+  tal como vienen del formulario: se leen como `source`, `medium`, `campaign` y `content` cuando
+  esos faltan. `ref_code` es el código de invitación con el que llegó el registro.
 - Cualquier campo fuera de la tabla se descarta antes de guardar: si el proyecto manda
   de más (email, nombre, datos clínicos), Kernl no lo almacena.
 - `user.activated` lo calcula el proyecto con su propia regla (`rule`); por ejemplo:

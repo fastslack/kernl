@@ -216,6 +216,19 @@ export function buildDesks(
   for (const im of [mugInstance, chairSeatInstance, chairBackInstance]) {
     im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
   }
+  // Floor status rings: green under an active agent, faint grey otherwise.
+  const ringGeo = new THREE.RingGeometry(0.62, 0.86, 32);
+  ringGeo.rotateX(-Math.PI / 2);
+  const ringMesh = (hex: number, opacity: number) => {
+    const im = new THREE.InstancedMesh(ringGeo, new THREE.MeshBasicMaterial({
+      color: hex, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false,
+    }), n);
+    im.count = 0; // filled per desk below
+    im.renderOrder = -1;
+    return im;
+  };
+  const ringOn = ringMesh(0x3dd68c, 0.6);
+  const ringOff = ringMesh(0x4a4f6a, 0.28);
   // Cast settings — desk-tier parts are mostly invisible to shadow at the
   // current camera distance; only the panel needs to participate so the desk
   // looks grounded.
@@ -269,10 +282,12 @@ export function buildDesks(
     group.userData._deskOwned = true;
 
     // Invisible hitbox covering desk + chair + worker — makes clicking easy.
-    // Uses opacity 0 + transparent (not visible:false, which Raycaster skips).
+    // The MATERIAL is invisible, not the mesh: the renderer then never draws
+    // it (an opacity-0 box is still a draw call per desk), while the raycaster,
+    // which looks at neither flag, still hits it.
     const hitbox = new THREE.Mesh(
       new THREE.BoxGeometry(2.6, 2.0, 2.0),
-      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ visible: false }),
     );
     hitbox.position.set(0, 1.0, 0.25); // centered between desk front and chair back
     hitbox.renderOrder = -1; // render first so it doesn't z-fight
@@ -436,21 +451,9 @@ export function buildDesks(
     // top-down/far camera even when the LOD has hidden the nameplates, so the
     // operator can scan the whole floor and see which agents are live.
     // MeshBasicMaterial = no lighting cost; static (no per-frame animation).
-    const ringColor = isActive ? 0x3dd68c : 0x4a4f6a;
-    const ring = new THREE.Mesh(
-      new THREE.RingGeometry(0.62, 0.86, 32),
-      new THREE.MeshBasicMaterial({
-        color: ringColor,
-        transparent: true,
-        opacity: isActive ? 0.6 : 0.28,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-      }),
-    );
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.set(0, 0.04, 0.55); // local: just under the chair/worker area
-    ring.renderOrder = -1;
-    group.add(ring);
+    // One InstancedMesh per state (they differ in opacity), not a mesh per desk.
+    const rings = isActive ? ringOn : ringOff;
+    setLocalAt(rings, rings.count++, pos.x, 0.04 * S, pos.z + 0.55 * S); // just under the chair/worker area
 
     scene.add(group);
     deskGroups.set(agent.id, group);
@@ -493,7 +496,7 @@ export function buildDesks(
     monStandInstance, monBaseInstance,
     panelInstance, bezInstance, kbInstance, keycapInstance,
     mugInstance, chairSeatInstance, chairBackInstance,
-    lampInstance, paperInstance,
+    lampInstance, paperInstance, ringOn, ringOff,
   ];
   for (const im of allInstances) {
     im.userData._deskOwned = true;

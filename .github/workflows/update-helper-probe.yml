@@ -1,0 +1,32 @@
+# Does the Windows update helper's wait-for-exit loop finish?
+#
+# A few minutes on one Windows runner, no build: runs
+# scripts/update-rehearsal/helper-wait-probe.ps1 with the bun the published
+# release ships. See update-rehearsal.yml for the full rehearsal.
+
+name: update-helper-probe
+
+on:
+  push:
+    branches: ["update-rehearsal/**"]
+    paths:
+      - "scripts/update-rehearsal/helper-wait-probe.ps1"
+      - ".github/workflows/update-helper-probe.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      # The bun.exe inside the published v0.5.2 install reports Bun/1.4.4.
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.4 }
+      - name: Wait loop variants, started like the update helper
+        shell: pwsh
+        run: |
+          & "$env:GITHUB_WORKSPACE\scripts\update-rehearsal\helper-wait-probe.ps1" `
+            -Bun (Get-Command bun).Source -Work C:\probe

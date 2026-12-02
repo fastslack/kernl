@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'bun:test';
-import { railParentOf, railViewsFor, buildNav, activeTabId } from './nav.js';
+import { railParentOf, railViewsFor, buildNav, activeTabId, splitSystemGroup } from './nav.js';
 import type { NavGroup, NavView } from './constants.js';
 
 const VIEWS: NavView[] = [
@@ -181,4 +181,47 @@ describe('activeTabId', () => {
 	it('home when the path is empty', () => {
 		expect(activeTabId('/', '', paths)).toBe('home');
 	});
+});
+
+describe('splitSystemGroup', () => {
+	const group = (id: string): NavGroup => ({ id, label: id, icon: '•', views: [] }) as unknown as NavGroup;
+
+	it('pins the system group and leaves the rest on top', () => {
+		const groups = [group('work'), group('system'), group('ai')];
+		const { system, top } = splitSystemGroup(groups);
+		expect(system?.id).toBe('system');
+		expect(top.map((g) => g.id)).toEqual(['work', 'ai']);
+	});
+
+	it('pins nothing when the role hides System, and keeps the last group on top', () => {
+		const { system, top } = splitSystemGroup([group('work'), group('ai')]);
+		expect(system).toBeNull();
+		expect(top.map((g) => g.id)).toEqual(['work', 'ai']);
+	});
+
+	it('handles an empty nav without throwing', () => {
+		expect(splitSystemGroup([])).toEqual({ system: null, top: [] });
+	});
+});
+
+describe('buildNav — the Social tabs', () => {
+  const social = (modules: string[]) => buildNav({
+    modules,
+    navItems: [
+      { id: 'crm', group: 'people', label: 'Overview', icon: '', order: 20 },
+      { id: 'mail', group: 'people', label: 'Mail', icon: '', order: 10 },
+      { id: 'people', group: 'people', label: 'People', icon: '', order: 30 },
+      { id: 'social', group: 'people', label: 'Forum', icon: '', order: 50, module: 'social' },
+    ],
+  } as never).navGroups.find((g) => g.id === 'people')!.views.map((v) => v.id);
+
+  it('mail, overview, contacts, share, IRC, forum', () => {
+    expect(social(['ext:irc', 'social'])).toEqual(['mail', 'crm', 'people', 'share', 'irc', 'social']);
+  });
+  it('drops IRC while its extension is off', () => {
+    expect(social(['social'])).toEqual(['mail', 'crm', 'people', 'share', 'social']);
+  });
+  it('keeps IRC when the manifest lists no modules (older kernel)', () => {
+    expect(social([])).toContain('irc');
+  });
 });

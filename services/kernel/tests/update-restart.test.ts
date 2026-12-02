@@ -66,7 +66,7 @@ describe("restartHelperFor", () => {
 
   it("on Windows waits for the pid, starts start.bat and never moves files", () => {
     const script = restartHelperFor(true, args);
-    expect(script).toContain('PID eq 4242');
+    expect(script).toContain('Get-Process -Id 4242 ');
     expect(script).toContain('start "" "C:\\Program Files\\Kernl\\start.bat"');
     expect(script).not.toMatch(/\bmove\b|rmdir|msiexec/i);
   });

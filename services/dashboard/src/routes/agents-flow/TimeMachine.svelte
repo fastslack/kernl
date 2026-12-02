@@ -13,6 +13,12 @@
   import { agentFlowEvents } from '$lib/stores.js';
   import { t } from '$lib/i18n/index.js';
   import type { HoloSnapshot } from './office3d/hologram.js';
+  import TimeTrack from './TimeTrack.svelte';
+  import MomentPanel from './MomentPanel.svelte';
+  import {
+    LANES, passes, step, isImportant, indexAtOrAfter, extent, around, agentsOf, msOf, laneOf,
+    type Lane, type TrackFilter, type MomentFact,
+  } from '$lib/time-track.js';
 
   type Tick = { at: string; kind: 'world' | 'learned' | 'ended' | 'run' | 'action'; label: string; agent_id?: string; agent_name?: string; verdict?: 'consistent' | 'late_information' | 'wrong_belief'; why?: string };
   type Replay = { at: string; event: string; data: Record<string, unknown> };
@@ -43,6 +49,8 @@
   type View = {
     at: string;
     holo: Omit<HoloSnapshot, 'verdict'>;
+    /** Every fact in full, for the "at this moment" panel (the hologram shortens its labels). */
+    facts: MomentFact[];
     gaps: number;
     stale: number;
     unknown: number;
@@ -108,6 +116,51 @@
   let timer: ReturnType<typeof setTimeout> | null = null;
   let req = 0;
 
+  // ── The track: a real time axis, filters, important moments (lib/time-track.ts) ──
+  let lanesOn = new Set<Lane>(LANES);
+  let agentF = '';
+  let findQ = '';
+  $: filter = { lanes: lanesOn, agent: agentF, query: findQ } as TrackFilter;
+  $: ok = (tk: Tick) => passes(tk, filter);
+  $: full = story ? extent(story.ticks) : ([0, 1] as [number, number]);
+  let view: [number, number] = [0, 1];
+  let track: TimeTrack;
+  let showPanel = true;
+  /** The facts of the moment shown before this one, for "what changed". */
+  let prevFacts: MomentFact[] | null = null;
+  $: laneCounts = LANES.map((l) => ({ l, n: story ? story.ticks.filter((tk) => laneOf(tk.kind) === l).length : 0 }));
+  $: agentList = story ? agentsOf(story.ticks) : [];
+  $: importantTotal = story ? story.ticks.filter((tk) => isImportant(tk) && ok(tk)).length : 0;
+  $: matchCount = story && findQ.trim() ? story.ticks.filter(ok).length : 0;
+  $: canPrev = !!story && step(story.ticks, idx, -1, ok) >= 0;
+  $: canNext = !!story && step(story.ticks, idx, 1, ok) >= 0;
+  const LANE_COLOR: Record<Lane, string> = { world: '#ffb020', learned: '#3dd68c', run: '#4fb3ff', action: '#c69cff' };
+  function toggleLane(l: Lane) {
+    const next = new Set(lanesOn);
+    if (next.has(l)) { if (next.size > 1) next.delete(l); } else next.add(l);
+    lanesOn = next;
+  }
+  /** The next or previous moment that passes the filters. */
+  function nav(dir: 1 | -1) {
+    if (!story) return;
+    const j = step(story.ticks, idx, dir, ok);
+    if (j >= 0) { stop(); go(j); }
+  }
+  function navImportant(dir: 1 | -1) {
+    if (!story) return;
+    const j = step(story.ticks, idx, dir, (tk) => isImportant(tk) && ok(tk));
+    if (j >= 0) { stop(); go(j); }
+  }
+  /** A day later or earlier, landing on the nearest moment that passes the filters. */
+  function navDay(dir: 1 | -1) {
+    if (!story) return;
+    let j = indexAtOrAfter(story.ticks, msOf(story.ticks[idx].at) + dir * 86_400_000);
+    if (dir < 0 && j > 0 && msOf(story.ticks[j].at) > msOf(story.ticks[idx].at) + dir * 86_400_000) j--;
+    if (j < 0 || j === idx) { nav(dir); return; }
+    if (!ok(story.ticks[j])) { const k = step(story.ticks, j, dir, ok); if (k < 0) return; j = k; }
+    stop(); go(j);
+  }
+
   $: office = story?.offices[0] ?? null;
   $: tick = story?.ticks[idx] ?? null;
   $: stale = snap?.stale ?? 0;
@@ -125,6 +178,8 @@
       query = s.subject.name;
       if (!s.ticks?.length) { error = asAgent ? $t('tm.agent.none', { who: s.subject.name }) : $t('tm.none', { who }); return; }
       story = s;
+      view = extent(s.ticks);
+      prevFacts = null;
       if (!s.offices.length) { error = $t('tm.noOffice', { who: s.subject.name }); return; }
       idx = 0;
       focused = false;
@@ -144,9 +199,17 @@
     if (st.subject.label === 'Agent') {
       const a = (await apiFetch(`/api/time-machine/at?agent=${encodeURIComponent(st.subject.id)}&t=${encodeURIComponent(at)}`)) as AgentAsOf;
       if (mine !== req) return;
+      prevFacts = snap ? snap.facts : null;
       const bad = a.touched.filter((x) => x.state !== 'known');
       snap = {
         at: a.at, gaps: a.gaps, queryMs: a.query_ms, cypher: a.cypher,
+        facts: [
+          ...a.touched.map((x) => ({
+            id: x.ref, predicate: x.tools.join(' · ') || 'touched', object: x.name, state: x.state,
+            detail: x.state === 'stale' ? x.stale_facts : [],
+          })),
+          ...a.lessons.map((l) => ({ id: l.id, predicate: l.type, object: l.content.replace(/^\[auto\]\s*/, ''), state: 'lesson' as const })),
+        ],
         stale: a.touched.reduce((n, x) => n + x.stale, 0), unknown: a.touched.reduce((n, x) => n + x.unknown, 0),
         holo: {
           subject: a.agent.name || st.subject.name,
@@ -171,8 +234,13 @@
         `/api/time-machine/at?subject=${encodeURIComponent(st.subject.ref)}&t=${encodeURIComponent(at)}`,
       )) as AsOf;
       if (mine !== req) return;
+      prevFacts = snap ? snap.facts : null;
+      const full = s.facts.map((f) => ({
+        id: f.id, predicate: f.predicate, object: f.object, state: f.state,
+        writer: f.written_by?.name || undefined, replaces: f.replaces?.id ?? null,
+      }));
       snap = {
-        at: s.at, gaps: s.gaps, queryMs: s.query_ms, cypher: s.cypher,
+        at: s.at, gaps: s.gaps, queryMs: s.query_ms, cypher: s.cypher, facts: full,
         stale: s.facts.filter((f) => f.state === 'stale').length,
         unknown: s.facts.filter((f) => f.state === 'unknown').length,
         holo: {
@@ -208,6 +276,9 @@
   function go(i: number) {
     if (!story) return;
     idx = Math.max(0, Math.min(story.ticks.length - 1, i));
+    // Keep the moment on screen: the visible span follows it when it leaves.
+    const m = msOf(story.ticks[idx].at);
+    if (m < view[0] || m > view[1]) view = around(m, view[1] - view[0], full);
     void moment(story.ticks[idx].at);
   }
 
@@ -266,8 +337,14 @@
 
   function onKey(e: KeyboardEvent) {
     if (!story || (e.target as HTMLElement)?.tagName === 'INPUT') return;
-    if (e.key === 'ArrowRight') { stop(); go(idx + 1); }
-    else if (e.key === 'ArrowLeft') { stop(); go(idx - 1); }
+    if (e.key === 'ArrowRight') nav(1);
+    else if (e.key === 'ArrowLeft') nav(-1);
+    else if (e.key === 'PageDown') { e.preventDefault(); navDay(1); }
+    else if (e.key === 'PageUp') { e.preventDefault(); navDay(-1); }
+    else if (e.key === ']') navImportant(1);
+    else if (e.key === '[') navImportant(-1);
+    else if (e.key === 'Home') { const j = step(story.ticks, -1, 1, ok); if (j >= 0) { stop(); go(j); } }
+    else if (e.key === 'End') { const j = step(story.ticks, story.ticks.length, -1, ok); if (j >= 0) { stop(); go(j); } }
     else if (e.key === ' ') { e.preventDefault(); playing ? stop() : play(); }
   }
 
@@ -290,6 +367,9 @@
     <button class="x" on:click={close} aria-label={$t('tm.close')} title={$t('tm.close')}>✕</button>
   </div>
 
+  {#if showPanel && snap && story}
+    <div class="mp-wrap"><MomentPanel facts={snap.facts} prev={prevFacts} /></div>
+  {/if}
   {#if loading}
     <div class="msg">{$t('tm.loading')}</div>
   {:else if error}
@@ -297,13 +377,13 @@
   {:else if story && tick}
     <div class="row now">
       <div class="controls">
-        <button on:click={() => { stop(); go(idx - 1); }} disabled={idx === 0} aria-label={$t('tm.prev')} title={$t('tm.prev')}>◀</button>
+        <button on:click={() => nav(-1)} disabled={!canPrev} aria-label={$t('tm.prev')} title={$t('tm.prev')}>◀</button>
         {#if playing}
           <button class="play" on:click={stop} aria-label={$t('tm.pause')} title={$t('tm.pause')}>❚❚</button>
         {:else}
           <button class="play" on:click={play} aria-label={$t('tm.play')} title={$t('tm.play')}>▶</button>
         {/if}
-        <button on:click={() => { stop(); go(idx + 1); }} disabled={idx >= story.ticks.length - 1} aria-label={$t('tm.next')} title={$t('tm.next')}>▶▏</button>
+        <button on:click={() => nav(1)} disabled={!canNext} aria-label={$t('tm.next')} title={$t('tm.next')}>▶▏</button>
         {#if !agentMode}
           <button class:on={compare} on:click={() => { compare = !compare; if (!compare) changes = null; }} aria-pressed={compare} aria-label={$t('tm.diff.toggle')} title={$t('tm.diff.toggle')}>⇄</button>
         {/if}
@@ -337,21 +417,42 @@
       {/if}
     </div>
 
-    <div class="track" role="slider" aria-valuemin={0} aria-valuemax={story.ticks.length - 1} aria-valuenow={idx} tabindex="0">
-      <div class="rail"></div>
-      <div class="fill" style="width: {(idx / Math.max(1, story.ticks.length - 1)) * 100}%"></div>
-      {#each story.ticks as tk, i}
-        <button
-          class="dot k-{tk.kind}"
-          class:on={i === idx}
-          class:past={i < idx}
-          style="left: {(i / Math.max(1, story.ticks.length - 1)) * 100}%"
-          title="{fmt(tk.at)} — {tk.label}"
-          aria-label="{fmt(tk.at)} — {tk.label}"
-          on:click={() => { stop(); go(i); }}
-        ></button>
-      {/each}
+    <div class="row tools">
+      <div class="lane-f" role="group" aria-label={$t('tm.track.lanes')}>
+        {#each laneCounts as c (c.l)}
+          <button type="button" class="chip" class:on={lanesOn.has(c.l)} aria-pressed={lanesOn.has(c.l)} style="--c:{LANE_COLOR[c.l]}" on:click={() => toggleLane(c.l)}>
+            <i></i>{$t(`tm.kind.${c.l}`)} <b>{c.n}</b>
+          </button>
+        {/each}
+      </div>
+      {#if agentList.length > 1}
+        <select bind:value={agentF} aria-label={$t('tm.track.allAgents')}>
+          <option value="">{$t('tm.track.allAgents')}</option>
+          {#each agentList as a (a.name)}<option value={a.name}>{a.name} ({a.n})</option>{/each}
+        </select>
+      {/if}
+      <input class="find" bind:value={findQ} placeholder={$t('tm.track.find')} aria-label={$t('tm.track.find')} />
+      {#if findQ.trim()}<span class="muted">{$t('tm.track.matches', { n: matchCount })}</span>{/if}
+      {#if importantTotal}
+        <span class="imp" title={$t('tm.track.importantHint')}>
+          ⚠ {$t('tm.track.important', { n: importantTotal })}
+          <button type="button" on:click={() => navImportant(-1)} aria-label={$t('tm.track.prevImportant')} title={$t('tm.track.prevImportant')}>‹</button>
+          <button type="button" on:click={() => navImportant(1)} aria-label={$t('tm.track.nextImportant')} title={$t('tm.track.nextImportant')}>›</button>
+        </span>
+      {/if}
+      <span class="zoom">
+        <button type="button" on:click={() => (view = full)} title={$t('tm.track.allHint')}>{$t('tm.track.all')}</button>
+        <button type="button" on:click={() => track?.zoom(1.6)} aria-label={$t('tm.track.zoomOut')} title={$t('tm.track.zoomOut')}>−</button>
+        <button type="button" on:click={() => track?.zoom(0.6, msOf(tick.at))} aria-label={$t('tm.track.zoomIn')} title={$t('tm.track.zoomIn')}>+</button>
+      </span>
+      <button type="button" class:on={showPanel} aria-pressed={showPanel} on:click={() => (showPanel = !showPanel)}>{$t('tm.panel.toggle')}</button>
     </div>
+
+    <TimeTrack bind:this={track} ticks={story.ticks} {idx} {ok} {full} bind:view {fmt}
+      shown={laneCounts.filter((c) => c.n).map((c) => c.l)}
+      laneLabel={(l) => $t(`tm.lane.${l}`)}
+      on:go={(e) => { stop(); go(e.detail.i); }} />
+    <div class="hint">{$t('tm.track.keys')}</div>
 
     <div class="row legend">
       <span><i class="sw known"></i>{$t('tm.legend.known')}</span>
@@ -401,7 +502,7 @@
 
 <style>
   .tm {
-    position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%);
+    position: absolute; right: 16px; bottom: 16px;
     width: min(980px, calc(100% - 32px)); z-index: 40;
     background: rgba(8, 14, 24, 0.86); backdrop-filter: blur(10px);
     border: 1px solid rgba(124, 200, 255, 0.28); border-radius: 14px;
@@ -447,15 +548,6 @@
   .verdict.v-wrong_belief { color: #ff6b6b; }
   .state { text-align: right; color: #3dd68c; font-weight: 600; white-space: nowrap; }
   .state.bad { color: #ff8a8a; }
-  .track { position: relative; height: 26px; margin: 10px 8px 4px; }
-  .rail, .fill { position: absolute; top: 12px; height: 2px; left: 0; border-radius: 2px; }
-  .rail { right: 0; background: rgba(255, 255, 255, 0.14); }
-  .fill { background: linear-gradient(90deg, #4fb3ff, #7cc8ff); transition: width 0.4s ease; }
-  .dot {
-    position: absolute; top: 6px; width: 14px; height: 14px; margin-left: -7px; padding: 0;
-    border-radius: 50%; border: 2px solid rgba(8, 14, 24, 0.9); transition: transform 0.2s ease;
-  }
-  .dot.on { transform: scale(1.5); box-shadow: 0 0 0 3px rgba(124, 200, 255, 0.35); }
   .k-world { background: #ffb020; }
   .k-learned { background: #3dd68c; }
   .k-ended { background: #8a8fa8; }
@@ -463,6 +555,23 @@
   .k-action { background: #c69cff; }
   .label.k-world, .label.k-learned, .label.k-run, .label.k-action { background: none; }
   .legend { gap: 14px; color: #9fb4c8; font-size: 12px; flex-wrap: wrap; }
+  .tools { margin-top: 8px; gap: 8px; flex-wrap: wrap; font-size: 12px; }
+  .lane-f { display: flex; gap: 4px; flex-wrap: wrap; }
+  .chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px; font-size: 11.5px;
+    color: color-mix(in srgb, var(--c) 70%, white); background: transparent; border: 1px solid color-mix(in srgb, var(--c) 30%, transparent); opacity: .55; }
+  .chip.on { opacity: 1; background: color-mix(in srgb, var(--c) 16%, transparent); border-color: color-mix(in srgb, var(--c) 55%, transparent); }
+  .chip i { width: 7px; height: 7px; border-radius: 50%; background: var(--c); }
+  .chip b { color: #fff; font-variant-numeric: tabular-nums; }
+  .tools select { max-width: 190px; padding: 3px 8px; font-size: 12px; }
+  .find { width: 150px; padding: 4px 8px; }
+  .muted { color: #8d9bb6; }
+  .imp { display: inline-flex; align-items: center; gap: 4px; color: #ff9a9a; font-weight: 700; }
+  .imp button, .zoom button { padding: 1px 8px; }
+  .zoom { display: inline-flex; gap: 3px; margin-left: auto; }
+  .tools > button.on { background: rgba(124, 200, 255, 0.3); border-color: #7cc8ff; }
+  .hint { font-size: 10.5px; color: #6f7d94; margin: 0 0 2px; }
+  .mp-wrap { position: absolute; right: 0; bottom: calc(100% + 10px); width: min(390px, 100%); height: min(46vh, 460px); display: flex; }
+  .mp-wrap > :global(*) { flex: 1; }
   .sw, .kd { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
   .kd { margin-left: 10px; }
   .sw.known { background: #3dd68c; }
