@@ -45,6 +45,9 @@ EXTRA_MANIFESTS=(
   "services/dashboard/package-lock.json"
   "apps/desktop/package.json"
 )
+# The MCP registry entry: its version and the image tag it points at follow the
+# release, or .github/workflows/mcp-registry.yml refuses to publish.
+SERVER_JSON="server.json"
 CASK="packaging/homebrew/kernl.rb"
 REPO_SLUG="fastslack/kernl"
 SITE_URL="${SITE_URL:-https://lifekernl.com}"   # overridable only to test --site
@@ -310,6 +313,20 @@ for m in "${EXTRA_MANIFESTS[@]}"; do
   set_json_version "$m" "$VERSION"
   git add "$m"
 done
+if [[ -f "$SERVER_JSON" ]]; then
+  set_json_version "$SERVER_JSON" "$VERSION"
+  node - "$SERVER_JSON" "$VERSION" <<'NODE'
+const fs = require("node:fs");
+const [file, version] = process.argv.slice(2);
+const raw = fs.readFileSync(file, "utf8");
+const data = JSON.parse(raw);
+for (const p of data.packages ?? []) {
+  if (p.registryType === "oci") p.identifier = p.identifier.replace(/:[^:/]+$/, `:${version}`);
+}
+fs.writeFileSync(file, JSON.stringify(data, null, 2) + (raw.endsWith("\n") ? "\n" : ""));
+NODE
+  git add "$SERVER_JSON"
+fi
 git commit -q -m "Release $VERSION"
 ok "$(git log --oneline -1)"
 

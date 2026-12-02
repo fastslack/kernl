@@ -69,6 +69,9 @@ FROM oven/bun:1.4.5-slim
 LABEL org.opencontainers.image.title="Kernl"
 LABEL org.opencontainers.image.description="Personal Life Management Server"
 LABEL org.opencontainers.image.source="https://github.com/fastslack/kernl"
+# The official MCP registry checks this label against server.json's name before it
+# lists the image (.github/workflows/mcp-registry.yml publishes both).
+LABEL io.modelcontextprotocol.server.name="io.github.fastslack/kernl"
 
 WORKDIR /app
 

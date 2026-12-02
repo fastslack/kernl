@@ -1,0 +1,134 @@
+# Lists each Kernl release in the official MCP registry
+# (registry.modelcontextprotocol.io), which other MCP directories read from.
+#
+# The registry only lists servers it can install from a public package, so this
+# publishes the kernel's Docker image to ghcr.io/fastslack/kernl:<version> (and
+# :latest), then submits server.json pointing at it. The image carries the label
+# io.modelcontextprotocol.server.name, which the registry checks against
+# server.json's name to prove the image is ours.
+#
+# Triggered by the same tag push as release.yml, not by the release it creates:
+# a release made with the workflow's GITHUB_TOKEN does not start other workflows.
+#
+# workflow_dispatch publishes a version that already has a tag. The image is
+# always built from that tag, while server.json and this workflow come from the
+# branch the run was started on, so a release tagged before this file existed
+# can still be listed. The label is set here too, for the same reason.
+#
+# Auth: GitHub OIDC (id-token: write) for the registry, no secret to keep. The
+# name io.github.fastslack/* is granted to the fastslack account automatically.
+
+name: mcp-registry
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to publish (an existing tag, without the v)"
+        required: true
+
+permissions:
+  contents: read
+  packages: write
+  id-token: write
+
+env:
+  IMAGE: ghcr.io/fastslack/kernl
+  SERVER_NAME: io.github.fastslack/kernl
+  MCP_PUBLISHER_VERSION: "1.8.21"
+  # registry_1.8.21_checksums.txt, line for mcp-publisher_linux_amd64.tar.gz
+  MCP_PUBLISHER_SHA256: "ca2e5b24e8fc2718be4bb58ab086b39b7d60c79840c24b2057bc3f36d6ab2a59"
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Version
+        id: v
+        run: |
+          V="${{ inputs.version }}"
+          [ -n "$V" ] || V="${GITHUB_REF_NAME#v}"
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "publishing $V"
+
+      # server.json and this workflow, from the ref the run started on.
+      - uses: actions/checkout@v5
+
+      # The code that goes into the image, from the release tag.
+      - uses: actions/checkout@v5
+        with:
+          ref: v${{ steps.v.outputs.version }}
+          path: src
+
+      # The tag, the package and server.json must agree, or the registry would
+      # list an image tag that was never pushed.
+      - name: Tag matches package.json and server.json
+        run: |
+          V="${{ steps.v.outputs.version }}"
+          PKG="$(node -p "require('./src/services/kernel/package.json').version")"
+          SRV="$(node -p "require('./server.json').version")"
+          IMG="$(node -p "require('./server.json').packages[0].identifier")"
+          NAME="$(node -p "require('./server.json').name")"
+          echo "tag $V · package.json $PKG · server.json $SRV · image $IMG · name $NAME"
+          [ "$PKG" = "$V" ] && [ "$SRV" = "$V" ] && [ "$IMG" = "$IMAGE:$V" ] && [ "$NAME" = "$SERVER_NAME" ] || {
+            echo "::error::server.json must say version $V and identifier $IMAGE:$V (release.sh sets both)"
+            exit 1
+          }
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push the image
+        uses: docker/build-push-action@v6
+        with:
+          context: src
+          file: src/Dockerfile
+          push: true
+          labels: |
+            io.modelcontextprotocol.server.name=${{ env.SERVER_NAME }}
+            org.opencontainers.image.source=https://github.com/fastslack/kernl
+            org.opencontainers.image.version=${{ steps.v.outputs.version }}
+          tags: |
+            ${{ env.IMAGE }}:${{ steps.v.outputs.version }}
+            ${{ env.IMAGE }}:latest
+
+      - name: The pushed image carries the registry label
+        run: |
+          docker pull "$IMAGE:${{ steps.v.outputs.version }}"
+          L="$(docker inspect --format '{{ index .Config.Labels "io.modelcontextprotocol.server.name" }}' "$IMAGE:${{ steps.v.outputs.version }}")"
+          echo "label: $L"
+          [ "$L" = "$SERVER_NAME" ] || { echo "::error::image label is '$L'"; exit 1; }
+
+      # The registry reads the label from the image, so the package has to be
+      # public. A package's first push from a workflow can land private; then it
+      # is switched once at github.com/users/fastslack/packages/container/kernl/settings.
+      - name: The image is public
+        run: |
+          if docker logout ghcr.io && docker manifest inspect "$IMAGE:${{ steps.v.outputs.version }}" > /dev/null; then
+            echo "anonymous pull works"
+          else
+            echo "::error::ghcr.io/fastslack/kernl is private: make it public at https://github.com/users/fastslack/packages/container/kernl/settings and re-run this job"
+            exit 1
+          fi
+
+      - name: Install mcp-publisher
+        run: |
+          curl -fsSL -o mcp-publisher.tar.gz \
+            "https://github.com/modelcontextprotocol/registry/releases/download/v${MCP_PUBLISHER_VERSION}/mcp-publisher_linux_amd64.tar.gz"
+          echo "${MCP_PUBLISHER_SHA256}  mcp-publisher.tar.gz" | sha256sum -c -
+          tar -xzf mcp-publisher.tar.gz mcp-publisher
+          ./mcp-publisher --help > /dev/null
+
+      - name: Publish to the MCP registry
+        run: |
+          ./mcp-publisher validate
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish
