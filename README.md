@@ -76,6 +76,8 @@ curl -fsSL https://raw.githubusercontent.com/fastslack/kernl/stable/install.sh |
 Debian/Ubuntu, Fedora/RHEL and macOS. The same command installs *and* updates — it
 reads the newest release and picks the build for your machine. On Windows, take the
 `.msi` from [the latest release](https://github.com/fastslack/kernl/releases/latest).
+Coming from 0.5.2 on Windows, install 0.6.0 that way this once — the update button
+in 0.5.2 can't do it. Your data stays where it is.
 
 → Dashboard at **http://localhost:3086** · MCP endpoint at **http://localhost:3086/mcp**
 
@@ -110,18 +112,33 @@ add the host overlay — then name the same files on every later `compose` comma
 docker compose -f docker-compose.yml -f docker-compose.host.yml up -d
 ```
 
-**Already running 0.4.x in Docker?** Update with `scripts/kernl.sh update` (it pulls,
+**Already running Kernl in Docker?** Update with `scripts/kernl.sh update` (it pulls,
 builds while the old kernel keeps serving, and recreates with the offices drained).
-On its first start 0.5.0 moves your graph from Neo4j to the built-in one by itself:
-it keeps serving from Neo4j while it copies, checks the counts and switches over
-live. Leave Neo4j running until the log says `Graph upgrade: caught up with what
-reached Neo4j during the copy`; after that
-`scripts/kernl.sh stop neo4j` is safe and your data stays in its volume. The cinema
-catalogue stays out of the graph now, which makes the copy seconds instead of an
-hour on a large catalogue. To stay on Neo4j (for Graph Data Science), set
-`KERNL_KEEP_NEO4J=1` first. Details in the [changelog](./CHANGELOG.md).
+0.6.0 updates its database on first start; back up first, as always. Coming from
+0.4.x, that start also moves your graph from Neo4j to the built-in one, live —
+leave Neo4j running until the log says `Graph upgrade: caught up with what reached
+Neo4j during the copy`, or set `KERNL_KEEP_NEO4J=1` first to stay on Neo4j (for
+Graph Data Science). Details in the [changelog](./CHANGELOG.md).
 
 </details>
+
+## 🆕 New in 0.6.0
+
+- **Users, roles and reach.** Give someone their own token and a role, module by
+  module, deny by default — and hold them to some projects or offices. Kernl goes
+  from yours to your team's. Your token stays the super admin.
+- **A time machine for your AI's memory.** Scroll through thousands of moments,
+  jump between the important ones, and see every fact that was true at that point
+  and what changed since.
+- **Personal-data markers.** Turn on `PII_MARKERS` and emails, phones, cards,
+  IBANs and IPs reach the model as `[EMAIL_1]`, then come back filled in.
+- **Agents that finish properly.** A done check they can't argue with, long runs
+  that compact into a handoff instead of resending a growing history, and one
+  screen for everything they learned.
+- **A lighter 3D office** — a fifth of the draw calls, so it runs smoothly on a
+  laptop.
+
+Full list in the [changelog](./CHANGELOG.md#060---2026-12-01).
 
 ## Your AI is brilliant — and amnesiac.
 
