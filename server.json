@@ -1,0 +1,46 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.fastslack/kernl",
+  "title": "Kernl",
+  "description": "Self-hosted agent teams and one MCP endpoint for your tasks, mail, calendar, contacts and finance.",
+  "repository": {
+    "url": "https://github.com/fastslack/kernl",
+    "source": "github"
+  },
+  "websiteUrl": "https://lifekernl.com",
+  "version": "0.6.0",
+  "packages": [
+    {
+      "registryType": "oci",
+      "identifier": "ghcr.io/fastslack/kernl:0.6.0",
+      "transport": {
+        "type": "streamable-http",
+        "url": "http://localhost:3086/mcp",
+        "headers": [
+          {
+            "name": "Authorization",
+            "description": "The kernel's token, the same one set in KERNEL_AUTH_TOKEN.",
+            "value": "Bearer {token}",
+            "isRequired": true,
+            "isSecret": true,
+            "variables": {
+              "token": {
+                "description": "The value of KERNEL_AUTH_TOKEN.",
+                "isRequired": true,
+                "isSecret": true
+              }
+            }
+          }
+        ]
+      },
+      "environmentVariables": [
+        {
+          "name": "KERNEL_AUTH_TOKEN",
+          "description": "Bearer token every MCP and API call must carry. Pick a long random value (openssl rand -hex 32).",
+          "isRequired": true,
+          "isSecret": true
+        }
+      ]
+    }
+  ]
+}
