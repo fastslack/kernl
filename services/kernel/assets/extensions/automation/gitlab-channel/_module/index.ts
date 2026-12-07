@@ -38,6 +38,7 @@ export function createGitLabChannelModule() {
         token: String(a.token ?? ""),
         host: typeof a.host === "string" && a.host.trim() ? a.host.trim() : undefined,
       }),
+      rotateInput: (c, token, name) => ({ name, token, host: c.host || undefined }),
     }),
   });
 }

@@ -2,8 +2,9 @@
   /*
     The project's GitLab and GitHub accounts: one row per forge, always there. A row says which account the
     office and Growth use for this project's repos (or that there is none), and its actions work in place:
-    test it against the project's repos, change the token (a new connection replaces the old link), use an
-    account that already exists, or unlink it. A linked account is reserved: no other project uses it.
+    test it against the project's repos, renew its token in place (same connection: whatever points at it by
+    name keeps working), connect another account (a new connection replaces the old link), use an account that
+    already exists, or unlink it. A linked account is reserved: no other project uses it.
   */
   import { rpcPost } from '$lib/api.js';
   import LinkedText from '$lib/components/ui/LinkedText.svelte';
@@ -31,7 +32,7 @@
   ];
 
   let open = '';
-  let mode: 'new' | 'existing' = 'new';
+  let mode: 'rotate' | 'new' | 'existing' = 'new';
   let form = { name: '', host: '', token: '', existing: '' };
   let busy = '';
   let error = '';
@@ -42,7 +43,7 @@
   const labelOf = (opts: typeof options, id: 'gitlab' | 'github', ref: string) => opts[id].find((o) => o.ref === ref)?.label ?? 'Conexión que ya no existe';
   const others = (opts: typeof options, id: 'gitlab' | 'github', current?: string) => opts[id].filter((o) => o.ref !== current);
 
-  function edit(id: 'gitlab' | 'github', withMode: 'new' | 'existing' = 'new') {
+  function edit(id: 'gitlab' | 'github', withMode: 'rotate' | 'new' | 'existing' = 'new') {
     if (open === id && mode === withMode) { open = ''; return; }
     open = id; mode = withMode; error = ''; notice = '';
     form = { name: '', host: '', token: '', existing: others(options, id, linkedOf(FORGES.find((f) => f.id === id)!.kind, links)?.ref_id)[0]?.ref ?? '' };
@@ -56,6 +57,12 @@
   const test = (f: (typeof FORGES)[number], ref: string) => act(f.id, async () => {
     await rpcPost(`${f.id}.connections.check`, { id: ref, project_id: projectId });
   }, `La cuenta de ${f.label} llega a los repos de ${projectName}`);
+
+  /** Same connection, new token: Kernl tries it first and keeps the old one if it fails. */
+  const rotate = (f: (typeof FORGES)[number], ref: string) => act(f.id, async () => {
+    await rpcPost(`${f.id}.connections.rotate`, { id: ref, project_id: projectId, token: form.token.trim() });
+    open = '';
+  }, `Token de ${f.label} renovado: la cuenta sigue siendo la misma`);
 
   /** The new account goes in first; only then the old link leaves, so the project is never left without one by a failed token. */
   const save = (f: (typeof FORGES)[number]) => act(f.id, async () => {
@@ -95,7 +102,7 @@
             <span class="state ok" title={labelOf(options, f.id, l.ref_id)}>{labelOf(options, f.id, l.ref_id)}</span>
             <span class="acts">
               <button class="btn sm" disabled={busy === f.id} on:click={() => test(f, l.ref_id)}>Probar</button>
-              <button class="btn sm" disabled={busy === f.id} on:click={() => edit(f.id)}>Cambiar token</button>
+              <button class="btn sm" disabled={busy === f.id} on:click={() => edit(f.id, 'rotate')}>Cambiar token</button>
               <button class="btn sm" disabled={busy === f.id} aria-label="Desvincular la cuenta de {f.label}" on:click={() => remove(f, l.ref_id)}>Quitar</button>
             </span>
           {:else}
@@ -105,14 +112,20 @@
         </div>
         {#if open === f.id}
           {@const rest = others(options, f.id, l?.ref_id)}
-          {#if rest.length}
+          {#if l || rest.length}
             <div class="modes" role="radiogroup" aria-label="Cómo conectar {f.label}">
-              <label><input type="radio" bind:group={mode} value="new" /> Token nuevo</label>
-              <label><input type="radio" bind:group={mode} value="existing" /> Una cuenta que ya está en Kernl</label>
+              {#if l}<label><input type="radio" bind:group={mode} value="rotate" /> Renovar el token de esta cuenta</label>{/if}
+              <label><input type="radio" bind:group={mode} value="new" /> {l ? 'Otra cuenta' : 'Token nuevo'}</label>
+              {#if rest.length}<label><input type="radio" bind:group={mode} value="existing" /> Una cuenta que ya está en Kernl</label>{/if}
             </div>
           {/if}
-          <form class="fields" on:submit|preventDefault={() => save(f)}>
-            {#if mode === 'existing' && rest.length}
+          <form class="fields" on:submit|preventDefault={() => (mode === 'rotate' && l ? rotate(f, l.ref_id) : save(f))}>
+            {#if mode === 'rotate' && l}
+              <div class="field wide">
+                <label for="forge-{f.id}-rotate">Token nuevo para {labelOf(options, f.id, l.ref_id)} <a class="tok" href={f.tokenUrl} target="_blank" rel="noopener noreferrer">{f.tokenText} ↗</a></label>
+                <input id="forge-{f.id}-rotate" type="password" autocomplete="off" bind:value={form.token} placeholder={f.tokenHint} />
+              </div>
+            {:else if mode === 'existing' && rest.length}
               <div class="field wide">
                 <label for="forge-{f.id}-existing">Cuenta</label>
                 <select id="forge-{f.id}-existing" bind:value={form.existing}>
@@ -136,13 +149,17 @@
               {/if}
             {/if}
             <div class="submit">
-              <button class="btn primary" disabled={busy === f.id || (mode === 'new' || !rest.length ? !form.token.trim() : !form.existing)}>
-                {busy === f.id ? 'Probando…' : l ? 'Probar y reemplazar' : 'Probar y vincular'}
+              <button class="btn primary" disabled={busy === f.id || (mode === 'existing' && rest.length ? !form.existing : !form.token.trim())}>
+                {busy === f.id ? 'Probando…' : mode === 'rotate' && l ? 'Probar y cambiar el token' : l ? 'Probar y reemplazar' : 'Probar y vincular'}
               </button>
               <button type="button" class="btn" on:click={() => (open = '')}>Cancelar</button>
             </div>
           </form>
-          <p class="help">Kernl prueba que la cuenta llegue a los repos de {projectName} antes de vincularla, y guarda el token cifrado.{#if l}{' '}La cuenta anterior se desvincula recién cuando la nueva funciona.{/if}</p>
+          {#if mode === 'rotate' && l}
+            <p class="help">Kernl prueba que el token nuevo llegue a los repos de {projectName} y recién ahí reemplaza al anterior, cifrado. La cuenta conserva su nombre: las oficinas que la usan siguen andando sin tocar nada.</p>
+          {:else}
+            <p class="help">Kernl prueba que la cuenta llegue a los repos de {projectName} antes de vincularla, y guarda el token cifrado.{#if l}{' '}La cuenta anterior se desvincula recién cuando la nueva funciona.{/if}</p>
+          {/if}
         {/if}
       </li>
     {/each}

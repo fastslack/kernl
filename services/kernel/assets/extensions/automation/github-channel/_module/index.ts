@@ -43,6 +43,10 @@ export function createGitHubChannelModule() {
         installation_id: typeof a.installation_id === "string" ? a.installation_id : undefined,
         private_key_pem: typeof a.private_key_pem === "string" ? a.private_key_pem : undefined,
       }),
+      rotateInput: (c, token, name) => {
+        if (c.app_id) throw new Error("Esta cuenta de GitHub es una App, no tiene token para cambiar: conectá otra cuenta con «Otra cuenta».");
+        return { name, token };
+      },
     }),
   });
 }
