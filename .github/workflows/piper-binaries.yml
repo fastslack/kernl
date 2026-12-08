@@ -102,6 +102,11 @@ jobs:
         with:
           files: dist/*.tar.gz
           tag_name: ${{ github.ref_name }}
+          # A build input for the voice module, not a Kernl release. Left to
+          # the default, GitHub marks it "latest": piper-v2023.11.14-2-1 did
+          # on 2026-11-29, and anything still asking for /releases/latest
+          # (the in-app update check among them) found no Kernl build.
+          make_latest: "false"
           body: |
             Native arm64 build of rhasspy/piper 2023.11.14-2 for Apple Silicon
             Macs (upstream's macOS aarch64 asset is x86_64). Built by
