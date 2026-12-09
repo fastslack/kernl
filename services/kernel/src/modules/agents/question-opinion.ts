@@ -270,10 +270,11 @@ function extractJson(text: string): unknown {
 
 /**
  * Where a GitLab token is made, with the name and scope already filled in.
- * The investigator only reads, so `read_api` is enough for what failed.
+ * `api`, not `read_api`: the same connection lets triage and the office
+ * comment and close, and a read-only token would quietly break those.
  */
 export const GITLAB_TOKEN_URL =
-  "https://gitlab.com/-/user_settings/personal_access_tokens?name=kernl&scopes=read_api";
+  "https://gitlab.com/-/user_settings/personal_access_tokens?name=kernl&scopes=api";
 
 /**
  * An item the operator has to act on, with no link, gets one when we know the
