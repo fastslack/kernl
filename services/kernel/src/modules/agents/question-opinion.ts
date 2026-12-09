@@ -115,7 +115,10 @@ Tu mensaje final es SOLO este JSON, sin texto antes ni después:
 - matches_option: el número de opción empezando en 1, o null si ninguna sirve.
 - evidence: cada cosa que leíste o verificaste (issue, MR, archivo:línea, comando git con su resultado).
 - unverified: lo que afirmás sin haberlo podido verificar.
-- needs_human: lo que solo el operador puede hacer, separado del resto.
+- needs_human: lo que solo el operador puede hacer, separado del resto. Cada ítem dice qué hacer, en
+  una frase qué destraba o por qué hace falta, y termina con el link completo (https://…) donde se hace
+  o donde se entiende: la página exacta del token, del issue, del MR o del servidor, no la portada. Si
+  no hay una página que sirva, el comando listo para pegar.
 - also_answers: [] si ninguna otra se resuelve con lo mismo. option = el número de opción DE ESA pregunta
   empezando en 1, o null si ninguna sirve (entonces answer va como texto libre); why = qué evidencia la
   cubre.`,
@@ -165,7 +168,10 @@ Your final message is ONLY this JSON, with no text before or after:
 - matches_option: the 1-based option number, or null when none fits.
 - evidence: each thing you read or checked (issue, MR, file:line, git command and what it showed).
 - unverified: what you state without having been able to check it.
-- needs_human: what only the operator can do, kept apart.
+- needs_human: what only the operator can do, kept apart. Each item says what to do, in one sentence
+  what it unblocks or why it is needed, and ends with the full link (https://…) where it is done or
+  explained: the exact page of the token, issue, MR or server, not the home page. When no page fits,
+  the command ready to paste.
 - also_answers: [] when no other question is settled by the same. option = THAT question's 1-based option
   number, or null when none fits (answer then goes as free text); why = what evidence covers it.`,
 };
@@ -263,6 +269,25 @@ function extractJson(text: string): unknown {
 }
 
 /**
+ * Where a GitLab token is made, with the name and scope already filled in.
+ * The investigator only reads, so `read_api` is enough for what failed.
+ */
+export const GITLAB_TOKEN_URL =
+  "https://gitlab.com/-/user_settings/personal_access_tokens?name=kernl&scopes=read_api";
+
+/**
+ * An item the operator has to act on, with no link, gets one when we know the
+ * page. "Renew the GitLab token" with nothing to click means hunting through
+ * GitLab's settings for the right screen. Items that already carry a link keep
+ * theirs: the investigator read the case, we only pattern-match the text.
+ */
+export function withHelpLink(item: string): string {
+  if (/https?:\/\//i.test(item)) return item;
+  if (/gitlab/i.test(item) && /\btoken\b|401|invalid_token/i.test(item)) return `${item} → ${GITLAB_TOKEN_URL}`;
+  return item;
+}
+
+/**
  * Read the investigator's final message. The old shape ({answer, reasoning,
  * matches_option}) is still accepted, with the new lists empty. null when
  * there is no answer in it.
@@ -286,7 +311,7 @@ export function parseOpinion(
     extends_option: matches !== null && raw.extends_option === true,
     evidence: strList(raw.evidence),
     unverified: strList(raw.unverified),
-    needs_human: strList(raw.needs_human),
+    needs_human: strList(raw.needs_human).map(withHelpLink),
     also_answers: alsoAnswers(raw.also_answers, others),
   };
 }

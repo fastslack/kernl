@@ -7,6 +7,7 @@
 -->
 <script lang="ts">
   import { t } from '$lib/i18n/index.js';
+  import { parseDescription } from '$lib/settings-links';
   import { fmtRelTime } from '$lib/display-format.js';
   import { firstUrlIn, urlForOption } from '$lib/agent-helpers.js';
   import { onDestroy } from 'svelte';
@@ -290,7 +291,7 @@
         {#if opinion.needs_human?.length}
           <div class="bq-op-human">
             <span class="bq-op-label">{$t('office.chief.q_opinion_needs_human')}</span>
-            <ul>{#each opinion.needs_human as h (h)}<li>{h}</li>{/each}</ul>
+            <ul>{#each opinion.needs_human as h (h)}<li>{#each parseDescription(h) as tk}{#if tk.kind === 'link'}<a href={tk.href} target="_blank" rel="noopener noreferrer">{tk.text}</a>{:else}{tk.text}{/if}{/each}</li>{/each}</ul>
           </div>
         {/if}
         {#if also.length}
@@ -463,6 +464,7 @@
   .bq-op-label{ display:block; font:800 9.5px var(--font-body); text-transform:uppercase; letter-spacing:.06em; color:#c4b5fd; margin:6px 0 2px; }
   .bq-op-human{ margin-top:6px; padding:5px 8px; border-left:2px solid #e8b04b; background:rgba(232,176,75,.08); border-radius:6px; }
   .bq-op-human .bq-op-label{ color:#e8b04b; margin-top:0; }
+  .bq-op-human a{ color:#f2c879; text-decoration:underline; word-break:break-all; }
   .bq-op-human ul, .bq-op-evidence ul{ margin:0; padding-left:16px; font:500 10.5px/1.45 var(--font-body); color:#cbc5e6; }
   .bq-op-evidence{ margin-top:6px; }
   .bq-op-evidence summary{ cursor:pointer; font:600 10.5px var(--font-body); color:#a9a3c9; }
