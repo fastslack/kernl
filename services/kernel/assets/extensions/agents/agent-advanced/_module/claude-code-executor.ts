@@ -69,6 +69,7 @@ import {
   routeAroundClaudeLimit,
   getClaudeModelLimit,
   pickClaudeRoute,
+  isClaudeAccountDown,
   primaryClaudeAccountId,
   listClaudeAccounts,
   claudeAccountDir,
@@ -81,7 +82,7 @@ import {
 } from "@kernl/extension-sdk";
 import { createNativeCodingTools, nativeFallbackBindSource } from "./native-coding-tools.js";
 import { failureNote } from "./failure-note.js";
-import { RESUME_PROMPT, findTranscript, handOverTranscript, removeTranscript, transcriptRunsRoot } from "./claude-resume.js";
+import { RESUME_PROMPT, SESSION_RESUME_PROMPT, findTranscript, handOverTranscript, removeTranscript, transcriptRunsRoot } from "./claude-resume.js";
 import type { Agent, AgentRun, AgentFlow } from "../../../../../src/modules/agents/types.js";
 import type { AgentService } from "../../../../../src/modules/agents/service.js";
 import { seedOfficeHome, officeHomeGuidance } from "../../../../../src/modules/agents/office-home.js";
@@ -1364,6 +1365,10 @@ export class ClaudeCodeExecutor {
       // pass it continues; set at most once per run.
       let resumedSession: string | null = null;
       let resumeHit: NonNullable<ClaudeLimitObserver["hit"]> | null = null;
+      // Instead of a limit, the cut a resumed pass continues can be a session
+      // that died mid-run: the run's error should the resume get nowhere.
+      let resumeDeadSession: string | null = null;
+      const resuming = () => resumeHit !== null || resumeDeadSession !== null;
       // The account dir the cut pass left its transcript in (outside a sandbox):
       // a resume that has to move on again hands it over from there.
       let transcriptSourceDir: string | undefined;
@@ -1397,6 +1402,15 @@ export class ClaudeCodeExecutor {
         }, { silent: true });
         if (params.allowProviderFallback && !produced && !abortController.signal.aborted) throw limitError;
       };
+      // The error a run ends with when its account's session died after it
+      // did work and no other account could continue it.
+      const deadSessionError = (accountId: string, message: string) =>
+        `Claude Code session of account "${claudeAccountName(accountId)}" died during the run and no other account could continue it: ${message.slice(0, 600)} — reconnect that account in Settings → AI.`;
+      // Ends the run like the cut a resumed pass replaced.
+      const endAsCut = () => {
+        if (resumeHit) cutWithLimit(resumeHit, true);
+        else if (resumeDeadSession) errorMsg = resumeDeadSession;
+      };
       const noteAccountDown = (accountId: string, message: string) => {
         const dead = claudeAccountName(accountId);
         rememberClaudeAccountDown(accountId);
@@ -1415,10 +1429,12 @@ export class ClaudeCodeExecutor {
         options.model = llmModel;
         if (useOAuth) applyChildAuth(route.accountId);
         // Stopped between the hand-over and the resumed call: end as the cut would have.
-        if (resumeHit && abortController.signal.aborted) {
-          cutWithLimit(resumeHit, true);
+        if (resuming() && abortController.signal.aborted) {
+          endAsCut();
           break;
         }
+        // Only this pass's diagnostics may explain how it ends.
+        stderrLines.length = 0;
         const limit = new ClaudeLimitObserver();
         // A resumed pass carries the work of the pass it continues: it is
         // never started over. `resumeOutput` tells whether it did any of its own.
@@ -1428,18 +1444,26 @@ export class ClaudeCodeExecutor {
         // A resumed pass that fails before doing anything new ends like the
         // cut it replaced, not with its own error.
         let resumeFailure: { message: string; access: boolean } | null = null;
-        const q = query({ prompt: resumedSession ? RESUME_PROMPT : goal, options });
+        const q = query({
+          prompt: resumedSession ? (resumeHit ? RESUME_PROMPT : SESSION_RESUME_PROMPT) : goal,
+          options,
+        });
         // Shown in the LIVE pill for as long as this pass runs, whatever ends it.
         // beginLlmCall rather than trackLlmCall: a kernel llm() call made while
         // the pass runs is a call of its own and must still show.
         const endInFlight = beginLlmCall({ slug: "claude-code", model: llmModel, caller: `agent:${agent.name}` });
-        // A backup account whose session is dead (its credentials file is there,
-        // so it read as connected) must not end a run the primary would have
-        // ended differently: the run moves on and the account sits out a while.
-        // The primary keeps today's handling.
+        // An account whose session is dead (its credentials file is there, so it
+        // read as connected; or a refresh elsewhere revoked it mid-run) must
+        // not end a run another account can take: the run moves on — starting
+        // over when nothing was done yet, resuming its conversation otherwise —
+        // and the account sits out a while. The primary too: with a single
+        // account there is nowhere to go and today's handling stays.
         const canLeaveDeadAccount = () =>
-          useOAuth && route.accountId !== primaryAccount && !produced && !abortController.signal.aborted;
+          useOAuth && listClaudeAccounts().length > 1 && !abortController.signal.aborted;
         let deadSession: { message: string; thrown?: unknown } | null = null;
+        // A dead session the CLI reported only as an error result's text,
+        // with no throw and no error subtype (`errorMsg` stays empty then).
+        let resultAuthError = "";
 
         try {
           // Never waits on the query forever: agents.stop ends the loop even
@@ -1467,7 +1491,11 @@ export class ClaudeCodeExecutor {
             }
             // Before the limit check: the result that reports the limit still
             // carries what the pass spent, and a resumed run adds to it.
-            if (msg.type === "result") usage = addSdkUsage(usage, sdkResultUsage(msg, llmModel));
+            if (msg.type === "result") {
+              usage = addSdkUsage(usage, sdkResultUsage(msg, llmModel));
+              const said = (msg as { is_error?: boolean; result?: unknown }).is_error ? (msg as { result?: unknown }).result : null;
+              if (typeof said === "string" && isClaudeAccessError(said)) resultAuthError = said;
+            }
             if (limit.observe(msg)) continue;
             // The CLI words a dead session as an assistant message too; that is not work done.
             if (msg.type === "assistant" && !isClaudeAccessError(JSON.stringify(msg.message?.content ?? ""))) {
@@ -1520,9 +1548,12 @@ export class ClaudeCodeExecutor {
               caller: `agent:${agent.name}`,
               startedAt: llmStartedAt,
             }, { silent: true });
-            if (resumeHit && !resumeOutput) resumeFailure = { message, access: kind === "auth" };
+            if (resuming() && !resumeOutput) resumeFailure = { message, access: kind === "auth" };
             else if (kind === "auth" && canLeaveDeadAccount()) deadSession = { message, thrown: err };
-            else {
+            else if (kind === "auth" && produced && useOAuth && !abortController.signal.aborted) {
+              // Work was done and there is no other account: say whose session to reconnect.
+              throw new Error(deadSessionError(route.accountId, message));
+            } else {
               // No model of the subscription can run: only another provider can.
               if (kind === "auth" && params.allowProviderFallback && !produced && !abortController.signal.aborted) {
                 throw new ClaudeAccessError(message, llmModel);
@@ -1536,14 +1567,14 @@ export class ClaudeCodeExecutor {
         // A resumed pass that ended without any output is a failed resume even
         // when it reported no error: finishing "completed" would hide that the
         // work stopped at A's limit.
-        if (!resumeFailure && resumeHit && !resumeOutput && !limit.hit && !abortController.signal.aborted) {
+        if (!resumeFailure && resuming() && !resumeOutput && !limit.hit && !abortController.signal.aborted) {
           // A signed-out CLI can say so only as its result text ("Not logged in").
           const said = errorMsg || (isClaudeAccessError(finalText) ? finalText : "");
           resumeFailure = said
             ? { message: said, access: isClaudeAccessError(said) }
             : { message: "the resumed conversation produced no output", access: false };
         }
-        if (resumeFailure && resumeHit && resumedSession) {
+        if (resumeFailure && resuming() && resumedSession) {
           log.warn(`ClaudeCodeExecutor: agent "${agent.name}" — resumed conversation failed on ${claudeAccountName(route.accountId)} before doing anything: ${resumeFailure.message.slice(0, 200)}`);
           finalText = "";
           if (resumeFailure.access) {
@@ -1553,6 +1584,7 @@ export class ClaudeCodeExecutor {
             // dead account sits out, so this ends once no route is left.
             const next = pickClaudeRoute(requestedModel);
             if (next && next.model === llmModel && next.accountId !== route.accountId
+              && !isClaudeAccountDown(next.accountId)
               && !abortController.signal.aborted
               && transcriptReadyFor(next.accountId, resumedSession, transcriptSourceDir)
               && await moveTo(next, { text: "could not use its session", reason: resumeFailure.message, raw: { error: "session" }, resumed: true })) {
@@ -1561,21 +1593,57 @@ export class ClaudeCodeExecutor {
               continue;
             }
           }
-          cutWithLimit(resumeHit, true);
+          endAsCut();
           break;
         }
-        if (!deadSession && !limit.hit && errorMsg && isClaudeAccessError(errorMsg) && canLeaveDeadAccount()) {
-          deadSession = { message: errorMsg };
+        const passAuthError = errorMsg && isClaudeAccessError(errorMsg) ? errorMsg : resultAuthError;
+        if (!deadSession && !limit.hit && passAuthError && canLeaveDeadAccount()) {
+          deadSession = { message: passAuthError };
         }
         if (deadSession) {
           noteAccountDown(route.accountId, deadSession.message);
           const next = pickClaudeRoute(requestedModel);
-          if (next && next.accountId !== route.accountId
-            && await moveTo(next, { text: "could not use its session", reason: deadSession.message, raw: { error: "session" } })) {
-            // The failed pass's text is not the run's answer.
-            errorMsg = "";
-            finalText = "";
-            continue;
+          // An account set aside (this one, or one that died earlier in the
+          // run) is only offered back when every account is: no route then.
+          const usable = next && next.accountId !== route.accountId && !isClaudeAccountDown(next.accountId) ? next : null;
+          if (!produced) {
+            if (usable && await moveTo(usable, { text: "could not use its session", reason: deadSession.message, raw: { error: "session" } })) {
+              // The failed pass's text is not the run's answer.
+              errorMsg = "";
+              finalText = "";
+              continue;
+            }
+          } else {
+            // The pass did work: it is never started over, only continued in
+            // its own conversation on another account with the same model —
+            // what a usage limit hit mid-run does.
+            const deadMessage = deadSessionError(route.accountId, deadSession.message);
+            if (usable && usable.model === llmModel && resumable && passSession) {
+              if (transcriptReadyFor(usable.accountId, passSession, childEnv.CLAUDE_CONFIG_DIR)) {
+                const fromDir = childEnv.CLAUDE_CONFIG_DIR;
+                if (await moveTo(usable, { text: "lost its session", reason: deadSession.message, raw: { error: "session" }, resumed: true })) {
+                  transcriptSourceDir = fromDir;
+                  resumedSession = passSession;
+                  options.resume = passSession;
+                  // Should the resume get nowhere, the run ends with this
+                  // session's death, not with an older limit.
+                  resumeHit = null;
+                  resumeDeadSession = deadMessage;
+                  // The dead pass's text is neither the run's error nor its answer.
+                  errorMsg = "";
+                  if (isClaudeAccessError(finalText)) finalText = "";
+                  continue;
+                }
+              } else {
+                log.warn(`ClaudeCodeExecutor: agent "${agent.name}" — transcript of session ${passSession} could not be handed over; the run cannot resume on another account`);
+              }
+            }
+            // Nowhere to continue: the work stops here, and the operator is
+            // told which account to reconnect.
+            if (isClaudeAccessError(finalText)) finalText = "";
+            if (deadSession.thrown !== undefined) throw new Error(deadMessage);
+            errorMsg = deadMessage;
+            break;
           }
           // Nowhere else to go: end exactly as a dead session always has.
           if (deadSession.thrown !== undefined) {
@@ -1584,6 +1652,13 @@ export class ClaudeCodeExecutor {
             }
             throw deadSession.thrown;
           }
+        }
+        // A dead session after work on the only account, reported through the result.
+        if (!limit.hit && passAuthError && produced && useOAuth
+          && !abortController.signal.aborted) {
+          if (isClaudeAccessError(finalText)) finalText = "";
+          errorMsg = deadSessionError(route.accountId, passAuthError);
+          break;
         }
         // Same dead session, reported through the result instead of a throw.
         if (!limit.hit && errorMsg && isClaudeAccessError(errorMsg)
@@ -1777,8 +1852,13 @@ export class ClaudeCodeExecutor {
       // we run ONE diagnostic probe reproducing the same config and
       // capturing its raw stderr. That surfaces messages like
       // "Credit balance is too low" que el SDK come.
-      let extra = stderrLines.length > 0 ? stderrLines.slice(-10).join("\n") : "";
-      if (!extra) {
+      // An error the CLI reported itself (its error result, a dead session)
+      // already names the cause: nothing is appended to it. The probe in
+      // particular is a fresh `claude -p ping` that, once the session works
+      // again, answers "Pong…", which then read as part of this run's error.
+      const reportedByCli = /returned an error result/i.test(baseMsg) || isClaudeAccessError(baseMsg);
+      let extra = !reportedByCli && stderrLines.length > 0 ? stderrLines.slice(-10).join("\n") : "";
+      if (!extra && !reportedByCli) {
         extra = this.probeClaudeError(claudeBinResolved, useOAuthResolved, apiKeyResolved, cwdResolved, childEnvResolved);
       }
       // Si el subprocess murió mudo (caso típico: auth/billing/sandbox issues
