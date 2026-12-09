@@ -61,7 +61,12 @@
   let handing = false;
   let handFlow = '';
   let handNote = '';
+  let handProject = '';
   let timer: ReturnType<typeof setInterval> | undefined;
+  // The detail starts at its top with each item: its header is sticky, so a kept scroll hid the notice under it.
+  let detailEl: HTMLElement | undefined;
+  let shownKey = '';
+  $: if (detailEl && (selected?.key ?? '') !== shownKey) { shownKey = selected?.key ?? ''; detailEl.scrollTop = 0; }
 
   async function call(path: string, init: RequestInit = {}): Promise<any> { // eslint-disable-line @typescript-eslint/no-explicit-any
     const r = await apiFetchRaw(path, { ...init, headers: { 'Content-Type': 'application/json', ...(init.headers ?? {}) } });
@@ -236,25 +241,27 @@
   };
 
   // ── Tasks and reminders ───────────────────────────────
-  $: officeChoices = { own: [] as Array<{ id: string; name: string }>, rest: flows };
-  function openHandoff() { handing = true; handNote = ''; if (!handFlow || !flows.some((f) => f.id === handFlow)) handFlow = flows[0]?.id ?? ''; }
+  function openHandoff() { handing = true; handNote = ''; handProject = ''; }
   const handoffTask = () => {
     const i = selected;
     if (!i || i.kind !== 'task' || !handFlow) return;
     const office = flowName(handFlow) || 'la oficina';
+    const forProject = projectName(handProject);
     const t = i.raw;
     return act(async () => {
       const body = [
         'El operador te pasa este pendiente para que lo resuelvas.',
         ...(handNote.trim() ? ['', `Nota del operador: ${handNote.trim()}`] : []),
+        ...(forProject ? ['', `Es para el proyecto ${forProject}.`] : []),
         '', `## ${t.title}`, '', t.description || '(sin descripción)',
         ...(t.due_date ? ['', `Vence: ${fmt(t.due_date)}`] : []),
       ].join('\n');
-      await call(`/api/agents/flows/${handFlow}/handoff`, { method: 'POST', body: JSON.stringify({ subject: `Pendiente: ${t.title}`, body }) });
+      await call(`/api/agents/flows/${handFlow}/handoff`, { method: 'POST', body: JSON.stringify({ subject: `Pendiente: ${t.title}`, body, ...(handProject ? { project_id: handProject } : {}) }) });
       await updateTaskStatus(t.id, 'in_progress');
-      await updateTaskField(t.id, 'description', `${t.description ? `${t.description}\n\n` : ''}Pasado a ${office}${handNote.trim() ? `: ${handNote.trim()}` : ''}.`);
+      const where = forProject ? `${office} (proyecto ${forProject})` : office;
+      await updateTaskField(t.id, 'description', `${t.description ? `${t.description}\n\n` : ''}Pasado a ${where}${handNote.trim() ? `: ${handNote.trim()}` : ''}.`);
       handing = false;
-    }, `Pasado a ${office}: su líder lo tiene en el inbox`);
+    }, `Pasado a ${forProject ? `${office} (proyecto ${forProject})` : office}: su líder lo tiene en su inbox`);
   };
   const taskDone = (i: InboxItem) => act(async () => { await updateTaskStatus(i.id, 'done'); }, 'Hecho');
   const taskDrop = async (i: InboxItem) => {
@@ -264,8 +271,8 @@
   const seen = (i: InboxItem) => act(async () => { await dismissReminder(i.id); }, 'Visto');
   const snooze = (i: InboxItem) => act(async () => { await snoozeReminder(i.id, 30); }, 'Te lo recuerdo en 30 minutos');
 
-  function setKind(k: Kind | '') { kind = kind === k ? '' : k; if (k && view !== 'open' && k !== 'approve') view = 'open'; clearPicks(); }
-  function setView(v: View) { view = v; if (v !== 'open') kind = ''; clearPicks(); }
+  function setKind(k: Kind | '') { notice = ''; kind = kind === k ? '' : k; if (k && view !== 'open' && k !== 'approve') view = 'open'; clearPicks(); }
+  function setView(v: View) { notice = ''; view = v; if (v !== 'open') kind = ''; clearPicks(); }
 
   function onKey(e: KeyboardEvent) {
     const t = e.target as HTMLElement;
@@ -396,7 +403,7 @@
                 <small class="line">→ {r.line}</small>
                 <small class="meta">
                   {#if r.k !== 'approve'}<span class="kind">{KINDS.find((x) => x.id === r.k)?.label}</span>{/if}
-                  <span class="who">{r.who}</span>
+                  {#if r.k === 'approve' || r.k === 'failed' || r.k === 'answer'}<span class="who">{r.who}</span>{/if}
                   {#each r.meta as m}<span>{m}</span>{/each}
                   {#if r.lock}<span class="lock" title="Confidencial" aria-label="Confidencial"><svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg></span>{/if}
                 </small>
@@ -407,7 +414,7 @@
       </ul>
     </section>
 
-    <section class="detail" aria-label="Detalle">
+    <section class="detail" aria-label="Detalle" bind:this={detailEl}>
       {#if notice}<p class="banner ok note" aria-live="polite">✓ {notice}</p>{/if}
       {#if selected}
         {@const i = selected}
@@ -423,18 +430,18 @@
             <div class="ol-mhead">
               <span class="ol-mark lg" aria-hidden="true">{row?.mark}</span>
               <div class="ol-ttl">
-                <p class="ol-eyebrow">{KINDS.find((x) => x.id === kindOf(i))?.label} · {row?.who}{#if row?.meta.length} · {row.meta.join(' · ')}{/if}</p>
+                <p class="ol-eyebrow">{KINDS.find((x) => x.id === kindOf(i))?.label}{#if i.kind === 'answer'} · {row?.who}{/if}{#if row?.meta.length} · {row.meta.join(' · ')}{/if}</p>
                 <h2 class="otitle">{i.title}</h2>
               </div>
             </div>
             <p class="ointent"><b>{i.kind === 'answer' ? 'Para seguir' : i.kind === 'task' ? 'Cuándo' : 'Aviso'}</b> {row?.line}</p>
             {#if i.kind === 'task'}
               {#if handing}
-                <HandoffForm own={officeChoices.own} rest={officeChoices.rest} bind:flow={handFlow} bind:note={handNote} {busy} onSubmit={handoffTask} onCancel={() => (handing = false)} />
+                <HandoffForm {projects} {flows} allowNone bind:project={handProject} bind:flow={handFlow} bind:note={handNote} {busy} onSubmit={handoffTask} onCancel={() => (handing = false)} />
               {:else}
                 <div class="acts">
                   <button class="ol-btn danger sm" disabled={busy} on:click={() => taskDrop(i)}>Descartar</button>
-                  <button class="ol-btn ghost sm" on:click={openHandoff}>Pasar a una oficina</button>
+                  <button class="ol-btn ghost sm" on:click={openHandoff}>Pasar a una oficina o proyecto</button>
                   <span class="spacer"></span>
                   <button class="ol-btn go" disabled={busy} on:click={() => taskDone(i)}>Hecho</button>
                 </div>

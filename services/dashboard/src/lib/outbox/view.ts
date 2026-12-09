@@ -8,7 +8,7 @@ export interface OutboxItem {
   sent_ref: string; error: string; created_at: string; sent_at?: string | null;
   preview: { title: string; body: string; meta?: Record<string, string>;
     /** A decision on the draft before approving it (where a request goes): written to payload[field]. */
-    choice?: { field: string; label: string; value: string; options: Array<{ value: string; label: string; hint?: string }> } };
+    choice?: { field: string; label: string; value: string; options: Array<{ value: string; label: string; hint?: string; ready?: boolean }> } };
 }
 export interface OutboxProject { id: string; slug: string; name: string; offices?: Array<{ flow_id: string; name: string; active?: number | boolean }> }
 

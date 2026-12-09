@@ -1,9 +1,11 @@
 <script lang="ts">
   /*
-    One draft of the outbox, whole: who asks, what, and what approving it does, with every decision at hand (approve,
-    schedule, reject with a reason the agent learns, hand to an office, a test copy to yourself) over the draft as it
-    would go out (rendered text, editable, or the designed mail). The Bandeja mounts it keyed by the draft, so its
-    state starts over with each one. Keys while it shows a draft: A approve (twice: it sends) · P schedule · R reject.
+    One draft of the outbox, whole: who asks, what, and where it goes. Where it goes is one choice, shown as cards: the
+    channel's own destinations (an issue, an office, by hand — the draft's `choice`) or its plain send, and «another
+    office or project» (the hand-off, to any office for any project). The main button does what the chosen card says;
+    reject, schedule and a test copy sit beside it. Below, the draft as it would go out (rendered, editable, or the
+    designed mail). The Bandeja mounts it keyed by the draft, so its state starts over with each one.
+    Keys: A does the main action (twice: it is final) · P schedule · R reject · 1–9 pick a card · O another office.
   */
   import { createEventDispatcher, onDestroy } from 'svelte';
   import { apiFetchRaw, readApiError } from '$lib/api.js';
@@ -12,6 +14,7 @@
   import HandoffForm from './HandoffForm.svelte';
   import { isTemplated, isRehearsal, editedPayload, previewDoc } from './review.js';
   import { glance, hasOwnText, bodyOf, ago, fmtDate, initials, INTENT_LABEL, CHANNEL_HUE, type OutboxItem, type OutboxProject } from './view.js';
+  import { destinationsOf, defaultDest, primaryLabel, isConfidential, type Dest } from './destinations.js';
 
   export let item: OutboxItem;
   export let projects: OutboxProject[] = [];
@@ -34,9 +37,9 @@
   let view: 'design' | 'phone' | 'text' = 'design';
   let rejecting = false;
   let rejectNote = '';
-  let handing = false;
   let handFlow = '';
   let handNote = '';
+  let handProject = item.project_id ?? '';
   let flows: Array<{ id: string; name: string }> = [];
   let scheduling = false;
   let scheduleAt = '';
@@ -51,6 +54,24 @@
 
   $: g = glance(item, agentName);
   $: projectName = projects.find((p) => p.id === item.project_id)?.name ?? 'Proyecto';
+  $: actionable = item.status === 'draft' || item.status === 'failed';
+  $: dests = destinationsOf(item, g.intent, g.ch.kind);
+  // The chosen card: the draft's own choice until the operator picks another one.
+  let destId = '';
+  $: if (!dests.some((d) => d.id === destId)) destId = defaultDest(dests, item);
+  $: dest = dests.find((d) => d.id === destId);
+  $: handing = dest?.kind === 'handoff';
+  $: handOffice = flows.find((f) => f.id === handFlow)?.name ?? '';
+  $: handProjectName = projects.find((p) => p.id === handProject)?.name ?? '';
+  $: secret = isConfidential(item.payload);
+  /** What the main button does now, in one line («Al aprobar …»). */
+  $: outcome = handing
+    ? (handOffice ? `Le llega a ${handOffice}${handProjectName ? ` para ${handProjectName}` : ''} con tu nota; sale de la Bandeja como «Pasado a ${handOffice}».` : 'Elegí el proyecto y la oficina.')
+    : dest?.kind === 'option' ? (dest.hint ? `${dest.label}: ${dest.hint}` : dest.label)
+    : g.intent;
+  $: outcomeLabel = handing ? 'Al pasarlo' : (INTENT_LABEL[item.status] ?? 'Al aprobar');
+  $: mainLabel = primaryLabel(dest, g.ch.kind, handOffice);
+  $: mainBlocked = !dest || !dest.ready || (handing && !handFlow) || (dest.kind !== 'handoff' && isRehearsal(item) && item.status === 'draft');
 
   async function call(path: string, init: RequestInit = {}): Promise<any> { // eslint-disable-line @typescript-eslint/no-explicit-any
     const r = await apiFetchRaw(path, { ...init, headers: { 'Content-Type': 'application/json', ...(init.headers ?? {}) } });
@@ -67,7 +88,7 @@
     dirty = false;
   }
 
-  // The draft's own decision (choice): saved at once, so the preview shows what approving will do.
+  // The draft's own decision (choice): saved at once, so what approving does is what the server will do.
   const choose = (field: string, value: string) => act(async () => {
     const base = dirty ? editedPayload(item.payload, textKey(item), text) : item.payload;
     await call(`/api/outbox/${item.id}`, { method: 'PUT', body: JSON.stringify({ payload: { ...base, [field]: value } }) });
@@ -83,7 +104,8 @@
       dispatch('changed');
       throw new Error(`No se pudo enviar: ${res.item.error || 'el canal lo rechazó'}. Queda en «Con error» para reintentar.`);
     }
-    dispatch('done', { notice: when ? `Programado para el ${fmtDate(new Date(when).toISOString())}` : 'Aprobado' });
+    const where = dest?.kind === 'option' ? ` · ${dest.label}` : '';
+    dispatch('done', { notice: when ? `Programado para el ${fmtDate(new Date(when).toISOString())}${where}` : `Aprobado${where}${res?.item?.sent_ref ? ` (${res.item.sent_ref})` : ''}` });
   });
 
   const reject = () => act(async () => {
@@ -92,34 +114,50 @@
     dispatch('done', { notice: item.status === 'failed' ? 'Descartado.' : 'Rechazado. El agente lo tiene en cuenta para la próxima.' });
   });
 
+  /** A scheduled approval goes back to draft (the operator's pause); once it is sending, it is too late. */
+  const withdraw = () => act(async () => {
+    await call(`/api/outbox/${item.id}/withdraw`, { method: 'POST', body: '{}' });
+    dispatch('done', { notice: 'Volvió a «Pendiente» como borrador: no sale hasta que lo apruebes de nuevo.' });
+  });
+
   const retry = () => act(async () => {
     const res = await call(`/api/outbox/${item.id}/retry`, { method: 'POST', body: '{}' });
     if (res?.item?.status === 'failed') { dispatch('changed'); throw new Error(`Volvió a fallar: ${res.item.error || 'el canal lo rechazó'}`); }
     dispatch('done', { notice: 'Enviado' });
   });
 
-  /** The project's own offices first, then every other office. */
-  $: officeChoices = (() => {
-    const own = (projects.find((p) => p.id === item.project_id)?.offices ?? [])
-      .filter((o) => o.active !== 0 && o.active !== false).map((o) => ({ id: o.flow_id, name: o.name }));
-    return { own, rest: flows.filter((f) => !own.some((o) => o.id === f.id)) };
-  })();
-  async function openHandoff() {
-    rejecting = scheduling = false;
-    handing = true;
-    handNote = '';
-    if (!flows.length) {
-      const fl = await call('/api/agents/flows').catch(() => null);
-      flows = ((Array.isArray(fl) ? fl : fl?.flows) ?? []).filter((f: { active?: number }) => f.active !== 0).map((f: { id: string; name: string }) => ({ id: f.id, name: f.name }));
-    }
-    if (!handFlow || ![...officeChoices.own, ...officeChoices.rest].some((o) => o.id === handFlow)) handFlow = officeChoices.own[0]?.id ?? officeChoices.rest[0]?.id ?? '';
+  async function loadFlows() {
+    if (flows.length) return;
+    const fl = await call('/api/agents/flows').catch(() => null);
+    flows = ((Array.isArray(fl) ? fl : fl?.flows) ?? []).filter((f: { active?: number }) => f.active !== 0).map((f: { id: string; name: string }) => ({ id: f.id, name: f.name }));
   }
+
+  /** Pick a card: a channel destination is saved on the draft at once; the hand-off only opens its picker. */
+  async function pickDest(d: Dest) {
+    rejecting = scheduling = false;
+    disarm();
+    if (busy || d.id === destId) return;
+    destId = d.id;
+    if (d.kind === 'handoff') { await loadFlows(); return; }
+    const c = item.preview.choice;
+    if (d.kind === 'option' && c && d.value !== undefined && d.value !== c.value) await choose(c.field, d.value);
+  }
+
   const handoff = () => act(async () => {
     if (!handFlow) return;
-    const name = [...officeChoices.own, ...officeChoices.rest].find((o) => o.id === handFlow)?.name ?? 'la oficina';
-    await call(`/api/outbox/${item.id}/handoff`, { method: 'POST', body: JSON.stringify({ flow_id: handFlow, note: handNote.trim() }) });
-    dispatch('done', { notice: `Pasado a ${name}: su líder lo tiene en el inbox.` });
+    const name = handOffice || 'la oficina';
+    await call(`/api/outbox/${item.id}/handoff`, { method: 'POST', body: JSON.stringify({ flow_id: handFlow, note: handNote.trim(), ...(handProject ? { project_id: handProject } : {}) }) });
+    dispatch('done', { notice: `Pasado a ${name}${handProjectName && handProject !== item.project_id ? ` (proyecto ${handProjectName})` : ''}: su líder lo tiene en su inbox.` });
   });
+
+  /** The main button: what the chosen card says. */
+  function main() {
+    disarm();
+    if (mainBlocked || busy) return;
+    if (handing) void handoff();
+    else if (item.status === 'failed') void retry();
+    else void approve();
+  }
 
   /** A copy to the operator's own inbox; the draft keeps waiting for the ok. */
   const sendTest = () => act(async () => {
@@ -150,16 +188,21 @@
     return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
   }
 
+  $: canSchedule = item.status === 'draft' && !handing && !isRehearsal(item) && !!dest?.ready;
+
   function onKey(e: KeyboardEvent) {
     const t = e.target as HTMLElement;
     if (e.metaKey || e.ctrlKey || e.altKey || (t && (['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName) || t.isContentEditable))) return;
-    if (item.status !== 'draft' || rejecting || scheduling || handing) return;
-    if ((e.key === 'a' || e.key === 'p') && isRehearsal(item)) return;
+    if (!actionable || rejecting || scheduling) return;
+    const n = Number(e.key);
+    if (Number.isInteger(n) && n >= 1 && n <= dests.length) { e.preventDefault(); void pickDest(dests[n - 1]); return; }
+    if (e.key === 'o') { e.preventDefault(); void pickDest(dests[dests.length - 1]); return; }
     if (e.key === 'a') {
-      if (sendArmed) { disarm(); void approve(); }
+      if (mainBlocked) return;
+      if (sendArmed) main();
       else { sendArmed = true; clearTimeout(armTimer); armTimer = setTimeout(() => (sendArmed = false), 4000); }
-    } else if (e.key === 'r') { rejecting = true; scheduling = handing = false; }
-    else if (e.key === 'p') { scheduling = true; rejecting = handing = false; }
+    } else if (e.key === 'r') { rejecting = true; scheduling = false; disarm(); }
+    else if (e.key === 'p' && canSchedule) { scheduling = true; rejecting = false; disarm(); }
   }
 </script>
 
@@ -173,33 +216,48 @@
         <p class="ol-eyebrow">Pide {g.who} · {projectName} · {ago(item.created_at)}</p>
         <h2 class="dtitle" title={g.title}>{#if isRehearsal(item)}<span class="ensayo">Ensayo</span>{/if}{g.title}</h2>
       </div>
-      <span class="ol-chip" style="--c:{CHANNEL_HUE[g.ch.kind]}">{g.ch.label}</span>
+      <span class="chips">
+        {#if secret}<span class="ol-chip lock" style="--c:#FBBF24" title="Confidencial: no va a ningún lugar público">
+          <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>Confidencial</span>{/if}
+        <span class="ol-chip" style="--c:{CHANNEL_HUE[g.ch.kind]}">{g.ch.label}</span>
+      </span>
     </div>
-    <p class="dintent"><b>{INTENT_LABEL[item.status] ?? 'Al aprobar'}</b> {g.intent}</p>
-
-    {#if item.status === 'draft' && item.preview.choice}
-      {@const c = item.preview.choice}
-      <div class="ol-seg dest" role="radiogroup" aria-label={c.label}>
-        {#each c.options as o (o.value)}
-          <button role="radio" aria-checked={c.value === o.value} class:on={c.value === o.value} disabled={busy} title={o.hint ?? o.label}
-            on:click={() => c.value !== o.value && choose(c.field, o.value)}>{o.label}</button>
-        {/each}
-      </div>
-    {/if}
+    <p class="dintent"><b>{actionable ? outcomeLabel : INTENT_LABEL[item.status] ?? 'Al aprobar'}</b> {actionable ? outcome : g.intent}</p>
 
     {#if error}<p class="banner err" role="alert">{error}</p>{/if}
     {#if notice}<p class="banner ok" aria-live="polite">{notice}</p>{/if}
     {#if item.status === 'failed'}
       <p class="banner err">No se pudo enviar: {item.error || 'el canal lo rechazó'}.</p>
     {:else if item.status === 'approved' || item.status === 'sending'}
-      <p class="banner info">{item.status === 'sending' ? 'Enviándose ahora…' : item.scheduled_for ? `Programado: sale el ${fmtDate(item.scheduled_for)}.` : 'Aprobado, en cola para salir.'}</p>
+      <div class="banner info withdraw">
+        <span>{item.status === 'sending' ? 'Enviándose ahora…' : item.scheduled_for ? `Programado: sale el ${fmtDate(item.scheduled_for)}.` : 'Aprobado, en cola para salir.'}</span>
+        {#if item.status === 'approved'}<button class="ol-btn ghost sm" disabled={busy} on:click={withdraw}>Volver a borrador</button>{/if}
+      </div>
     {:else if item.status === 'sent'}
       <p class="banner ok">Enviado{item.sent_at ? ` el ${fmtDate(item.sent_at)}` : ''}{item.sent_ref ? ` · ${item.sent_ref}` : ''}.</p>
     {:else if item.status === 'rejected'}
       <p class="banner muted">Rechazado{item.review_note ? `: “${item.review_note}”` : ''}.</p>
     {/if}
 
-    {#if item.status === 'draft' || item.status === 'failed'}
+    {#if actionable}
+      <div class="dests" role="radiogroup" aria-label={item.preview.choice?.label ?? '¿Adónde va?'}>
+        {#each dests as d, n (d.id)}
+          <button type="button" role="radio" aria-checked={d.id === destId} class="dcard k-{d.kind}" class:on={d.id === destId} class:off={!d.ready}
+            disabled={busy} title={d.ready ? d.hint : `No disponible: ${d.hint}`} on:click={() => pickDest(d)}>
+            <span class="dot" aria-hidden="true"></span>
+            <span class="dtxt">
+              <b>{d.label}{#if !d.ready}<em>no disponible</em>{/if}</b>
+              <small>{d.hint}</small>
+            </span>
+            {#if n < 9}<kbd class="num" aria-hidden="true">{d.kind === 'handoff' ? 'O' : n + 1}</kbd>{/if}
+          </button>
+        {/each}
+      </div>
+
+      {#if handing}
+        <HandoffForm inline {projects} {flows} avoid={item.flow_id} bind:project={handProject} bind:flow={handFlow} bind:note={handNote} {busy} onSubmit={main} />
+      {/if}
+
       {#if rejecting}
         <form class="choice" on:submit|preventDefault={reject}>
           <label for="dd-rej">{item.status === 'failed' ? '¿Por qué lo descartás? Falló el envío, no el texto: el agente no lo toma como un error suyo.' : '¿Por qué no sale? El agente lo aprende para este proyecto.'}</label>
@@ -213,11 +271,9 @@
             <button class="ol-btn danger sm" disabled={busy || !rejectNote.trim()}>{item.status === 'failed' ? 'Descartar' : 'Rechazar'}</button>
           </div>
         </form>
-      {:else if handing}
-        <HandoffForm own={officeChoices.own} rest={officeChoices.rest} bind:flow={handFlow} bind:note={handNote} {busy} onSubmit={handoff} onCancel={() => (handing = false)} />
       {:else if scheduling}
         <form class="choice" on:submit|preventDefault={() => approve(scheduleAt)}>
-          <label for="dd-at">¿Cuándo querés que salga?</label>
+          <label for="dd-at">¿Cuándo querés que salga? Al llegar la hora: {outcome}</label>
           <div class="reasons">
             <button type="button" class="pill" on:click={() => (scheduleAt = quickWhen('twohours'))}>En 2 horas</button>
             <button type="button" class="pill" on:click={() => (scheduleAt = quickWhen('tomorrow'))}>Mañana 9:00</button>
@@ -226,27 +282,30 @@
           <input id="dd-at" type="datetime-local" bind:value={scheduleAt} required />
           <div class="row-end">
             <button type="button" class="ol-btn ghost sm" on:click={() => (scheduling = false)}>Volver</button>
-            <button class="ol-btn sm" disabled={busy || !scheduleAt}>Aprobar y programar</button>
+            <button class="ol-btn go sm" disabled={busy || !scheduleAt}>Aprobar y programar</button>
           </div>
         </form>
       {:else}
         <div class="acts">
-          <button class="ol-btn danger sm" on:click={() => { rejecting = true; scheduling = handing = false; }}>{item.status === 'failed' ? 'Descartar' : 'Rechazar'}{#if item.status === 'draft'} <kbd>R</kbd>{/if}</button>
-          <button class="ol-btn ghost sm" on:click={openHandoff}>Pasar a una oficina</button>
-          {#if item.status === 'draft' && g.ch.kind === 'mail'}
+          <button class="ol-btn danger sm" on:click={() => { rejecting = true; scheduling = false; disarm(); }}>{item.status === 'failed' ? 'Descartar' : 'Rechazar'} <kbd>R</kbd></button>
+          {#if item.status === 'draft' && g.ch.kind === 'mail' && !handing}
             <input class="testto" type="email" bind:value={testTo} placeholder="tu email de prueba" aria-label="Email de prueba" />
             <button class="ol-btn ghost sm" disabled={busy || !testTo.includes('@')} on:click={sendTest}>Mandarme una prueba</button>
           {/if}
           <span class="spacer"></span>
-          {#if item.status === 'failed'}
-            <button class="ol-btn go" on:click={retry} disabled={busy}>{busy ? 'Reintentando…' : 'Reintentar'}</button>
-          {:else if isRehearsal(item)}
-            <span class="ensayo-note">Ensayo: no se envía, probalo en tu casilla.</span>
-          {:else}
-            <button class="ol-btn ghost sm" on:click={() => { scheduling = true; rejecting = handing = false; }}>Programar <kbd>P</kbd></button>
-            <button class="ol-btn go" on:click={() => { disarm(); void approve(); }} disabled={busy}>{busy ? 'Enviando…' : sendArmed ? '¿Seguro? A otra vez' : 'Aprobar'} <kbd>A</kbd></button>
+          {#if canSchedule}
+            <button class="ol-btn ghost sm" on:click={() => { scheduling = true; rejecting = false; disarm(); }}>Programar <kbd>P</kbd></button>
           {/if}
+          <button class="ol-btn go main" class:handoff={handing} on:click={main} disabled={busy || mainBlocked}
+            title={mainBlocked && dest && !dest.ready ? `No disponible: ${dest.hint}. Elegí otro destino.` : outcome}>
+            {busy ? (handing ? 'Pasando…' : item.status === 'failed' ? 'Reintentando…' : 'Aprobando…') : sendArmed ? '¿Seguro? A otra vez' : mainLabel} <kbd>A</kbd>
+          </button>
         </div>
+        {#if mainBlocked && dest && !dest.ready}
+          <p class="why">«{dest.label}» no está disponible: {dest.hint} Elegí otro destino.</p>
+        {:else if isRehearsal(item) && item.status === 'draft' && !handing}
+          <p class="why ensayo-note">Ensayo: no se envía, probalo en tu casilla.</p>
+        {/if}
       {/if}
     {/if}
   </div>
@@ -294,8 +353,36 @@
   .dintent { margin: 0; padding: 8px 11px; border-radius: 10px; font-size: 12.5px; line-height: 1.45; color: var(--text-1);
     background: color-mix(in srgb, var(--oc) 9%, var(--surface-2)); border: 1px solid color-mix(in srgb, var(--oc) 30%, var(--border)); }
   .dintent b { margin-right: 6px; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: color-mix(in srgb, var(--oc) 70%, white); }
-  .dest { flex-wrap: wrap; align-self: flex-start; }
-  .dest button { --c: #22D3EE; }
+  .chips { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none; }
+  .ol-chip.lock { display: inline-flex; align-items: center; gap: 4px; }
+
+  /* destinations: one card per place the item can go; the chosen one lights up, an unavailable one stays visible */
+  .dests { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 6px; }
+  .dcard {
+    --dc: #22D3EE;
+    position: relative; display: flex; align-items: flex-start; gap: 9px; min-width: 0; padding: 8px 30px 8px 10px; border-radius: 11px; cursor: pointer;
+    text-align: left; font: inherit; color: var(--text-1); background: var(--surface-2); border: 1px solid var(--border);
+    transition: border-color .12s, background .12s, box-shadow .12s;
+  }
+  .dcard.k-handoff { --dc: #A78BFA; border-style: dashed; }
+  .dcard.k-retry { --dc: #FBBF24; }
+  .dcard:hover:not(:disabled) { border-color: color-mix(in srgb, var(--dc) 55%, var(--border)); }
+  .dcard.on { border-style: solid; border-color: var(--dc); background: color-mix(in srgb, var(--dc) 11%, var(--surface-2)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--dc) 45%, transparent), 0 10px 22px -18px var(--dc); }
+  .dcard.off { --dc: #94A3B8; }
+  .dcard.off .dtxt b { color: var(--text-2); }
+  .dcard:disabled { cursor: default; }
+  .dot { flex: none; width: 14px; height: 14px; margin-top: 1px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--dc) 60%, var(--border-h)); }
+  .dcard.on .dot { border-color: var(--dc); background: radial-gradient(circle, var(--dc) 0 3.5px, transparent 4.5px); box-shadow: 0 0 8px var(--dc); }
+  .dtxt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .dtxt b { font-size: 12.5px; line-height: 1.3; }
+  .dtxt b em { white-space: nowrap; margin-left: 6px; padding: 0 5px; border-radius: 5px; font-style: normal; font-size: 9.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: #fda4af; background: color-mix(in srgb, #F43F5E 14%, transparent); vertical-align: 1px; }
+  .dtxt small { font-size: 11.5px; line-height: 1.4; color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .dcard.on .dtxt small { -webkit-line-clamp: 4; line-clamp: 4; }
+  .num { position: absolute; top: 7px; right: 8px; color: var(--text-3); }
+  .ol-btn.main { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .ol-btn.main.handoff { color: #160b2e; background: linear-gradient(180deg, #C4B5FD, #A78BFA); border-color: #C4B5FD; box-shadow: 0 8px 20px -12px #A78BFA; }
+  .banner.withdraw { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .why { margin: 0; font-size: 12px; color: #fda4af; text-align: right; }
   .acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .spacer { flex: 1; }
   .ol-btn.sm { height: 30px; padding: 0 11px; font-size: 12px; }
