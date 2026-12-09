@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { readFileSync, writeFileSync, readdirSync, statSync, mkdirSync, existsSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import {
   type ToolDefinition,
@@ -113,18 +113,80 @@ function listDir(absRoot: string, relStart: string, depth: number, glob?: RegExp
   return out;
 }
 
+const MAX_MATCH_LINE_CHARS = 300;       // one minified line must not eat the output
+const SEARCH_TIMEOUT_MS = 15_000;
+
+export type SearchBackend = "rg" | "grep" | "builtin";
+
+/**
+ * How a `kernel_repos_search` glob is carried out, the same for every backend.
+ *
+ * grep's `--include` (and a slash-less rg `--glob`) only ever sees a file's
+ * basename, so a path glob like `app/**\/*.js` matched nothing there. A glob
+ * with a slash is split instead: its static leading directories become the
+ * search root (`base`), its last segment goes to the tool as the basename
+ * filter (`include`), and every hit's repo-relative path is checked against the
+ * whole glob (`accepts`). A basename glob searches the whole repo.
+ *
+ * `skip` is SKIP_DIRS minus any directory the glob names on purpose: asking for
+ * `vendor/**\/*.php` must search vendor, and grep's --exclude-dir also applies
+ * to the directory given on the command line.
+ */
+export type SearchGlobPlan =
+  | { ok: true; base: string; include?: string; accepts: (relPath: string) => boolean; skip: Set<string> }
+  | { ok: false; error: string };
+
+const WILDCARD = /[*?[\]{}]/;
+
+export function planSearchGlob(glob: string | undefined): SearchGlobPlan {
+  const g = (glob ?? "").trim().replace(/\\/g, "/").replace(/^(\.\/)+/, "");
+  if (!g) return { ok: true, base: "", accepts: () => true, skip: SKIP_DIRS };
+  if (g.startsWith("/") || /^[A-Za-z]:/.test(g)) {
+    return { ok: false, error: `glob must be repo-relative, got \`${glob}\`` };
+  }
+  const segs = g.split("/").filter(Boolean);
+  if (segs.some((s) => s === "..")) return { ok: false, error: `glob must stay inside the repo, got \`${glob}\`` };
+  if (segs.length === 1) {
+    const re = globToRegex(segs[0]);
+    return {
+      ok: true, base: "", include: segs[0], skip: SKIP_DIRS,
+      accepts: (rel) => re.test(rel.slice(rel.lastIndexOf("/") + 1)),
+    };
+  }
+  const last = segs[segs.length - 1];
+  const baseSegs: string[] = [];
+  for (const s of segs.slice(0, -1)) {
+    if (WILDCARD.test(s)) break;
+    baseSegs.push(s);
+  }
+  const re = globToRegex(segs.join("/"));
+  const skip = new Set([...SKIP_DIRS].filter((d) => !baseSegs.includes(d)));
+  return {
+    ok: true,
+    base: baseSegs.join("/"),
+    include: last === "**" ? undefined : last,
+    skip,
+    accepts: (rel) => re.test(rel),
+  };
+}
+
+function clipMatchLine(s: string): string {
+  return s.length <= MAX_MATCH_LINE_CHARS ? s : `${s.slice(0, MAX_MATCH_LINE_CHARS)} [… line cut at ${MAX_MATCH_LINE_CHARS} chars]`;
+}
+
 /**
  * In-process fallback for `kernel_repos_search` when neither rg nor grep is
- * installed, which is a stock Windows machine. Same skip list as listDir. The
- * glob is matched against the file name, or against the repo-relative path
- * when it contains a slash — how rg's --glob and grep's --include read the
- * common `*.ts` form. Output mirrors rg: `path:line:text`, forward slashes.
+ * installed, which is a stock Windows machine. Walks from the glob's base
+ * directory with the plan's skip list, matches the plan the same way the
+ * external tools' output is filtered, and returns up to `cap` lines in rg's
+ * `path:line:text` form (forward slashes, line text clipped). Pass `cap + 1`
+ * to learn whether more matches exist.
  */
 export function searchInProcess(root: string, pattern: RegExp, glob: string | undefined, cap: number): string[] {
-  const globRe = glob ? globToRegex(glob) : null;
-  const matchPath = glob?.includes("/") ?? false;
+  const plan = planSearchGlob(glob);
+  if (!plan.ok) return [];
   const hits: string[] = [];
-  const stack: Array<{ abs: string; rel: string }> = [{ abs: root, rel: "" }];
+  const stack: Array<{ abs: string; rel: string }> = [{ abs: join(root, plan.base), rel: plan.base }];
   while (stack.length && hits.length < cap) {
     const cur = stack.pop()!;
     let entries;
@@ -134,11 +196,11 @@ export function searchInProcess(root: string, pattern: RegExp, glob: string | un
       const rel = cur.rel ? `${cur.rel}/${e.name}` : e.name;
       const abs = join(cur.abs, e.name);
       if (e.isDirectory()) {
-        if (!SKIP_DIRS.has(e.name)) stack.push({ abs, rel });
+        if (!plan.skip.has(e.name)) stack.push({ abs, rel });
         continue;
       }
       if (!e.isFile()) continue;
-      if (globRe && !globRe.test(matchPath ? rel : e.name)) continue;
+      if (!plan.accepts(rel)) continue;
       let text: string;
       try {
         if (statSync(abs).size > MAX_READ_BYTES * 5) continue;
@@ -147,7 +209,7 @@ export function searchInProcess(root: string, pattern: RegExp, glob: string | un
       if (text.includes("\u0000")) continue; // binary
       const lines = text.split(/\r?\n/);
       for (let i = 0; i < lines.length && hits.length < cap; i++) {
-        if (pattern.test(lines[i])) hits.push(`${rel}:${i + 1}:${lines[i]}`);
+        if (pattern.test(lines[i])) hits.push(`${rel}:${clipMatchLine(`${i + 1}:${lines[i]}`)}`);
       }
       if (hits.length >= cap) break;
     }
@@ -155,16 +217,159 @@ export function searchInProcess(root: string, pattern: RegExp, glob: string | un
   return hits;
 }
 
+type CappedRun =
+  | { kind: "missing" }
+  | { kind: "done"; lines: string[]; capped: boolean; timedOut: boolean; code: number | null; stderr: string };
+
+/**
+ * Run rg/grep with `--null` output and read it as it streams: keep only the
+ * paths the plan accepts, clip each line, and stop the process once `cap + 1`
+ * lines are in — nothing ever has to fit in a buffer, and `capped` says the
+ * total was cut rather than the per-file `-m` count the tools offer.
+ */
+function runCapped(
+  cmd: string, args: string[], cwd: string, cap: number, accepts: (rel: string) => boolean,
+): Promise<CappedRun> {
+  return new Promise((resolveRun) => {
+    let child;
+    try {
+      child = spawn(cmd, args, { cwd, stdio: ["ignore", "pipe", "pipe"] });
+    } catch {
+      resolveRun({ kind: "missing" });
+      return;
+    }
+    const lines: string[] = [];
+    let pending = "";
+    let stderr = "";
+    let capped = false;
+    let timedOut = false;
+    let settled = false;
+    const finish = (r: CappedRun) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolveRun(r);
+    };
+    const stop = () => { try { child.kill("SIGKILL"); } catch { /* already gone */ } };
+    const timer = setTimeout(() => { timedOut = true; stop(); }, SEARCH_TIMEOUT_MS);
+
+    const take = (record: string) => {
+      if (capped || !record) return;
+      const nul = record.indexOf("\0");
+      if (nul < 0) return;
+      const rel = record.slice(0, nul).replace(/\\/g, "/").replace(/^(\.\/)+/, "");
+      if (!accepts(rel)) return;
+      if (lines.length >= cap) { capped = true; stop(); return; }
+      lines.push(`${rel}:${clipMatchLine(record.slice(nul + 1))}`);
+    };
+    child.stdout!.setEncoding("utf8");
+    child.stdout!.on("data", (chunk: string) => {
+      if (capped) return;
+      pending += chunk;
+      let nl: number;
+      while (!capped && (nl = pending.indexOf("\n")) >= 0) {
+        take(pending.slice(0, nl).replace(/\r$/, ""));
+        pending = pending.slice(nl + 1);
+      }
+      if (capped) pending = "";
+    });
+    child.stderr!.setEncoding("utf8");
+    child.stderr!.on("data", (chunk: string) => { if (stderr.length < 4000) stderr += chunk; });
+    child.on("error", (err: NodeJS.ErrnoException) => {
+      if (err.code === "ENOENT") finish({ kind: "missing" });
+      else finish({ kind: "done", lines, capped, timedOut, code: 2, stderr: stderr || String(err.message ?? err) });
+    });
+    child.on("close", (code: number | null) => {
+      if (!capped && pending) take(pending.replace(/\r$/, ""));
+      finish({ kind: "done", lines, capped, timedOut, code, stderr });
+    });
+  });
+}
+
+export type RepoSearchResult =
+  | { ok: true; backend: SearchBackend; lines: string[]; capped: boolean; timedOut: boolean }
+  | { ok: false; error: string };
+
+/**
+ * The search behind `kernel_repos_search`. Tries the backends in order — rg,
+ * then grep, then the in-process walk — and gives all three the same glob
+ * plan, skip list and total cap. `backends` is narrowed by tests to pin one.
+ */
+export async function searchRepo(
+  root: string,
+  query: string,
+  glob: string | undefined,
+  cap: number,
+  backends: SearchBackend[] = ["rg", "grep", "builtin"],
+): Promise<RepoSearchResult> {
+  const plan = planSearchGlob(glob);
+  if (!plan.ok) return { ok: false, error: plan.error };
+  if (plan.base) {
+    let isDir = false;
+    try { isDir = statSync(join(root, plan.base)).isDirectory(); } catch { /* missing */ }
+    if (!isDir) {
+      return { ok: false, error: `glob \`${glob}\`: directory \`${plan.base}\` does not exist in this repo` };
+    }
+  }
+  const target = plan.base || ".";
+  let lastError = "";
+
+  for (const backend of backends) {
+    if (backend === "builtin") {
+      let pattern: RegExp;
+      try { pattern = new RegExp(query); } catch { return { ok: false, error: `invalid pattern: ${query}` }; }
+      const hits = searchInProcess(root, pattern, glob, cap + 1);
+      return { ok: true, backend, lines: hits.slice(0, cap), capped: hits.length > cap, timedOut: false };
+    }
+
+    const args = backend === "rg"
+      ? ["-n", "--null", "--no-heading", "--color", "never",
+        ...(plan.include ? ["--glob", plan.include] : []),
+        ...[...plan.skip].flatMap((d) => ["--glob", `!${d}`]),
+        "--", query, target]
+      : ["-rnEI", "-Z", "--color=never",
+        ...(plan.include && !/[{}]/.test(plan.include) ? [`--include=${plan.include}`] : []),
+        ...[...plan.skip].map((d) => `--exclude-dir=${d}`),
+        "--", query, target];
+    const run = await runCapped(backend, args, root, cap, plan.accepts);
+    if (run.kind === "missing") continue;
+    // Exit 1 = no matches. Exit 2 with hits = some file unreadable, keep the
+    // hits. A process we stopped (cap, timeout) has a signal, not a code.
+    if (run.capped || run.timedOut || run.lines.length > 0 || run.code === 0 || run.code === 1) {
+      return { ok: true, backend, lines: run.lines, capped: run.capped, timedOut: run.timedOut };
+    }
+    lastError = `${backend} exited ${run.code}: ${run.stderr.trim() || "no output"}`;
+    // rg failing (bad regex dialect, odd build) is not final — grep may still answer.
+    if (backend === "grep") return { ok: false, error: `search failed: ${lastError}` };
+  }
+  return { ok: false, error: lastError ? `search failed: ${lastError}` : "no search backend available" };
+}
+
 function globToRegex(glob: string): RegExp {
-  // Minimal glob → regex: supports `*` (within a segment), `**` (any depth),
-  // `?` (single char), and literal chars. Operator-only tool so we keep it
-  // permissive instead of importing a full glob lib.
-  const esc = glob.replace(/[.+^${}()|[\]\\]/g, "\\$&")
-    .replace(/\*\*/g, "::DOUBLESTAR::")
-    .replace(/\*/g, "[^/]*")
-    .replace(/::DOUBLESTAR::/g, ".*")
-    .replace(/\?/g, "[^/]");
-  return new RegExp(`^${esc}$`);
+  // Minimal glob → regex: `*` (within a segment), `**` (any depth; `**/` also
+  // matches zero directories, so `app/**/*.js` covers `app/x.js`), `?` (one
+  // char), `{a,b}` alternatives, literal everything else. Operator-only tool
+  // so we keep it permissive instead of importing a full glob lib.
+  const build = (braces: boolean): string => {
+    let re = "";
+    let depth = 0;
+    for (let i = 0; i < glob.length; i++) {
+      const c = glob[i];
+      if (c === "*") {
+        if (glob[i + 1] === "*") {
+          i++;
+          if (glob[i + 1] === "/") { i++; re += "(?:.*/)?"; } else re += ".*";
+        } else re += "[^/]*";
+      } else if (c === "?") re += "[^/]";
+      else if (braces && c === "{") { depth++; re += "(?:"; }
+      else if (braces && c === "}" && depth > 0) { depth--; re += ")"; }
+      else if (braces && c === "," && depth > 0) re += "|";
+      else re += c.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+    }
+    return depth === 0 ? re : "";
+  };
+  const withBraces = build(true);
+  return new RegExp(`^${withBraces || build(false)}$`);
 }
 
 export function repoTools(service: RepoService, visibleRoots: string[] = []): ToolDefinition[] {
@@ -407,62 +612,39 @@ export function repoTools(service: RepoService, visibleRoots: string[] = []): To
     defineTool({
       name: "kernel_repos_search",
       description:
-        "Search for a string inside a registered repo. Uses `rg` (ripgrep) when available, falls back to `grep -rE`. " +
-        "Output is truncated at ~20 KB.",
+        "Search for a string inside a registered repo. Uses `rg` (ripgrep) when available, falls back to `grep -rE`, " +
+        "then to a built-in search. Dependency and build directories (node_modules, .git, dist, build, vendor, …) " +
+        "are skipped unless the glob names them. Each line is cut at 300 chars; output is truncated at ~20 KB.",
       schema: z.object({
         ...repoSelectorSchema,
         query: z.string().describe("Pattern. Treated as a regex by ripgrep/grep."),
-        glob: z.string().optional().describe("Restrict to files matching this glob (e.g. `*.ts`)."),
-        max_results: z.number().optional().describe("Default 100, max 200."),
+        glob: z.string().optional().describe(
+          "Restrict to files matching this glob. A name glob (`*.ts`) matches at any depth; a path glob " +
+          "(`app/**/*.js`, `src/*/index.ts`) is matched against the repo-relative path and searches only under " +
+          "its leading directory, which must exist.",
+        ),
+        max_results: z.number().optional().describe("Total matching lines returned across all files. Default 100, max 200."),
       }),
       handler: async (a) => {
         const r = resolveRepoOrError(service, { id: a.id, name: a.name }, callerAgentId(a));
         if (!r.ok) return errorResult(r.error);
         if (!a.query) return errorResult("query required");
         const cap = Math.min(MAX_SEARCH_RESULTS, Math.max(1, a.max_results ?? 100));
-        // Try ripgrep first — order of magnitude faster, respects .gitignore.
-        try {
-          const rgArgs = ["-n", "--max-count", String(cap), "--no-heading", "--color", "never"];
-          if (a.glob) rgArgs.push("--glob", a.glob);
-          rgArgs.push("--", a.query, ".");
-          const { stdout } = await execFileAsync("rg", rgArgs, { cwd: r.repo.path, timeout: 15_000, maxBuffer: 2 * 1024 * 1024 });
-          service.touch(r.repo.id);
-          const out = stdout.trim();
-          if (!out) return textResult(`No matches for \`${a.query}\` in **${r.repo.name}**.`);
-          return textResult(`### Matches in ${r.repo.name}\n\n\`\`\`\n${truncate(out, MAX_OUTPUT_BYTES)}\n\`\`\``);
-        } catch (rgErr) {
-          // exit code 1 from rg = "no matches", which throws here. Distinguish.
-          const code = (rgErr as { code?: number }).code;
-          if (code === 1) {
-            service.touch(r.repo.id);
-            return textResult(`No matches for \`${a.query}\` in **${r.repo.name}**.`);
-          }
-          // rg not found or other error → fall back to grep.
-        }
-        try {
-          const grepArgs = ["-rnE", "--color=never", "-m", String(cap)];
-          if (a.glob) grepArgs.push("--include", a.glob);
-          grepArgs.push("--", a.query, ".");
-          const { stdout } = await execFileAsync("grep", grepArgs, { cwd: r.repo.path, timeout: 15_000, maxBuffer: 2 * 1024 * 1024 });
-          service.touch(r.repo.id);
-          const out = stdout.trim();
-          if (!out) return textResult(`No matches for \`${a.query}\` in **${r.repo.name}**.`);
-          return textResult(`### Matches in ${r.repo.name} (grep)\n\n\`\`\`\n${truncate(out, MAX_OUTPUT_BYTES)}\n\`\`\``);
-        } catch (grepErr) {
-          const code = (grepErr as { code?: number | string }).code;
-          if (code === 1) return textResult(`No matches for \`${a.query}\` in **${r.repo.name}**.`);
-          if (code !== "ENOENT") {
-            return errorResult(`search failed: ${String((grepErr as Error).message ?? grepErr)}`);
-          }
-        }
-        // Neither rg nor grep is installed — the normal state of a Windows
-        // machine. Search in-process rather than fail every call.
-        let pattern: RegExp;
-        try { pattern = new RegExp(a.query); } catch { return errorResult(`invalid pattern: ${a.query}`); }
-        const hits = searchInProcess(r.repo.path, pattern, a.glob, cap);
+        const res = await searchRepo(r.repo.path, a.query, a.glob, cap);
+        if (!res.ok) return errorResult(res.error);
         service.touch(r.repo.id);
-        if (hits.length === 0) return textResult(`No matches for \`${a.query}\` in **${r.repo.name}**.`);
-        return textResult(`### Matches in ${r.repo.name} (built-in search)\n\n\`\`\`\n${truncate(hits.join("\n"), MAX_OUTPUT_BYTES)}\n\`\`\``);
+        const where = a.glob ? ` (glob \`${a.glob}\`)` : "";
+        if (res.lines.length === 0) {
+          return textResult(res.timedOut
+            ? `Search for \`${a.query}\` in **${r.repo.name}**${where} timed out after ${SEARCH_TIMEOUT_MS / 1000}s with no matches — narrow it with a glob.`
+            : `No matches for \`${a.query}\` in **${r.repo.name}**${where}.`);
+        }
+        const via = res.backend === "rg" ? "" : res.backend === "grep" ? " (grep)" : " (built-in search)";
+        const notes: string[] = [];
+        if (res.capped) notes.push(`Showing the first ${cap} matching lines (max_results=${cap}); more exist — narrow the query or glob.`);
+        if (res.timedOut) notes.push(`Search stopped after ${SEARCH_TIMEOUT_MS / 1000}s; results are partial.`);
+        const head = `### Matches in ${r.repo.name}${via}${notes.length ? `\n\n${notes.join("\n")}` : ""}`;
+        return textResult(`${head}\n\n\`\`\`\n${truncate(res.lines.join("\n"), MAX_OUTPUT_BYTES)}\n\`\`\``);
       },
     }),
 
