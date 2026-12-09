@@ -133,6 +133,18 @@ describe("OutboxService", () => {
     expect(outbox.handoff(draft.id, { flow_id: "OF", name: "Desarrollo" }, "", () => ({ ok: true })).review_note).toBe("Pasado a Desarrollo");
   });
 
+  it("a hand-off to another project carries that project on the letter and in the note", () => {
+    const d = outbox.propose(base());
+    const letters: Array<{ project_id: string | null; body: string }> = [];
+    const out = outbox.handoff(d.id, { flow_id: "OF", name: "DevOps" }, "", (l) => { letters.push(l); return { ok: true }; }, { id: "P2", name: "Otro" });
+    expect(out.review_note).toBe("Pasado a DevOps (proyecto Otro)");
+    expect(letters[0].project_id).toBe("P2");
+    expect(letters[0].body).toContain("proyecto Otro");
+    // Its own project changes nothing in what it says.
+    const own = outbox.propose(base());
+    expect(outbox.handoff(own.id, { flow_id: "OF", name: "DevOps" }, "", () => ({ ok: true }), { id: pid, name: "Mismo" }).review_note).toBe("Pasado a DevOps");
+  });
+
   it("a hand-off whose letter does not go out leaves the item where it was; a sent item cannot be handed off", async () => {
     failNext = true;
     const d = outbox.propose(base());

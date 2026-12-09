@@ -47,7 +47,7 @@ const OfficeBody = z.object({ active: z.boolean().optional(), settings: z.record
 const EditBody = z.object({ payload: z.record(z.unknown()) });
 const ApproveBody = z.object({ scheduled_for: z.string().nullable().optional() });
 const RejectBody = z.object({ note: z.string().trim().min(1, "a reason is required to reject a draft") });
-const HandoffBody = z.object({ flow_id: z.string().min(1), note: z.string().max(2000).optional() });
+const HandoffBody = z.object({ flow_id: z.string().min(1), note: z.string().max(2000).optional(), project_id: z.string().min(1).optional() });
 
 function parse<T>(schema: z.ZodType<T>, body: unknown): T {
   const r = schema.safeParse(body ?? {});
@@ -294,14 +294,17 @@ export function registerProjectsRoutes(server: KernelHttpServer, deps: ProjectsR
   });
 
   // Pass a draft or a failed send to an office: its lead gets a letter with the item, the error and the note.
+  // `project_id` names the project the office works it for (any project, not only the draft's own).
   server.route("POST", "/api/outbox/:id/handoff", ({ params, body }) => {
     const b = parse(HandoffBody, body);
     const flow = deps.listFlows().find((f) => f.id === b.flow_id);
     if (!flow) throw new HttpError(404, `Office not found: ${b.flow_id}`);
+    const project = b.project_id ? mustProject(b.project_id) : undefined;
     const post = deps.postToOffice;
     if (!post) throw new HttpError(503, "Offices are not available");
     try {
-      return { item: outbox.handoff(params.id, { flow_id: flow.id, name: deps.flowName(flow.id) }, b.note ?? "", (l) => post(l.flow_id, l)) };
+      return { item: outbox.handoff(params.id, { flow_id: flow.id, name: deps.flowName(flow.id) }, b.note ?? "", (l) => post(l.flow_id, l),
+        project ? { id: project.id, name: project.name } : undefined) };
     } catch (err) { return asHttp(err); }
   });
 
