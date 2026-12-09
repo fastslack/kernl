@@ -76,6 +76,18 @@ describe("parsePanelSpec", () => {
   });
 });
 
+describe("parsePanelSpec graph and timeline details", () => {
+  it("accepts a graph view and a timeline that opens another key's detail", () => {
+    const graph = { id: "grafo", title: "Grafo", component: "graph", data: "ledger:$.graph", fields: [{ key: "state", label: "Estado" }], detail: "issue" };
+    const flow = { ...base.views[3], card: { title: "{{issue}}", badges: ["kind"] }, columns: "kind", detail: "issue", detailKey: "{{issue}}" };
+    expect(parsePanelSpec({ ...base, views: [...base.views.slice(0, 3), flow, graph] }, ctx).ok).toBe(true);
+  });
+  it("refuses a detailKey with no detail to open", () => {
+    const r = parsePanelSpec({ ...base, views: [...base.views, { ...base.views[3], id: "f2", detailKey: "{{issue}}" }] }, ctx);
+    expect(r.ok ? "" : r.error).toContain("detailKey needs");
+  });
+});
+
 describe("parsePanelSpec patterns", () => {
   it("rejects a pattern that does not compile", () => {
     const bad = { ...base, actions: { ...base.actions, "vigia.mode": { ...base.actions["vigia.mode"],

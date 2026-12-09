@@ -50,7 +50,8 @@ const View = z.object({
   id: ID,
   title: Text,
   icon: z.string().max(32).optional(),
-  component: z.enum(["table", "board", "detail", "form", "timeline", "kpis"]),
+  // graph: nodes and edges ({ nodes, edges } at the data selector), laid out by force; `fields` say what a clicked node shows.
+  component: z.enum(["table", "board", "detail", "form", "timeline", "kpis", "graph"]),
   data: DataRef.optional(),
   join: z.record(z.string().max(64)).optional(),
   columns: z.string().max(64).optional(),
@@ -66,6 +67,8 @@ const View = z.object({
     links: z.array(z.object({ label: Text, href: z.string().max(400) }).strict()).max(6).optional(),
   }).strict().optional(),
   detail: ID.optional(),
+  // The key `detail` opens a row under, when it is not the row's own: a timeline event opens its issue ("{{issue}}").
+  detailKey: z.string().max(200).optional(),
   sections: z.array(z.string().max(64)).max(20).optional(),
   actions: z.array(ID).max(12).optional(),
   action: ID.optional(),
@@ -123,6 +126,7 @@ export function parsePanelSpec(raw: unknown, ctx: { agentSlugs: string[] }):
     }
     if (v.component === "form" && !v.action) errs.push(`view "${v.id}": a form needs "action"`);
     if (v.component !== "form" && !v.data) errs.push(`view "${v.id}": needs "data"`);
+    if (v.detailKey && !v.detail) errs.push(`view "${v.id}": detailKey needs "detail"`);
   }
   for (const a of spec.anchors ?? []) if (!views.has(a.view)) errs.push(`anchor "${a.object}": unknown view "${a.view}"`);
   for (const [id, a] of Object.entries(spec.actions ?? {})) {
