@@ -16,10 +16,12 @@ export interface LiteSchema {
 }
 export interface PanelView {
   id: string; title: Text; icon?: string;
-  component: 'table' | 'board' | 'detail' | 'form' | 'timeline' | 'kpis';
+  component: 'table' | 'board' | 'detail' | 'form' | 'timeline' | 'kpis' | 'graph';
   data?: string; join?: Record<string, string>; columns?: string; order?: string[]; counts?: string;
   fields?: Array<{ key: string; label?: Text; sub?: string }>;
   card?: { title: string; subtitle?: string; badges?: string[]; links?: Array<{ label: Text; href: string }> };
+  /** The key `detail` opens a row under, when not the row's own ("{{issue}}"). */
+  detailKey?: string;
   detail?: string; sections?: string[]; actions?: string[]; action?: string; time?: string; text?: string;
 }
 export interface PanelAction { type: 'letter' | 'run' | 'record' | 'schedule'; label: Text; input?: LiteSchema; confirm?: Text; /** record: the key template ("up:{{key}}"). */ key?: string }
