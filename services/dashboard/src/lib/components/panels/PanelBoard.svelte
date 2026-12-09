@@ -13,6 +13,7 @@
   import type { PanelView } from '$lib/panels/types.js';
   import { tone, humanize, RED } from '$lib/panels/look.js';
   import { pipelineOf, splitTitle, agentOf, checksOf, type Lane } from '$lib/panels/pipeline.js';
+  import { flowEdges, reworkInto } from '$lib/panels/flowgraph.js';
   export let view: PanelView;
   export let rows: Array<Record<string, unknown>> = [];
   /** Real total per column when the source sends only some cards; absent → the cards are all there is. */
@@ -25,6 +26,8 @@
   $: en = $locale.startsWith('en');
   $: columns = groupBy(rows, view.columns ?? 'state', view.order ?? []);
   $: pipe = pipelineOf(columns, totalOf);
+  // Rework a stage receives: cards that came back to it from a later one (rows that carry their `path`).
+  $: rework = reworkInto(flowEdges(rows, [...pipe.flow, ...pipe.done].map((l) => l.column), pipe.stuck.map((l) => l.column), view.columns ?? 'state').edges);
   type Item = { kind: 'lane'; lane: Lane } | { kind: 'sep'; id: 'stuck' | 'done' };
   $: items = [
     ...pipe.flow.map((lane) => ({ kind: 'lane', lane }) as Item),
@@ -118,6 +121,7 @@
             <header>
               <span class="pb-dot" class:pb-dot--live={lane.live > 0} aria-hidden="true"></span>
               <span class="pb-name" title={label(lane.column)}>{label(lane.column)}</span>
+              {#if rework.get(lane.column)}<span class="pb-rework" title={en ? `${rework.get(lane.column)} came back here from a later stage` : `${rework.get(lane.column)} volvieron acá desde una etapa posterior`}>↩{rework.get(lane.column)}</span>{/if}
               {#if lane.phase === 'done'}<button class="pb-fold" on:click={() => (doneOpen = false)} title={en ? 'Fold' : 'Plegar'} aria-label={en ? 'Fold' : 'Plegar'}>‹</button>{/if}
               <span class="pb-count" class:pb-count--live={lane.live > 0} title={lane.live ? `${lane.live} ${en ? 'being worked now' : 'trabajando ahora'}` : ''}>{lane.total}</span>
             </header>
@@ -197,6 +201,8 @@
     flex: none; font: 800 10px 'Manrope', sans-serif; padding: 0 7px; border-radius: 999px; line-height: 16px;
     color: color-mix(in srgb, var(--tone) 70%, white); background: color-mix(in srgb, var(--tone) 18%, transparent); border: 1px solid color-mix(in srgb, var(--tone) 45%, transparent);
   }
+  .pb-rework { flex: none; font: 800 9.5px 'Manrope', sans-serif; line-height: 16px; padding: 0 5px; border-radius: 999px; color: #fed7aa;
+    background: color-mix(in srgb, #FB923C 18%, transparent); border: 1px solid color-mix(in srgb, #FB923C 50%, transparent); }
   .pb-count--live { color: #d1fae5; background: color-mix(in srgb, #34D399 22%, transparent); border-color: color-mix(in srgb, #34D399 60%, transparent); box-shadow: 0 0 8px -2px #34D399; }
   .pb-dot--live { background: #34D399; --tone: #34D399; }
   .pb-list { display: flex; flex-direction: column; gap: 5px; padding: 0 6px 6px; overflow-y: auto; min-height: 0; scrollbar-width: thin; }

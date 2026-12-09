@@ -5,10 +5,16 @@
    * pad. A token whose run is open glows and carries its agent's name; one in checks glows violet; the stages where
    * work waits on someone sit on a siding in front, in their own colour. When a card changes stage its token slides
    * there. Hover names a token, a click opens it. Loaded only when chosen; it draws only while on screen.
+   *
+   * When the cards carry their `path` (the states they went through), the track also draws the flow they really took
+   * (see $lib/panels/flowgraph.ts): every step between two states is a tube as thick as it is common, with sparks
+   * running along it: gold on to the next stage, cyan over some, orange back to an earlier one, red out to the siding,
+   * green back in. A click on a token draws its own route and a card with its steps; the card opens its detail.
    */
   import { createEventDispatcher, onDestroy, onMount } from 'svelte';
   import type { Pipeline, Lane } from '$lib/panels/pipeline.js';
   import { agentOf, checksOf } from '$lib/panels/pipeline.js';
+  import { flowEdges, stepsOf, type FlowEdge, type EdgeKind, type Step } from '$lib/panels/flowgraph.js';
 
   export let pipe: Pipeline;
   export let en = false;
@@ -17,7 +23,26 @@
   const dispatch = createEventDispatcher<{ open: string }>();
 
   let host: HTMLDivElement;
-  let tip: { x: number; y: number; key: string; text: string; who: string; stage: string } | null = null;
+  let tip: { x: number; y: number; key: string; text: string; who: string; stage: string; route?: string } | null = null;
+  let edgeTip: { x: number; y: number; e: FlowEdge } | null = null;
+  /** The token whose route is drawn, and what its card says. */
+  let picked: { key: string; text: string; stage: string; who: string; steps: Step[] } | null = null;
+  let edges: FlowEdge[] = [];
+  /** Every edge, or only the main roads: per kind the busiest few (forward always), so a long history stays readable. */
+  let allFlow = false;
+  function mainRoads(es: FlowEdge[]): FlowEdge[] {
+    if (allFlow) return es;
+    const out: FlowEdge[] = [];
+    for (const kind of ['next', 'back', 'skip', 'stop', 'resume'] as EdgeKind[]) {
+      const of = es.filter((e) => e.kind === kind);
+      if (kind === 'next') { out.push(...of); continue; }
+      const top = of[0]?.n ?? 0;
+      out.push(...of.filter((e) => e.n >= Math.max(2, top * 0.3)).slice(0, kind === 'back' ? 5 : 3));
+    }
+    return out;
+  }
+  $: hiddenRoads = edges.length - mainRoads(edges).length;
+  const EDGE_TONE: Record<EdgeKind, string> = { next: '#FBBF24', skip: '#22D3EE', back: '#FB923C', stop: '#F43F5E', resume: '#34D399' };
   let T: any = null;
   let renderer: any, scene: any, camera: any, controls: any, belt: any, raycaster: any, tokenGeo: any;
   const pointer = { x: 0, y: 0, inside: false };
@@ -104,8 +129,16 @@
   }
   function freeSprite(s: any) { if (!s) return; scene.remove(s); s.material?.map?.dispose(); s.material?.dispose(); }
 
-  function build(p: Pipeline) {
+  function build(p0: Pipeline) {
     if (!T || !scene) return;
+    // The flow first: a state the cards went through that the board has no column for (discarded, failed…) gets a
+    // marker on the siding, so its edges have somewhere to land.
+    const allRows = [...p0.flow, ...p0.stuck, ...p0.done].flatMap((l) => l.rows);
+    const flow = flowEdges(allRows, [...p0.flow, ...p0.done].map((l) => l.column), p0.stuck.map((l) => l.column));
+    edges = flow.edges;
+    const p: Pipeline = flow.extra.length
+      ? { ...p0, stuck: [...p0.stuck, ...flow.extra.map((c) => ({ column: c, rows: [], total: 0, phase: 'stuck' as const, live: 0 }))] }
+      : p0;
     const { at, span } = layout(p);
     const sig = at.map((s) => `${s.lane.column}:${s.lane.total}:${s.lane.live > 2 ? s.lane.live : ''}:${s.x.toFixed(2)}:${s.z}`).join('|');
     if (sig !== stationSig) {
@@ -179,7 +212,139 @@
       });
     }
     for (const [k, t] of tokens) if (!seen.has(k)) { scene.remove(t.mesh); if (t.halo) { scene.remove(t.halo); t.halo.material.dispose(); } freeSprite(t.label); tokens.delete(k); }
+    const esig = `${stationSig}#${allFlow}#` + edges.map((e) => `${e.from}>${e.to}:${e.n}`).join(',');
+    if (esig !== edgeSig) { edgeSig = esig; drawEdges(new Map(at.map((s) => [s.lane.column, s]))); }
+    if (picked) drawRoute();
   }
+
+  // ── the flow ─────────────────────────────────────────────────────────
+  type At = { lane: Lane; x: number; z: number; w: number; side: boolean };
+  let edgeSig = '';
+  let edgeObjs: any[] = [];
+  let edgeTrash: any[] = [];
+  let sparks: any = null;
+  let sparkPlan: Array<{ curve: any; len: number; phase: number }> = [];
+  let tubes: any[] = [];
+  let padAt = new Map<string, At>();
+  const SIDE_EDGE = 3.1 - 1.1, MAIN_FRONT = 1.1;
+
+  /** The curve an edge runs along, by what it means: forward in front, back and over on arcs above, out and in to the siding. */
+  function curveFor(e: FlowEdge, A: At, B: At): any {
+    const V = (x: number, y: number, z: number) => new T.Vector3(x, y, z);
+    const dx = Math.abs(B.x - A.x);
+    switch (e.kind) {
+      case 'next':
+        return new T.QuadraticBezierCurve3(V(A.x + A.w / 2 - 0.1, 0.12, MAIN_FRONT + 0.2), V((A.x + B.x) / 2, 0.45, MAIN_FRONT + 0.35), V(B.x - B.w / 2 + 0.1, 0.12, MAIN_FRONT + 0.2));
+      case 'skip':
+        return new T.CubicBezierCurve3(V(A.x + 0.3, 0.3, -0.75), V(A.x + 0.6, 1.1 + dx * 0.12, -1.0), V(B.x - 0.6, 1.1 + dx * 0.12, -1.0), V(B.x - 0.3, 0.3, -0.75));
+      case 'back':
+        return new T.CubicBezierCurve3(V(A.x - 0.3, 0.3, -0.35), V(A.x - 0.4, 1.7 + dx * 0.2, -1.4), V(B.x + 0.4, 1.7 + dx * 0.2, -1.4), V(B.x + 0.3, 0.3, -0.35));
+      case 'stop': {
+        const za = A.side ? A.z - 1.1 : MAIN_FRONT, zb = B.side ? SIDE_EDGE : MAIN_FRONT;
+        return new T.CubicBezierCurve3(V(A.x - 0.25, 0.15, za), V(A.x - 0.25, 1.0, za + 0.6), V(B.x - 0.25, 1.0, zb - 0.6), V(B.x - 0.25, 0.15, zb));
+      }
+      case 'resume':
+        return new T.CubicBezierCurve3(V(A.x + 0.25, 0.15, SIDE_EDGE), V(A.x + 0.25, 1.4, SIDE_EDGE - 0.6), V(B.x + 0.25, 1.4, MAIN_FRONT + 0.6), V(B.x + 0.25, 0.15, MAIN_FRONT));
+    }
+  }
+
+  function drawEdges(pads: Map<string, At>) {
+    padAt = pads;
+    for (const o of edgeObjs) scene.remove(o);
+    for (const d of edgeTrash) d?.dispose?.();
+    edgeObjs = []; edgeTrash = []; tubes = []; sparkPlan = [];
+    if (sparks) { scene.remove(sparks); sparks.geometry.dispose(); sparks.material.dispose(); sparks = null; }
+    const shown = mainRoads(edges);
+    const max = Math.max(1, ...shown.map((e) => e.n));
+    const colors: string[] = [];
+    // Numbers only where they say something: the busiest rework, jumps and stops; the rest on hover.
+    const labelled = new Set<FlowEdge>();
+    for (const kind of ['back', 'skip', 'stop', 'resume'] as EdgeKind[]) shown.filter((e) => e.kind === kind).slice(0, kind === 'back' ? 3 : 2).forEach((e) => labelled.add(e));
+    for (const e of shown) {
+      const A = pads.get(e.from), B = pads.get(e.to);
+      if (!A || !B || A === B) continue;
+      const curve = curveFor(e, A, B);
+      const r = 0.025 + 0.06 * Math.sqrt(e.n / max);
+      const tone = EDGE_TONE[e.kind];
+      const g = new T.TubeGeometry(curve, 40, r, 6, false);
+      const m = new T.MeshBasicMaterial({ color: tone, transparent: true, opacity: 0.5, depthWrite: false });
+      edgeTrash.push(g, m);
+      const tube = new T.Mesh(g, m);
+      tube.userData.edge = e;
+      scene.add(tube); edgeObjs.push(tube); tubes.push(tube);
+      // The head: which way it goes.
+      const end = curve.getPoint(1), dir = curve.getTangent(0.98).normalize();
+      const cg = new T.ConeGeometry(r * 2.6, r * 6, 10), cm = new T.MeshBasicMaterial({ color: tone });
+      edgeTrash.push(cg, cm);
+      const cone = new T.Mesh(cg, cm);
+      cone.position.copy(end).addScaledVector(dir, -r * 2);
+      cone.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), dir);
+      scene.add(cone); edgeObjs.push(cone);
+      // How many, where it is not plain forward: the rework and the exits are what an operator looks for.
+      if (labelled.has(e)) {
+        const sym = { next: '', skip: '↷ ', back: '↩ ', stop: '⏸ ', resume: '▶ ' }[e.kind];
+        const lab = textSprite(`${sym}${e.n}`, tone, 0.24, 800);
+        disposables.splice(disposables.length - 2, 2);
+        edgeTrash.push(lab.material.map, lab.material);
+        lab.position.copy(curve.getPoint(0.5)).add(new T.Vector3(0, 0.22, 0));
+        scene.add(lab); edgeObjs.push(lab);
+      }
+      // Sparks along it, more where more went by.
+      const len = curve.getLength();
+      const k = Math.max(1, Math.min(8, Math.round(Math.sqrt(e.n) * 1.6)));
+      for (let i = 0; i < k; i++) { sparkPlan.push({ curve, len, phase: i / k }); colors.push(tone); }
+    }
+    if (sparkPlan.length) {
+      const sg = new T.SphereGeometry(0.07, 8, 6), sm = new T.MeshBasicMaterial({ color: 0xffffff });
+      sparks = new T.InstancedMesh(sg, sm, sparkPlan.length);
+      const c = new T.Color();
+      colors.forEach((col, i) => sparks.setColorAt(i, c.set(col).lerp(new T.Color(0xffffff), 0.35)));
+      scene.add(sparks);
+    }
+  }
+
+  // ── one token's route ────────────────────────────────────────────────
+  let routeObjs: any[] = [];
+  function clearRoute() { for (const o of routeObjs) { scene.remove(o); o.geometry?.dispose(); o.material?.dispose(); } routeObjs = []; }
+  function drawRoute() {
+    clearRoute();
+    if (!picked) return;
+    const pts = picked.steps.map((st) => padAt.get(st.s)).filter((a): a is At => !!a);
+    if (pts.length < 2) return;
+    // A staircase: every step a little higher, so a route that goes back over itself reads as loops, not one line.
+    const rise = Math.min(0.32, 3.2 / pts.length);
+    const V = pts.map((a, i) => new T.Vector3(a.x + (i % 2 ? 0.2 : -0.2), 0.45 + rise * i, a.side ? a.z : (i % 2 ? 0.35 : -0.35)));
+    const curve = new T.CatmullRomCurve3(V, false, 'centripetal', 0.3);
+    const tube = new T.Mesh(new T.TubeGeometry(curve, V.length * 24, 0.05, 6, false), new T.MeshBasicMaterial({ color: '#FDE68A' }));
+    tube.renderOrder = 5;
+    scene.add(tube); routeObjs.push(tube);
+    V.forEach((v, i) => {
+      const dot = new T.Mesh(new T.SphereGeometry(i === V.length - 1 ? 0.16 : 0.1, 12, 8), new T.MeshBasicMaterial({ color: i === V.length - 1 ? '#FBBF24' : '#FDE68A' }));
+      dot.position.copy(v);
+      scene.add(dot); routeObjs.push(dot);
+    });
+  }
+  function pickToken(key: string) {
+    const t = tokens.get(key);
+    if (!t) { picked = null; clearRoute(); return; }
+    const c = titleOf(t.row);
+    picked = { key: c.key || key, text: c.text, stage: t.stage, who: agentOf(t.row) || checksOf(t.row), steps: stepsOf(t.row) };
+    tipKey = key;
+    drawRoute();
+  }
+  let tipKey = '';
+  const when = (at: string) => {
+    const d = new Date(at);
+    return Number.isNaN(d.getTime()) ? '' : d.toLocaleString(en ? 'en' : 'es', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  };
+  const kindText = (k: EdgeKind) => ({
+    next: en ? 'on to the next stage' : 'avanzó a la etapa siguiente',
+    skip: en ? 'jumped over stages' : 'saltó etapas',
+    back: en ? 'went back (rework)' : 'volvió atrás (rework)',
+    stop: en ? 'stopped: waits on someone' : 'se detuvo: espera a alguien',
+    resume: en ? 'back into the flow' : 'volvió al flujo',
+  })[k];
+  const human = (c: string) => c.replace(/[_-]+/g, ' ');
 
   let glow: any = null;
   function glowTexture() {
@@ -236,6 +401,17 @@
       last = now;
       const pulse = reduced ? 1 : 0.75 + 0.25 * Math.sin(now / 260);
       if (belt && !reduced) belt.material.map.offset.x -= dt * 0.35;
+      if (sparks) {
+        const m = new T.Matrix4();
+        sparkPlan.forEach((sp, i) => {
+          const u = reduced ? sp.phase : (sp.phase + (now / 1000) * (1.6 / sp.len)) % 1;
+          m.makeTranslation(sp.curve.getPointAt(u));
+          sparks.setMatrixAt(i, m);
+        });
+        sparks.instanceMatrix.needsUpdate = true;
+        sparks.visible = !picked;
+      }
+      for (const o of edgeObjs) if (o.material) o.material.opacity = picked ? 0.12 : o.isSprite ? 1 : o.geometry?.type === 'ConeGeometry' ? 1 : 0.5;
       for (const t of tokens.values()) {
         t.mesh.position.lerp(t.target, reduced ? 1 : Math.min(1, dt * 4));
         if (t.halo) { t.halo.position.copy(t.mesh.position); t.halo.material.opacity = t.live ? 0.55 * pulse : 0.35; }
@@ -257,19 +433,27 @@
     const hit = raycaster.intersectObjects([...tokens.values()].map((t) => t.mesh), false)[0];
     return hit ? tokens.get(hit.object.userData.key) ?? null : null;
   }
+  function pickEdge(): FlowEdge | null {
+    if (!tubes.length || picked) return null;
+    const hit = raycaster.intersectObjects(tubes, false)[0];
+    return hit ? (hit.object.userData.edge as FlowEdge) : null;
+  }
   let downAt = { x: 0, y: 0 };
   function onMove(e: PointerEvent) {
     const t = pick(e);
-    host.style.cursor = t ? 'pointer' : 'grab';
-    if (!t) { tip = null; return; }
+    const ed = t ? null : pickEdge();
+    host.style.cursor = t ? 'pointer' : ed ? 'help' : 'grab';
     const r = host.getBoundingClientRect();
+    edgeTip = ed ? { x: e.clientX - r.left, y: e.clientY - r.top, e: ed } : null;
+    if (!t) { tip = null; return; }
     const c = titleOf(t.row);
     tip = { x: e.clientX - r.left, y: e.clientY - r.top, key: c.key || String(t.row.key ?? ''), text: c.text, who: agentOf(t.row) || checksOf(t.row), stage: t.stage.replace(/[_-]+/g, ' ') };
   }
   function onUp(e: PointerEvent) {
     if (Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 4) return; // a drag turned the view
     const t = pick(e);
-    if (t) dispatch('open', String(t.row.key ?? ''));
+    if (t) { pickToken(String(t.row.key ?? '')); tip = null; }
+    else { picked = null; clearRoute(); }
   }
 
   onMount(async () => {
@@ -322,6 +506,9 @@
     for (const d of disposables) d?.dispose?.();
     for (const d of stationTrash) d?.dispose?.();
     for (const t of tokens.values()) { t.halo?.material.dispose(); t.label?.material?.map?.dispose(); t.label?.material?.dispose(); }
+    for (const d of edgeTrash) d?.dispose?.();
+    if (sparks) { sparks.geometry.dispose(); sparks.material.dispose(); }
+    if (scene) clearRoute();
     for (const m of materials.values()) m.dispose();
     if (renderer) { renderer.dispose(); renderer.forceContextLoss?.(); renderer.domElement.remove(); }
   });
@@ -331,15 +518,57 @@
   <div class="p3-legend" aria-hidden="true">
     <span><i class="live"></i>{en ? 'worked now' : 'trabajando ahora'}</span>
     <span><i class="chk"></i>{en ? 'checks' : 'chequeos'}</span>
-    <span><i class="stuck"></i>{en ? 'waiting on someone (front)' : 'detenidos (adelante)'}</span>
-    <span class="p3-dir">{en ? 'flow →' : 'avance →'}</span>
+    {#if edges.length}
+      <span class="p3-sep"></span>
+      <span><b style="--c:{EDGE_TONE.next}"></b>{en ? 'forward' : 'avanza'}</span>
+      <span><b style="--c:{EDGE_TONE.back}"></b>{en ? 'back (rework)' : 'vuelve atrás'}</span>
+      <span><b style="--c:{EDGE_TONE.skip}"></b>{en ? 'skips' : 'salta'}</span>
+      <span><b style="--c:{EDGE_TONE.stop}"></b>{en ? 'stops' : 'se detiene'}</span>
+      <span><b style="--c:{EDGE_TONE.resume}"></b>{en ? 'unblocked' : 'se destraba'}</span>
+    {:else}
+      <span><i class="stuck"></i>{en ? 'waiting on someone (front)' : 'detenidos (adelante)'}</span>
+      <span class="p3-dir">{en ? 'flow →' : 'avance →'}</span>
+    {/if}
   </div>
   <div class="p3-ctl" on:pointerdown|stopPropagation on:pointerup|stopPropagation>
     <button on:click={() => zoomBy(0.8)} title={en ? 'Zoom in' : 'Acercar'} aria-label={en ? 'Zoom in' : 'Acercar'}>+</button>
     <button on:click={() => zoomBy(1.25)} title={en ? 'Zoom out' : 'Alejar'} aria-label={en ? 'Zoom out' : 'Alejar'}>−</button>
     <button on:click={reframe} title={en ? 'Frame it all again' : 'Volver a encuadrar'} aria-label={en ? 'Frame it all again' : 'Volver a encuadrar'}>⤢</button>
   </div>
+  {#if edges.length}
+    <button class="p3-all" class:on={allFlow} on:pointerdown|stopPropagation on:pointerup|stopPropagation
+            on:click={() => { allFlow = !allFlow; edgeSig = ''; build(pipe); }}>
+      {allFlow ? (en ? 'Main roads only' : 'Solo lo principal') : (en ? `All the flow (+${hiddenRoads})` : `Todo el flujo (+${hiddenRoads})`)}
+    </button>
+  {/if}
   <div class="p3-hint" aria-hidden="true">{en ? 'wheel: zoom · drag: turn · right drag: move' : 'rueda: zoom · arrastrar: girar · botón derecho: mover'}</div>
+  {#if edgeTip}
+    {@const e = edgeTip.e}
+    <div class="p3-tip" style="left:{edgeTip.x}px; top:{edgeTip.y}px; --c:{EDGE_TONE[e.kind]}">
+      <b class="p3-edge">{human(e.from)} → {human(e.to)}</b>
+      <div><strong>{e.n}</strong> {e.n === 1 ? (en ? 'time' : 'vez') : (en ? 'times' : 'veces')} · {kindText(e.kind)}</div>
+      {#if e.keys.length}<div class="p3-keys">{e.keys.join(' · ')}{e.n > e.keys.length ? ' …' : ''}</div>{/if}
+      {#if e.last}<div class="p3-keys">{en ? 'last' : 'última'}: {when(e.last)}</div>{/if}
+    </div>
+  {/if}
+  {#if picked}
+    <div class="p3-card" on:pointerdown|stopPropagation on:pointerup|stopPropagation>
+      <div class="p3-card-h"><b>{picked.key}</b><em>{human(picked.stage)}</em>
+        <button class="p3-x" on:click={() => { picked = null; clearRoute(); }} aria-label={en ? 'Close' : 'Cerrar'}>×</button></div>
+      <div class="p3-card-t">{picked.text}</div>
+      {#if picked.who}<div class="p3-who">● {picked.who}</div>{/if}
+      {#if picked.steps.length > 1}
+        <ol class="p3-steps">
+          {#each picked.steps as st, i (i)}
+            <li class:now={i === picked.steps.length - 1}><span>{human(st.s)}</span>{#if st.at}<time>{when(st.at)}</time>{/if}</li>
+          {/each}
+        </ol>
+      {:else}
+        <div class="p3-keys">{en ? 'No route recorded yet.' : 'Todavía sin recorrido registrado.'}</div>
+      {/if}
+      <button class="p3-open" on:click={() => picked && dispatch('open', tipKey)}>{en ? 'Open detail' : 'Abrir detalle'}</button>
+    </div>
+  {/if}
   {#if tip}
     <div class="p3-tip" style="left:{tip.x}px; top:{tip.y}px">
       <b>{tip.key}</b> <em>{tip.stage}</em>
@@ -360,6 +589,31 @@
   .p3-legend i.chk { background: #A78BFA; box-shadow: 0 0 8px #A78BFA; }
   .p3-legend i.stuck { background: #F43F5E; box-shadow: 0 0 8px #F43F5E; }
   .p3-dir { color: #FBBF24; }
+  .p3-legend b { width: 14px; height: 4px; border-radius: 2px; background: var(--c); box-shadow: 0 0 6px var(--c); }
+  .p3-sep { width: 1px; height: 12px; background: var(--border); }
+  .p3-edge { color: var(--c) !important; font-family: 'Manrope', sans-serif !important; text-transform: uppercase; letter-spacing: .04em; }
+  .p3-all { position: absolute; right: 10px; bottom: 8px; z-index: 2; height: 24px; padding: 0 10px; border-radius: 7px; cursor: pointer;
+    font: 700 10.5px 'Manrope', sans-serif; color: #FCD34D; background: rgba(14, 16, 20, .85); border: 1px solid color-mix(in srgb, #FBBF24 35%, var(--border)); }
+  .p3-all.on { color: #1a1406; background: linear-gradient(180deg, #FCD34D, #F59E0B); }
+  .p3-keys { margin-top: 3px; font: 600 10px 'JetBrains Mono', ui-monospace, monospace; color: var(--text-3); }
+  .p3-card { position: absolute; left: 10px; top: 34px; width: 270px; max-height: calc(100% - 16px); overflow: auto; z-index: 3; padding: 10px 11px; border-radius: 10px;
+    background: rgba(14, 16, 20, .95); border: 1px solid color-mix(in srgb, #FBBF24 45%, var(--border)); box-shadow: 0 14px 30px -12px #000;
+    font: 600 11px/1.35 'Manrope', sans-serif; color: var(--text-1); cursor: default; }
+  .p3-card-h { display: flex; align-items: baseline; gap: 6px; }
+  .p3-card-h b { font: 800 12px 'JetBrains Mono', ui-monospace, monospace; color: #FCD34D; }
+  .p3-card-h em { flex: 1; font-style: normal; font-size: 9.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--text-3); }
+  .p3-x { border: 0; background: transparent; color: var(--text-3); cursor: pointer; font: 700 16px/1 'Manrope', sans-serif; }
+  .p3-card-t { margin: 4px 0; }
+  .p3-who { color: #6EE7B7; font-weight: 700; margin-bottom: 4px; }
+  .p3-steps { list-style: none; margin: 6px 0; padding: 0 0 0 10px; border-left: 2px solid color-mix(in srgb, #FDE68A 50%, transparent); display: flex; flex-direction: column; gap: 3px; }
+  .p3-steps li { position: relative; display: flex; justify-content: space-between; gap: 8px; font-size: 10.5px; color: var(--text-2); text-transform: uppercase; letter-spacing: .03em; }
+  .p3-steps li::before { content: ''; position: absolute; left: -14px; top: 4px; width: 6px; height: 6px; border-radius: 50%; background: #FDE68A; }
+  .p3-steps li.now { color: #FCD34D; font-weight: 800; }
+  .p3-steps li.now::before { background: #FBBF24; box-shadow: 0 0 6px #FBBF24; }
+  .p3-steps time { text-transform: none; letter-spacing: 0; color: var(--text-3); font: 600 10px 'JetBrains Mono', ui-monospace, monospace; }
+  .p3-open { width: 100%; margin-top: 6px; height: 26px; border: 0; border-radius: 7px; cursor: pointer; font: 800 11px 'Manrope', sans-serif; color: #1a1406;
+    background: linear-gradient(180deg, #FCD34D, #F59E0B); }
+  .p3-open:focus-visible { outline: 2px solid #FBBF24; outline-offset: 2px; }
   .p3-ctl { position: absolute; right: 10px; top: 8px; display: flex; flex-direction: column; gap: 4px; z-index: 2; }
   .p3-ctl button { width: 28px; height: 28px; border-radius: 8px; cursor: pointer; font: 800 15px/1 'Manrope', sans-serif; color: #FCD34D;
     background: rgba(14, 16, 20, .85); border: 1px solid color-mix(in srgb, #FBBF24 35%, var(--border)); }

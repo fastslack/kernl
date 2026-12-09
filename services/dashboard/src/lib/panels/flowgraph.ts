@@ -1,0 +1,68 @@
+// src/lib/panels/flowgraph.ts
+/**
+ * The flow tickets really took, read off the cards themselves: a row may carry `path`, the states it went through
+ * (oldest first, `[{ s, at }]` or plain names), and its current state ends it. Each step from one state to the next is
+ * an edge, counted over every card, and named by what it means on the board: on to the next stage, a jump over some,
+ * back to an earlier one (rework), out to where work waits on someone, or back in from there. Pure, so the 3D track
+ * and its tests read the same thing; a board whose rows carry no path simply has no edges.
+ */
+type Row = Record<string, unknown>;
+
+export type EdgeKind = 'next' | 'skip' | 'back' | 'stop' | 'resume';
+export interface FlowEdge { from: string; to: string; n: number; kind: EdgeKind; last: string; keys: string[] }
+export interface Step { s: string; at: string }
+
+/** A card's steps, oldest first, ending in the state it is in now. */
+export function stepsOf(r: Row, field = 'state'): Step[] {
+  const raw = Array.isArray(r.path) ? (r.path as unknown[]) : [];
+  const steps: Step[] = [];
+  for (const p of raw) {
+    const s = typeof p === 'string' ? p : p && typeof p === 'object' ? String((p as Row).s ?? (p as Row).state ?? '') : '';
+    const at = p && typeof p === 'object' ? String((p as Row).at ?? '') : '';
+    if (s && steps[steps.length - 1]?.s !== s) steps.push({ s, at });
+  }
+  const now = String(r[field] ?? '');
+  if (now && steps.length && steps[steps.length - 1].s !== now) steps.push({ s: now, at: '' });
+  return steps;
+}
+
+/**
+ * Every step any card took, by pair of states. `main` is the pipeline's order (its stages and what finished), `side`
+ * the states where work waits on someone; a state in neither is treated as one of those (discarded, failed…) and
+ * listed in `extra` so it can be drawn.
+ */
+export function flowEdges(rows: Row[], main: string[], side: string[], field = 'state'): { edges: FlowEdge[]; extra: string[] } {
+  const pos = new Map(main.map((c, i) => [c, i]));
+  const sideSet = new Set(side);
+  const extra: string[] = [];
+  const by = new Map<string, FlowEdge>();
+  for (const r of rows) {
+    const steps = stepsOf(r, field);
+    for (let i = 1; i < steps.length; i++) {
+      const a = steps[i - 1], b = steps[i];
+      for (const s of [a.s, b.s]) if (!pos.has(s) && !sideSet.has(s) && !extra.includes(s)) extra.push(s);
+      const ia = pos.get(a.s), ib = pos.get(b.s);
+      const kind: EdgeKind =
+        ib === undefined ? 'stop'
+        : ia === undefined ? 'resume'
+        : ib === ia + 1 ? 'next'
+        : ib > ia ? 'skip'
+        : 'back';
+      const k = `${a.s}>${b.s}`;
+      const e = by.get(k) ?? { from: a.s, to: b.s, n: 0, kind, last: '', keys: [] };
+      e.n++;
+      if (b.at > e.last) e.last = b.at;
+      const key = String(r.key ?? '');
+      if (key && e.keys.length < 6 && !e.keys.includes(key)) e.keys.push(key);
+      by.set(k, e);
+    }
+  }
+  return { edges: [...by.values()].sort((x, y) => y.n - x.n), extra };
+}
+
+/** How many cards came back into each state from a later one: the rework a stage receives. */
+export function reworkInto(edges: FlowEdge[]): Map<string, number> {
+  const m = new Map<string, number>();
+  for (const e of edges) if (e.kind === 'back') m.set(e.to, (m.get(e.to) ?? 0) + e.n);
+  return m;
+}
