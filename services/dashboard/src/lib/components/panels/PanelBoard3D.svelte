@@ -30,6 +30,12 @@
   const reduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const PAD = 2.1, EMPTY = 0.7, GAP = 0.45, STEP = 0.58, COLS = 3;
+  /** Tokens drawn per stage: three layers of nine. More would build a tower; the stage's label says how many. */
+  const MAX_TOKENS = 30;
+  /** A crowded stage gets a wider pad: five across instead of three, two layers at most. */
+  const WIDE = 3.3;
+  const crowded = (l: Lane) => Math.min(l.rows.length, MAX_TOKENS) > 9;
+  const padW = (l: Lane) => (l.total ? (crowded(l) ? WIDE : PAD) : EMPTY);
 
   function mat(color: string, emissive = 0.18) {
     const k = `${color}:${emissive}`;
@@ -51,8 +57,9 @@
     ctx.fillStyle = color; ctx.textBaseline = 'middle'; ctx.fillText(text, 18, 33);
     const tex = new T.CanvasTexture(c);
     tex.colorSpace = T.SRGBColorSpace;
-    const m = new T.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
+    const m = new T.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false });
     const s = new T.Sprite(m);
+    s.renderOrder = 10;
     s.scale.set((size * w) / 64, size, 1);
     disposables.push(tex, m);
     return s;
@@ -73,12 +80,12 @@
   /** Where every pad sits: the flow and what finished along the belt, what waits on someone on the siding in front. */
   function layout(p: Pipeline) {
     const main = [...p.flow, ...p.done];
-    const widths = main.map((l) => (l.total ? PAD : EMPTY));
+    const widths = main.map(padW);
     const span = widths.reduce((a, b) => a + b, 0) + GAP * Math.max(0, main.length - 1);
     let x = -span / 2;
     const at: Array<{ lane: Lane; x: number; z: number; w: number; side: boolean }> = [];
     main.forEach((lane, i) => { at.push({ lane, x: x + widths[i] / 2, z: 0, w: widths[i], side: false }); x += widths[i] + GAP; });
-    const sw = p.stuck.map((l) => (l.total ? PAD : EMPTY));
+    const sw = p.stuck.map(padW);
     const sspan = sw.reduce((a, b) => a + b, 0) + GAP * Math.max(0, p.stuck.length - 1);
     let sx = Math.max(-span / 2, span / 2 - sspan - 1.2); // the siding ends a little before the belt does: it is nearer the eye
     p.stuck.forEach((lane, i) => { at.push({ lane, x: sx + sw[i] / 2, z: 3.1, w: sw[i], side: true }); sx += sw[i] + GAP; });
@@ -134,11 +141,12 @@
       const color = toneOf(s.lane);
       let liveIdx = 0;
       // Tokens: three across, rows to the front, then stacked.
-      s.lane.rows.forEach((r, i) => {
+      s.lane.rows.slice(0, MAX_TOKENS).forEach((r, i) => {
         const key = String(r.key ?? `${s.lane.column}:${i}`);
         seen.add(key);
-        const col = i % COLS, row = Math.floor(i / COLS) % 3, layer = Math.floor(i / (COLS * 3));
-        const target = new T.Vector3(s.x + (col - (COLS - 1) / 2) * STEP, 0.2 + layer * 0.3, s.z + (row - 1) * STEP);
+        const cols = crowded(s.lane) ? 5 : COLS;
+        const col = i % cols, row = Math.floor(i / cols) % 3, layer = Math.floor(i / (cols * 3));
+        const target = new T.Vector3(s.x + (col - (cols - 1) / 2) * STEP, 0.2 + layer * 0.3, s.z + (row - 1) * STEP);
         const live = !!agentOf(r), chk = !live && !!checksOf(r), stuck = s.lane.phase === 'stuck';
         const c = live ? '#34D399' : chk ? '#A78BFA' : color;
         let t = tokens.get(key);
@@ -187,20 +195,37 @@
   }
 
   let span0 = 10;
-  function fit(span = span0) {
+  /** The operator turned, zoomed or moved the view: new data keeps it where they left it until they frame it again. */
+  let userMoved = false;
+  function fit(span = span0, reframe = false) {
     span0 = span;
-    if (!camera) return;
     if (!camera || !host) return;
     const w = host.clientWidth || 800, h = host.clientHeight || 400;
     camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    renderer?.setSize(w, h, false);
+    if (userMoved && !reframe) return;
+    userMoved = false;
     const hfov = 2 * Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect);
-    const d = Math.max(7, ((span + 1.6) / 2 / Math.tan(hfov / 2)) * 1.14);
+    const d = Math.max(7, ((span + 1.6) / 2 / Math.tan(hfov / 2)) * 1.1);
     camera.position.set(0, d * 0.55, d * 0.86);
     controls?.target.set(0, 0, 1.4);
     camera.lookAt(0, 0, 1.4);
+    // Fog only past the far end of the scene, whatever its size: a long pipeline must not sink into it.
+    const dist = Math.hypot(d * 0.55, d * 0.86);
+    if (scene?.fog) { scene.fog.near = dist * 1.6; scene.fog.far = dist * 4; }
+    if (controls) { controls.minDistance = dist * 0.25; controls.maxDistance = dist * 1.8; }
     camera.updateProjectionMatrix();
     controls?.update();
-    renderer?.setSize(w, h, false);
+  }
+  const reframe = () => fit(span0, true);
+  function zoomBy(f: number) {
+    if (!camera || !controls) return;
+    const off = camera.position.clone().sub(controls.target).multiplyScalar(f);
+    const len = Math.min(controls.maxDistance, Math.max(controls.minDistance, off.length()));
+    camera.position.copy(controls.target.clone().add(off.setLength(len)));
+    userMoved = true;
+    controls.update();
   }
 
   function frame(now: number) {
@@ -259,8 +284,9 @@
     scene = new T.Scene();
     scene.fog = new T.Fog(0x0d0f12, 18, 46);
     camera = new T.PerspectiveCamera(32, 2, 0.1, 200);
-    scene.add(new T.HemisphereLight(0xdfe7ff, 0x0b0d10, 0.9));
-    const key = new T.DirectionalLight(0xfff1d6, 1.4);
+    scene.add(new T.HemisphereLight(0xe8eeff, 0x2a2d33, 1.5));
+    scene.add(new T.AmbientLight(0xffffff, 0.35));
+    const key = new T.DirectionalLight(0xfff1d6, 1.9);
     key.position.set(-6, 12, 8);
     scene.add(key);
     const floorG = new T.PlaneGeometry(80, 40), floorM = new T.MeshStandardMaterial({ color: 0x0f1216, roughness: 1 });
@@ -276,7 +302,8 @@
     glow = glowTexture();
     raycaster = new T.Raycaster();
     controls = new OrbitControls(camera, renderer.domElement);
-    controls.enablePan = false; controls.enableZoom = false; controls.enableDamping = true;
+    controls.enablePan = true; controls.screenSpacePanning = true; controls.enableZoom = true; controls.zoomSpeed = 0.8; controls.enableDamping = true;
+    controls.addEventListener('start', () => (userMoved = true));
     controls.minPolarAngle = 0.35; controls.maxPolarAngle = 1.2; controls.minAzimuthAngle = -0.7; controls.maxAzimuthAngle = 0.7;
     build(pipe);
     io = new IntersectionObserver(([e]) => (visible = e.isIntersecting));
@@ -300,13 +327,19 @@
   });
 </script>
 
-<div class="p3" bind:this={host} on:pointermove={onMove} on:pointerleave={() => (tip = null)} on:pointerdown={(e) => (downAt = { x: e.clientX, y: e.clientY })} on:pointerup={onUp}>
+<div class="p3" bind:this={host} on:contextmenu|preventDefault on:pointermove={onMove} on:pointerleave={() => (tip = null)} on:pointerdown={(e) => (downAt = { x: e.clientX, y: e.clientY })} on:pointerup={onUp}>
   <div class="p3-legend" aria-hidden="true">
     <span><i class="live"></i>{en ? 'worked now' : 'trabajando ahora'}</span>
     <span><i class="chk"></i>{en ? 'checks' : 'chequeos'}</span>
     <span><i class="stuck"></i>{en ? 'waiting on someone (front)' : 'detenidos (adelante)'}</span>
     <span class="p3-dir">{en ? 'flow →' : 'avance →'}</span>
   </div>
+  <div class="p3-ctl" on:pointerdown|stopPropagation on:pointerup|stopPropagation>
+    <button on:click={() => zoomBy(0.8)} title={en ? 'Zoom in' : 'Acercar'} aria-label={en ? 'Zoom in' : 'Acercar'}>+</button>
+    <button on:click={() => zoomBy(1.25)} title={en ? 'Zoom out' : 'Alejar'} aria-label={en ? 'Zoom out' : 'Alejar'}>−</button>
+    <button on:click={reframe} title={en ? 'Frame it all again' : 'Volver a encuadrar'} aria-label={en ? 'Frame it all again' : 'Volver a encuadrar'}>⤢</button>
+  </div>
+  <div class="p3-hint" aria-hidden="true">{en ? 'wheel: zoom · drag: turn · right drag: move' : 'rueda: zoom · arrastrar: girar · botón derecho: mover'}</div>
   {#if tip}
     <div class="p3-tip" style="left:{tip.x}px; top:{tip.y}px">
       <b>{tip.key}</b> <em>{tip.stage}</em>
@@ -327,6 +360,12 @@
   .p3-legend i.chk { background: #A78BFA; box-shadow: 0 0 8px #A78BFA; }
   .p3-legend i.stuck { background: #F43F5E; box-shadow: 0 0 8px #F43F5E; }
   .p3-dir { color: #FBBF24; }
+  .p3-ctl { position: absolute; right: 10px; top: 8px; display: flex; flex-direction: column; gap: 4px; z-index: 2; }
+  .p3-ctl button { width: 28px; height: 28px; border-radius: 8px; cursor: pointer; font: 800 15px/1 'Manrope', sans-serif; color: #FCD34D;
+    background: rgba(14, 16, 20, .85); border: 1px solid color-mix(in srgb, #FBBF24 35%, var(--border)); }
+  .p3-ctl button:hover { background: color-mix(in srgb, #FBBF24 16%, rgba(14, 16, 20, .9)); }
+  .p3-ctl button:focus-visible { outline: 2px solid #FBBF24; outline-offset: 1px; }
+  .p3-hint { position: absolute; left: 10px; bottom: 8px; pointer-events: none; font: 600 10px 'Manrope', sans-serif; color: var(--text-3); }
   .p3-tip { position: absolute; transform: translate(12px, 12px); max-width: 280px; padding: 7px 9px; border-radius: 8px; pointer-events: none; z-index: 2;
     background: rgba(14, 16, 20, .94); border: 1px solid color-mix(in srgb, #FBBF24 40%, var(--border)); box-shadow: 0 10px 24px -10px #000;
     font: 600 11px/1.35 'Manrope', sans-serif; color: var(--text-1); }
