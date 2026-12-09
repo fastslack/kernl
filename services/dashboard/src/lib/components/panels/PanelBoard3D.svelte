@@ -212,7 +212,10 @@
       });
     }
     for (const [k, t] of tokens) if (!seen.has(k)) { scene.remove(t.mesh); if (t.halo) { scene.remove(t.halo); t.halo.material.dispose(); } freeSprite(t.label); tokens.delete(k); }
-    const esig = `${stationSig}#${allFlow}#` + edges.map((e) => `${e.from}>${e.to}:${e.n}`).join(',');
+    // Motion follows the work: sparks run only out of the stages where a run is open right now.
+    busyStages = new Set(at.filter((s) => s.lane.rows.some((r) => !!agentOf(r))).map((s) => s.lane.column));
+    busy = busyStages.size;
+    const esig = `${stationSig}#${allFlow}#${[...busyStages].join(',')}#` + edges.map((e) => `${e.from}>${e.to}:${e.n}`).join(',');
     if (esig !== edgeSig) { edgeSig = esig; drawEdges(new Map(at.map((s) => [s.lane.column, s]))); }
     if (picked) drawRoute();
   }
@@ -220,6 +223,9 @@
   // ── the flow ─────────────────────────────────────────────────────────
   type At = { lane: Lane; x: number; z: number; w: number; side: boolean };
   let edgeSig = '';
+  /** The stages with a run open now, and how many: an idle office draws a still track. */
+  let busyStages = new Set<string>();
+  let busy = 0;
   let edgeObjs: any[] = [];
   let edgeTrash: any[] = [];
   let sparks: any = null;
@@ -291,7 +297,8 @@
       }
       // Sparks along it, more where more went by.
       const len = curve.getLength();
-      const k = Math.max(1, Math.min(8, Math.round(Math.sqrt(e.n) * 1.6)));
+      if (!busyStages.has(e.from)) continue;
+      const k = Math.max(1, Math.min(4, Math.round(Math.sqrt(e.n))));
       for (let i = 0; i < k; i++) { sparkPlan.push({ curve, len, phase: i / k }); colors.push(tone); }
     }
     if (sparkPlan.length) {
@@ -399,22 +406,22 @@
     if (visible && !document.hidden) {
       const dt = Math.min(0.1, (now - last) / 1000 || 0.016);
       last = now;
-      const pulse = reduced ? 1 : 0.75 + 0.25 * Math.sin(now / 260);
-      if (belt && !reduced) belt.material.map.offset.x -= dt * 0.35;
+      const pulse = reduced ? 1 : 0.8 + 0.2 * Math.sin(now / 420);
+      if (belt && !reduced && busy) belt.material.map.offset.x -= dt * 0.12 * Math.min(3, busy);
       if (sparks) {
         const m = new T.Matrix4();
         sparkPlan.forEach((sp, i) => {
-          const u = reduced ? sp.phase : (sp.phase + (now / 1000) * (1.6 / sp.len)) % 1;
+          const u = (sp.phase + (now / 1000) * (1.0 / sp.len)) % 1;
           m.makeTranslation(sp.curve.getPointAt(u));
           sparks.setMatrixAt(i, m);
         });
         sparks.instanceMatrix.needsUpdate = true;
-        sparks.visible = !picked;
+        sparks.visible = !picked && !reduced;
       }
       for (const o of edgeObjs) if (o.material) o.material.opacity = picked ? 0.12 : o.isSprite ? 1 : o.geometry?.type === 'ConeGeometry' ? 1 : 0.5;
       for (const t of tokens.values()) {
         t.mesh.position.lerp(t.target, reduced ? 1 : Math.min(1, dt * 4));
-        if (t.halo) { t.halo.position.copy(t.mesh.position); t.halo.material.opacity = t.live ? 0.55 * pulse : 0.35; }
+        if (t.halo) { t.halo.position.copy(t.mesh.position); t.halo.material.opacity = t.live ? 0.55 * pulse : 0.3; }
         if (t.label) t.label.position.set(t.mesh.position.x, t.mesh.position.y + t.lift, t.mesh.position.z);
         if (t.live && !reduced) t.mesh.position.y = t.target.y + 0.06 * Math.sin(now / 300 + t.mesh.position.x);
       }
