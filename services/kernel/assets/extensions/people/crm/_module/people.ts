@@ -61,15 +61,84 @@ export function normIdentity(kind: IdentityKind, raw: string): string {
       const handle = (m ? m[1] : v).replace(/^@/, "").toLowerCase();
       return /^[a-z0-9._]+$/.test(handle) ? handle : "";
     }
-    case "website": {
-      try {
-        const u = new URL(/^https?:\/\//i.test(v) ? v : `https://${v}`);
-        return u.hostname.toLowerCase().replace(/^www\./, "");
-      } catch {
-        return "";
-      }
-    }
+    case "website":
+      return websiteKey(v);
   }
+}
+
+/**
+ * Hosts where many unrelated people or businesses each have a page (social
+ * profiles, link pages, directories, site builders): the host alone says
+ * nothing about who someone is, the path does. Subdomains collapse to the
+ * listed host (m.facebook.com is facebook.com), except on TENANT_HOSTS.
+ */
+const SHARED_HOSTS = [
+  "facebook.com", "fb.com", "instagram.com", "threads.net", "wa.me", "whatsapp.com", "t.me", "telegram.me",
+  "linkedin.com", "twitter.com", "x.com", "tiktok.com", "youtube.com", "youtu.be", "pinterest.com", "reddit.com",
+  "linktr.ee", "beacons.ai", "bio.link", "linkin.bio", "lnk.bio", "taplink.cc", "about.me", "calendly.com",
+  "github.com", "medium.com", "behance.net", "yelp.com", "tripadvisor.com",
+  "sites.google.com", "google.com", "goo.gl", "maps.app.goo.gl", "g.page", "g.co",
+  "business.site", "wixsite.com", "blogspot.com", "wordpress.com", "carrd.co", "square.site", "webnode.page",
+  "jimdosite.com", "github.io", "substack.com", "notion.site",
+];
+/** Site builders that give each customer a subdomain: there the subdomain is the site. */
+const TENANT_HOSTS = new Set([
+  "business.site", "wixsite.com", "blogspot.com", "wordpress.com", "carrd.co", "square.site", "webnode.page",
+  "jimdosite.com", "github.io", "substack.com", "notion.site",
+]);
+/** Query parameters that name the profile itself (facebook.com/profile.php?id=…, wa.me links, map pins). */
+const IDENTITY_PARAMS = ["id", "cid", "phone", "place_id"];
+
+/**
+ * What a website identifies, for dedupe: the host of an ordinary site
+ * ("https://www.Centro.example/contacto" → "centro.example"); on a shared
+ * platform the host plus the lower-cased path, without query, fragment,
+ * trailing slash or www ("instagram.com/ana.x"). A platform's home page
+ * identifies no one: "".
+ */
+export function websiteKey(raw: string): string {
+  const v = (raw ?? "").trim();
+  if (!v) return "";
+  let u: URL;
+  try {
+    u = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(v) ? v : `https://${v}`);
+  } catch {
+    return "";
+  }
+  const host = u.hostname.toLowerCase().replace(/^www\./, "").replace(/\.$/, "");
+  if (!host.includes(".")) return "";
+  // Longest listed host first, so sites.google.com wins over google.com.
+  const shared = SHARED_HOSTS.filter((h) => host === h || host.endsWith(`.${h}`)).sort((a, b) => b.length - a.length)[0];
+  if (!shared) return host;
+  if (host !== shared && TENANT_HOSTS.has(shared)) return host;
+  const path = u.pathname.toLowerCase().replace(/\/{2,}/g, "/").replace(/\/+$/, "");
+  const params = IDENTITY_PARAMS.filter((k) => u.searchParams.get(k)).map((k) => `${k}=${u.searchParams.get(k)!.toLowerCase()}`);
+  if (!path && !params.length) return "";
+  return `${shared}${path}${params.length ? `?${params.join("&")}` : ""}`;
+}
+
+/** The path of a URL, lower-cased and without a trailing slash; "" for none or junk. */
+function urlPath(raw: string): string {
+  try {
+    const v = (raw ?? "").trim();
+    return new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(v) ? v : `https://${v}`).pathname.toLowerCase().replace(/\/+$/, "");
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Two websites point at the same person or business: same key, and not two
+ * different pages of one host (directory.example/pros/ana vs /pros/juan is a
+ * directory nobody listed in SHARED_HOSTS, not one site).
+ */
+export function sameWebsite(a: string, b: string): boolean {
+  const ka = websiteKey(a);
+  if (!ka || ka !== websiteKey(b)) return false;
+  if (ka.includes("/")) return true;
+  const pa = urlPath(a);
+  const pb = urlPath(b);
+  return !pa || !pb || pa === pb;
 }
 
 /** Name for comparison: lower case, no accents, single spaces. */
@@ -163,11 +232,34 @@ export class PeopleService {
 
   /** Identities for every contact's own columns — run once at boot; cheap when nothing changed. */
   syncAll(): number {
+    this.rekeyWebsites();
     const contacts = this.db.prepare("SELECT * FROM contacts").all() as Contact[];
     this.db.transaction(() => {
       for (const c of contacts) syncContactIdentities(this.db, c);
     })();
     return contacts.length;
+  }
+
+  /**
+   * Website identities stored before shared platforms were keyed by path
+   * (every linktr.ee page was "linktr.ee") get the current key; one that now
+   * identifies no one, or duplicates a row the contact already has, goes.
+   * Idempotent: a boot with nothing stale changes nothing.
+   */
+  rekeyWebsites(): number {
+    const rows = this.db
+      .prepare("SELECT id, value, value_norm FROM contact_identities WHERE kind = 'website'")
+      .all() as Array<{ id: string; value: string; value_norm: string }>;
+    const stale = rows.map((r) => ({ ...r, key: websiteKey(r.value) })).filter((r) => r.key !== r.value_norm);
+    if (!stale.length) return 0;
+    const update = this.db.prepare("UPDATE OR IGNORE contact_identities SET value_norm = ? WHERE id = ?");
+    const drop = this.db.prepare("DELETE FROM contact_identities WHERE id = ?");
+    this.db.transaction(() => {
+      for (const r of stale) {
+        if (!r.key || (update.run(r.key, r.id) as { changes: number }).changes === 0) drop.run(r.id);
+      }
+    })();
+    return stale.length;
   }
 
   identities(contactId: string): Identity[] {
@@ -208,12 +300,15 @@ export class PeopleService {
 
     const shared = this.db
       .prepare(
-        `SELECT x.contact_id AS a, y.contact_id AS b, x.kind, x.value
+        `SELECT x.contact_id AS a, y.contact_id AS b, x.kind, x.value, y.value AS other
          FROM contact_identities x JOIN contact_identities y
            ON y.kind = x.kind AND y.value_norm = x.value_norm AND y.contact_id > x.contact_id`,
       )
-      .all() as Array<{ a: string; b: string; kind: string; value: string }>;
-    for (const s of shared) add(s.a, s.b, 0.95, `same ${s.kind}: ${s.value}`);
+      .all() as Array<{ a: string; b: string; kind: string; value: string; other: string }>;
+    for (const s of shared) {
+      if (s.kind === "website" && !sameWebsite(s.value, s.other)) continue;
+      add(s.a, s.b, 0.95, `same ${s.kind}: ${s.value === s.other ? s.value : `${s.value} vs ${s.other}`}`);
+    }
 
     const byName = new Map<string, string[]>();
     for (const c of contacts) {
