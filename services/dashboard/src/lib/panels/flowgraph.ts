@@ -41,13 +41,7 @@ export function flowEdges(rows: Row[], main: string[], side: string[], field = '
     for (let i = 1; i < steps.length; i++) {
       const a = steps[i - 1], b = steps[i];
       for (const s of [a.s, b.s]) if (!pos.has(s) && !sideSet.has(s) && !extra.includes(s)) extra.push(s);
-      const ia = pos.get(a.s), ib = pos.get(b.s);
-      const kind: EdgeKind =
-        ib === undefined ? 'stop'
-        : ia === undefined ? 'resume'
-        : ib === ia + 1 ? 'next'
-        : ib > ia ? 'skip'
-        : 'back';
+      const kind = edgeKind(a.s, b.s, main);
       const k = `${a.s}>${b.s}`;
       const e = by.get(k) ?? { from: a.s, to: b.s, n: 0, kind, last: '', keys: [] };
       e.n++;
@@ -58,6 +52,12 @@ export function flowEdges(rows: Row[], main: string[], side: string[], field = '
     }
   }
   return { edges: [...by.values()].sort((x, y) => y.n - x.n), extra };
+}
+
+/** What one step from a state to another means on the board, `main` being the pipeline's order. */
+export function edgeKind(from: string, to: string, main: string[]): EdgeKind {
+  const ia = main.indexOf(from), ib = main.indexOf(to);
+  return ib < 0 ? 'stop' : ia < 0 ? 'resume' : ib === ia + 1 ? 'next' : ib > ia ? 'skip' : 'back';
 }
 
 /** How many cards came back into each state from a later one: the rework a stage receives. */
