@@ -263,6 +263,8 @@ export interface ExtensionManifest {
   long_description?: string;
   author: string;
   author_url?: string;
+  /** Marketplace publisher handle (third-party extensions). */
+  publisher?: string;
   homepage?: string;
   license: string;
   icon?: string;
@@ -380,7 +382,22 @@ export interface InstalledExtension {
    *   }
    */
   install_receipt_json: string;
+  /** Who vouches for the installed copy. See ExtensionTrust. */
+  trust: ExtensionTrust;
 }
+
+/**
+ * Who vouches for an installed extension:
+ *   • official   — shipped with the kernel, or a bundle carrying a valid
+ *                  vendor signature (built by Kernl).
+ *   • reviewed   — a third-party bundle with a valid marketplace review
+ *                  signature: Kernl reviewed exactly this version.
+ *   • unverified — anything else (git, local folder, unsigned bundle).
+ *
+ * Describes the CURRENT copy: an update without a review signature takes a
+ * reviewed extension down to unverified.
+ */
+export type ExtensionTrust = "official" | "reviewed" | "unverified";
 
 // ── Runtime handle ────────────────────────────────────────────────────
 

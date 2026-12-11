@@ -18,6 +18,7 @@ import { isPathInside, renameWithRetry } from "../../core/fs-paths.js";
 import type {
   ExtensionSource,
   ExtensionStatus,
+  ExtensionTrust,
   ExtensionType,
   InstalledExtension,
 } from "./types.js";
@@ -31,7 +32,9 @@ import {
   activationStatus,
   isPaidExtension,
   requiredFeature,
+  type ReviewEvidence,
 } from "./entitlement.js";
+import type { ReviewSignature } from "./review-signature.js";
 import {
   dispatchInstall,
   dispatchUninstall,
@@ -59,6 +62,9 @@ export interface ExtensionServiceOptions {
   /** RS256 bundle-signature verifier. Injected in tests; defaults to the real
    *  check against the embedded LICENSE_PUBLIC_KEY. */
   verifyBundleSig?: (sha256Hex: string, signatureB64: string) => Promise<boolean>;
+  /** Marketplace review-signature verifier. Injected in tests; defaults to
+   *  verifyReviewSignature against the embedded REVIEW_PUBLIC_KEYS. */
+  verifyReviewSig?: (signature: ReviewSignature) => Promise<boolean>;
   /** Platform whose file-locking rules apply. Injected in tests. */
   platform?: NodeJS.Platform;
   /** Directory move used for swaps and trash. Injected in tests to simulate a
@@ -81,6 +87,7 @@ function newInstallRow(
   manifest: ExtensionManifest,
   source: ExtensionSource,
   installPath: string,
+  trust: ExtensionTrust = baselineTrust(source),
 ): InstalledExtension {
   const now = isoNow();
   return {
@@ -100,7 +107,16 @@ function newInstallRow(
     updated_at: now,
     last_loaded_at: null,
     install_receipt_json: "{}",
+    trust,
   };
+}
+
+/**
+ * Trust for an install path that checks no signature (folder, manifest-only):
+ * only what shipped with the kernel is official.
+ */
+export function baselineTrust(source: ExtensionSource): ExtensionTrust {
+  return source.type === "bundled" ? "official" : "unverified";
 }
 
 /** Thrown by a second update of the same extension while the first runs. */
@@ -143,6 +159,11 @@ export class ExtensionService {
 
   private verifySignature(sha256Hex: string, signatureB64: string): Promise<boolean> {
     return (this.opts.verifyBundleSig ?? verifyBundleSignature)(sha256Hex, signatureB64);
+  }
+
+  private reviewEvidence(signature: ReviewSignature | null | undefined): ReviewEvidence | null {
+    if (!signature) return null;
+    return { signature, verify: this.opts.verifyReviewSig };
   }
 
   // ── Folder swaps that survive Windows locks ─────────────────────────
@@ -343,7 +364,7 @@ export class ExtensionService {
   async installFromBundle(
     bundlePath: string,
     source: ExtensionSource,
-    opts?: { remoteWatermark?: RemoteWatermark | null },
+    opts?: { remoteWatermark?: RemoteWatermark | null; reviewSignature?: ReviewSignature | null },
   ): Promise<InstalledExtension> {
     const preview = await peekManifest(bundlePath);
     return this.withSlugLock(preview.slug, () => this.applyInstall(bundlePath, source, preview, opts));
@@ -353,7 +374,7 @@ export class ExtensionService {
     bundlePath: string,
     source: ExtensionSource,
     preview: ExtensionManifest,
-    opts?: { remoteWatermark?: RemoteWatermark | null },
+    opts?: { remoteWatermark?: RemoteWatermark | null; reviewSignature?: ReviewSignature | null },
   ): Promise<InstalledExtension> {
     const existing = this.get(preview.id) ?? this.getBySlug(preview.slug);
     if (existing) {
@@ -398,6 +419,7 @@ export class ExtensionService {
       manifest,
       unpacked.computedSha256,
       (s, g) => this.verifySignature(s, g),
+      this.reviewEvidence(opts?.reviewSignature),
     );
     if (!auth.ok) {
       await rm(installPath, { recursive: true, force: true }).catch(() => {});
@@ -405,7 +427,7 @@ export class ExtensionService {
     }
 
     return this.commitInstall(
-      newInstallRow(manifest, source, installPath),
+      newInstallRow(manifest, source, installPath, auth.trust ?? "unverified"),
       manifest,
       source,
       opts?.remoteWatermark ?? null,
@@ -439,7 +461,7 @@ export class ExtensionService {
   async update(
     bundlePath: string,
     source: ExtensionSource,
-    opts?: { force?: boolean; remoteWatermark?: RemoteWatermark | null },
+    opts?: { force?: boolean; remoteWatermark?: RemoteWatermark | null; reviewSignature?: ReviewSignature | null },
   ): Promise<{ extension: InstalledExtension; from: string; to: string }> {
     const preview = await peekManifest(bundlePath);
 
@@ -455,7 +477,7 @@ export class ExtensionService {
     bundlePath: string,
     source: ExtensionSource,
     preview: ExtensionManifest,
-    opts?: { force?: boolean; remoteWatermark?: RemoteWatermark | null },
+    opts?: { force?: boolean; remoteWatermark?: RemoteWatermark | null; reviewSignature?: ReviewSignature | null },
   ): Promise<{ extension: InstalledExtension; from: string; to: string }> {
     // Re-read under the lock: an update that finished while this one waited
     // for its bundle has already moved the row on.
@@ -520,6 +542,7 @@ export class ExtensionService {
         manifest,
         unpacked.computedSha256,
         (s, g) => this.verifySignature(s, g),
+        this.reviewEvidence(opts?.reviewSignature),
       );
       if (!auth.ok) {
         throw new Error(`Refusing to update ${manifest.slug}: ${auth.reason}`);
@@ -536,11 +559,13 @@ export class ExtensionService {
         type: manifest.type,
         install_path: targetDir,
         updated_at: now,
+        trust: auth.trust ?? "unverified",
       };
       this.db
         .prepare(
           `UPDATE installed_extensions
-              SET version = ?, name = ?, manifest_json = ?, type = ?, install_path = ?, updated_at = ?
+              SET version = ?, name = ?, manifest_json = ?, type = ?, install_path = ?, updated_at = ?,
+                  trust = ?
             WHERE id = ?`,
         )
         .run(
@@ -550,6 +575,7 @@ export class ExtensionService {
           updatedRow.type,
           updatedRow.install_path,
           updatedRow.updated_at,
+          updatedRow.trust,
           updatedRow.id,
         );
 
@@ -995,8 +1021,8 @@ export class ExtensionService {
         `INSERT INTO installed_extensions
            (id, slug, name, version, type, status, manifest_json, source_json,
             install_path, granted_permissions_json, settings_json, error,
-            installed_at, updated_at, last_loaded_at, install_receipt_json)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            installed_at, updated_at, last_loaded_at, install_receipt_json, trust)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         row.id,
@@ -1015,6 +1041,7 @@ export class ExtensionService {
         row.updated_at,
         row.last_loaded_at,
         row.install_receipt_json,
+        row.trust,
       );
   }
 

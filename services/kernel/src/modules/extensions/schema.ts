@@ -311,6 +311,15 @@ export const extensionManifestSchema = z.object({
   long_description: z.string().max(10_000).optional(),
   author: z.string().min(1).max(128),
   author_url: z.string().url().optional(),
+  /**
+   * Marketplace publisher handle, set by third-party extensions. Binds the
+   * naming rules in review-signature.ts (slug `<publisher>-…`, id
+   * `community.<publisher>.…`) and must match the reviewed publisher.
+   */
+  publisher: z
+    .string()
+    .regex(/^[a-z0-9][a-z0-9-]{2,30}[a-z0-9]$/, "publisher must be a lowercase handle of 4–32 chars")
+    .optional(),
   homepage: z.string().url().optional(),
   license: z.string().min(1).max(64),
   icon: z.string().max(256).optional(),

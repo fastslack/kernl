@@ -120,4 +120,23 @@ export const extensionsMigrations: Migration[] = [
         SELECT 'legacy', '1' WHERE EXISTS (SELECT 1 FROM installed_extensions);
     `,
   },
+  {
+    // v5 — trust level (official | reviewed | unverified). Rows that exist
+    // already predate the marketplace, so none is "reviewed". Official: what
+    // shipped with the kernel, and bundles that came in over a bundle path
+    // (file, url, marketplace) carrying a vendor signature — those were
+    // verified at install, since a bad signature was refused. A "local" source
+    // can be a bare folder that never went through that check, so it stays
+    // unverified even when its manifest carries a signature.
+    version: 5,
+    sql: `
+      ALTER TABLE installed_extensions
+        ADD COLUMN trust TEXT NOT NULL DEFAULT 'unverified';
+      UPDATE installed_extensions SET trust = 'official'
+        WHERE json_extract(source_json, '$.type') = 'bundled'
+           OR (json_extract(source_json, '$.type') IN ('file', 'url', 'marketplace')
+               AND json_extract(manifest_json, '$.integrity.signature') IS NOT NULL
+               AND json_extract(manifest_json, '$.integrity.signature') <> '');
+    `,
+  },
 ];

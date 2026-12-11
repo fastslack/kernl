@@ -55,8 +55,8 @@ export async function importLegacyExtensions(
     `INSERT INTO installed_extensions
        (id, slug, name, version, type, status, manifest_json, source_json,
         install_path, granted_permissions_json, settings_json, error,
-        installed_at, updated_at, last_loaded_at, install_receipt_json)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        installed_at, updated_at, last_loaded_at, install_receipt_json, trust)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
 
   const tryInsert = (row: InstalledExtension): "inserted" | "skipped" | "error" => {
@@ -68,6 +68,7 @@ export async function importLegacyExtensions(
         row.granted_permissions_json, row.settings_json, row.error,
         row.installed_at, row.updated_at, row.last_loaded_at,
         row.install_receipt_json ?? "{}",
+        row.trust,
       );
       return "inserted";
     } catch (err) {
@@ -199,6 +200,7 @@ function marketplaceToExtension(m: MarketplaceItem): InstalledExtension {
     updated_at: m.updated_at,
     last_loaded_at: null,
     install_receipt_json: "{}",
+    trust: "official",
   };
 }
 
@@ -258,6 +260,7 @@ function pluginToExtension(p: InstalledPluginRow): InstalledExtension | null {
     updated_at: p.updated_at,
     last_loaded_at: null,
     install_receipt_json: "{}",
+    trust: "unverified",
   };
 }
 
@@ -312,6 +315,7 @@ function skillToExtension(
     updated_at: now,
     last_loaded_at: null,
     install_receipt_json: "{}",
+    trust: "official",
   };
 }
 
