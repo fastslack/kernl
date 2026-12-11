@@ -21,6 +21,14 @@ describe("parseForgeProject", () => {
     expect(parseForgeProject("https://github.com/o/r/pull/12")).toEqual({ host: "github.com", path: "o/r" });
     expect(parseForgeProject("not a project")).toBeNull();
   });
+  it("reads a leading host without a scheme as the host, not as a group", () => {
+    // An agent wrote "gitlab.com/acme/web": read as a path, it matched no repo, so the project's own connection was
+    // left out, and the request went to /projects/gitlab.com%2Facme%2Fweb.
+    expect(parseForgeProject("gitlab.com/acme/web")).toEqual({ host: "gitlab.com", path: "acme/web" });
+    expect(parseForgeProject("git.example.org:8443/acme/sub/api")).toEqual({ host: "git.example.org", path: "acme/sub/api" });
+    expect(parseForgeProject("gitlab.com/acme/web/-/issues/12")).toEqual({ host: "gitlab.com", path: "acme/web" });
+    expect(parseForgeProject("acme.io/web")).toEqual({ host: "", path: "acme.io/web" });
+  });
 });
 
 describe("pickConnection", () => {
@@ -35,6 +43,24 @@ describe("pickConnection", () => {
   });
   it("asks for one when nothing tells them apart", () => {
     expect(pickConnection(conns, undefined, "", hostOf, "GitLab").ok).toBe(false);
+  });
+  it("leaves out a connection whose last test failed when it chooses by itself", () => {
+    const withDead = [
+      { id: "1", name: "old", host: "https://gitlab.com", last_test_ok: 0 },
+      { id: "2", name: "new", host: "https://gitlab.com", last_test_ok: 1 },
+      { id: "3", name: "untested", host: "https://git.example.org", last_test_ok: null },
+    ] as never[];
+    const r = pickConnection(withDead, undefined, "gitlab.com", hostOf, "GitLab");
+    expect(r.ok && (r.conn as { id: string }).id).toBe("2");
+    // Named, it is used as asked, even a failing one.
+    const named = pickConnection(withDead, "old", "gitlab.com", hostOf, "GitLab");
+    expect(named.ok && (named.conn as { id: string }).id).toBe("1");
+  });
+  it("still picks a failing connection when every one fails", () => {
+    const allDead = [{ id: "1", name: "old", host: "https://gitlab.com", last_test_ok: 0 },
+      { id: "2", name: "other", host: "https://git.example.org", last_test_ok: 0 }] as never[];
+    const r = pickConnection(allDead, undefined, "gitlab.com", hostOf, "GitLab");
+    expect(r.ok && (r.conn as { id: string }).id).toBe("1");
   });
   it("says there is none to add when empty", () => {
     const r = pickConnection([], undefined, "", hostOf, "GitLab");
