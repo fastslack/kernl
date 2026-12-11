@@ -37,3 +37,11 @@ jobs:
       - name: services/dashboard lockfile is in sync
         run: npm ci --dry-run --no-audit --no-fund
         working-directory: services/dashboard
+      # The CVE scanner (OSV) reads npm lockfiles, but the Docker images install
+      # with `bun install --frozen-lockfile` from bun.lock. The
+      # bun.lock.package-lock.json files are derived from bun.lock for it; fail
+      # here when one is missing or stale so the scanner never audits an old tree.
+      - name: bun.lock-derived package-lock files are up to date
+        run: |
+          node services/kernel/scripts/derive-bun-lock-package-lock.mjs --check services/kernel/bun.lock
+          node services/kernel/scripts/derive-bun-lock-package-lock.mjs --check services/dashboard/bun.lock
