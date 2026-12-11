@@ -358,6 +358,16 @@ rather you read them here than discover them at an awkward moment.
 - [`docs/DEPLOYMENT.md`](./docs/DEPLOYMENT.md) — production deploys
 - [`docs/CONTRIBUTING.md`](./docs/CONTRIBUTING.md) · [`docs/SECURITY.md`](./docs/SECURITY.md) · [`docs/PRIVACY.md`](./docs/PRIVACY.md)
 
+## 📈 Installs per week
+
+<div align="center">
+
+<a href="https://github.com/fastslack/kernl/releases"><img src="https://kernl-download-stats.maguirre.workers.dev/weekly.svg?weeks=12" alt="Kernl installs per week: macOS, Linux and Windows installers downloaded from GitHub releases" width="820"></a>
+
+<sub>Installers downloaded from GitHub releases each week (self-updates and build artifacts left out), refreshed hourly.</sub>
+
+</div>
+
 ## ⭐ Contributing & community
 
 Kernl is Apache-2.0 and built in the open. **Star the repo** if it's useful, [open an issue](https://github.com/fastslack/kernl/issues) for bugs and ideas, and say hi in [Discussions](https://github.com/fastslack/kernl/discussions). Contributions welcome — see [`docs/CONTRIBUTING.md`](./docs/CONTRIBUTING.md).
