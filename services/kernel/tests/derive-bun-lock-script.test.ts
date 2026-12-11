@@ -98,4 +98,65 @@ describe("derive-bun-lock-package-lock", () => {
     expect(res.stderr).toContain("MISSING");
     expect(existsSync(f.out)).toBe(false);
   });
+it("marks every entry with an explicit boolean dev: prod/shared/peer/orphan false, dev-only true", () => {
+    const dir = mkdtempSync(join(tmpdir(), "derive-bun-lock-test-"));
+    scratch.push(dir);
+    const lock = join(dir, "bun.lock");
+    writeFileSync(lock, `{
+  "lockfileVersion": 1,
+  "workspaces": {
+    "": {
+      "name": "demo",
+      "dependencies": { "app": "^1.0.0" },
+      "devDependencies": { "tool": "^1.0.0" },
+    },
+  },
+  "packages": {
+    "app": ["app@1.0.0", "", { "dependencies": { "shared": "^1.0.0" }, "peerDependencies": { "peer": "^1.0.0" } }, "sha512-a"],
+    "orphan": ["orphan@1.0.0", "", {}, "sha512-o"],
+    "peer": ["peer@1.0.0", "", {}, "sha512-p"],
+    "shared": ["shared@1.0.0", "", {}, "sha512-s"],
+    "tool": ["tool@1.0.0", "", { "dependencies": { "shared": "^1.0.0", "devonly": "^1.0.0" } }, "sha512-t"],
+    "devonly": ["devonly@1.0.0", "", {}, "sha512-d"],
+    "tool/shared": ["shared@2.0.0", "", {}, "sha512-s2"],
+  },
+}
+`);
+    const res = run(lock);
+    expect(res.status).toBe(0);
+    expect(res.stdout).toContain("dev-only 3, prod 3, shared 0, orphans 1");
+    const pkgs = JSON.parse(readFileSync(join(dir, "bun.lock.package-lock.json"), "utf8")).packages;
+    const dev = Object.fromEntries(Object.entries(pkgs).filter(([k]) => k).map(([k, v]: [string, any]) => [k, v.dev]));
+    expect(dev).toEqual({
+      "node_modules/app": false,
+      "node_modules/peer": false, // peers count as prod
+      "node_modules/shared": false,
+      "node_modules/orphan": false, // unreachable: conservative, still scanned
+      "node_modules/tool": true,
+      "node_modules/devonly": true,
+      "node_modules/tool/node_modules/shared": true, // nested copy only the dev tool resolves
+    });
+  });
+
+  it("a package reachable from both prod and dev roots is dev:false", () => {
+    const dir = mkdtempSync(join(tmpdir(), "derive-bun-lock-test-"));
+    scratch.push(dir);
+    const lock = join(dir, "bun.lock");
+    writeFileSync(lock, `{
+  "lockfileVersion": 1,
+  "workspaces": { "": { "name": "demo", "dependencies": { "a": "1" }, "devDependencies": { "b": "1" } } },
+  "packages": {
+    "a": ["a@1.0.0", "", { "dependencies": { "c": "1" } }, "sha512-a"],
+    "b": ["b@1.0.0", "", { "dependencies": { "c": "1" } }, "sha512-b"],
+    "c": ["c@1.0.0", "", {}, "sha512-c"],
+  },
+}
+`);
+    const res = run(lock);
+    expect(res.stdout).toContain("dev-only 1, prod 2, shared 1, orphans 0");
+    const pkgs = JSON.parse(readFileSync(join(dir, "bun.lock.package-lock.json"), "utf8")).packages;
+    expect(pkgs["node_modules/c"].dev).toBe(false);
+    expect(pkgs["node_modules/b"].dev).toBe(true);
+  });
 });
+

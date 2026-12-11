@@ -134,6 +134,63 @@ for (const key of Object.keys(lock.packages ?? {}).sort()) {
   packages[path] = pkg;
 }
 
+// --- H1: mark dev-only packages (npm semantics) ---------------------------
+/** Resolve `dep` as required from install path `fromNames` (node resolution). */
+function resolveDep(fromNames, dep) {
+  for (let i = fromNames.length; i >= 0; i--) {
+    const p = [...fromNames.slice(0, i), dep].map((n) => `node_modules/${n}`).join("/");
+    if (packages[p]) return p;
+  }
+  return null;
+}
+function namesOf(path) {
+  return path ? path.split("node_modules/").filter(Boolean).map((s) => s.replace(/\/$/, "")) : [];
+}
+function edges(pkg) {
+  const out = new Set();
+  for (const f of DEP_FIELDS) {
+    const v = pkg?.[f];
+    if (!v) continue;
+    for (const n of Array.isArray(v) ? v : Object.keys(v)) out.add(n);
+  }
+  return out;
+}
+function reach(rootPath, rootDeps) {
+  const seen = new Set();
+  const stack = [];
+  for (const d of rootDeps) {
+    const p = resolveDep([], d);
+    if (p) stack.push(p);
+  }
+  while (stack.length) {
+    const p = stack.pop();
+    if (seen.has(p)) continue;
+    seen.add(p);
+    const from = namesOf(p);
+    for (const d of edges(packages[p])) {
+      const r = resolveDep(from, d);
+      if (r && !seen.has(r)) stack.push(r);
+    }
+  }
+  return seen;
+}
+const prodRoots = ["dependencies", "optionalDependencies", "peerDependencies"]
+  .flatMap((f) => Object.keys(rootWs[f] ?? {}));
+const devRoots = Object.keys(rootWs.devDependencies ?? {});
+const prodSet = reach("", prodRoots);
+const devSet = reach("", devRoots);
+let devOnly = 0, shared = 0, orphans = 0;
+for (const p of Object.keys(packages)) {
+  if (!p) continue;
+  // Analista CVE contract: EVERY entry carries an explicit boolean `dev`.
+  // Reachable from prod (incl. shared prod+dev) => dev:false.
+  if (prodSet.has(p)) { packages[p].dev = false; if (devSet.has(p)) shared++; continue; }
+  if (devSet.has(p)) { packages[p].dev = true; devOnly++; continue; }
+  packages[p].dev = false; orphans++; // conservative: scanner treats as prod
+}
+console.log(`dev-only ${devOnly}, prod ${prodSet.size}, shared ${shared}, orphans ${orphans}`);
+// --------------------------------------------------------------------------
+
 const result = {
   name: rootWs.name,
   lockfileVersion: 3,
