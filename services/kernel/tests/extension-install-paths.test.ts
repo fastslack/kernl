@@ -77,7 +77,7 @@ function expectFreshRow(row: InstalledExtension, installPath: string, source: un
   expect(Object.keys(row)).toEqual([
     "id", "slug", "name", "version", "type", "status", "manifest_json", "source_json",
     "install_path", "granted_permissions_json", "settings_json", "error",
-    "installed_at", "updated_at", "last_loaded_at", "install_receipt_json",
+    "installed_at", "updated_at", "last_loaded_at", "install_receipt_json", "trust",
   ]);
   expect(row).toMatchObject({
     id: baseManifest.id,
@@ -101,6 +101,9 @@ function expectFreshRow(row: InstalledExtension, installPath: string, source: un
   expect(stored.install_path).toBe(row.install_path);
   expect(stored.granted_permissions_json).toBe(row.granted_permissions_json);
   expect(stored.installed_at).toBe(row.installed_at);
+  // None of these paths carries a vendor or review signature, and none is bundled.
+  expect(row.trust).toBe("unverified");
+  expect(stored.trust).toBe("unverified");
 }
 
 describe("installFromBundle (applyInstall)", () => {

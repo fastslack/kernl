@@ -11,8 +11,12 @@
  *     matching `pro:<slug>` license; otherwise it installs but stays inactive.
  *
  * The RS256 verification itself lives in `bundle-signature.ts`; this module only
- * makes the accept/reject/activate decisions from a manifest.
+ * makes the accept/reject/activate decisions from a manifest. Marketplace review
+ * signatures (third-party bundles) are checked in `review-signature.ts`.
  */
+
+import type { ExtensionTrust } from "./types.js";
+import { reviewProblem, type ReviewedManifest, type ReviewSignature } from "./review-signature.js";
 
 /** Minimal manifest shape these decisions need (structural, not the full type). */
 export interface EntitlementManifest {
@@ -34,29 +38,62 @@ export function requiredFeature(manifest: EntitlementManifest): string {
 export interface AuthenticityResult {
   ok: boolean;
   reason?: string;
+  /** Set when ok: who vouches for the bundle (see ExtensionTrust). */
+  trust?: ExtensionTrust;
+}
+
+/** A detached marketplace review signature and, for tests, its verifier. */
+export interface ReviewEvidence {
+  signature: ReviewSignature;
+  verify?: (s: ReviewSignature) => Promise<boolean>;
 }
 
 /**
- * Decide whether a freshly-unpacked bundle is authentic enough to install.
+ * Decide whether a freshly-unpacked bundle is authentic enough to install, and
+ * how far it can be trusted.
+ *
+ *   • vendor signature (manifest.integrity.signature) → must verify → "official"
+ *   • paid without one                                → refused
+ *   • a review signature passed in                    → must match → "reviewed"
+ *   • neither                                         → "unverified"
+ *
+ * A review signature that does not match is a refusal, not a downgrade: the
+ * store said this exact bundle was reviewed, and it is not that bundle.
+ *
  * `verify(sha256Hex, signatureB64)` is the RS256 check (injected for testing;
  * defaults in the service to `verifyBundleSignature`).
  */
 export async function checkBundleAuthenticity(
-  manifest: EntitlementManifest,
+  manifest: EntitlementManifest & Partial<ReviewedManifest>,
   sha256Hex: string,
   verify: (sha256Hex: string, signatureB64: string) => Promise<boolean>,
+  review?: ReviewEvidence | null,
 ): Promise<AuthenticityResult> {
   const sig = manifest.integrity?.signature;
   if (sig) {
     const valid = await verify(sha256Hex, sig);
     return valid
-      ? { ok: true }
+      ? { ok: true, trust: "official" }
       : { ok: false, reason: `signature verification failed for ${manifest.slug}: bundle is tampered or not signed by the vendor` };
   }
   if (isPaidExtension(manifest)) {
     return { ok: false, reason: `paid extension ${manifest.slug} is missing its vendor signature — refusing to install` };
   }
-  return { ok: true };
+  if (review) {
+    if (typeof manifest.id !== "string" || typeof manifest.version !== "string") {
+      return { ok: false, reason: `review check for ${manifest.slug} needs the manifest id and version` };
+    }
+    const problem = await reviewProblem(
+      manifest as ReviewedManifest,
+      sha256Hex,
+      review.signature,
+      review.verify,
+    );
+    return problem
+      ? { ok: false, reason: `${manifest.slug} does not match its marketplace review: ${problem}` }
+      : { ok: true, trust: "reviewed" };
+  }
+  return { ok: true, trust: "unverified" };
 }
 
 /**
