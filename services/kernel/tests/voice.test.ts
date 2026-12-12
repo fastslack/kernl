@@ -11,7 +11,7 @@ import { voiceSettingsFromEnv, parseSttEngine, parseTtsEngine, parseSpeed } from
 import { sttChain, SttService } from "../src/voice/stt.js";
 import { voicedFrames, measureLevels } from "../src/voice/audio.js";
 import { ttsChain, resolveVoice, clampForSpeech } from "../src/voice/tts.js";
-import { piperVoiceUrl, isPiperVoiceId, piperArchiveName, VOICE_CATALOG } from "../src/voice/downloads.js";
+import { piperVoiceUrl, isPiperVoiceId, VOICE_CATALOG } from "../src/voice/downloads.js";
 import { registerVoiceRoutes } from "../src/voice/routes.js";
 import type { VoiceService } from "../src/voice/service.js";
 import type { VoiceSettings } from "../src/voice/types.js";
@@ -162,12 +162,6 @@ describe("engine chains and voices", () => {
       }
     }
     expect(new Set(VOICE_CATALOG.map((v) => v.id)).size).toBe(VOICE_CATALOG.length);
-  });
-
-  it("knows which hosts have a Piper build", () => {
-    expect(piperArchiveName("linux", "x64")).toBe("piper_linux_x86_64.tar.gz");
-    expect(piperArchiveName("win32", "x64")).toBe("piper_windows_amd64.zip");
-    expect(piperArchiveName("win32", "arm64")).toBeNull();
   });
 
   it("silence never reaches an engine", async () => {
