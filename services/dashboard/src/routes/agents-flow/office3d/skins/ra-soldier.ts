@@ -16,6 +16,7 @@
  * (helmet brim, belt, backpack), for 18 IMs total (vs 16 in office-worker).
  */
 
+import { markMatrices } from '../matrix-updates.js';
 import type { SkinDefinition, SkinPalette, SkinCreateOpts } from './skin-types.js';
 import type { HumanoidParts } from '../types.js';
 import type { SittingHumanoidPool } from '../humanoid-pool.js';
@@ -338,6 +339,19 @@ function createSoldierPool(scene: any, capacity: number): SittingHumanoidPool {
     pantsIM, lLegIM, rLegIM, lShoeIM, rShoeIM,
     lEyeIM, rEyeIM, beltIM, packIM,
   ];
+  const heads = [headIM, lEyeIM, rEyeIM, helmetIM, brimIM];
+  const arms = [lArmIM, rArmIM, lHandIM, rHandIM];
+  const fixed = allParts.filter(part => !heads.includes(part) && !arms.includes(part));
+  const shown = new Uint8Array(capacity);
+  const idleArms = new Uint8Array(capacity);
+
+  function hide(slot: number) {
+    if (!shown[slot]) return;
+    shown[slot] = 0;
+    for (const im of allParts) im.setMatrixAt(slot, hidden);
+    markMatrices(allParts, slot);
+  }
+
 
   function emptySlot(): SoldierSlot {
     return {
@@ -434,10 +448,7 @@ function createSoldierPool(scene: any, capacity: number): SittingHumanoidPool {
       if (slot < 0 || slot >= capacity) return;
       slots[slot].inUse = false;
       slots[slot].hidden = true;
-      for (const im of allParts) {
-        im.setMatrixAt(slot, hidden);
-        im.instanceMatrix.needsUpdate = true;
-      }
+      hide(slot);
     },
 
     setHidden(slot, isHidden) {
@@ -462,15 +473,13 @@ function createSoldierPool(scene: any, capacity: number): SittingHumanoidPool {
       for (let i = 0; i < capacity; i++) {
         const s = slots[i];
         if (!s.inUse || s.hidden) {
-          if (s.inUse && s.hidden) {
-            for (const im of allParts) im.setMatrixAt(i, hidden);
-          }
+          hide(i);
           continue;
         }
         if (frustum) {
           tmpV.set(s.worldX, s.worldY + 1.05, s.worldZ);
           if (!frustum.containsPoint(tmpV)) {
-            for (const im of allParts) im.setMatrixAt(i, hidden);
+            hide(i);
             continue;
           }
         }
@@ -498,12 +507,29 @@ function createSoldierPool(scene: any, capacity: number): SittingHumanoidPool {
         const headRY = pose.headY;
         const legR = SITTING_LEG_FLEX;
 
-        // Static parts
-        torsoIM.setMatrixAt(i, m4.makeTranslation(O.torso[0], O.torso[1], O.torso[2]).premultiply(tParent));
-        neckIM.setMatrixAt (i, m4.makeTranslation(O.neck[0],  O.neck[1],  O.neck[2]).premultiply(tParent));
-        pantsIM.setMatrixAt(i, m4.makeTranslation(O.pants[0], O.pants[1], O.pants[2]).premultiply(tParent));
-        beltIM.setMatrixAt (i, m4.makeTranslation(O.belt[0],  O.belt[1],  O.belt[2]).premultiply(tParent));
-        packIM.setMatrixAt (i, m4.makeTranslation(O.pack[0],  O.pack[1],  O.pack[2]).premultiply(tParent));
+        // Seat transforms stay fixed until removal or re-entry.
+        if (!shown[i]) {
+          // Static parts
+          torsoIM.setMatrixAt(i, m4.makeTranslation(O.torso[0], O.torso[1], O.torso[2]).premultiply(tParent));
+          neckIM.setMatrixAt (i, m4.makeTranslation(O.neck[0],  O.neck[1],  O.neck[2]).premultiply(tParent));
+          pantsIM.setMatrixAt(i, m4.makeTranslation(O.pants[0], O.pants[1], O.pants[2]).premultiply(tParent));
+          beltIM.setMatrixAt (i, m4.makeTranslation(O.belt[0],  O.belt[1],  O.belt[2]).premultiply(tParent));
+          packIM.setMatrixAt (i, m4.makeTranslation(O.pack[0],  O.pack[1],  O.pack[2]).premultiply(tParent));
+
+          // Legs
+          tLegRot.makeRotationX(legR);
+          tPivot.makeTranslation(O.leftLegPivot[0], O.leftLegPivot[1], O.leftLegPivot[2]).multiply(tLegRot);
+          tLocal.makeTranslation(O.leg[0], O.leg[1], O.leg[2]).premultiply(tPivot);
+          lLegIM.setMatrixAt(i, m4.copy(tLocal).premultiply(tParent));
+          tLocal.makeTranslation(O.shoe[0], O.shoe[1], O.shoe[2]).premultiply(tPivot);
+          lShoeIM.setMatrixAt(i, m4.copy(tLocal).premultiply(tParent));
+          tPivot.makeTranslation(O.rightLegPivot[0], O.rightLegPivot[1], O.rightLegPivot[2]).multiply(tLegRot);
+          tLocal.makeTranslation(O.leg[0], O.leg[1], O.leg[2]).premultiply(tPivot);
+          rLegIM.setMatrixAt(i, m4.copy(tLocal).premultiply(tParent));
+          tLocal.makeTranslation(O.shoe[0], O.shoe[1], O.shoe[2]).premultiply(tPivot);
+          rShoeIM.setMatrixAt(i, m4.copy(tLocal).premultiply(tParent));
+          markMatrices(fixed, i);
+        }
 
         // Head + rotation, saved into tHead so the children compose against it.
         eulHead.set(headRX, headRY, 0);
@@ -523,34 +549,26 @@ function createSoldierPool(scene: any, capacity: number): SittingHumanoidPool {
         m4eye.makeTranslation(O.brim[0], O.brim[1], O.brim[2]).premultiply(tHead);
         brimIM.setMatrixAt(i, m4eye.premultiply(tParent));
 
-        // Arms
-        tArmRot.makeRotationX(armLR);
-        tPivot.makeTranslation(O.leftArmPivot[0], O.leftArmPivot[1], O.leftArmPivot[2]).multiply(tArmRot);
-        tLocal.makeTranslation(O.arm[0], O.arm[1], O.arm[2]).premultiply(tPivot);
-        lArmIM.setMatrixAt(i, m4.copy(tLocal).premultiply(tParent));
-        tLocal.makeTranslation(O.hand[0], O.hand[1], O.hand[2]).premultiply(tPivot);
-        lHandIM.setMatrixAt(i, m4.copy(tLocal).premultiply(tParent));
-        tArmRot.makeRotationX(armRR);
-        tPivot.makeTranslation(O.rightArmPivot[0], O.rightArmPivot[1], O.rightArmPivot[2]).multiply(tArmRot);
-        tLocal.makeTranslation(O.arm[0], O.arm[1], O.arm[2]).premultiply(tPivot);
-        rArmIM.setMatrixAt(i, m4.copy(tLocal).premultiply(tParent));
-        tLocal.makeTranslation(O.hand[0], O.hand[1], O.hand[2]).premultiply(tPivot);
-        rHandIM.setMatrixAt(i, m4.copy(tLocal).premultiply(tParent));
-
-        // Legs
-        tLegRot.makeRotationX(legR);
-        tPivot.makeTranslation(O.leftLegPivot[0], O.leftLegPivot[1], O.leftLegPivot[2]).multiply(tLegRot);
-        tLocal.makeTranslation(O.leg[0], O.leg[1], O.leg[2]).premultiply(tPivot);
-        lLegIM.setMatrixAt(i, m4.copy(tLocal).premultiply(tParent));
-        tLocal.makeTranslation(O.shoe[0], O.shoe[1], O.shoe[2]).premultiply(tPivot);
-        lShoeIM.setMatrixAt(i, m4.copy(tLocal).premultiply(tParent));
-        tPivot.makeTranslation(O.rightLegPivot[0], O.rightLegPivot[1], O.rightLegPivot[2]).multiply(tLegRot);
-        tLocal.makeTranslation(O.leg[0], O.leg[1], O.leg[2]).premultiply(tPivot);
-        rLegIM.setMatrixAt(i, m4.copy(tLocal).premultiply(tParent));
-        tLocal.makeTranslation(O.shoe[0], O.shoe[1], O.shoe[2]).premultiply(tPivot);
-        rShoeIM.setMatrixAt(i, m4.copy(tLocal).premultiply(tParent));
+        markMatrices(heads, i);
+        if (!shown[i] || !idleArms[i] || mode !== 'idle') {
+          // Arms
+          tArmRot.makeRotationX(armLR);
+          tPivot.makeTranslation(O.leftArmPivot[0], O.leftArmPivot[1], O.leftArmPivot[2]).multiply(tArmRot);
+          tLocal.makeTranslation(O.arm[0], O.arm[1], O.arm[2]).premultiply(tPivot);
+          lArmIM.setMatrixAt(i, m4.copy(tLocal).premultiply(tParent));
+          tLocal.makeTranslation(O.hand[0], O.hand[1], O.hand[2]).premultiply(tPivot);
+          lHandIM.setMatrixAt(i, m4.copy(tLocal).premultiply(tParent));
+          tArmRot.makeRotationX(armRR);
+          tPivot.makeTranslation(O.rightArmPivot[0], O.rightArmPivot[1], O.rightArmPivot[2]).multiply(tArmRot);
+          tLocal.makeTranslation(O.arm[0], O.arm[1], O.arm[2]).premultiply(tPivot);
+          rArmIM.setMatrixAt(i, m4.copy(tLocal).premultiply(tParent));
+          tLocal.makeTranslation(O.hand[0], O.hand[1], O.hand[2]).premultiply(tPivot);
+          rHandIM.setMatrixAt(i, m4.copy(tLocal).premultiply(tParent));
+          markMatrices(arms, i);
+        }
+        idleArms[i] = mode === 'idle' ? 1 : 0;
+        shown[i] = 1;
       }
-      for (const im of allParts) im.instanceMatrix.needsUpdate = true;
     },
 
     dispose() {

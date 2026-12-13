@@ -13,6 +13,7 @@
  * hierarchy makes per-mesh animation easier to reason about.
  */
 
+import { markMatrices } from './matrix-updates.js';
 import { computeSittingPose, SITTING_LEG_FLEX, type SittingMode } from './anim/poses/sitting.js';
 import { applyPBR } from './office/_materials.js';
 import { rt } from './runtime.js';
@@ -190,6 +191,19 @@ export function createSittingHumanoidPool(scene: any, capacity: number): Sitting
     pantsIM, lLegIM, rLegIM, lShoeIM, rShoeIM,
     lEyeIM, rEyeIM, tieIM,
   ];
+  const heads = [headIM, lEyeIM, rEyeIM];
+  const arms = [lArmIM, rArmIM, lHandIM, rHandIM];
+  const fixed = allParts.filter(part => !heads.includes(part) && !arms.includes(part));
+  const shown = new Uint8Array(capacity);
+  const idleArms = new Uint8Array(capacity);
+
+  function hide(slot: number) {
+    if (!shown[slot]) return;
+    shown[slot] = 0;
+    for (const im of allParts) im.setMatrixAt(slot, hidden);
+    markMatrices(allParts, slot);
+  }
+
 
   const slots: SlotState[] = new Array(capacity);
   for (let i = 0; i < capacity; i++) slots[i] = emptySlot();
@@ -299,10 +313,7 @@ export function createSittingHumanoidPool(scene: any, capacity: number): Sitting
       if (slot < 0 || slot >= capacity) return;
       slots[slot].inUse = false;
       slots[slot].hidden = true;
-      for (const im of allParts) {
-        im.setMatrixAt(slot, hidden);
-        im.instanceMatrix.needsUpdate = true;
-      }
+      hide(slot);
     },
 
     setHidden(slot, isHidden) {
@@ -331,9 +342,7 @@ export function createSittingHumanoidPool(scene: any, capacity: number): Sitting
       for (let i = 0; i < capacity; i++) {
         const s = slots[i];
         if (!s.inUse || s.hidden) {
-          if (s.inUse && s.hidden) {
-            for (const im of allParts) im.setMatrixAt(i, hidden);
-          }
+          hide(i);
           continue;
         }
         if (frustum) {
@@ -342,7 +351,7 @@ export function createSittingHumanoidPool(scene: any, capacity: number): Sitting
           // enough that the humanoid never disappears mid-screen.
           tmpV.set(s.worldX, s.worldY + 1.05, s.worldZ);
           if (!frustum.containsPoint(tmpV)) {
-            for (const im of allParts) im.setMatrixAt(i, hidden);
+            hide(i);
             continue;
           }
         }
@@ -377,12 +386,31 @@ export function createSittingHumanoidPool(scene: any, capacity: number): Sitting
         // Constant flex for the seated pose (mirrors furniture.ts).
         const legR = SITTING_LEG_FLEX;
 
-        // Static parts (no per-frame rotation): torso, hair, neck, pants, tie
-        torsoIM.setMatrixAt(i, m4.makeTranslation(O.torso[0], O.torso[1], O.torso[2]).premultiply(tParent));
-        hairIM.setMatrixAt (i, m4.makeTranslation(O.hair[0],  O.hair[1],  O.hair[2]).premultiply(tParent));
-        neckIM.setMatrixAt (i, m4.makeTranslation(O.neck[0],  O.neck[1],  O.neck[2]).premultiply(tParent));
-        pantsIM.setMatrixAt(i, m4.makeTranslation(O.pants[0], O.pants[1], O.pants[2]).premultiply(tParent));
-        tieIM.setMatrixAt  (i, m4.makeTranslation(O.tie[0],   O.tie[1],   O.tie[2]).premultiply(tParent));
+        // Seat transforms stay fixed until removal or re-entry.
+        if (!shown[i]) {
+          // Static parts (no per-frame rotation): torso, hair, neck, pants, tie
+          torsoIM.setMatrixAt(i, m4.makeTranslation(O.torso[0], O.torso[1], O.torso[2]).premultiply(tParent));
+          hairIM.setMatrixAt (i, m4.makeTranslation(O.hair[0],  O.hair[1],  O.hair[2]).premultiply(tParent));
+          neckIM.setMatrixAt (i, m4.makeTranslation(O.neck[0],  O.neck[1],  O.neck[2]).premultiply(tParent));
+          pantsIM.setMatrixAt(i, m4.makeTranslation(O.pants[0], O.pants[1], O.pants[2]).premultiply(tParent));
+          tieIM.setMatrixAt  (i, m4.makeTranslation(O.tie[0],   O.tie[1],   O.tie[2]).premultiply(tParent));
+
+          // Leg pivots: same idea but legR is constant for sitting pose
+          tLegRot.makeRotationX(legR);
+          // Left leg + shoe
+          tPivot.makeTranslation(O.leftLegPivot[0], O.leftLegPivot[1], O.leftLegPivot[2]).multiply(tLegRot);
+          tLocal.makeTranslation(O.leg[0], O.leg[1], O.leg[2]).premultiply(tPivot);
+          lLegIM.setMatrixAt(i, m4.copy(tLocal).premultiply(tParent));
+          tLocal.makeTranslation(O.shoe[0], O.shoe[1], O.shoe[2]).premultiply(tPivot);
+          lShoeIM.setMatrixAt(i, m4.copy(tLocal).premultiply(tParent));
+          // Right leg + shoe
+          tPivot.makeTranslation(O.rightLegPivot[0], O.rightLegPivot[1], O.rightLegPivot[2]).multiply(tLegRot);
+          tLocal.makeTranslation(O.leg[0], O.leg[1], O.leg[2]).premultiply(tPivot);
+          rLegIM.setMatrixAt(i, m4.copy(tLocal).premultiply(tParent));
+          tLocal.makeTranslation(O.shoe[0], O.shoe[1], O.shoe[2]).premultiply(tPivot);
+          rShoeIM.setMatrixAt(i, m4.copy(tLocal).premultiply(tParent));
+          markMatrices(fixed, i);
+        }
 
         // Head with X+Y rotation. Save the composed head transform so the eyes
         // can compose against it (eyes follow head look-around for free).
@@ -398,39 +426,28 @@ export function createSittingHumanoidPool(scene: any, capacity: number): Sitting
         m4eye.makeTranslation(O.rightEye[0], O.rightEye[1], O.rightEye[2]).premultiply(tHead);
         rEyeIM.setMatrixAt(i, m4eye.premultiply(tParent));
 
-        // Arm pivots: rotate around X, then place arm and hand offsets
-        tArmRot.makeRotationX(armLR);
-        // Left arm
-        tPivot.makeTranslation(O.leftArmPivot[0], O.leftArmPivot[1], O.leftArmPivot[2]).multiply(tArmRot);
-        tLocal.makeTranslation(O.arm[0], O.arm[1], O.arm[2]).premultiply(tPivot);
-        lArmIM.setMatrixAt(i, m4.copy(tLocal).premultiply(tParent));
-        tLocal.makeTranslation(O.hand[0], O.hand[1], O.hand[2]).premultiply(tPivot);
-        lHandIM.setMatrixAt(i, m4.copy(tLocal).premultiply(tParent));
-        // Right arm
-        tArmRot.makeRotationX(armRR);
-        tPivot.makeTranslation(O.rightArmPivot[0], O.rightArmPivot[1], O.rightArmPivot[2]).multiply(tArmRot);
-        tLocal.makeTranslation(O.arm[0], O.arm[1], O.arm[2]).premultiply(tPivot);
-        rArmIM.setMatrixAt(i, m4.copy(tLocal).premultiply(tParent));
-        tLocal.makeTranslation(O.hand[0], O.hand[1], O.hand[2]).premultiply(tPivot);
-        rHandIM.setMatrixAt(i, m4.copy(tLocal).premultiply(tParent));
-
-        // Leg pivots: same idea but legR is constant for sitting pose
-        tLegRot.makeRotationX(legR);
-        // Left leg + shoe
-        tPivot.makeTranslation(O.leftLegPivot[0], O.leftLegPivot[1], O.leftLegPivot[2]).multiply(tLegRot);
-        tLocal.makeTranslation(O.leg[0], O.leg[1], O.leg[2]).premultiply(tPivot);
-        lLegIM.setMatrixAt(i, m4.copy(tLocal).premultiply(tParent));
-        tLocal.makeTranslation(O.shoe[0], O.shoe[1], O.shoe[2]).premultiply(tPivot);
-        lShoeIM.setMatrixAt(i, m4.copy(tLocal).premultiply(tParent));
-        // Right leg + shoe
-        tPivot.makeTranslation(O.rightLegPivot[0], O.rightLegPivot[1], O.rightLegPivot[2]).multiply(tLegRot);
-        tLocal.makeTranslation(O.leg[0], O.leg[1], O.leg[2]).premultiply(tPivot);
-        rLegIM.setMatrixAt(i, m4.copy(tLocal).premultiply(tParent));
-        tLocal.makeTranslation(O.shoe[0], O.shoe[1], O.shoe[2]).premultiply(tPivot);
-        rShoeIM.setMatrixAt(i, m4.copy(tLocal).premultiply(tParent));
+        markMatrices(heads, i);
+        if (!shown[i] || !idleArms[i] || mode !== 'idle') {
+          // Arm pivots: rotate around X, then place arm and hand offsets
+          tArmRot.makeRotationX(armLR);
+          // Left arm
+          tPivot.makeTranslation(O.leftArmPivot[0], O.leftArmPivot[1], O.leftArmPivot[2]).multiply(tArmRot);
+          tLocal.makeTranslation(O.arm[0], O.arm[1], O.arm[2]).premultiply(tPivot);
+          lArmIM.setMatrixAt(i, m4.copy(tLocal).premultiply(tParent));
+          tLocal.makeTranslation(O.hand[0], O.hand[1], O.hand[2]).premultiply(tPivot);
+          lHandIM.setMatrixAt(i, m4.copy(tLocal).premultiply(tParent));
+          // Right arm
+          tArmRot.makeRotationX(armRR);
+          tPivot.makeTranslation(O.rightArmPivot[0], O.rightArmPivot[1], O.rightArmPivot[2]).multiply(tArmRot);
+          tLocal.makeTranslation(O.arm[0], O.arm[1], O.arm[2]).premultiply(tPivot);
+          rArmIM.setMatrixAt(i, m4.copy(tLocal).premultiply(tParent));
+          tLocal.makeTranslation(O.hand[0], O.hand[1], O.hand[2]).premultiply(tPivot);
+          rHandIM.setMatrixAt(i, m4.copy(tLocal).premultiply(tParent));
+          markMatrices(arms, i);
+        }
+        idleArms[i] = mode === 'idle' ? 1 : 0;
+        shown[i] = 1;
       }
-
-      for (const im of allParts) im.instanceMatrix.needsUpdate = true;
     },
 
     dispose() {

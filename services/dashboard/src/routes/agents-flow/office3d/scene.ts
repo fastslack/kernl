@@ -6,6 +6,7 @@
 // what it needs as arguments and returns what it built. The component still
 // owns those objects and decides when each step runs; the office build, the
 // camera controls and the pointer wiring stay there with the state they touch.
+import { prepareBloom } from '../../../../../kernel/assets/extensions/_shared/render3d.js';
 import { applyRendererGrading, applySceneGrading, GRADING } from './grading.js';
 import { setTextureAnisotropy } from './textures.js';
 import { applyRealismEnvironment, realismPart } from './realism.js';
@@ -222,6 +223,7 @@ export async function createPostProcessing(
         GRADING.bloom.radius,
         GRADING.bloom.threshold,
       );
+      prepareBloom(bloom);
       composer.addPass(bloom);
       bloomPass = bloom;
       composer.addPass(new OutputPass());
