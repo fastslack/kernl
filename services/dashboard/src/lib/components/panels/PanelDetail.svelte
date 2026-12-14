@@ -434,10 +434,13 @@
           <ol class="pd-hist">
             {#each items(f) as it, i (i)}
               {@const k = s(it.kind || it.type)}
-              <li style="--tone:{tone(k || 'x')}">
+              {@const txt = s(it.text || it.summary || it.title)}
+              <!-- A step with no text of its own ({s|state, at}: the path a ticket took) reads by its state. -->
+              {@const st = txt ? '' : s(it.state || it.status || it.stage || it.s)}
+              <li style="--tone:{tone(k || st || 'x')}">
                 <i aria-hidden="true"></i>
                 <div>
-                  <p>{#if k}<span class="pd-hk">{humanize(k)}</span>{/if}{s(it.text || it.summary || it.title)}</p>
+                  <p>{#if k}<span class="pd-hk">{humanize(k)}</span>{/if}{#if st}<span class="pd-chip pd-chip--sm" style="--tone:{tone(st)}">{humanize(st)}</span>{/if}{txt}</p>
                   <time datetime={s(it.at)} title={when(s(it.at))}>{ago(s(it.at))}</time>
                 </div>
               </li>
