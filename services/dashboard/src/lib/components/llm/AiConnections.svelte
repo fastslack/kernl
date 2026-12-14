@@ -10,6 +10,7 @@
   import ProviderConnect from './ProviderConnect.svelte';
   import ClaudeSignIn from './ClaudeSignIn.svelte';
   import EmbeddingsNote from './EmbeddingsNote.svelte';
+  import { modelsStatus, modelsRefreshing, modelsError, modelsSupported, loadModelsStatus, refreshModels, fmtModelsAt } from '$lib/llm-models-refresh.js';
   import {
     addClaudeAccount, addModelLink, chainSummary, connectionRows, disconnectProvider, errorView, fetchCatalog, fetchClaudeAccounts,
     fetchLiveModels, moveLink, removeClaudeAccount, removeLinkAt, saveChain, testProvider, timeAgo, updateClaudeAccount,
@@ -311,7 +312,13 @@
     try { await saveChain(removeLinkAt(catalog?.chain ?? [], index)); } finally { backupBusy = -1; await load(); }
   }
 
+  /** Connected providers' model counts, from the last listing (manual or the 6-hourly one). */
+  $: modelRows = $modelsStatus?.providers.length
+    ? $modelsStatus.providers
+    : Object.entries($modelsStatus?.catalog ?? {}).map(([slug, c]) => ({ slug, count: c.available, ok: true } as { slug: string; count: number; ok: boolean; error?: string; source?: string }));
+
   onMount(async () => {
+    void loadModelsStatus();
     // Before the first await, so a view destroyed meanwhile still clears it.
     timer = setInterval(() => void refreshAccounts(isClaudeConnected(catalog?.providers ?? [])), POLL_MS);
     await load();
@@ -356,8 +363,35 @@
     <section class="ai-list" aria-labelledby="ai-conn-title">
       <header class="ai-list-head">
         <h2 id="ai-conn-title">{$t('llm.connections')}</h2>
-        <button type="button" class="ai-btn primary" on:click={() => openConnect('')}>+ {$t('llm.connect_provider')}</button>
+        <span class="ai-head-actions">
+          {#if $modelsSupported}
+            <button type="button" class="ai-btn ghost ai-refresh" disabled={$modelsRefreshing} title={$t('llm.models_refresh_hint')}
+                    on:click={() => refreshModels()}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5" /></svg>
+              {$modelsRefreshing ? $t('llm.models_refreshing') : $t('llm.models_refresh')}
+            </button>
+          {/if}
+          <button type="button" class="ai-btn primary" on:click={() => openConnect('')}>+ {$t('llm.connect_provider')}</button>
+        </span>
       </header>
+      {#if $modelsSupported && (modelRows.length || $modelsError)}
+        <div class="ai-models" role="status" aria-live="polite">
+          <span class="ai-k">{$t('llm.models_title')}</span>
+          {#each modelRows as m (m.slug)}
+            <span class="ai-mchip" class:err={!m.ok} title={m.error ?? ''}>
+              {nameOf(m.slug)} <b>{m.ok ? m.count : '⚠'}</b>
+              {#if m.source && m.source !== 'api'}<small>{$t(`llm.models_src.${m.source}`)}</small>{/if}
+            </span>
+          {/each}
+          {#if $modelsStatus?.at}<span class="ai-muted ai-models-at">{$t('llm.models_read', { t: fmtModelsAt($modelsStatus.at) })}</span>{/if}
+          {#if $modelsStatus?.added.length}
+            <span class="ai-models-new" title={$modelsStatus.added.map((a) => `${a.slug}/${a.model}`).join('\n')}>
+              {$t('llm.models_added', { n: $modelsStatus.added.length })}: {$modelsStatus.added.slice(0, 5).map((a) => a.model).join(', ')}{$modelsStatus.added.length > 5 ? '…' : ''}
+            </span>
+          {/if}
+          {#if $modelsError}<span class="ai-models-new err">{$modelsError}</span>{/if}
+        </div>
+      {/if}
 
       {#if rows.length === 0}
         <div class="ai-empty">
@@ -574,6 +608,21 @@
   .ai-notice { margin: 0; padding: 8px 12px; border-radius: var(--radius-sm); border: 1px solid color-mix(in srgb, var(--orange) 40%, var(--border)); color: var(--orange); font-size: 13px; }
   .ai-list { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); min-height: 0; display: flex; flex-direction: column; }
   .ai-list-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+  .ai-head-actions { display: inline-flex; gap: 8px; align-items: center; }
+  .ai-refresh { display: inline-flex; align-items: center; gap: 6px; }
+  .ai-refresh svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .ai-refresh:disabled svg { animation: ai-spin 1s linear infinite; }
+  @keyframes ai-spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .ai-refresh:disabled svg { animation: none; } }
+  .ai-models { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 14px; border-bottom: 1px solid var(--border); font-size: 12px; }
+  .ai-mchip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text-2); }
+  .ai-mchip b { color: var(--text-1); }
+  .ai-mchip small { font-size: 10.5px; color: var(--text-3); }
+  .ai-mchip.err { border-color: rgba(244, 63, 94, .45); }
+  .ai-mchip.err b { color: #FB7185; }
+  .ai-models-at { font-size: 12px; }
+  .ai-models-new { flex-basis: 100%; color: #34D399; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ai-models-new.err { color: #FB7185; }
   .ai-list-head h2 { margin: 0; font-size: 14px; font-weight: 600; color: var(--text-1); }
   .ai-rows { list-style: none; margin: 0; padding: 0; }
   .ai-item { border-bottom: 1px solid var(--border); }

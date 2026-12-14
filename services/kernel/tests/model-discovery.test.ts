@@ -193,3 +193,43 @@ describe("formatDiscoveryNotification", () => {
     expect(note!.body).toContain("MiniMax-M2.7");
   });
 });
+
+describe("discoverModels — manual refresh", () => {
+  let db: Database;
+  let catalog: ModelCatalog;
+  let blocklist: ModelBlocklist;
+  beforeEach(() => {
+    db = new Database(":memory:");
+    catalog = new ModelCatalog(db);
+    blocklist = new ModelBlocklist(db);
+  });
+  afterEach(() => db.close());
+
+  it("drops each provider's cache when forced, and says how each one answered", async () => {
+    let dropped = 0;
+    const registry: DiscoveryRegistry = {
+      getRunningSlugs: () => ["claude-code", "openai"],
+      getProvider: (slug) => slug === "claude-code"
+        ? { listModels: async () => ["claude-fable-5-2", "claude-opus-5-5"], refreshModels: () => { dropped++; }, modelsSource: "cli-catalog" }
+        : { listModels: async () => { throw new Error("HTTP 401: bad key"); } },
+    };
+    const report = await discoverModels({ registry, catalog, blocklist, config: fakeConfig(), db, force: true });
+    expect(dropped).toBe(1);
+    expect(report.providers).toEqual([
+      { slug: "claude-code", count: 2, ok: true, source: "cli-catalog" },
+      { slug: "openai", count: 0, ok: false, error: "HTTP 401: bad key" },
+    ]);
+    expect(report.added.map((m) => m.model).sort()).toEqual(["claude-fable-5-2", "claude-opus-5-5"]);
+    expect(typeof report.at).toBe("number");
+  });
+
+  it("does not drop caches on the scheduled pass", async () => {
+    let dropped = 0;
+    const registry: DiscoveryRegistry = {
+      getRunningSlugs: () => ["claude-code"],
+      getProvider: () => ({ listModels: async () => ["claude-opus-5-5"], refreshModels: () => { dropped++; } }),
+    };
+    await discoverModels({ registry, catalog, blocklist, config: fakeConfig(), db });
+    expect(dropped).toBe(0);
+  });
+});

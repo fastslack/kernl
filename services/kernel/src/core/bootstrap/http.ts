@@ -306,7 +306,7 @@ export async function initHttpAndMcp(args: {
       registerLlmReadinessRoutes(httpServer);
       registerLlmProviderRoutes(httpServer, llmRegistry, modelBlocklist, (slug) => {
         refreshLlmConsumers(`provider "${slug}" was reconfigured`);
-      });
+      }, { db: sqlite, config });
 
       // "Connect your AI": test a pasted key without saving, connect in one
       // step, detect local servers, remove a provider, reorder the chain.
