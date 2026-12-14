@@ -11,7 +11,11 @@
  * it, and keep the old one here for as long as versions it approved should
  * still install.
  *
- * Empty until the review key exists. With no keys every review signature fails
- * to verify, so no third-party bundle is ever treated as reviewed by accident.
+ * A signature whose key_id is not listed here fails to verify, so no
+ * third-party bundle is ever treated as reviewed by accident.
  */
-export const REVIEW_PUBLIC_KEYS: Readonly<Record<string, string>> = {};
+export const REVIEW_PUBLIC_KEYS: Readonly<Record<string, string>> = {
+  "review-2026": `-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEAtGfDUj8TfUYnjRAUS+L87jUMLw3YbjEiT/qzoZflF14=
+-----END PUBLIC KEY-----`,
+};
