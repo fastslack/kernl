@@ -112,3 +112,51 @@ describe("X answers publish requests", () => {
     expect(results).toEqual([{ request_id: "req-1", platform: "x", status: "posted", external_id: "T1", url: "https://x.com/brand/status/T1" }]);
   });
 });
+
+describe("metrics and mentions sweep", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  function setup(sweepMs = 6 * 60 * 60 * 1000) {
+    const calls: string[] = [];
+    globalThis.fetch = (async (url: string) => {
+      calls.push(url);
+      const json = (v: unknown) => new Response(JSON.stringify(v), { status: 200 });
+      if (url.includes("/users/me")) return json({ data: { id: "U1", username: "brand", public_metrics: { followers_count: 3, following_count: 1, tweet_count: 2 } } });
+      if (url.includes("/mentions")) return json({ data: [{ id: "M9", text: "@brand hi", author_id: "A1", created_at: "2026-12-14T00:00:00Z" }], includes: { users: [{ id: "A1", username: "ana", name: "Ana" }] } });
+      const m = url.match(/\/tweets\/(\w+)\?/);
+      if (m) return json({ data: { id: m[1], public_metrics: { impression_count: 120, like_count: 4, retweet_count: 1, reply_count: 2 } } });
+      return new Response("{}", { status: 404 });
+    }) as typeof fetch;
+    const db = new Database(":memory:");
+    runMigrations(db as never, "twitter", twitterMigrations);
+    const service = new TwitterService(db as never, { encryption: { key: "" } } as never);
+    const acc = service.addAccount({ handle: "brand", display_name: "Brand", api_key: "ck", api_secret: "cs", access_token: "at", access_secret: "as" } as never);
+    const posted = (xid: string, ageDays: number) => {
+      const p = service.createPost({ account_id: acc.id, content: `post ${xid}` });
+      db.prepare("UPDATE twitter_posts SET status = 'posted', x_post_id = ?, posted_at = ? WHERE id = ?")
+        .run(xid, new Date(Date.now() - ageDays * DAY).toISOString(), p.id);
+      return p.id;
+    };
+    const pub = new TwitterPublisher(service, new EventBus() as never, { register: () => "", updateStatus: () => {}, recordRun: () => {} } as never, 60_000, sweepMs);
+    return { calls, service, acc, posted, pub };
+  }
+
+  it("refreshes posts up to 30 days old, skips older ones, and stores new mentions", async () => {
+    const { calls, service, acc, posted, pub } = setup();
+    const twoWeeks = posted("T14", 14);
+    const old = posted("T45", 45);
+    await pub.sweepAccounts();
+    expect(service.getPost(twoWeeks)!.metrics_impressions).toBe(120);
+    expect(service.getPost(old)!.metrics_impressions).toBe(0);
+    expect(calls.some((u) => u.includes("/tweets/T45"))).toBe(false);
+    expect(service.listMentions({ account_id: acc.id }).map((m) => m.x_post_id)).toEqual(["M9"]);
+  });
+
+  it("the publishing tick sweeps once per interval", async () => {
+    const { calls, posted, pub } = setup();
+    posted("T1", 1);
+    const tick = () => (pub as unknown as { tick(): Promise<void> }).tick();
+    await tick();
+    await tick();
+    expect(calls.filter((u) => u.includes("/tweets/T1")).length).toBe(1);
+  });
+});
