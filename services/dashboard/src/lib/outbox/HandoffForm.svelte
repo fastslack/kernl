@@ -5,7 +5,8 @@
    * form's own buttons: the draft's main button sends it (DraftDetail); a task uses the buttons here.
    */
   import { officeChoices, officeFor } from './destinations.js';
-  import type { OutboxProject } from './view.js';
+  import { t } from '$lib/i18n/index.js';
+  import { rich, type OutboxProject } from './view.js';
 
   export let projects: OutboxProject[] = [];
   export let flows: Array<{ id: string; name: string }> = [];
@@ -31,43 +32,47 @@
   }
   $: projectName = projects.find((p) => p.id === project)?.name ?? '';
   $: officeName = [...choices.own, ...choices.rest].find((o) => o.id === flow)?.name ?? '';
+  // One sentence per case, so each language orders it its own way; the names are set in bold in the markup.
+  $: what = projectName
+    ? (note.trim() ? $t('inbox.handoff.what_project_note') : $t('inbox.handoff.what_project'))
+    : (note.trim() ? $t('inbox.handoff.what_note') : $t('inbox.handoff.what'));
 </script>
 
-<form class="hf" class:inline on:submit|preventDefault={onSubmit} aria-label="Pasar a una oficina o proyecto">
+<form class="hf" class:inline on:submit|preventDefault={onSubmit} aria-label={$t('inbox.handoff.title')}>
   <div class="grid">
     <label>
-      <span>Proyecto</span>
+      <span>{$t('inbox.project')}</span>
       <select bind:value={project}>
-        {#if allowNone}<option value="">Sin proyecto</option>{/if}
+        {#if allowNone}<option value="">{$t('inbox.handoff.no_project')}</option>{/if}
         {#each projects as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
       </select>
     </label>
     <label>
-      <span>Oficina</span>
+      <span>{$t('inbox.handoff.office')}</span>
       <select bind:value={flow} required>
         {#if choices.own.length}
-          <optgroup label={`Oficinas de ${projectName || 'el proyecto'}`}>
+          <optgroup label={projectName ? $t('inbox.handoff.offices_of', { project: projectName }) : $t('inbox.handoff.offices_of_project')}>
             {#each choices.own as o (o.id)}<option value={o.id}>{o.name}</option>{/each}
           </optgroup>
         {/if}
         {#if choices.rest.length}
-          <optgroup label={choices.own.length ? 'Otras oficinas' : 'Oficinas'}>
+          <optgroup label={choices.own.length ? $t('inbox.handoff.other_offices') : $t('inbox.handoff.offices')}>
             {#each choices.rest as o (o.id)}<option value={o.id}>{o.name}</option>{/each}
           </optgroup>
         {/if}
       </select>
     </label>
   </div>
-  <input bind:value={note} placeholder="Qué querés que hagan (opcional): «aplicalo en una branch», «revisá el token»…" aria-label="Nota para la oficina" />
+  <input bind:value={note} placeholder={$t('inbox.handoff.note_placeholder')} aria-label={$t('inbox.handoff.note_label')} />
   <p class="what">
-    {#if officeName}Le llega a <b>{officeName}</b>{#if projectName}{' '}para <b>{projectName}</b>{/if}, con el pedido completo{note.trim() ? ' y tu nota' : ''}.
-      {#if projectName && !choices.own.some((o) => o.id === flow)}<em>Esta oficina no trabaja para {projectName}: lo recibe igual, como un pedido suelto.</em>{/if}
-    {:else}No hay oficinas activas a quién pasárselo.{/if}
+    {#if officeName}{#each rich(what, { office: officeName, project: projectName }) as p}{#if p.b}<b>{p.s}</b>{:else}{p.s}{/if}{/each}
+      {#if projectName && !choices.own.some((o) => o.id === flow)}<em>{$t('inbox.handoff.not_own', { project: projectName })}</em>{/if}
+    {:else}{$t('inbox.handoff.no_offices')}{/if}
   </p>
   {#if !inline}
     <div class="row-end">
-      <button type="button" class="ol-btn ghost sm" on:click={onCancel}>Volver</button>
-      <button class="ol-btn go sm" disabled={busy || !flow}>{busy ? 'Pasando…' : submitLabel || (officeName ? `Pasar a ${officeName}` : 'Pasar a la oficina')}</button>
+      <button type="button" class="ol-btn ghost sm" on:click={onCancel}>{$t('inbox.back')}</button>
+      <button class="ol-btn go sm" disabled={busy || !flow}>{busy ? $t('inbox.handing') : submitLabel || (officeName ? $t('inbox.main.handoff_to', { office: officeName }) : $t('inbox.main.handoff'))}</button>
     </div>
   {/if}
 </form>

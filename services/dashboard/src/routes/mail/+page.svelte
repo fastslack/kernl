@@ -13,6 +13,7 @@
   import Skeleton from '$shared/components/Skeleton.svelte';
   import ErrorState from '$shared/components/ErrorState.svelte';
   import DirectoryStrip from '$shared/components/DirectoryStrip.svelte';
+  import { t, dateLocale } from '$lib/i18n';
 
   // ── Types ────────────────────────────────────────
   interface EmailListItem {
@@ -43,12 +44,12 @@
 
   /** Gmail's inbox tabs; Primary is the mail that carries none of the other four. */
   type Category = 'primary' | 'updates' | 'promotions' | 'social' | 'forums';
-  const CATEGORY_TABS: { id: Category; label: string; icon: string }[] = [
-    { id: 'primary', label: 'Principal', icon: '📥' },
-    { id: 'updates', label: 'Notificaciones', icon: '🔔' },
-    { id: 'promotions', label: 'Promociones', icon: '🏷️' },
-    { id: 'social', label: 'Social', icon: '👥' },
-    { id: 'forums', label: 'Foros', icon: '💬' },
+  const CATEGORY_TABS: { id: Category; icon: string }[] = [
+    { id: 'primary', icon: '📥' },
+    { id: 'updates', icon: '🔔' },
+    { id: 'promotions', icon: '🏷️' },
+    { id: 'social', icon: '👥' },
+    { id: 'forums', icon: '💬' },
   ];
 
   type Folder = 'inbox' | 'sent' | 'starred' | 'important' | 'drafts' | 'trash' | 'archived' | 'snoozed' | 'all' | 'attention';
@@ -187,7 +188,7 @@
     // finally: a failed request must not leave the list stuck on "Loading…".
     try {
       const d = await api('/api/emails?' + qs);
-      if (!d) throw new Error('Could not load emails');
+      if (!d) throw new Error($t('mail.err.load'));
       const hidden = d.emails.filter((e: EmailListItem) => pendingRemoved.has(e.gmail_id)).length;
       emails = d.emails.filter((e: EmailListItem) => !pendingRemoved.has(e.gmail_id));
       total = Math.max(0, d.total - hidden); page = d.page;
@@ -287,7 +288,7 @@
       commit: async () => {
         try {
           const d = await post('/api/emails/' + endpoint, body);
-          if (d == null) throw new Error('The action could not be completed');
+          if (d == null) throw new Error($t('mail.err.action'));
         } finally {
           pendingRemoved.delete(gmailId);
         }
@@ -296,15 +297,15 @@
       },
     });
   }
-  function archive(gmailId: string) { removeWithUndo('Conversation archived', 'archive', { gmail_id: gmailId }, gmailId); }
-  function trash(gmailId: string) { removeWithUndo('Conversation moved to trash', 'trash', { gmail_id: gmailId }, gmailId); }
+  function archive(gmailId: string) { removeWithUndo($t('mail.toast.archived'), 'archive', { gmail_id: gmailId }, gmailId); }
+  function trash(gmailId: string) { removeWithUndo($t('mail.toast.trashed'), 'trash', { gmail_id: gmailId }, gmailId); }
   function restore(gmailId: string) { doAction('restore', { gmail_id: gmailId }, () => { selectedId = null; selectedEmail = null; }); }
   function markImportant(gmailId: string) { doAction('important', { gmail_id: gmailId }); }
   function snooze(gmailId: string, days: number) { doAction('snooze', { gmail_id: gmailId, until: new Date(Date.now() + days * 86400000).toISOString() }); }
   function blockSender(email: string) {
     let ids: string[] = [];
     undoable({
-      label: `Sender blocked: ${email}`,
+      label: $t('mail.toast.blocked', { email }),
       apply: () => {
         ids = emails.filter((e) => e.from_email === email).map((e) => e.gmail_id);
         ids.forEach((id) => pendingRemoved.add(id));
@@ -316,7 +317,7 @@
       commit: async () => {
         try {
           const d = await post('/api/emails/block', { email });
-          if (d == null) throw new Error('The action could not be completed');
+          if (d == null) throw new Error($t('mail.err.action'));
         } finally {
           ids.forEach((id) => pendingRemoved.delete(id));
         }
@@ -326,7 +327,7 @@
     });
   }
   async function addNote(gmailId: string) {
-    const note = await ask({ title: 'Add a note', label: 'Note' });
+    const note = await ask({ title: $t('mail.note.title'), label: $t('mail.note.label') });
     if (note?.trim()) doAction('note', { gmail_id: gmailId, note: note.trim() }, () => loadDetail(gmailId));
   }
   function createTask(gmailId: string) { doAction('action', { gmail_id: gmailId, action: 'create_task' }, () => loadDetail(gmailId)); }
@@ -360,7 +361,7 @@
   }
   // Primary always; the rest only when they hold mail. With nothing but Primary
   // there is nothing to tell apart, and the row stays hidden.
-  $: visibleTabs = CATEGORY_TABS.filter((t) => t.id === 'primary' || (counts.categories?.[t.id]?.total ?? 0) > 0);
+  $: visibleTabs = CATEGORY_TABS.filter((c) => c.id === 'primary' || (counts.categories?.[c.id]?.total ?? 0) > 0);
   $: showTabs = folder === 'inbox' && visibleTabs.length > 1;
   function selectEmail(gmailId: string) { selectedId = gmailId; loadDetail(gmailId); }
   function doSearch() { page = 1; loadFolder(); }
@@ -428,10 +429,10 @@
     try {
       const dt = new Date(d);
       const diff = Math.floor((Date.now() - dt.getTime()) / 86400000);
-      if (diff === 0) return dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      if (diff === 1) return 'Yesterday';
-      if (diff < 7) return dt.toLocaleDateString([], { weekday: 'short' });
-      return dt.toLocaleDateString([], { month: 'short', day: 'numeric' });
+      if (diff === 0) return dt.toLocaleTimeString($dateLocale, { hour: '2-digit', minute: '2-digit' });
+      if (diff === 1) return $t('mail.date.yesterday');
+      if (diff < 7) return dt.toLocaleDateString($dateLocale, { weekday: 'short' });
+      return dt.toLocaleDateString($dateLocale, { month: 'short', day: 'numeric' });
     } catch { return d.substring(0, 10); }
   }
   function initials(name: string): string {
@@ -453,6 +454,9 @@
     for (const ch of id ?? '') h = (h * 31 + ch.charCodeAt(0)) % 360;
     return h;
   }
+
+  const URGENCIES = ['critical', 'high', 'normal', 'low'];
+  $: urgencyLabel = (u?: string) => (u && URGENCIES.includes(u) ? $t('mail.urgency.' + u) : u || '');
 
   function urgencyColor(u?: string): string {
     switch (u) {
@@ -512,30 +516,30 @@
   });
 
   // Folders config — each folder has a colour of its own, like an office.
-  const FOLDERS: Array<{ id: Folder; label: string; color: string; countKey?: keyof Counts }> = [
-    { id: 'inbox', label: 'Bandeja', color: '#22D3EE', countKey: 'unread' },
-    { id: 'attention', label: 'Atención', color: '#FB923C', countKey: 'attention' },
-    { id: 'starred', label: 'Destacados', color: '#FBBF24', countKey: 'starred' },
-    { id: 'snoozed', label: 'Pospuestos', color: '#60A5FA', countKey: 'snoozed' },
-    { id: 'sent', label: 'Enviados', color: '#34D399' },
-    { id: 'drafts', label: 'Borradores', color: '#A78BFA', countKey: 'drafts' },
-    { id: 'important', label: 'Importantes', color: '#F472B6', countKey: 'important' },
+  const FOLDERS: Array<{ id: Folder; color: string; countKey?: keyof Counts }> = [
+    { id: 'inbox', color: '#22D3EE', countKey: 'unread' },
+    { id: 'attention', color: '#FB923C', countKey: 'attention' },
+    { id: 'starred', color: '#FBBF24', countKey: 'starred' },
+    { id: 'snoozed', color: '#60A5FA', countKey: 'snoozed' },
+    { id: 'sent', color: '#34D399' },
+    { id: 'drafts', color: '#A78BFA', countKey: 'drafts' },
+    { id: 'important', color: '#F472B6', countKey: 'important' },
   ];
-  const FOLDERS2: Array<{ id: Folder; label: string; color: string; countKey?: keyof Counts }> = [
-    { id: 'archived', label: 'Archivo', color: '#94A3B8', countKey: 'archived' },
-    { id: 'trash', label: 'Papelera', color: '#64748B', countKey: 'trash' },
-    { id: 'all', label: 'Todo el correo', color: '#94A3B8' },
+  const FOLDERS2: Array<{ id: Folder; color: string; countKey?: keyof Counts }> = [
+    { id: 'archived', color: '#94A3B8', countKey: 'archived' },
+    { id: 'trash', color: '#64748B', countKey: 'trash' },
+    { id: 'all', color: '#94A3B8' },
   ];
   $: folderColor = [...FOLDERS, ...FOLDERS2].find((f) => f.id === folder)?.color ?? '#22D3EE';
-  $: folderLabel = [...FOLDERS, ...FOLDERS2].find((f) => f.id === folder)?.label ?? folder;
+  $: folderLabel = $t(`mail.folder.${folder}`);
 
   // ── The Oficinas strip: what to open first ──
   $: kpis = [
-    { key: 'inbox', n: counts.unread, label: 'sin leer en la bandeja', color: '#22D3EE', on: folder === 'inbox' },
-    { key: 'attention', n: counts.attention, label: 'piden respuesta', color: counts.attention ? '#FB923C' : '#34D399', live: counts.attention > 0, on: folder === 'attention' },
-    { key: 'suggestions', n: suggestionsPending, label: 'sugerencias de la IA', color: '#A78BFA' },
-    { key: 'drafts', n: counts.drafts, label: 'borradores', color: '#FBBF24', on: folder === 'drafts' },
-    { key: 'starred', n: counts.starred, label: 'destacados', color: '#60A5FA', on: folder === 'starred' },
+    { key: 'inbox', n: counts.unread, label: $t('mail.kpi.inbox'), color: '#22D3EE', on: folder === 'inbox' },
+    { key: 'attention', n: counts.attention, label: $t('mail.kpi.attention'), color: counts.attention ? '#FB923C' : '#34D399', live: counts.attention > 0, on: folder === 'attention' },
+    { key: 'suggestions', n: suggestionsPending, label: $t('mail.kpi.suggestions'), color: '#A78BFA' },
+    { key: 'drafts', n: counts.drafts, label: $t('mail.kpi.drafts'), color: '#FBBF24', on: folder === 'drafts' },
+    { key: 'starred', n: counts.starred, label: $t('mail.kpi.starred'), color: '#60A5FA', on: folder === 'starred' },
   ];
   function pickKpi(key: string) {
     if (key === 'suggestions') goto('/mail/suggestions');
@@ -546,15 +550,15 @@
 </script>
 
 <div class="mail-page">
-<DirectoryStrip eyebrow="Social · correo" title="¿Qué correo respondés primero?" {kpis} on:pick={(e) => pickKpi(e.detail.key)}>
-  <button slot="aside" class="k-btn k-btn--primary compose-btn" on:click={() => goto('/comms/compose')}><span aria-hidden="true">+</span> Redactar</button>
+<DirectoryStrip eyebrow={$t('mail.strip.eyebrow')} title={$t('mail.strip.title')} {kpis} on:pick={(e) => pickKpi(e.detail.key)}>
+  <button slot="aside" class="k-btn k-btn--primary compose-btn" on:click={() => goto('/comms/compose')}><span aria-hidden="true">+</span> {$t('mail.compose')}</button>
 </DirectoryStrip>
 
 {#if googleSync?.needsReauth}
   <div class="gmail-reauth-banner">
-    <span>⚠️ Gmail sync disconnected (the Google token expired). No new email is coming in.</span>
+    <span>{$t('mail.reauth.body')}</span>
     {#if googleSync.authUrl}
-      <a class="gmail-reauth-btn" href={googleSync.authUrl}>Reconectar Gmail →</a>
+      <a class="gmail-reauth-btn" href={googleSync.authUrl}>{$t('mail.reauth.reconnect')}</a>
     {/if}
   </div>
 {/if}
@@ -564,7 +568,7 @@
   <aside class="mail-sidebar">
     <button class="folder-item suggestions-link" style="--fc: #A78BFA" on:click={() => goto('/mail/suggestions')}>
       <span class="folder-icon" aria-hidden="true"></span>
-      <span class="folder-label">Sugerencias IA</span>
+      <span class="folder-label">{$t('mail.sidebar.suggestions')}</span>
       {#if suggestionsPending > 0}
         <span class="folder-count attention-badge">{suggestionsPending}</span>
       {/if}
@@ -573,7 +577,7 @@
     {#each FOLDERS as f}
       <button class="folder-item" class:active={folder === f.id} style="--fc: {f.color}" on:click={() => selectFolder(f.id)}>
         <span class="folder-icon" aria-hidden="true"></span>
-        <span class="folder-label">{f.label}</span>
+        <span class="folder-label">{$t(`mail.folder.${f.id}`)}</span>
         {#if f.countKey && counts[f.countKey]}
           <span class="folder-count">{counts[f.countKey]}</span>
         {/if}
@@ -585,7 +589,7 @@
     {#each FOLDERS2 as f}
       <button class="folder-item" class:active={folder === f.id} style="--fc: {f.color}" on:click={() => selectFolder(f.id)}>
         <span class="folder-icon" aria-hidden="true"></span>
-        <span class="folder-label">{f.label}</span>
+        <span class="folder-label">{$t(`mail.folder.${f.id}`)}</span>
         {#if f.countKey && counts[f.countKey]}
           <span class="folder-count">{counts[f.countKey]}</span>
         {/if}
@@ -594,7 +598,7 @@
 
     {#if labels.length}
       <div class="folder-sep"></div>
-      <div class="labels-header">Etiquetas</div>
+      <div class="labels-header">{$t('mail.sidebar.labels')}</div>
       {#each labels as lb}
         <button class="folder-item" on:click={() => selectFolder('all')}>
           <span class="label-dot" style="background:{lb.color}"></span>
@@ -608,24 +612,24 @@
   <div class="mail-list">
     <div class="mail-search">
       <AccountSwitcher bind:value={selectedAccountId} bind:accounts={mailAccounts} onChange={onAccountChange} />
-      <label class="mail-q"><span aria-hidden="true">⌕</span><input type="search" placeholder="Buscar correo" aria-label="Buscar correo" bind:value={query} on:keydown={(e) => e.key === 'Enter' && doSearch()} /></label>
+      <label class="mail-q"><span aria-hidden="true">⌕</span><input type="search" placeholder={$t('mail.search')} aria-label={$t('mail.search')} bind:value={query} on:keydown={(e) => e.key === 'Enter' && doSearch()} /></label>
       <MailFetchButton onTick={loadSyncStatus} />
     </div>
 
     {#if showTabs}
       <div class="category-tabs" role="tablist">
-        {#each visibleTabs as t (t.id)}
-          {@const unreadInTab = counts.categories?.[t.id]?.unread ?? 0}
+        {#each visibleTabs as ct (ct.id)}
+          {@const unreadInTab = counts.categories?.[ct.id]?.unread ?? 0}
           <button
             class="category-tab"
-            class:active={category === t.id}
+            class:active={category === ct.id}
             role="tab"
-            aria-selected={category === t.id}
-            title="{t.label}: {counts.categories?.[t.id]?.total ?? 0} mensajes, {unreadInTab} sin leer"
-            on:click={() => selectCategory(t.id)}
+            aria-selected={category === ct.id}
+            title={$t('mail.cat.tooltip', { label: $t(`mail.cat.${ct.id}`), total: counts.categories?.[ct.id]?.total ?? 0, unread: unreadInTab })}
+            on:click={() => selectCategory(ct.id)}
           >
-            <span class="category-icon">{t.icon}</span>
-            <span class="category-label">{t.label}</span>
+            <span class="category-icon">{ct.icon}</span>
+            <span class="category-label">{$t(`mail.cat.${ct.id}`)}</span>
             {#if unreadInTab > 0}<span class="category-unread">{unreadInTab}</span>{/if}
           </button>
         {/each}
@@ -635,8 +639,8 @@
     <div class="mail-list-header">
       <span class="folder-title">
         <i class="folder-dot" style="--fc: {folderColor}" aria-hidden="true"></i>{folderLabel} <b class="folder-n">{folder === 'attention' ? attentionItems.length : total}</b>
-        <span class="folder-scope" title={currentAccount ? currentAccount.label : 'Mezcla el correo de todas las cuentas; cada mensaje dice de cuál es'}>
-          {#if currentAccount}en {currentAccount.email}{:else}en todas las cuentas{/if}
+        <span class="folder-scope" title={currentAccount ? currentAccount.label : $t('mail.scope.all_hint')}>
+          {#if currentAccount}{$t('mail.scope.in_account', { email: currentAccount.email })}{:else}{$t('mail.scope.in_all')}{/if}
         </span>
       </span>
       <span class="pagination">
@@ -654,7 +658,7 @@
       {#if folder === 'attention'}
         <!-- Attention Queue -->
         {#if !attentionItems.length}
-          <div class="mail-empty">No emails need attention</div>
+          <div class="mail-empty">{$t('mail.empty.attention')}</div>
         {:else}
           {#each attentionItems as item (item.gmail_id)}
             <button
@@ -662,27 +666,27 @@
               class:selected={selectedId === item.gmail_id}
               on:click={() => selectEmail(item.gmail_id)}
             >
-              <span class="mail-mark" style="--h: {hue(item.from_name || item.from_email)}; --u: {item.urgency ? urgencyColor(item.urgency) : 'transparent'}" title={item.urgency || ''} aria-hidden="true">{initials(item.from_name || item.from_email)}</span>
+              <span class="mail-mark" style="--h: {hue(item.from_name || item.from_email)}; --u: {item.urgency ? urgencyColor(item.urgency) : 'transparent'}" title={urgencyLabel(item.urgency)} aria-hidden="true">{initials(item.from_name || item.from_email)}</span>
               <div class="mail-row-content">
                 <div class="mail-row-top">
-                  <span class="mail-from">{item.from_name || item.from_email || 'Unknown'}</span>
+                  <span class="mail-from">{item.from_name || item.from_email || $t('mail.unknown_sender')}</span>
                   {#if multiAccount && accountEmail(item.account_id)}
-                    <span class="account-tag" style="--acc-hue:{accountHue(item.account_id)}" title="Llegó a {accountEmail(item.account_id)}">{accountEmail(item.account_id)}</span>
+                    <span class="account-tag" style="--acc-hue:{accountHue(item.account_id)}" title={$t('mail.arrived_at', { email: accountEmail(item.account_id) })}>{accountEmail(item.account_id)}</span>
                   {/if}
                   <span class="mail-date">{fmtDate(item.date)}</span>
                 </div>
-                <div class="mail-subject">{item.subject || '(no subject)'}</div>
+                <div class="mail-subject">{item.subject || $t('mail.no_subject')}</div>
                 <div class="mail-snippet">{item.ai_summary || item.snippet || ''}</div>
                 {#if item.draft_comm_id && item.draft_status === 'draft'}
                   <div class="draft-actions">
                     <button class="draft-btn approve" on:click|stopPropagation={() => approveDraft(item.draft_comm_id)} disabled={sendingDraft}>
-                      {sendingDraft ? 'Sending...' : '✓ Send'}
+                      {sendingDraft ? $t('mail.draft.sending') : $t('mail.draft.send')}
                     </button>
                     <button class="draft-btn edit" on:click|stopPropagation={() => { editingDraftId = item.draft_comm_id; editDraftBody = item.draft_body; }}>
-                      ✎ Edit
+                      {$t('mail.draft.edit')}
                     </button>
                     <button class="draft-btn dismiss" on:click|stopPropagation={() => dismissDraft(item.gmail_id)}>
-                      ✕ Dismiss
+                      {$t('mail.draft.dismiss')}
                     </button>
                   </div>
                 {/if}
@@ -692,8 +696,8 @@
               <div class="draft-editor">
                 <textarea bind:value={editDraftBody} rows="5"></textarea>
                 <div class="draft-editor-actions">
-                  <button class="draft-btn approve" on:click={() => saveDraftEdit(item.draft_comm_id)}>Save</button>
-                  <button class="draft-btn dismiss" on:click={() => editingDraftId = null}>Cancel</button>
+                  <button class="draft-btn approve" on:click={() => saveDraftEdit(item.draft_comm_id)}>{$t('action.save')}</button>
+                  <button class="draft-btn dismiss" on:click={() => editingDraftId = null}>{$t('action.cancel')}</button>
                 </div>
               </div>
             {/if}
@@ -704,7 +708,7 @@
       {:else if loading}
         <Skeleton variant="rows" rows={8} />
       {:else if !emails.length}
-        {#if !syncExplainsEmpty}<div class="mail-empty">No emails in this folder</div>{/if}
+        {#if !syncExplainsEmpty}<div class="mail-empty">{$t('mail.empty.folder')}</div>{/if}
       {:else}
         {#each emails as em (em.gmail_id)}
           <button
@@ -716,19 +720,19 @@
             <span class="star" class:starred={em.is_starred} on:click|stopPropagation={() => toggleStar(em.gmail_id)}>
               {em.is_starred ? '★' : '☆'}
             </span>
-            <span class="mail-mark" style="--h: {hue(em.contact_name || em.from_name || em.from_email)}; --u: {em.urgency ? urgencyColor(em.urgency) : 'transparent'}" title={em.urgency || ''} aria-hidden="true">{initials(em.contact_name || em.from_name || em.from_email)}</span>
+            <span class="mail-mark" style="--h: {hue(em.contact_name || em.from_name || em.from_email)}; --u: {em.urgency ? urgencyColor(em.urgency) : 'transparent'}" title={urgencyLabel(em.urgency)} aria-hidden="true">{initials(em.contact_name || em.from_name || em.from_email)}</span>
             <div class="mail-row-content">
               <div class="mail-row-top">
-                <span class="mail-from">{em.contact_name || em.from_name || em.from_email || 'Unknown'}</span>
+                <span class="mail-from">{em.contact_name || em.from_name || em.from_email || $t('mail.unknown_sender')}</span>
                 {#if multiAccount && accountEmail(em.account_id)}
-                  <span class="account-tag" style="--acc-hue:{accountHue(em.account_id)}" title="Llegó a {accountEmail(em.account_id)}">{accountEmail(em.account_id)}</span>
+                  <span class="account-tag" style="--acc-hue:{accountHue(em.account_id)}" title={$t('mail.arrived_at', { email: accountEmail(em.account_id) })}>{accountEmail(em.account_id)}</span>
                 {/if}
                 <span class="mail-date">{fmtDate(em.date)}</span>
               </div>
               <div class="mail-subject">
-                {em.subject || '(no subject)'}
+                {em.subject || $t('mail.no_subject')}
                 {#if em.message_count > 1}<span class="thread-badge">{em.message_count}</span>{/if}
-                {#if em.attention_needed === 1}<span class="attention-badge">needs reply</span>{/if}
+                {#if em.attention_needed === 1}<span class="attention-badge">{$t('mail.badge.needs_reply')}</span>{/if}
               </div>
               <div class="mail-snippet">{em.ai_summary || em.snippet || ''}</div>
             </div>
@@ -742,35 +746,35 @@
   <!-- ── Detail Pane ──────────────────── -->
   <div class="mail-detail">
     {#if !selectedEmail}
-      <div class="detail-empty">Select an email to read</div>
+      <div class="detail-empty">{$t('mail.detail.empty')}</div>
     {:else}
       <!-- Toolbar -->
       <div class="detail-toolbar">
-        <button class="tb" on:click={() => reply(selectedEmail)} title="Reply (r)">↩ Reply</button>
-        <button class="tb" on:click={() => reply(selectedEmail, true)} title="Reply All (a)">↩↩ All</button>
-        <button class="tb" on:click={() => forward(selectedEmail)} title="Forward (f)">→ Fwd</button>
-        <button class="tb" on:click={() => toggleStar(selectedEmail.gmail_id)} title="Star (s)">{selectedEmail.is_starred ? '★' : '☆'}</button>
-        <button class="tb" on:click={() => archive(selectedEmail.gmail_id)} title="Archive (e)">📥</button>
-        <button class="tb" on:click={() => trash(selectedEmail.gmail_id)} title="Trash (#)">🗑</button>
+        <button class="tb" on:click={() => reply(selectedEmail)} title={$t('mail.tb.reply_title')}>{$t('mail.tb.reply')}</button>
+        <button class="tb" on:click={() => reply(selectedEmail, true)} title={$t('mail.tb.reply_all_title')}>{$t('mail.tb.reply_all')}</button>
+        <button class="tb" on:click={() => forward(selectedEmail)} title={$t('mail.tb.forward_title')}>{$t('mail.tb.forward')}</button>
+        <button class="tb" on:click={() => toggleStar(selectedEmail.gmail_id)} title={$t('mail.tb.star_title')}>{selectedEmail.is_starred ? '★' : '☆'}</button>
+        <button class="tb" on:click={() => archive(selectedEmail.gmail_id)} title={$t('mail.tb.archive_title')}>📥</button>
+        <button class="tb" on:click={() => trash(selectedEmail.gmail_id)} title={$t('mail.tb.trash_title')}>🗑</button>
 
         {#if folder === 'trash' || folder === 'archived'}
-          <button class="tb" on:click={() => restore(selectedEmail.gmail_id)}>↩ Restore</button>
+          <button class="tb" on:click={() => restore(selectedEmail.gmail_id)}>{$t('mail.tb.restore')}</button>
         {/if}
 
         <div class="more-wrap">
           <button class="tb" on:click={() => moreOpen = !moreOpen}>⋯</button>
           {#if moreOpen}
             <div class="more-menu" on:mouseleave={() => moreOpen = false}>
-              <button on:click={() => { toggleRead(selectedEmail.gmail_id); moreOpen = false; }}>{selectedEmail.is_read ? 'Mark Unread' : 'Mark Read'}</button>
-              <button on:click={() => { markImportant(selectedEmail.gmail_id); moreOpen = false; }}>Important</button>
-              <button on:click={() => { snooze(selectedEmail.gmail_id, 1); moreOpen = false; }}>Snooze 1d</button>
-              <button on:click={() => { snooze(selectedEmail.gmail_id, 3); moreOpen = false; }}>Snooze 3d</button>
-              <button on:click={() => { blockSender(selectedEmail.from_email); moreOpen = false; }}>Block Sender</button>
+              <button on:click={() => { toggleRead(selectedEmail.gmail_id); moreOpen = false; }}>{selectedEmail.is_read ? $t('mail.more.mark_unread') : $t('mail.more.mark_read')}</button>
+              <button on:click={() => { markImportant(selectedEmail.gmail_id); moreOpen = false; }}>{$t('mail.more.important')}</button>
+              <button on:click={() => { snooze(selectedEmail.gmail_id, 1); moreOpen = false; }}>{$t('mail.more.snooze', { n: 1 })}</button>
+              <button on:click={() => { snooze(selectedEmail.gmail_id, 3); moreOpen = false; }}>{$t('mail.more.snooze', { n: 3 })}</button>
+              <button on:click={() => { blockSender(selectedEmail.from_email); moreOpen = false; }}>{$t('mail.more.block')}</button>
               <div class="menu-sep"></div>
-              <button on:click={() => { addNote(selectedEmail.gmail_id); moreOpen = false; }}>Add Note</button>
-              <button on:click={() => { createTask(selectedEmail.gmail_id); moreOpen = false; }}>Create Task</button>
-              <button on:click={() => { createReminder(selectedEmail.gmail_id); moreOpen = false; }}>Create Reminder</button>
-              <button on:click={() => { forwardChannel(selectedEmail.gmail_id); moreOpen = false; }}>Send to Channels</button>
+              <button on:click={() => { addNote(selectedEmail.gmail_id); moreOpen = false; }}>{$t('mail.more.add_note')}</button>
+              <button on:click={() => { createTask(selectedEmail.gmail_id); moreOpen = false; }}>{$t('mail.more.create_task')}</button>
+              <button on:click={() => { createReminder(selectedEmail.gmail_id); moreOpen = false; }}>{$t('mail.more.create_reminder')}</button>
+              <button on:click={() => { forwardChannel(selectedEmail.gmail_id); moreOpen = false; }}>{$t('mail.more.send_channels')}</button>
             </div>
           {/if}
         </div>
@@ -778,18 +782,18 @@
 
       <!-- Header -->
       <div class="detail-header">
-        <h2 class="detail-subject">{selectedEmail.subject || '(no subject)'}</h2>
+        <h2 class="detail-subject">{selectedEmail.subject || $t('mail.no_subject')}</h2>
         <div class="detail-from-row">
           <div class="avatar" style="--h: {hue(selectedEmail.from_name || selectedEmail.from_email)}">{initials(selectedEmail.from_name || selectedEmail.from_email)}</div>
           <div class="from-info">
             <div class="from-name">{selectedEmail.from_name || selectedEmail.from_email}</div>
             <div class="from-meta">{selectedEmail.from_email} · {fmtDate(selectedEmail.date)}</div>
             {#if accountEmail(selectedEmail.account_id)}
-              <div class="from-meta">Cuenta: <span class="account-tag" style="--acc-hue:{accountHue(selectedEmail.account_id)}">{accountEmail(selectedEmail.account_id)}</span></div>
+              <div class="from-meta">{$t('mail.detail.account')} <span class="account-tag" style="--acc-hue:{accountHue(selectedEmail.account_id)}">{accountEmail(selectedEmail.account_id)}</span></div>
             {/if}
           </div>
         </div>
-        {#if selectedEmail.to_emails}<div class="detail-recipients">To: {selectedEmail.to_emails}</div>{/if}
+        {#if selectedEmail.to_emails}<div class="detail-recipients">{$t('mail.detail.to', { list: selectedEmail.to_emails })}</div>{/if}
         {#if selectedEmail.cc_emails}<div class="detail-recipients">Cc: {selectedEmail.cc_emails}</div>{/if}
 
         {#if selectedEmail.email_labels?.length}
@@ -806,10 +810,10 @@
         <div class="ai-summary">
           {#if selectedEmail.urgency}
             <span class="urgency-tag" style="background:{urgencyColor(selectedEmail.urgency)}22;color:{urgencyColor(selectedEmail.urgency)};border-color:{urgencyColor(selectedEmail.urgency)}44">
-              {selectedEmail.urgency}
+              {urgencyLabel(selectedEmail.urgency)}
             </span>
           {/if}
-          <span class="ai-text">AI: {selectedEmail.ai_summary}</span>
+          <span class="ai-text">{$t('mail.detail.ai', { text: selectedEmail.ai_summary })}</span>
         </div>
       {/if}
 
@@ -818,25 +822,25 @@
         {#await api('/api/dashboard/comms/get?id=' + encodeURIComponent(selectedEmail.draft_comm_id)) then draft}
           {#if draft && draft.status === 'draft'}
             <div class="draft-preview">
-              <div class="draft-preview-header">AI Draft Reply</div>
-              <div class="draft-preview-body">{draft.body || '(empty)'}</div>
+              <div class="draft-preview-header">{$t('mail.draft.preview_title')}</div>
+              <div class="draft-preview-body">{draft.body || $t('mailbody.empty')}</div>
               <div class="draft-preview-actions">
                 <button class="draft-btn approve" on:click={() => approveDraft(selectedEmail.draft_comm_id)} disabled={sendingDraft}>
-                  {sendingDraft ? 'Sending...' : '✓ Approve & Send'}
+                  {sendingDraft ? $t('mail.draft.sending') : $t('mail.draft.approve_send')}
                 </button>
                 <button class="draft-btn edit" on:click={() => { editingDraftId = selectedEmail.draft_comm_id; editDraftBody = draft.body || ''; }}>
-                  ✎ Edit Draft
+                  {$t('mail.draft.edit_draft')}
                 </button>
                 <button class="draft-btn dismiss" on:click={() => dismissDraft(selectedEmail.gmail_id)}>
-                  ✕ Dismiss
+                  {$t('mail.draft.dismiss')}
                 </button>
               </div>
               {#if editingDraftId === selectedEmail.draft_comm_id}
                 <div class="draft-editor">
                   <textarea bind:value={editDraftBody} rows="6"></textarea>
                   <div class="draft-editor-actions">
-                    <button class="draft-btn approve" on:click={() => saveDraftEdit(selectedEmail.draft_comm_id)}>Save</button>
-                    <button class="draft-btn dismiss" on:click={() => editingDraftId = null}>Cancel</button>
+                    <button class="draft-btn approve" on:click={() => saveDraftEdit(selectedEmail.draft_comm_id)}>{$t('action.save')}</button>
+                    <button class="draft-btn dismiss" on:click={() => editingDraftId = null}>{$t('action.cancel')}</button>
                   </div>
                 </div>
               {/if}
@@ -848,7 +852,7 @@
       <!-- Body -->
       <div class="detail-body">
         {#if selectedEmail.attachments?.length}
-          <div class="attachments" aria-label="Attachments">
+          <div class="attachments" aria-label={$t('mail.detail.attachments')}>
             {#each selectedEmail.attachments as att (att.id)}
               <button class="attachment" type="button" title={att.filename} on:click={() => openAttachment(att)}>
                 {#if att.mime_type.startsWith('image/') && blobUrls[att.id]}
@@ -870,12 +874,12 @@
       <!-- Thread -->
       {#if selectedEmail.thread_id}
         <button class="thread-btn" on:click={loadThread}>
-          {thread ? 'Reload thread' : 'View full thread'}
+          {thread ? $t('mail.detail.thread_reload') : $t('mail.detail.thread_view')}
         </button>
       {/if}
       {#if thread && thread.messages.length > 1}
         <div class="thread-panel">
-          <div class="thread-title">Thread ({thread.messages.length} messages)</div>
+          <div class="thread-title">{$t('mail.detail.thread_title', { n: thread.messages.length })}</div>
           {#each thread.messages as tm}
             {#if tm.gmail_id !== selectedEmail.gmail_id}
               <button class="thread-msg" on:click={() => loadDetail(tm.gmail_id)}>
@@ -890,7 +894,7 @@
       <!-- Notes -->
       {#if notes.length}
         <div class="notes-panel">
-          <div class="notes-title">Notes</div>
+          <div class="notes-title">{$t('mail.detail.notes')}</div>
           {#each notes as n}
             <div class="note-item">{n.value}</div>
           {/each}
@@ -900,9 +904,9 @@
       <!-- Linked items -->
       {#if selectedEmail.linked_tasks?.length || selectedEmail.linked_contacts?.length}
         <div class="linked-panel">
-          <div class="linked-title">Linked Items</div>
-          {#each selectedEmail.linked_tasks ?? [] as t}
-            <button class="linked-item" on:click={() => goto('/tasks')}>☑ {t.title} [{t.status}]</button>
+          <div class="linked-title">{$t('mail.detail.linked')}</div>
+          {#each selectedEmail.linked_tasks ?? [] as task}
+            <button class="linked-item" on:click={() => goto('/tasks')}>☑ {task.title} [{task.status}]</button>
           {/each}
           {#each selectedEmail.linked_contacts ?? [] as c}
             <div class="linked-item">👤 {c.name}{c.email ? ` (${c.email})` : ''}</div>

@@ -7,8 +7,15 @@
   import type { ExtPageContext } from '$shared/types';
   import { jsonApi } from '$shared/api';
   import { toast, confirm, ask, describeError } from '$shared/feedback';
+  import { createI18n, bcp47, type Translate } from '$shared/i18n';
+  import { dicts } from './i18n/index.js';
 
   export let ctx: ExtPageContext;
+
+  const i18n = createI18n({ initial: ctx.locale, dicts, events: ctx.events });
+  const t = i18n.t;
+  const uiLocale = i18n.locale;
+  onDestroy(i18n.destroy);
 
   /** Category edits report only the status (`HTTP <n>`) in their alerts. */
   const categoryApi = jsonApi((p, i) => ctx.fetchRaw(p, i), { bodyError: false });
@@ -174,16 +181,17 @@
   $: filteredItems = items;
 
   // ── Helpers ──────────────────────────────────────────────
-  function timeAgo(iso: string | null): string {
+  // `tr` and `loc` are passed in from markup so the output follows a language switch.
+  function timeAgo(iso: string | null, tr: Translate, loc: string): string {
     if (!iso) return '';
-    const t = new Date(iso).getTime();
-    if (isNaN(t)) return '';
-    const s = Math.max(1, Math.floor((Date.now() - t) / 1000));
-    if (s < 60) return `${s}s`;
-    if (s < 3600) return `${Math.floor(s / 60)}m`;
-    if (s < 86400) return `${Math.floor(s / 3600)}h`;
-    if (s < 604800) return `${Math.floor(s / 86400)}d`;
-    return new Date(iso).toLocaleDateString();
+    const ts = new Date(iso).getTime();
+    if (isNaN(ts)) return '';
+    const s = Math.max(1, Math.floor((Date.now() - ts) / 1000));
+    if (s < 60) return tr('time.seconds', { n: s });
+    if (s < 3600) return tr('time.minutes', { n: Math.floor(s / 60) });
+    if (s < 86400) return tr('time.hours', { n: Math.floor(s / 3600) });
+    if (s < 604800) return tr('time.days', { n: Math.floor(s / 86400) });
+    return new Date(iso).toLocaleDateString(bcp47(loc));
   }
 
   // RSS content comes from arbitrary remote feeds — must be DOMPurify-grade.
@@ -279,7 +287,7 @@
       await bootstrap();
       await loadItems();
     } catch (err) {
-      { const d = describeError(err); toast.error(`Refresh failed: ${d.title}`, { detail: d.detail }); }
+      { const d = describeError(err); toast.error($t('toast.refresh.failed', { error: d.title }), { detail: d.detail }); }
     } finally {
       refreshing = false;
     }
@@ -339,7 +347,7 @@
   }
 
   async function markAllRead() {
-    if (!(await confirm({ title: 'Mark all visible items as read?', body: 'Every item in the current view will be marked as read.', confirmLabel: 'Mark as read' }))) return;
+    if (!(await confirm({ title: $t('confirm.markall.title'), body: $t('confirm.markall.body'), confirmLabel: $t('confirm.markall.ok') }))) return;
     try {
       await ctx.fetchRaw('/api/reader/rss/markAllRead', {
         method: 'POST',
@@ -413,7 +421,7 @@
       // Mirror change locally so the UI updates immediately, no full refetch.
       categories = categories.map(c => c.id === id ? { ...c, name } : c);
     } catch (err) {
-      { const d = describeError(err); toast.error(`Rename failed: ${d.title}`, { detail: d.detail }); }
+      { const d = describeError(err); toast.error($t('toast.rename.failed', { error: d.title }), { detail: d.detail }); }
     } finally {
       cancelEditCat();
     }
@@ -432,7 +440,7 @@
         categories = [...categories, data.category];
       }
     } catch (err) {
-      { const d = describeError(err); toast.error(`Create failed: ${d.title}`, { detail: d.detail }); }
+      { const d = describeError(err); toast.error($t('toast.create.failed', { error: d.title }), { detail: d.detail }); }
     } finally {
       creatingCat = false;
       newCatName = '';
@@ -445,14 +453,14 @@
 
   async function deleteCategoryConfirm(cat: { id: string; name: string }) {
     const feedsInside = feeds.filter(f => f.category_id === cat.id).length;
-    if (!(await confirm({ title: `Delete folder "${cat.name}"?`, body: feedsInside > 0 ? `The ${feedsInside} feed${feedsInside !== 1 ? 's' : ''} inside will move to Uncategorized.` : 'The folder is empty.', confirmLabel: 'Delete', danger: true }))) return;
+    if (!(await confirm({ title: $t('confirm.delete.title', { name: cat.name }), body: feedsInside > 0 ? $t(feedsInside === 1 ? 'confirm.delete.body.one' : 'confirm.delete.body.other', { n: feedsInside }) : $t('confirm.delete.body.empty'), confirmLabel: $t('confirm.delete.ok'), danger: true }))) return;
     try {
       await categoryApi.sendJson('DELETE', `/api/registry/rss/categories/${cat.id}`);
       // Local mirror: drop the category, orphan its feeds.
       categories = categories.filter(c => c.id !== cat.id);
       feeds = feeds.map(f => f.category_id === cat.id ? { ...f, category_id: null } : f);
     } catch (err) {
-      { const d = describeError(err); toast.error(`Delete failed: ${d.title}`, { detail: d.detail }); }
+      { const d = describeError(err); toast.error($t('toast.delete.failed', { error: d.title }), { detail: d.detail }); }
     }
   }
 
@@ -727,7 +735,7 @@
       {#if activeFeedId || activeCategoryId}
         <button class="rr-back" on:click={clearSelection}>
           <span class="rr-back-arrow">←</span>
-          <span>Show all</span>
+          <span>{$t('sidebar.showall')}</span>
         </button>
       {/if}
 
@@ -737,7 +745,9 @@
         same row + feed-list pattern, indented one level. We never go deeper
         than two levels because that's all the data has — but the markup is
         symmetric, so adding deeper levels would be a small change.
-        Uncategorized is appended as a virtual root row.
+        Uncategorized is appended as a virtual root row. Its `name` here is
+        only the stable seed for the accent colour; the label is translated
+        at render.
       -->
       {#each [...rootCats, { id: '__uncat__', name: 'Uncategorized', icon: '', parent_id: null }] as cat (cat.id)}
         {@const catFeeds = feedsByCategory.get(cat.id) ?? []}
@@ -766,7 +776,7 @@
                  draggable={cat.id !== '__uncat__' && !isEditing}
                  on:dragstart={(e) => onCatDragStart(e, cat)}>
               {#if cat.id !== '__uncat__' && !isEditing}
-                <span class="rr-cat-grip" title="Drag to reorder folder">⋮⋮</span>
+                <span class="rr-cat-grip" title={$t('cat.drag.folder')}>⋮⋮</span>
               {/if}
               <button class="rr-cat-main" on:click={() => clickCategory(cat.id)} on:dblclick={() => startEditCat(cat)}>
                 <span class="rr-cat-icon">
@@ -779,22 +789,22 @@
                          on:click|stopPropagation
                          use:focusOnMount />
                 {:else}
-                  <span class="rr-cat-name">{displayCatName(cat)}</span>
-                  {#if hasChildren}<span class="rr-cat-kidnum" title="{kids.length} sub-folder{kids.length === 1 ? '' : 's'}">{kids.length}</span>{/if}
+                  <span class="rr-cat-name">{cat.id === '__uncat__' ? $t('cat.uncategorized') : displayCatName(cat)}</span>
+                  {#if hasChildren}<span class="rr-cat-kidnum" title={$t(kids.length === 1 ? 'cat.subfolders.one' : 'cat.subfolders.other', { n: kids.length })}>{kids.length}</span>{/if}
                 {/if}
                 {#if catUnread > 0 && !isEditing}<span class="rr-cat-num">{catUnread}</span>{/if}
                 {#if !isEditing}<span class="rr-cat-chev" class:open={expanded}>›</span>{/if}
               </button>
 
               {#if isEditing}
-                <button class="rr-cat-action ok" title="Save" on:click|stopPropagation={commitEditCat}>✓</button>
-                <button class="rr-cat-action" title="Cancel" on:click|stopPropagation={cancelEditCat}>✕</button>
+                <button class="rr-cat-action ok" title={$t('cat.save')} on:click|stopPropagation={commitEditCat}>✓</button>
+                <button class="rr-cat-action" title={$t('cat.cancel')} on:click|stopPropagation={cancelEditCat}>✕</button>
               {:else if cat.id !== '__uncat__'}
                 <button class="rr-cat-action ghost"
-                        title="Rename"
+                        title={$t('cat.rename')}
                         on:click|stopPropagation={() => startEditCat(cat)}>✎</button>
                 <button class="rr-cat-action ghost danger"
-                        title="Delete folder"
+                        title={$t('cat.delete')}
                         on:click|stopPropagation={() => deleteCategoryConfirm(cat)}>×</button>
               {/if}
             </div>
@@ -824,7 +834,7 @@
                         {#if unread > 0}<span class="rr-feed-num">{unread}</span>{/if}
                         <span class="rr-move-trigger"
                               class:on={isMoveOpen}
-                              title="Move to folder…"
+                              title={$t('feed.move.title')}
                               role="button"
                               tabindex="0"
                               on:click|stopPropagation={() => toggleMoveMenu(feed.id)}
@@ -832,7 +842,7 @@
                       </button>
                       {#if isMoveOpen}
                         <div class="rr-move-pop" on:click|stopPropagation>
-                          <div class="rr-move-pop-head">Move to…</div>
+                          <div class="rr-move-pop-head">{$t('feed.move.head')}</div>
                           {#each categoriesForMove as moveCat (moveCat.id)}
                             {@const isChild = !!moveCat.parent_id}
                             {@const parentCat = isChild ? categories.find(c => c.id === moveCat.parent_id) : null}
@@ -851,7 +861,7 @@
                                   class:current={!feed.category_id}
                                   on:click={() => moveFeedTo(feed.id, '__uncat__')}>
                             <span class="rr-move-opt-icon">○</span>
-                            <span class="rr-move-opt-name">Uncategorized</span>
+                            <span class="rr-move-opt-name">{$t('cat.uncategorized')}</span>
                             {#if !feed.category_id}<span class="rr-move-opt-tick">✓</span>{/if}
                           </button>
                         </div>
@@ -885,7 +895,7 @@
                              draggable={!childEditing}
                              on:dragstart={(e) => onCatDragStart(e, childCat)}>
                           {#if !childEditing}
-                            <span class="rr-cat-grip" title="Drag to reorder">⋮⋮</span>
+                            <span class="rr-cat-grip" title={$t('cat.drag')}>⋮⋮</span>
                           {/if}
                           <button class="rr-cat-main" on:click={() => clickCategory(childCat.id)} on:dblclick={() => startEditCat(childCat)}>
                             <span class="rr-cat-icon rr-cat-icon-sm">
@@ -905,12 +915,12 @@
                           </button>
 
                           {#if childEditing}
-                            <button class="rr-cat-action ok" title="Save" on:click|stopPropagation={commitEditCat}>✓</button>
-                            <button class="rr-cat-action" title="Cancel" on:click|stopPropagation={cancelEditCat}>✕</button>
+                            <button class="rr-cat-action ok" title={$t('cat.save')} on:click|stopPropagation={commitEditCat}>✓</button>
+                            <button class="rr-cat-action" title={$t('cat.cancel')} on:click|stopPropagation={cancelEditCat}>✕</button>
                           {:else}
-                            <button class="rr-cat-action ghost" title="Rename"
+                            <button class="rr-cat-action ghost" title={$t('cat.rename')}
                                     on:click|stopPropagation={() => startEditCat(childCat)}>✎</button>
-                            <button class="rr-cat-action ghost danger" title="Delete folder"
+                            <button class="rr-cat-action ghost danger" title={$t('cat.delete')}
                                     on:click|stopPropagation={() => deleteCategoryConfirm(childCat)}>×</button>
                           {/if}
                         </div>
@@ -938,7 +948,7 @@
                                   {#if unread > 0}<span class="rr-feed-num">{unread}</span>{/if}
                                   <span class="rr-move-trigger"
                                         class:on={isMoveOpen}
-                                        title="Move to folder…"
+                                        title={$t('feed.move.title')}
                                         role="button"
                                         tabindex="0"
                                         on:click|stopPropagation={() => toggleMoveMenu(feed.id)}
@@ -946,7 +956,7 @@
                                 </button>
                                 {#if isMoveOpen}
                                   <div class="rr-move-pop" on:click|stopPropagation>
-                                    <div class="rr-move-pop-head">Move to…</div>
+                                    <div class="rr-move-pop-head">{$t('feed.move.head')}</div>
                                     {#each categoriesForMove as moveCat (moveCat.id)}
                                       {@const isChild = !!moveCat.parent_id}
                                       {@const parentCat = isChild ? categories.find(c => c.id === moveCat.parent_id) : null}
@@ -965,7 +975,7 @@
                                             class:current={!feed.category_id}
                                             on:click={() => moveFeedTo(feed.id, '__uncat__')}>
                                       <span class="rr-move-opt-icon">○</span>
-                                      <span class="rr-move-opt-name">Uncategorized</span>
+                                      <span class="rr-move-opt-name">{$t('cat.uncategorized')}</span>
                                       {#if !feed.category_id}<span class="rr-move-opt-tick">✓</span>{/if}
                                     </button>
                                   </div>
@@ -991,18 +1001,18 @@
             <div class="rr-cat-main">
               <span class="rr-cat-icon">📁</span>
               <input class="rr-cat-input"
-                     placeholder="Folder name…"
+                     placeholder={$t('cat.new.placeholder')}
                      bind:value={newCatName}
                      on:keydown={onNewCatKey}
                      use:focusOnMount />
             </div>
-            <button class="rr-cat-action ok" title="Create" on:click={commitNewCat}>✓</button>
-            <button class="rr-cat-action" title="Cancel" on:click={() => { creatingCat = false; newCatName = ''; }}>✕</button>
+            <button class="rr-cat-action ok" title={$t('cat.create')} on:click={commitNewCat}>✓</button>
+            <button class="rr-cat-action" title={$t('cat.cancel')} on:click={() => { creatingCat = false; newCatName = ''; }}>✕</button>
           </div>
         </div>
       {:else}
         <button class="rr-add-cat" on:click={() => { creatingCat = true; newCatName = ''; }}>
-          + New folder
+          {$t('cat.new')}
         </button>
       {/if}
     </div>
@@ -1013,20 +1023,20 @@
     <header class="rr-list-head">
       <div class="rr-tabs">
         <button class="rr-tab" class:active={activeFilter === 'unread'} on:click={() => setFilter('unread')}>
-          Unread<span class="rr-tab-num">{stats.unread}</span>
+          {$t('filter.unread')}<span class="rr-tab-num">{stats.unread}</span>
         </button>
         <button class="rr-tab" class:active={activeFilter === 'today'} on:click={() => setFilter('today')}>
-          Today<span class="rr-tab-num">{stats.unread_today}</span>
+          {$t('filter.today')}<span class="rr-tab-num">{stats.unread_today}</span>
         </button>
         <button class="rr-tab" class:active={activeFilter === 'starred'} on:click={() => setFilter('starred')}>
           ★<span class="rr-tab-num">{stats.starred}</span>
         </button>
         <button class="rr-tab" class:active={activeFilter === 'all'} on:click={() => setFilter('all')}>
-          All<span class="rr-tab-num">{stats.total_items}</span>
+          {$t('filter.all')}<span class="rr-tab-num">{stats.total_items}</span>
         </button>
       </div>
-      <button class="rr-mark-all" on:click={markAllRead} title="Mark all visible as read">✓ All</button>
-      <button class="rr-mark-all" on:click={refreshAll} disabled={refreshing} title="Fetch new items (Cmd+R)">
+      <button class="rr-mark-all" on:click={markAllRead} title={$t('list.markall.title')}>{$t('list.markall.short')}</button>
+      <button class="rr-mark-all" on:click={refreshAll} disabled={refreshing} title={$t('list.fetch.title')}>
         <span class:spinning={refreshing}>↻</span>
       </button>
     </header>
@@ -1035,23 +1045,19 @@
       {#if loading}
         <div class="rr-state">
           <div class="rr-spinner"></div>
-          <div class="rr-state-msg">Composing your inbox…</div>
+          <div class="rr-state-msg">{$t('list.loading')}</div>
         </div>
       {:else if filteredItems.length === 0}
         <div class="rr-state">
           <div class="rr-state-glyph">{activeFilter === 'starred' ? '☆' : activeFilter === 'today' ? '◌' : '✓'}</div>
           <div class="rr-state-title">
-            {activeFilter === 'unread' ? 'Inbox zero' :
-             activeFilter === 'starred' ? 'Nothing starred' :
-             activeFilter === 'today' ? 'Quiet today' : 'No matches'}
+            {$t('empty.' + activeFilter + '.title')}
           </div>
           <div class="rr-state-sub">
-            {activeFilter === 'unread' ? 'Nicely done.' :
-             activeFilter === 'starred' ? 'Star items to find them here later.' :
-             activeFilter === 'today' ? 'No new pieces yet.' : 'Try adjusting your filters.'}
+            {$t('empty.' + activeFilter + '.sub')}
           </div>
           {#if items.length === 0}
-            <button class="rr-cta" on:click={refreshAll}>Fetch feeds now</button>
+            <button class="rr-cta" on:click={refreshAll}>{$t('empty.fetch')}</button>
           {/if}
         </div>
       {:else}
@@ -1060,13 +1066,13 @@
           <span class="rr-list-rule"></span>
           {#if activeFeedId}
             {@const f = feeds.find(x => x.id === activeFeedId)}
-            <span class="rr-list-scope">{f?.name ?? 'feed'}</span>
-            <button class="rr-list-icon" on:click={() => refreshSingle(activeFeedId)} title="Refresh feed">↻</button>
+            <span class="rr-list-scope">{f?.name ?? $t('list.scope.feed')}</span>
+            <button class="rr-list-icon" on:click={() => refreshSingle(activeFeedId)} title={$t('list.refreshfeed')}>↻</button>
           {:else if activeCategoryId}
             {@const c = categories.find(x => x.id === activeCategoryId)}
-            <span class="rr-list-scope">{c?.name ?? 'category'}</span>
+            <span class="rr-list-scope">{c?.name ?? $t('list.scope.category')}</span>
           {:else}
-            <span class="rr-list-scope">All sources</span>
+            <span class="rr-list-scope">{$t('list.scope.all')}</span>
           {/if}
         </div>
         <ol class="rr-items">
@@ -1078,9 +1084,9 @@
                       on:click={() => selectItem(item)}>
                 <span class="rr-item-pulse" class:on={!item.read}></span>
                 <span class="rr-item-source">{item.feed_name}</span>
-                <span class="rr-item-title">{item.title || '(untitled)'}</span>
+                <span class="rr-item-title">{item.title || $t('item.untitled')}</span>
                 {#if item.starred}<span class="rr-item-star">★</span>{/if}
-                <span class="rr-item-time">{timeAgo(item.published_at ?? item.fetched_at)}</span>
+                <span class="rr-item-time">{timeAgo(item.published_at ?? item.fetched_at, $t, $uiLocale)}</span>
               </button>
             </li>
           {/each}
@@ -1096,12 +1102,12 @@
       {#key it.id}
         <article class="rr-article">
           <div class="rr-art-rail">
-            <button class="rr-rail-btn" title="Close (Esc)" on:click={() => selectedItem = null}>✕</button>
-            <button class="rr-rail-btn" class:on={!!it.starred} title={it.starred ? 'Unstar' : 'Star'} on:click={() => toggleStar(it)}>★</button>
-            <button class="rr-rail-btn" title={it.read ? 'Mark unread' : 'Mark read'} on:click={() => toggleRead(it)}>
+            <button class="rr-rail-btn" title={$t('article.close')} on:click={() => selectedItem = null}>✕</button>
+            <button class="rr-rail-btn" class:on={!!it.starred} title={it.starred ? $t('article.unstar') : $t('article.star')} on:click={() => toggleStar(it)}>★</button>
+            <button class="rr-rail-btn" title={it.read ? $t('article.markunread') : $t('article.markread')} on:click={() => toggleRead(it)}>
               {it.read ? '↺' : '✓'}
             </button>
-            <a class="rr-rail-btn" href={it.link} target="_blank" rel="noopener" title="Open original">↗</a>
+            <a class="rr-rail-btn" href={it.link} target="_blank" rel="noopener" title={$t('article.open')}>↗</a>
           </div>
 
           <header class="rr-art-head">
@@ -1114,13 +1120,15 @@
                 </span>
               {/if}
               <span class="rr-art-divider"></span>
-              <span class="rr-art-time">{timeAgo(it.published_at ?? it.fetched_at)}</span>
+              <span class="rr-art-time">{timeAgo(it.published_at ?? it.fetched_at, $t, $uiLocale)}</span>
             </div>
 
-            <h1 class="rr-art-title">{it.title || '(untitled)'}</h1>
+            <h1 class="rr-art-title">{it.title || $t('item.untitled')}</h1>
 
             {#if it.author}
-              <div class="rr-art-byline">By <em>{it.author}</em></div>
+              <!-- One sentence key; split around the placeholder so the name keeps its <em>. -->
+              {@const byParts = $t('article.by', { author: '\u0001' }).split('\u0001')}
+              <div class="rr-art-byline">{byParts[0]}<em>{it.author}</em>{byParts[1] ?? ''}</div>
             {/if}
           </header>
 
@@ -1136,7 +1144,7 @@
 
           <footer class="rr-art-foot">
             <a class="rr-cta" href={it.link} target="_blank" rel="noopener">
-              Continue reading on {it.feed_name}
+              {$t('article.continue', { feed: it.feed_name })}
               <span class="rr-cta-arrow">→</span>
             </a>
           </footer>

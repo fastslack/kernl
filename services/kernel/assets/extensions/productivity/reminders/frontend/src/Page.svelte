@@ -7,10 +7,37 @@
   import KpiCard from '$shared/components/KpiCard.svelte';
   import Badge from '$shared/components/Badge.svelte';
   import Empty from '$shared/components/Empty.svelte';
-  import { fmtTime } from '$shared/utils';
+  import { onDestroy } from 'svelte';
   import type { ExtPageContext } from '$shared/types';
+  import { createI18n, bcp47, type Translate } from '$shared/i18n';
+  import { dicts } from './i18n/index.js';
 
   export let ctx: ExtPageContext;
+
+  const i18n = createI18n({ initial: ctx.locale, dicts, events: ctx.events });
+  const t = i18n.t;
+  const uiLocale = i18n.locale;
+  onDestroy(i18n.destroy);
+
+  // Local port of fmtTime from $shared/utils (browser locale there): same
+  // format options, in the active UI language.
+  function fmtTime(iso: string | undefined | null, loc: string): string {
+    if (!iso) return '?';
+    try {
+      return new Date(iso).toLocaleString(bcp47(loc), {
+        month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
+      });
+    } catch {
+      return iso;
+    }
+  }
+
+  // Display label for a status / repeat code; an unknown code is shown as-is.
+  function codeLabel(tr: Translate, group: string, code: string): string {
+    const key = group + '.' + code;
+    const label = tr(key);
+    return label === key ? code : label;
+  }
 
   const data = ctx.getStore('data') as any;
 
@@ -31,29 +58,29 @@
   })();
 </script>
 
-<ViewHeader title="Reminders" sub="{activeCount} active" />
+<ViewHeader title={$t('header.title')} sub={$t('header.sub', { n: activeCount })} />
 
 {#if !d}
-  <div class="loading-view">Loading reminders...</div>
+  <div class="loading-view">{$t('loading')}</div>
 {:else}
   <div class="kpi-row anim">
-    <KpiCard label="Active" value={activeCount} accent="--teal" color="var(--teal)" />
-    <KpiCard label="Overdue" value={overdue.length} accent="--red" color={overdue.length > 0 ? 'var(--red)' : 'var(--text-1)'} />
-    <KpiCard label="Upcoming 24h" value={upcoming.length} accent="--gold" color="var(--gold)" />
-    <KpiCard label="Fired Today" value={reminders.firedToday ?? 0} accent="--blue" />
+    <KpiCard label={$t('kpi.active')} value={activeCount} accent="--teal" color="var(--teal)" />
+    <KpiCard label={$t('kpi.overdue')} value={overdue.length} accent="--red" color={overdue.length > 0 ? 'var(--red)' : 'var(--text-1)'} />
+    <KpiCard label={$t('kpi.upcoming')} value={upcoming.length} accent="--gold" color="var(--gold)" />
+    <KpiCard label={$t('kpi.fired')} value={reminders.firedToday ?? 0} accent="--blue" />
   </div>
 
   {#if overdue.length}
-    <Panel title="Overdue ({overdue.length})" dotColor="var(--red)" cls="anim d1" style="border-color:var(--red)">
+    <Panel title={$t('overdue.title', { n: overdue.length })} dotColor="var(--red)" cls="anim d1" style="border-color:var(--red)">
       {#each overdue as r}
         <div class="agenda-item">
-          <span class="agenda-time" style="color:var(--red)">{fmtTime(r.trigger_at)}</span>
+          <span class="agenda-time" style="color:var(--red)">{fmtTime(r.trigger_at, $uiLocale)}</span>
           <div class="agenda-content">
             <div class="agenda-title">{r.title}</div>
             {#if r.body}<div style="font-size:11px;color:var(--text-2);margin-top:2px">{r.body}</div>{/if}
             <div class="agenda-meta">
-              <Badge text="overdue" variant="overdue" />
-              {#if r.repeat !== 'none'}<Badge text={r.repeat} variant="teal" />{/if}
+              <Badge text={$t('badge.overdue')} variant="overdue" />
+              {#if r.repeat !== 'none'}<Badge text={codeLabel($t, 'repeat', r.repeat)} variant="teal" />{/if}
             </div>
           </div>
         </div>
@@ -62,16 +89,16 @@
   {/if}
 
   {#if upcoming.length}
-    <Panel title="Upcoming (next 24h)" dotColor="var(--gold)" cls="anim d2">
+    <Panel title={$t('upcoming.title')} dotColor="var(--gold)" cls="anim d2">
       {#each upcoming as r}
         <div class="agenda-item">
-          <span class="agenda-time">{fmtTime(r.trigger_at)}</span>
+          <span class="agenda-time">{fmtTime(r.trigger_at, $uiLocale)}</span>
           <div class="agenda-content">
             <div class="agenda-title">{r.title}</div>
             {#if r.body}<div style="font-size:11px;color:var(--text-2);margin-top:2px">{r.body}</div>{/if}
             <div class="agenda-meta">
-              <Badge text="upcoming" variant="low" />
-              {#if r.repeat !== 'none'}<Badge text={r.repeat} variant="teal" />{/if}
+              <Badge text={$t('badge.upcoming')} variant="low" />
+              {#if r.repeat !== 'none'}<Badge text={codeLabel($t, 'repeat', r.repeat)} variant="teal" />{/if}
             </div>
           </div>
         </div>
@@ -79,18 +106,18 @@
     </Panel>
   {/if}
 
-  <Panel title="All Reminders" dotColor="var(--text-2)" cls="anim d3">
+  <Panel title={$t('all.title')} dotColor="var(--text-2)" cls="anim d3">
     {#if !all.length}
-      <Empty message="No reminders" />
+      <Empty message={$t('all.empty')} />
     {:else}
       {#each all as r}
         <div class="agenda-item">
-          <span class="agenda-time" style={r.status === 'fired' && new Date(r.trigger_at) < new Date() ? 'color:var(--red)' : ''}>{fmtTime(r.trigger_at)}</span>
+          <span class="agenda-time" style={r.status === 'fired' && new Date(r.trigger_at) < new Date() ? 'color:var(--red)' : ''}>{fmtTime(r.trigger_at, $uiLocale)}</span>
           <div class="agenda-content">
             <div class="agenda-title">{r.title}</div>
             <div class="agenda-meta">
-              <Badge text={r.status} variant={r.status} />
-              {#if r.repeat !== 'none'}<Badge text={r.repeat} variant="teal" />{/if}
+              <Badge text={codeLabel($t, 'status', r.status)} variant={r.status} />
+              {#if r.repeat !== 'none'}<Badge text={codeLabel($t, 'repeat', r.repeat)} variant="teal" />{/if}
             </div>
           </div>
         </div>

@@ -17,9 +17,19 @@
    */
   import { onMount, onDestroy } from 'svelte';
   import type { ExtPageContext } from '$shared/types';
+  import { createI18n, bcp47, type Translate } from '$shared/i18n';
+  import { dicts } from './i18n/index.js';
 
   /** Host-provided context — auth-aware fetch, events bus, navigation. */
   export let ctx: ExtPageContext;
+
+  // ── i18n ────────────────────────────────────────────────────────
+  const i18n = createI18n({ initial: ctx.locale, dicts, events: ctx.events });
+  const t = i18n.t;
+  const uiLocale = i18n.locale;
+  onDestroy(i18n.destroy);
+  // The hero sentence carries a link: split the copy at its {link} marker.
+  $: heroSub = $t('hero.sub').split('{link}');
 
   type FormatKind = 'vinyl_78' | 'vinyl_lp' | 'netlabel' | 'live' | 'radio' | 'audiobook' | 'audio';
 
@@ -98,7 +108,7 @@
     try {
       const album = await ctx.fetchJson(`/api/music/details?id=${encodeURIComponent(identifier)}`);
       if (!album || !Array.isArray(album.tracks) || album.tracks.length === 0) {
-        throw new Error('No streamable tracks in this item.');
+        throw new Error($t('error.notracks'));
       }
       // Hand the materialized album to the shell player (music-bridge).
       ctx.events.emit('music:play', { album, startIndex: 0 });
@@ -283,11 +293,10 @@
   // Pretty label for the format_kind shown on each card. Kept tiny — the
   // chip row was removed but cards still surface what kind of recording
   // this is at a glance.
-  const KIND_LABELS: Record<string, string> = {
-    vinyl_78: 'Vinyl 78', vinyl_lp: 'Vinyl LP', netlabel: 'Netlabel',
-    live: 'Live', radio: 'Radio', audiobook: 'Audiobook', audio: 'Audio',
-  };
-  function kindLabel(k: FormatKind): string { return KIND_LABELS[k] ?? 'Audio'; }
+  const KINDS = ['vinyl_78', 'vinyl_lp', 'netlabel', 'live', 'radio', 'audiobook', 'audio'];
+  function kindLabel(k: FormatKind, tr: Translate): string {
+    return tr('kind.' + (KINDS.includes(k) ? k : 'audio'));
+  }
   function getDownloads(b: any): number { return Number(b?.downloads ?? 0); }
   function getPlayCount(b: any): number { return Number(b?.play_count ?? 0); }
   function getInLibrary(b: any): boolean { return Boolean(b?.in_library); }
@@ -320,50 +329,48 @@
   <header class="hero">
     <div class="hero-text">
       <div class="hero-kicker">archive.org / mediatype:audio</div>
-      <h1 class="hero-title">Music</h1>
+      <h1 class="hero-title">{$t('hero.title')}</h1>
       <p class="hero-sub">
-        Browse vinyls, netlabels, live shows and radio archives from
-        <a href="https://archive.org/details/audio" target="_blank" rel="noopener">archive.org</a>.
-        Click any cover to stream — the player keeps going as you roam the kernel.
+        {heroSub[0]}<a href="https://archive.org/details/audio" target="_blank" rel="noopener">archive.org</a>{heroSub[1] ?? ''}
       </p>
     </div>
     <div class="hero-stats">
-      <div class="stat"><span class="stat-num">{total.toLocaleString()}</span><span class="stat-lbl">results</span></div>
-      <div class="stat"><span class="stat-num">{libraryItems.length}</span><span class="stat-lbl">in library</span></div>
+      <div class="stat"><span class="stat-num">{total.toLocaleString(bcp47($uiLocale))}</span><span class="stat-lbl">{$t('stat.results')}</span></div>
+      <div class="stat"><span class="stat-num">{libraryItems.length}</span><span class="stat-lbl">{$t('stat.library')}</span></div>
     </div>
   </header>
 
   <!-- ── Mode tabs ── -->
   <div class="mode-bar">
-    <button class="mode-btn" class:on={mode === 'search'} on:click={() => mode = 'search'}>🔍 Search</button>
+    <button class="mode-btn" class:on={mode === 'search'} on:click={() => mode = 'search'}>🔍 {$t('mode.search')}</button>
     <button class="mode-btn" class:on={mode === 'library'} on:click={() => { mode = 'library'; loadLibrary(); }}>
-      🎼 My Library <span class="badge">{libraryItems.length}</span>
+      🎼 {$t('mode.library')} <span class="badge">{libraryItems.length}</span>
     </button>
   </div>
 
   {#if mode === 'search'}
     {#if activeCreator}
       <div class="creator-banner">
-        <span class="cb-label">Filtering by uploader</span>
+        <span class="cb-label">{$t('creator.filtering')}</span>
         <span class="cb-name">{activeCreator}</span>
-        <button class="cb-clear" on:click={clearCreator} title="Clear filter">× clear</button>
+        <button class="cb-clear" on:click={clearCreator} title={$t('creator.clear.hint')}>× {$t('creator.clear')}</button>
       </div>
     {/if}
 
     <!-- Tag chip row -->
     {#if topTags.length > 0}
       <div class="tag-row">
-        <span class="tag-row-label">Tags</span>
+        <span class="tag-row-label">{$t('tags.label')}</span>
         {#each topTags as t (t.tag_norm)}
           <button class="tag-chip" class:on={activeTags.includes(t.tag_norm)} on:click={() => pickTag(t.tag_norm)}>
             {t.tag_display} <span class="tag-count">{t.count}</span>
           </button>
         {/each}
         {#if activeTags.length > 0}
-          <button class="tag-clear" on:click={clearTags}>clear</button>
+          <button class="tag-clear" on:click={clearTags}>{$t('tags.clear')}</button>
         {/if}
         {#if activeTags.length >= 2}
-          <button class="tag-mode" on:click={toggleTagsMatch} title="Toggle AND/OR">{tagsMatch === 'all' ? 'AND' : 'OR'}</button>
+          <button class="tag-mode" on:click={toggleTagsMatch} title={$t('tags.match.hint')}>{$t('tags.match.' + tagsMatch)}</button>
         {/if}
       </div>
     {/if}
@@ -373,7 +380,7 @@
       <input
         type="text"
         class="tag-search-input"
-        placeholder="Search tags (e.g. blues, opera, jazz, cumbia)…"
+        placeholder={$t('tags.search.placeholder')}
         bind:value={tagSearchQuery}
         on:input={onTagSearchInput}
         on:focus={() => tagSearchOpen = true}
@@ -382,7 +389,7 @@
       {#if tagSearchOpen && (tagSearchHits.length > 0 || tagSearchBusy)}
         <div class="tag-search-pop">
           {#if tagSearchBusy && tagSearchHits.length === 0}
-            <div class="tag-search-empty">searching…</div>
+            <div class="tag-search-empty">{$t('tags.search.busy')}</div>
           {:else}
             {#each tagSearchHits as t (t.tag_norm)}
               <button class="tag-search-hit" on:mousedown|preventDefault={() => pickTagFromSearch(t)}>
@@ -400,14 +407,14 @@
       <input
         class="search-input"
         type="text"
-        placeholder="Search albums, artists, labels…"
+        placeholder={$t('search.placeholder')}
         bind:value={query}
         on:keydown={onSearchKey}
       />
       <input
         type="number"
         class="year-input"
-        placeholder="from"
+        placeholder={$t('year.from')}
         min="1850" max="2100"
         bind:value={yearMin}
         on:keydown={onYearKey}
@@ -416,20 +423,20 @@
       <input
         type="number"
         class="year-input"
-        placeholder="to"
+        placeholder={$t('year.to')}
         min="1850" max="2100"
         bind:value={yearMax}
         on:keydown={onYearKey}
       />
       <select class="select" bind:value={sortMode} on:change={() => { curPage = 1; runSearch(); }}>
-        <option value="downloads">Most downloaded</option>
-        <option value="date_added">Recently added</option>
-        <option value="year_desc">Newest year</option>
-        <option value="year_asc">Oldest year</option>
-        <option value="title_asc">Title A→Z</option>
+        <option value="downloads">{$t('sort.downloads')}</option>
+        <option value="date_added">{$t('sort.date_added')}</option>
+        <option value="year_desc">{$t('sort.year_desc')}</option>
+        <option value="year_asc">{$t('sort.year_asc')}</option>
+        <option value="title_asc">{$t('sort.title_asc')}</option>
       </select>
       <button class="primary" disabled={busy} on:click={() => { curPage = 1; runSearch(); }}>
-        {busy ? '…' : 'Search'}
+        {busy ? '…' : $t('search.button')}
       </button>
     </div>
   {/if}
@@ -438,39 +445,39 @@
   {#if err}
     <div class="err">⚠ {err}</div>
   {:else if busy && shown.length === 0}
-    <div class="loading">▮ loading…</div>
+    <div class="loading">▮ {$t('state.loading')}</div>
   {:else if shown.length === 0}
     <div class="empty">
       {#if mode === 'library'}
-        Your library is empty. Search for music and click ⭐ to save albums here.
+        {$t('empty.library')}
       {:else}
-        No results. Try a different search, kind, year range, or tag.
+        {$t('empty.search')}
       {/if}
     </div>
   {:else}
     <div class="grid">
       {#each shown as b (b.identifier)}
         <article class="card" class:playing={nowPlayingId === b.identifier}>
-          <button class="cover" on:click={() => playAlbum(b.identifier)} title="Play">
+          <button class="cover" on:click={() => playAlbum(b.identifier)} title={$t('card.play')}>
             <img src={b.cover_url} alt={b.title} loading="lazy" on:error={onCoverError} />
             <span class="play-overlay">{playPending === b.identifier ? '…' : '▶'}</span>
-            {#if nowPlayingId === b.identifier}<span class="now-tag">Now playing</span>{/if}
+            {#if nowPlayingId === b.identifier}<span class="now-tag">{$t('card.nowplaying')}</span>{/if}
           </button>
           <div class="card-body">
             <h3 class="card-title" title={b.title}>{b.title}</h3>
             {#if b.creator}
-              <button class="card-author" title="See all uploads by {b.creator}" on:click|stopPropagation={() => pickCreator(b.creator)}>
+              <button class="card-author" title={$t('creator.uploads.hint', { creator: b.creator })} on:click|stopPropagation={() => pickCreator(b.creator)}>
                 {b.creator}
               </button>
             {/if}
             <div class="card-meta">
               {#if b.year}<span>{b.year}</span>{/if}
-              <span class="kind">{kindLabel(b.format_kind)}</span>
-              {#if shownIsItems && getDownloads(b) > 0}<span class="dl">↓ {getDownloads(b).toLocaleString()}</span>{/if}
+              <span class="kind">{kindLabel(b.format_kind, $t)}</span>
+              {#if shownIsItems && getDownloads(b) > 0}<span class="dl">↓ {getDownloads(b).toLocaleString(bcp47($uiLocale))}</span>{/if}
               {#if !shownIsItems && getPlayCount(b) > 0}<span class="dl">▶ {getPlayCount(b)}</span>{/if}
             </div>
             <div class="card-actions">
-              <button class="ghost" on:click={() => playAlbum(b.identifier)}>▶ Play</button>
+              <button class="ghost" on:click={() => playAlbum(b.identifier)}>▶ {$t('card.play')}</button>
               {#if shownIsItems}
                 <button class="ghost star" class:on={getInLibrary(b)} on:click={() => toggleLibrary(b)}>
                   {getInLibrary(b) ? '⭐' : '☆'}
@@ -484,9 +491,9 @@
 
     {#if mode === 'search' && total > 24}
       <div class="pager">
-        <button class="ghost" disabled={curPage === 1 || busy} on:click={prevPage}>← prev</button>
-        <span class="page-info">page {curPage} of {Math.ceil(total / 24)}</span>
-        <button class="ghost" disabled={curPage >= Math.ceil(total / 24) || busy} on:click={nextPage}>next →</button>
+        <button class="ghost" disabled={curPage === 1 || busy} on:click={prevPage}>← {$t('pager.prev')}</button>
+        <span class="page-info">{$t('pager.info', { page: curPage, pages: Math.ceil(total / 24) })}</span>
+        <button class="ghost" disabled={curPage >= Math.ceil(total / 24) || busy} on:click={nextPage}>{$t('pager.next')} →</button>
       </div>
     {/if}
   {/if}

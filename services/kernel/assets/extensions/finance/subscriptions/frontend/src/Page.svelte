@@ -1,8 +1,9 @@
 <script lang="ts">
   // /subscriptions — migrated from services/dashboard/src/routes/subscriptions/+page.svelte
   // (Fase 3). All data flows through ctx.rpc (rpcOrCall semantics preserved).
-  import { onMount } from 'svelte';
-  import { fmtDate, formatCents } from '$shared/utils';
+  import { onMount, onDestroy } from 'svelte';
+  import { createI18n, bcp47 } from '$shared/i18n';
+  import { dicts } from './i18n/index.js';
   import ViewHeader from '$shared/components/ViewHeader.svelte';
   import Panel from '$shared/components/Panel.svelte';
   import KpiCard from '$shared/components/KpiCard.svelte';
@@ -11,6 +12,33 @@
   import { toast, confirm, ask, describeError } from '$shared/feedback';
 
   export let ctx: ExtPageContext;
+
+  const i18n = createI18n({ initial: ctx.locale, dicts, events: ctx.events });
+  const t = i18n.t;
+  const uiLocale = i18n.locale;
+  onDestroy(i18n.destroy);
+
+  // Local, language-aware versions of the $shared/utils helpers (those use the
+  // browser locale). Reactive so a language switch re-renders them.
+  $: formatCents = (cents: number | undefined | null, currency = 'EUR'): string => {
+    if (cents == null) return '—';
+    return new Intl.NumberFormat(bcp47($uiLocale), { style: 'currency', currency, minimumFractionDigits: 0 }).format(cents / 100);
+  };
+  $: fmtDate = (iso: string | undefined | null): string => {
+    if (!iso) return '?';
+    try {
+      return new Date(iso).toLocaleDateString(bcp47($uiLocale), { month: 'short', day: 'numeric', year: 'numeric' });
+    } catch {
+      return iso;
+    }
+  };
+  // Display label for a code coming from the API; an unknown code shows as is.
+  $: label = (prefix: string, code: string | null | undefined): string => {
+    if (!code) return '';
+    const key = prefix + code;
+    const out = $t(key);
+    return out === key ? code : out;
+  };
 
   // Without a fallback, ctx.rpc falls back to POST /api/rpc/<action> when the
   // WS bridge is down. The writes rely on it: a no-op fallback there used to
@@ -66,7 +94,7 @@
       });
       subs = res?.subscriptions ?? [];
     } catch (e: any) {
-      error = e.message ?? 'Failed to load';
+      error = e.message ?? $t('error.load');
     }
     loading = false;
   }
@@ -118,7 +146,7 @@
   }
 
   async function cancelSub(id: string) {
-    if (!(await confirm({ title: 'Cancel this subscription?', body: 'It stops being tracked as active.', confirmLabel: 'Cancel subscription', danger: true }))) return;
+    if (!(await confirm({ title: $t('confirm.cancel.title'), body: $t('confirm.cancel.body'), confirmLabel: $t('confirm.cancel.confirm'), danger: true }))) return;
     try {
       await rpcOrCall('subscriptions.cancel', { id });
       await loadAll();
@@ -261,7 +289,7 @@
     if (monthlyOnes.length > 0) {
       tips.push({
         icon: '\u{1F4A1}',
-        text: `${monthlyOnes.length} monthly subscription${monthlyOnes.length > 1 ? 's' : ''} could save 15-20% switching to yearly billing`,
+        text: $t(monthlyOnes.length > 1 ? 'insight.yearly.other' : 'insight.yearly.one', { n: monthlyOnes.length }),
         severity: 'info',
       });
     }
@@ -269,7 +297,7 @@
     if (groupBreakdown.length > 0 && groupBreakdown[0].percent > 50) {
       tips.push({
         icon: '\u{1F4CA}',
-        text: `${groupBreakdown[0].group} is ${groupBreakdown[0].percent.toFixed(0)}% of your spending`,
+        text: $t('insight.concentration', { group: groupBreakdown[0].group, percent: groupBreakdown[0].percent.toFixed(0) }),
         severity: 'warn',
       });
     }
@@ -278,7 +306,7 @@
     if (thisWeek > 0) {
       tips.push({
         icon: '\u{23F0}',
-        text: `${thisWeek} renewal${thisWeek > 1 ? 's' : ''} in the next 7 days`,
+        text: $t(thisWeek > 1 ? 'insight.renewals.other' : 'insight.renewals.one', { n: thisWeek }),
         severity: thisWeek > 3 ? 'critical' : 'info',
       });
     }
@@ -287,7 +315,7 @@
     if (streaming >= 3) {
       tips.push({
         icon: '\u{1F4FA}',
-        text: `${streaming} video streaming services — consider consolidating`,
+        text: $t('insight.video', { n: streaming }),
         severity: 'warn',
       });
     }
@@ -295,7 +323,7 @@
     if (music >= 2) {
       tips.push({
         icon: '\u{1F3B5}',
-        text: `${music} music streaming services — usually only one is needed`,
+        text: $t('insight.music', { n: music }),
         severity: 'warn',
       });
     }
@@ -304,7 +332,7 @@
     if (uncat > 2) {
       tips.push({
         icon: '\u{1F3F7}',
-        text: `${uncat} subscription${uncat > 1 ? 's' : ''} need categorization`,
+        text: $t(uncat > 1 ? 'insight.uncategorized.other' : 'insight.uncategorized.one', { n: uncat }),
         severity: 'info',
       });
     }
@@ -321,13 +349,8 @@
     return 'var(--text-3)';
   }
 
-  function cycleLabel(c: string): string {
-    if (c === 'weekly') return '/wk';
-    if (c === 'monthly') return '/mo';
-    if (c === 'quarterly') return '/qtr';
-    if (c === 'yearly') return '/yr';
-    return '';
-  }
+  const CYCLES = ['weekly', 'monthly', 'quarterly', 'yearly'];
+  $: cycleLabel = (c: string): string => (CYCLES.includes(c) ? $t('cycle.suffix.' + c) : '');
 
   function categoryColor(cat: string): string {
     // Hash category to a color from a palette
@@ -342,27 +365,27 @@
   });
 </script>
 
-<svelte:head><title>Subscriptions — Kernl</title></svelte:head>
+<svelte:head><title>{$t('page.title')}</title></svelte:head>
 
-<ViewHeader title="Subscriptions" sub="{activeSubs.length} active · {formatCents(monthlyTotal)}/mo">
-  <button class="btn-primary" on:click={openCreate}>+ New subscription</button>
+<ViewHeader title={$t('header.title')} sub={$t('header.sub', { n: activeSubs.length, amount: formatCents(monthlyTotal) })}>
+  <button class="btn-primary" on:click={openCreate}>{$t('header.new')}</button>
 </ViewHeader>
 
 {#if loading}
-  <Panel cls="anim"><Empty message="Loading..." /></Panel>
+  <Panel cls="anim"><Empty message={$t('loading')} /></Panel>
 {:else}
   <!-- KPIs -->
   <div class="kpi-row anim">
-    <KpiCard label="Active" value={activeSubs.length} accent="--green" color="var(--green)" />
-    <KpiCard label="Monthly" value={formatCents(monthlyTotal)} accent="--gold" color="var(--gold)" />
-    <KpiCard label="Yearly" value={formatCents(yearlyTotal)} accent="--purple" color="var(--purple)" />
-    <KpiCard label="Paused" value={pausedCount} accent="--blue" />
-    <KpiCard label="Cancelled" value={cancelledCount} accent="--red" />
+    <KpiCard label={$t('kpi.active')} value={activeSubs.length} accent="--green" color="var(--green)" />
+    <KpiCard label={$t('kpi.monthly')} value={formatCents(monthlyTotal)} accent="--gold" color="var(--gold)" />
+    <KpiCard label={$t('kpi.yearly')} value={formatCents(yearlyTotal)} accent="--purple" color="var(--purple)" />
+    <KpiCard label={$t('kpi.paused')} value={pausedCount} accent="--blue" />
+    <KpiCard label={$t('kpi.cancelled')} value={cancelledCount} accent="--red" />
   </div>
 
   <!-- Insights -->
   {#if insights.length > 0}
-    <Panel title="Smart Insights" dotColor="var(--teal)" cls="anim d1">
+    <Panel title={$t('insights.title')} dotColor="var(--teal)" cls="anim d1">
       <div class="insights">
         {#each insights as tip}
           <div class="insight insight-{tip.severity}">
@@ -376,21 +399,21 @@
 
   <div class="grid-2 anim d1">
     <!-- By Group -->
-    <Panel title="Spending by Group" dotColor="var(--purple)">
+    <Panel title={$t('groups.title')} dotColor="var(--purple)">
       {#if groupBreakdown.length === 0}
-        <Empty message="No active subscriptions" />
+        <Empty message={$t('groups.empty')} />
       {:else}
         <div class="bars">
           {#each groupBreakdown as g}
             <div class="bar-row">
               <div class="bar-head">
                 <span class="bar-label">{g.group}</span>
-                <span class="bar-value">{formatCents(g.monthly)}/mo</span>
+                <span class="bar-value">{$t('per.month', { amount: formatCents(g.monthly) })}</span>
               </div>
               <div class="bar-track">
                 <div class="bar-fill" style="width:{g.percent}%;background:var(--purple)"></div>
               </div>
-              <div class="bar-meta">{g.count} subs · {g.percent.toFixed(0)}%</div>
+              <div class="bar-meta">{$t('groups.meta', { n: g.count, percent: g.percent.toFixed(0) })}</div>
             </div>
           {/each}
         </div>
@@ -398,9 +421,9 @@
     </Panel>
 
     <!-- Top Expensive -->
-    <Panel title="Top 5 Expenses" dotColor="var(--gold)">
+    <Panel title={$t('top.title')} dotColor="var(--gold)">
       {#if topExpensive.length === 0}
-        <Empty message="No subscriptions" />
+        <Empty message={$t('top.empty')} />
       {:else}
         <div class="top-list">
           {#each topExpensive as s, i}
@@ -408,11 +431,11 @@
               <span class="top-rank">#{i + 1}</span>
               <div class="top-info">
                 <div class="top-name">{s.name}</div>
-                <div class="top-cat" style="color:{categoryColor(s.category)}">{s.category || 'uncategorized'}</div>
+                <div class="top-cat" style="color:{categoryColor(s.category)}">{s.category || $t('category.uncategorized')}</div>
               </div>
               <div class="top-cost">
-                <div>{formatCents(s.monthly)}/mo</div>
-                <div class="top-yearly">{formatCents(s.monthly * 12)}/yr</div>
+                <div>{$t('per.month', { amount: formatCents(s.monthly) })}</div>
+                <div class="top-yearly">{$t('per.year', { amount: formatCents(s.monthly * 12) })}</div>
               </div>
             </div>
           {/each}
@@ -423,17 +446,17 @@
 
   <!-- Upcoming renewals -->
   {#if upcomingRenewals.length > 0}
-    <Panel title="Upcoming Renewals (next 14 days)" dotColor="var(--gold)" cls="anim d2">
+    <Panel title={$t('renewals.title')} dotColor="var(--gold)" cls="anim d2">
       <div class="renewals">
         {#each upcomingRenewals as r}
           <div class="renewal-item" class:renewal-soon={r.days <= 3}>
             <div class="renewal-days">
-              <div class="renewal-num">{r.days === 0 ? 'TODAY' : r.days}</div>
-              {#if r.days > 0}<div class="renewal-unit">days</div>{/if}
+              <div class="renewal-num">{r.days === 0 ? $t('renewals.today') : r.days}</div>
+              {#if r.days > 0}<div class="renewal-unit">{$t(r.days === 1 ? 'renewals.days.one' : 'renewals.days.other')}</div>{/if}
             </div>
             <div class="renewal-info">
               <div class="renewal-name">{r.name}</div>
-              <div class="renewal-meta">{fmtDate(r.next_billing)} · {r.category || 'uncategorized'}</div>
+              <div class="renewal-meta">{$t('renewals.meta', { date: fmtDate(r.next_billing), category: r.category || $t('category.uncategorized') })}</div>
             </div>
             <div class="renewal-cost">{formatCents(r.amount_cents)}</div>
           </div>
@@ -443,28 +466,28 @@
   {/if}
 
   <!-- All subscriptions table -->
-  <Panel title="All Subscriptions" dotColor="var(--text-2)" cls="anim d3">
+  <Panel title={$t('list.title')} dotColor="var(--text-2)" cls="anim d3">
     <!-- Filters -->
     <div class="filters">
-      <input type="text" class="filter-search" placeholder="Search..." bind:value={searchQuery} />
+      <input type="text" class="filter-search" placeholder={$t('filter.search')} bind:value={searchQuery} />
       <select class="filter-select" bind:value={filterStatus}>
-        <option value="all">All status</option>
-        <option value="active">Active</option>
-        <option value="paused">Paused</option>
-        <option value="cancelled">Cancelled</option>
+        <option value="all">{$t('filter.all_status')}</option>
+        <option value="active">{$t('filter.active')}</option>
+        <option value="paused">{$t('filter.paused')}</option>
+        <option value="cancelled">{$t('filter.cancelled')}</option>
       </select>
       <select class="filter-select" bind:value={filterGroup}>
-        <option value="all">All groups</option>
+        <option value="all">{$t('filter.all_groups')}</option>
         {#each availableGroups as g}<option value={g}>{g}</option>{/each}
       </select>
       <select class="filter-select" bind:value={filterCategory}>
-        <option value="all">All categories</option>
+        <option value="all">{$t('filter.all_categories')}</option>
         {#each availableCategories as c}<option value={c}>{c}</option>{/each}
       </select>
     </div>
 
     {#if filtered.length === 0}
-      <Empty message="No subscriptions match your filters" />
+      <Empty message={$t('list.empty')} />
     {:else}
       <div class="sub-list">
         {#each filtered as s}
@@ -477,25 +500,25 @@
                 {#if s.category}<span class="sub-cat-pill" style="background:{categoryColor(s.category)}22;color:{categoryColor(s.category)}">{s.category}</span>{/if}
               </div>
               <div class="sub-meta">
-                {#if s.status === 'active'}Next: {fmtDate(s.next_billing)}{:else}{s.status}{/if}
-                · {s.billing_cycle}
+                {#if s.status === 'active'}{$t('list.next', { date: fmtDate(s.next_billing) })}{:else}{label('status.', s.status)}{/if}
+                · {label('cycle.', s.billing_cycle)}
                 {#if s.group}· {s.group}{/if}
               </div>
             </div>
             <div class="sub-cost">
               <div class="sub-amount">{formatCents(s.amount_cents)}<span class="sub-cycle">{cycleLabel(s.billing_cycle)}</span></div>
-              <div class="sub-monthly">{formatCents(toMonthly(s.amount_cents, s.billing_cycle))}/mo equiv</div>
+              <div class="sub-monthly">{$t('per.month_equiv', { amount: formatCents(toMonthly(s.amount_cents, s.billing_cycle)) })}</div>
             </div>
             <div class="sub-actions">
-              <button class="btn-icon" on:click={() => openEdit(s)} title="Edit">&#9998;</button>
+              <button class="btn-icon" on:click={() => openEdit(s)} title={$t('action.edit')}>&#9998;</button>
               {#if s.status === 'active'}
-                <button class="btn-icon" on:click={() => pauseSub(s.id)} title="Pause">&#10074;&#10074;</button>
-                <button class="btn-icon btn-danger" on:click={() => cancelSub(s.id)} title="Cancel">&times;</button>
+                <button class="btn-icon" on:click={() => pauseSub(s.id)} title={$t('action.pause')}>&#10074;&#10074;</button>
+                <button class="btn-icon btn-danger" on:click={() => cancelSub(s.id)} title={$t('action.cancel')}>&times;</button>
               {:else if s.status === 'paused'}
-                <button class="btn-icon" on:click={() => resumeSub(s.id)} title="Resume">&#9654;</button>
-                <button class="btn-icon btn-danger" on:click={() => cancelSub(s.id)} title="Cancel">&times;</button>
+                <button class="btn-icon" on:click={() => resumeSub(s.id)} title={$t('action.resume')}>&#9654;</button>
+                <button class="btn-icon btn-danger" on:click={() => cancelSub(s.id)} title={$t('action.cancel')}>&times;</button>
               {/if}
-              {#if s.url}<a href={s.url} target="_blank" rel="noopener" class="btn-icon" title="Open URL">&#x2197;</a>{/if}
+              {#if s.url}<a href={s.url} target="_blank" rel="noopener" class="btn-icon" title={$t('action.open_url')}>&#x2197;</a>{/if}
             </div>
           </div>
         {/each}
@@ -508,21 +531,21 @@
 {#if showCreate}
   <div class="modal-overlay" on:click={closeModal} role="button" tabindex="-1" on:keydown={e => e.key === 'Escape' && closeModal()}>
     <div class="modal-box" on:click|stopPropagation role="presentation">
-      <div class="modal-title">{editingId ? 'Edit' : 'New'} Subscription</div>
+      <div class="modal-title">{editingId ? $t('modal.title.edit') : $t('modal.title.new')}</div>
 
-      <label class="modal-label">Name
-        <input type="text" class="modal-input" bind:value={form.name} on:blur={suggestCategory} placeholder="e.g. Netflix, Spotify..." />
+      <label class="modal-label">{$t('form.name')}
+        <input type="text" class="modal-input" bind:value={form.name} on:blur={suggestCategory} placeholder={$t('form.name.placeholder')} />
       </label>
 
-      <label class="modal-label">Provider (optional)
-        <input type="text" class="modal-input" bind:value={form.provider} on:blur={suggestCategory} placeholder="Company name" />
+      <label class="modal-label">{$t('form.provider')}
+        <input type="text" class="modal-input" bind:value={form.provider} on:blur={suggestCategory} placeholder={$t('form.provider.placeholder')} />
       </label>
 
       <div class="modal-row">
-        <label class="modal-label modal-half">Amount
+        <label class="modal-label modal-half">{$t('form.amount')}
           <input type="number" step="0.01" class="modal-input" bind:value={form.amount} placeholder="9.99" />
         </label>
-        <label class="modal-label modal-half">Currency
+        <label class="modal-label modal-half">{$t('form.currency')}
           <select class="modal-input" bind:value={form.currency}>
             <option value="EUR">EUR</option>
             <option value="USD">USD</option>
@@ -532,43 +555,43 @@
         </label>
       </div>
 
-      <label class="modal-label">Billing cycle
+      <label class="modal-label">{$t('form.cycle')}
         <select class="modal-input" bind:value={form.billing_cycle}>
-          <option value="weekly">Weekly</option>
-          <option value="monthly">Monthly</option>
-          <option value="quarterly">Quarterly</option>
-          <option value="yearly">Yearly</option>
+          <option value="weekly">{$t('form.cycle.weekly')}</option>
+          <option value="monthly">{$t('form.cycle.monthly')}</option>
+          <option value="quarterly">{$t('form.cycle.quarterly')}</option>
+          <option value="yearly">{$t('form.cycle.yearly')}</option>
         </select>
       </label>
 
-      <label class="modal-label">Category
+      <label class="modal-label">{$t('form.category')}
         {#if suggestedCategory && !form.category}
           <button type="button" class="suggest-pill" on:click={() => form.category = suggestedCategory}>
-            Suggested: {suggestedCategory}
+            {$t('form.category.suggested', { category: suggestedCategory })}
           </button>
         {/if}
         <select class="modal-input" bind:value={form.category}>
-          <option value="">(auto)</option>
+          <option value="">{$t('form.category.auto')}</option>
           {#each allCategories as c}<option value={c}>{c}</option>{/each}
         </select>
       </label>
 
-      <label class="modal-label">Start date
+      <label class="modal-label">{$t('form.start_date')}
         <input type="date" class="modal-input" bind:value={form.start_date} />
       </label>
 
-      <label class="modal-label">URL (optional)
+      <label class="modal-label">{$t('form.url')}
         <input type="url" class="modal-input" bind:value={form.url} placeholder="https://..." />
       </label>
 
-      <label class="modal-label">Notes
+      <label class="modal-label">{$t('form.notes')}
         <textarea class="modal-textarea" bind:value={form.notes} rows="2"></textarea>
       </label>
 
       <div class="modal-actions">
-        <button class="btn-cancel" on:click={closeModal}>Cancel</button>
+        <button class="btn-cancel" on:click={closeModal}>{$t('form.cancel')}</button>
         <button class="btn-save" on:click={saveSubscription} disabled={saving || !form.name.trim() || !form.amount}>
-          {saving ? 'Saving...' : (editingId ? 'Save' : 'Create')}
+          {saving ? $t('form.saving') : (editingId ? $t('form.save') : $t('form.create'))}
         </button>
       </div>
     </div>

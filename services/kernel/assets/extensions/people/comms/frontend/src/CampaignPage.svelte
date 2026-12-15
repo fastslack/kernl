@@ -6,15 +6,22 @@
   import Panel from '$shared/components/Panel.svelte';
   import Badge from '$shared/components/Badge.svelte';
   import Empty from '$shared/components/Empty.svelte';
-  import { fmtTime } from '$shared/utils';
+  import { onDestroy } from 'svelte';
+  import { createI18n } from '$shared/i18n';
+  import { dicts, codeLabel, fmtTime } from './i18n/index.js';
   import type { ExtPageContext } from '$shared/types';
   import { jsonApi } from '$shared/api';
 
   export let ctx: ExtPageContext;
   export let id: string;
 
+  const i18n = createI18n({ initial: ctx.locale, dicts, events: ctx.events });
+  const t = i18n.t;
+  const uiLocale = i18n.locale;
+  onDestroy(i18n.destroy);
+
   const goto = (path: string) => ctx.navigate(path);
-  const api = jsonApi((p, i) => ctx.fetchRaw(p, i), { statusMessage: () => 'Not found', bodyError: false });
+  const api = jsonApi((p, i) => ctx.fetchRaw(p, i), { statusMessage: () => $t('campaign.notfound'), bodyError: false });
 
   $: campaignId = id;
 
@@ -40,26 +47,26 @@
   }
 </script>
 
-<ViewHeader title="Campaign" sub={campaign?.name ?? campaignId}>
-  <button class="header-btn" on:click={() => goto('/comms')}>← Back</button>
+<ViewHeader title={$t('campaign.title')} sub={campaign?.name ?? campaignId}>
+  <button class="header-btn" on:click={() => goto('/comms')}>{$t('nav.back')}</button>
 </ViewHeader>
 
 {#if loading}
-  <div class="loading-view">Loading campaign...</div>
+  <div class="loading-view">{$t('campaign.loading')}</div>
 {:else if error}
-  <Panel cls="anim"><div class="empty">Error: {error}</div></Panel>
+  <Panel cls="anim"><div class="empty">{$t('common.error', { message: error })}</div></Panel>
 {:else}
   {#if campaign}
     <div class="kpi-row anim">
-      <div class="kpi"><div class="kpi-label">Total</div><div class="kpi-value">{recipients.length}</div></div>
-      <div class="kpi"><div class="kpi-label">Sent</div><div class="kpi-value" style="color:var(--green)">{recipients.filter(r => r.status === 'sent').length}</div></div>
-      <div class="kpi"><div class="kpi-label">Failed</div><div class="kpi-value" style="color:var(--red)">{recipients.filter(r => r.status === 'failed').length}</div></div>
-      <div class="kpi"><div class="kpi-label">Pending</div><div class="kpi-value" style="color:var(--gold)">{recipients.filter(r => r.status === 'pending').length}</div></div>
+      <div class="kpi"><div class="kpi-label">{$t('campaign.kpi.total')}</div><div class="kpi-value">{recipients.length}</div></div>
+      <div class="kpi"><div class="kpi-label">{$t('campaign.kpi.sent')}</div><div class="kpi-value" style="color:var(--green)">{recipients.filter(r => r.status === 'sent').length}</div></div>
+      <div class="kpi"><div class="kpi-label">{$t('campaign.kpi.failed')}</div><div class="kpi-value" style="color:var(--red)">{recipients.filter(r => r.status === 'failed').length}</div></div>
+      <div class="kpi"><div class="kpi-label">{$t('campaign.kpi.pending')}</div><div class="kpi-value" style="color:var(--gold)">{recipients.filter(r => r.status === 'pending').length}</div></div>
     </div>
   {/if}
 
   {#if !recipients.length}
-    <Panel cls="anim"><Empty message="No recipients in campaign" /></Panel>
+    <Panel cls="anim"><Empty message={$t('campaign.empty')} /></Panel>
   {:else}
     {#each recipients as r}
       <!-- A recipient opens the message it produced, once there is one. -->
@@ -70,8 +77,8 @@
             <div style="font-size:11px;color:var(--text-3)">{r.name ? r.email : ''}{r.error_message ? (r.name ? ' · ' : '') + r.error_message : ''}</div>
           </div>
           <div style="display:flex;gap:6px;align-items:center">
-            <Badge text={r.status} />
-            <span style="font-size:11px;color:var(--text-3)">{fmtTime(r.sent_at ?? r.created_at)}</span>
+            <Badge text={codeLabel($t, 'status.', r.status)} variant={r.status} />
+            <span style="font-size:11px;color:var(--text-3)">{fmtTime(r.sent_at ?? r.created_at, $uiLocale)}</span>
           </div>
         </div>
       </div>

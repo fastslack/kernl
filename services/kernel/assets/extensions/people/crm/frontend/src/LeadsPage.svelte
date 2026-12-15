@@ -2,10 +2,17 @@
   // /crm/leads — migrated from services/dashboard/src/routes/crm/leads/+page.svelte
   // (Fase 2b). Leads endpoints are HTTP-only (no WS RPC), served by the crm
   // backend — fetched via ctx.fetchJson (auth attached, throws on !ok).
-  import { onMount } from 'svelte';
+  import { onMount, onDestroy } from 'svelte';
+  import { createI18n, bcp47 } from '$shared/i18n';
+  import { dicts, codeLabel } from './i18n/index.js';
   import type { ExtPageContext } from '$shared/types';
 
   export let ctx: ExtPageContext;
+
+  const i18n = createI18n({ initial: ctx.locale, dicts, events: ctx.events });
+  const t = i18n.t;
+  const uiLocale = i18n.locale;
+  onDestroy(i18n.destroy);
 
   function listLeads(opts: { status?: string; source?: string; limit?: number } = {}) {
     const params = new URLSearchParams();
@@ -75,7 +82,7 @@
     busy = lead.id;
     try {
       await setLeadStatus(lead.id, status);
-      flash(`${lead.name} → ${status}`);
+      flash(`${lead.name} → ${codeLabel($t, 'lead.status.', status)}`);
       await load();
     } catch (err) {
       flash(err instanceof Error ? err.message : String(err), 'err');
@@ -102,9 +109,9 @@
     }
   }
 
-  function fmtTime(ts: string): string {
+  function fmtTime(ts: string, locale: string): string {
     if (!ts) return '';
-    try { return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); }
+    try { return new Date(ts).toLocaleDateString(bcp47(locale), { month: 'short', day: 'numeric' }); }
     catch { return ts.slice(0, 10); }
   }
 
@@ -114,14 +121,14 @@
 <main class="page">
   <header class="head">
     <button class="back" on:click={() => ctx.navigate('/crm')}>← CRM</button>
-    <h1>Leads</h1>
-    <button class="reload" on:click={load} disabled={loading}>{loading ? 'Loading…' : '↻ Reload'}</button>
+    <h1>{$t('leads.title')}</h1>
+    <button class="reload" on:click={load} disabled={loading}>{loading ? $t('leads.loading') : $t('leads.reload')}</button>
   </header>
 
   <section class="filters">
     <div class="tabs">
       <button class:active={activeStatus === 'any'} on:click={() => { activeStatus = 'any'; load(); }}>
-        All <span class="count">{Object.values(counts).reduce((a, b) => a + b, 0)}</span>
+        {$t('leads.all')} <span class="count">{Object.values(counts).reduce((a, b) => a + b, 0)}</span>
       </button>
       {#each STATUSES as s}
         <button
@@ -129,15 +136,15 @@
           on:click={() => { activeStatus = s; load(); }}
           style="--accent:{statusColor(s)}"
         >
-          {s} <span class="count">{counts[s] ?? 0}</span>
+          {$t('lead.status.' + s)} <span class="count">{counts[s] ?? 0}</span>
         </button>
       {/each}
     </div>
     {#if sources.length > 1}
       <div class="src-filter">
-        <span>source:</span>
+        <span>{$t('leads.source')}</span>
         <select bind:value={activeSource} on:change={load}>
-          <option value="">all</option>
+          <option value="">{$t('leads.source.all')}</option>
           {#each sources as s}
             <option value={s.source}>{s.source} ({s.count})</option>
           {/each}
@@ -147,7 +154,7 @@
   </section>
 
   {#if leads.length === 0 && !loading}
-    <div class="empty">No leads yet for this filter.</div>
+    <div class="empty">{$t('leads.empty')}</div>
   {/if}
 
   <ul class="leads">
@@ -155,12 +162,12 @@
       <li class="lead" class:busy={busy === lead.id}>
         <div class="row1">
           <span class="badge" style="background:{statusColor(lead.lead_status)}1a;color:{statusColor(lead.lead_status)}">
-            {lead.lead_status}
+            {codeLabel($t, 'lead.status.', lead.lead_status)}
           </span>
           <strong class="name">{lead.name}</strong>
           {#if lead.company}<span class="company">@ {lead.company}</span>{/if}
-          {#if lead.lead_source}<span class="src">via {lead.lead_source}</span>{/if}
-          <span class="ts">{fmtTime(lead.updated_at)}</span>
+          {#if lead.lead_source}<span class="src">{$t('leads.via', { source: lead.lead_source })}</span>{/if}
+          <span class="ts">{fmtTime(lead.updated_at, $uiLocale)}</span>
         </div>
 
         <div class="surfaces">
@@ -180,7 +187,7 @@
             </a>
           {/if}
           {#if lead.website}
-            <a href={lead.website} target="_blank" rel="noreferrer">🌐 site</a>
+            <a href={lead.website} target="_blank" rel="noreferrer">🌐 {$t('leads.site')}</a>
           {/if}
         </div>
 
@@ -198,7 +205,7 @@
               on:click={() => changeStatus(lead, s)}
               style="--accent:{statusColor(s)}"
             >
-              {s}
+              {$t('lead.status.' + s)}
             </button>
           {/each}
         </div>

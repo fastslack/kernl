@@ -21,6 +21,7 @@
   import ForgeAccess from '$lib/components/projects/ForgeAccess.svelte';
   import PendingApprovals from '$lib/components/projects/PendingApprovals.svelte';
   import { goto } from '$app/navigation';
+  import { t } from '$lib/i18n';
 
   type Status = 'active' | 'paused' | 'archived';
   interface Brief {
@@ -37,26 +38,28 @@
   interface OfficeRow { flow_id: string; name: string; active: boolean; settings: Record<string, unknown> }
   interface Flow { id: string; name: string; active?: number }
 
-  /** What can be linked. `pick` kinds offer the accounts that really exist. */
+  /** What can be linked. `pick` kinds offer the accounts that really exist.
+      Their wording lives in the dictionary: `projects.kind.<id>.label|help`, plus `.empty` for pick kinds and `.hint` for the rest. */
   const LINK_KINDS = [
-    { id: 'website', kind: 'website', label: 'Sitio web', pick: false, hint: 'https://tusitio.com', help: 'Las direcciones del producto. Growth las audita para SEO, revisa qué ven los asistentes de IA y muestra sus visitas en vivo.', empty: '' },
-    { id: 'email', kind: 'email_account', label: 'Correo', pick: true, hint: '', help: 'La casilla desde la que Ventas y Marketing escriben mails para este proyecto.', empty: 'No hay cuentas de correo. Agregá una desde Social → Comms.' },
-    { id: 'linkedin', kind: 'social_account', label: 'LinkedIn', pick: true, hint: '', help: 'La cuenta desde la que Marketing publica posts.', empty: 'No hay cuentas de LinkedIn conectadas. Conectá una desde Social → LinkedIn.' },
-    { id: 'whatsapp', kind: 'social_account', label: 'WhatsApp', pick: true, hint: '', help: 'Para escribirle a quien ya te dejó su número o te escribió. Nunca en frío.', empty: 'WhatsApp no está conectado. Vinculalo desde Ajustes → Canales.' },
-    { id: 'github', kind: 'github_connection', label: 'GitHub', pick: true, hint: '', help: 'La cuenta de GitHub con la que la oficina y Growth leen y abren issues en los repos de este proyecto. Queda reservada: ningún otro proyecto la usa.', empty: 'No hay conexiones de GitHub. Creá una acá abajo.' },
-    { id: 'gitlab', kind: 'gitlab_connection', label: 'GitLab', pick: true, hint: '', help: 'La cuenta de GitLab con la que la oficina y Growth leen y abren issues en los repos de este proyecto. Queda reservada: ningún otro proyecto la usa.', empty: 'No hay conexiones de GitLab. Creá una acá abajo.' },
-    { id: 'repo', kind: 'repo', label: 'Repositorio', pick: true, hint: '', help: 'Código del producto, para que los agentes lo consulten.', empty: 'No hay repos registrados. Registralos en IA → Repos.' },
-    { id: 'task_project', kind: 'task_project', label: 'Proyecto de tareas', pick: false, hint: 'Nombre del proyecto de tareas', help: 'Dónde las oficinas anotan tareas de este proyecto.', empty: '' },
-    { id: 'workspace', kind: 'workspace', label: 'Workspace', pick: false, hint: 'Nombre del workspace', help: 'Carpeta compartida con material del proyecto.', empty: '' },
-    { id: 'other', kind: 'social_account', label: 'Otra cuenta (avanzado)', pick: false, hint: 'tipo:id, ej. twitter:mi_cuenta', help: 'Referencia manual para una integración sin selector.', empty: '' },
+    { id: 'website', kind: 'website', pick: false },
+    { id: 'email', kind: 'email_account', pick: true },
+    { id: 'linkedin', kind: 'social_account', pick: true },
+    { id: 'whatsapp', kind: 'social_account', pick: true },
+    { id: 'github', kind: 'github_connection', pick: true },
+    { id: 'gitlab', kind: 'gitlab_connection', pick: true },
+    { id: 'repo', kind: 'repo', pick: true },
+    { id: 'task_project', kind: 'task_project', pick: false },
+    { id: 'workspace', kind: 'workspace', pick: false },
+    { id: 'other', kind: 'social_account', pick: false },
   ];
+  $: kindLabel = (id: string) => $t(`projects.kind.${id}.label`);
 
-  /** The tab's sections, in order: what each groups and what it is for. */
+  /** The tab's sections, in order (`projects.group.<id>.title|help|empty`). */
   const GROUPS = [
-    { id: 'sites', title: 'Sitios web', icon: '🌐', kinds: ['website'], help: 'Las direcciones del producto. Growth las audita para SEO, revisa qué ven los asistentes de IA y muestra sus visitas en vivo.', empty: 'Sin sitios todavía. Agregá la dirección del producto.' },
-    { id: 'social', title: 'Correo y redes', icon: '✉', kinds: ['email', 'linkedin', 'whatsapp', 'other'], help: 'Desde dónde escriben y publican los agentes. Siempre como borrador para que lo apruebes.', empty: 'Sin cuentas. Vinculá el correo o la red desde la que querés que trabajen.' },
-    { id: 'code', title: 'Código', icon: '⌘', kinds: ['repo'], help: 'Los repos del producto, la cuenta con la que los agentes entran a GitLab o GitHub y el autor de sus commits.', empty: 'Sin repos todavía.' },
-    { id: 'work', title: 'Tareas y archivos', icon: '▤', kinds: ['task_project', 'workspace'], help: 'Dónde las oficinas anotan tareas y guardan material de este proyecto.', empty: 'Nada vinculado.' },
+    { id: 'sites', icon: '🌐', kinds: ['website'] },
+    { id: 'social', icon: '✉', kinds: ['email', 'linkedin', 'whatsapp', 'other'] },
+    { id: 'code', icon: '⌘', kinds: ['repo'] },
+    { id: 'work', icon: '▤', kinds: ['task_project', 'workspace'] },
   ] as const;
   const groupOfLink = (l: Link) => {
     if (l.kind === 'website') return 'sites';
@@ -81,7 +84,7 @@
     }
     newSite = '';
     await load();
-  }, 'Sitio agregado');
+  }, $t('projects.notice.site_added'));
   const siteText = (url: string) => url.replace(/^https:\/\//, '');
 
   let accountOptions: Record<string, Array<{ ref: string; label: string }>> = { email: [], linkedin: [], whatsapp: [], github: [], gitlab: [], repo: [] };
@@ -90,7 +93,7 @@
   const forgeOptions = (r: { connections?: ForgeConn[] } | null) =>
     (r?.connections ?? []).map((c) => ({
       ref: c.id,
-      label: [c.name, c.details.host?.replace(/^https?:\/\//, ''), c.details.auth === 'token' ? 'token personal' : c.details.app_id ? 'GitHub App' : '', c.lastTestOk === false ? 'última prueba falló' : '']
+      label: [c.name, c.details.host?.replace(/^https?:\/\//, ''), c.details.auth === 'token' ? $t('projects.opt.personal_token') : c.details.app_id ? 'GitHub App' : '', c.lastTestOk === false ? $t('projects.opt.last_test_failed') : '']
         .filter(Boolean).join(' · '),
     }));
 
@@ -106,7 +109,7 @@
     accountOptions = {
       email: (Array.isArray(mail) ? mail : []).map((a: { id: string; label: string; email: string }) => ({ ref: `comms:${a.id}`, label: `${a.label} · ${a.email}` })),
       linkedin: (li?.accounts ?? []).filter((a: { status: string }) => a.status === 'active').map((a: { id: string; display_name: string }) => ({ ref: `linkedin:${a.id}`, label: a.display_name })),
-      whatsapp: wa?.bridge_connected && wa?.jid ? [{ ref: 'whatsapp:default', label: `Número vinculado (${String(wa.jid).split('@')[0]})` }] : [],
+      whatsapp: wa?.bridge_connected && wa?.jid ? [{ ref: 'whatsapp:default', label: $t('projects.opt.whatsapp_linked', { number: String(wa.jid).split('@')[0] }) }] : [],
       github: forgeOptions(gh),
       gitlab: forgeOptions(gl),
       repo: ((rp?.repos ?? []) as Array<{ id: string; name: string; remote_url?: string; path?: string }>)
@@ -115,24 +118,25 @@
   }
 
   /** A linked ref as a person reads it. */
-  function linkLabel(l: Link, opts: Record<string, Array<{ ref: string; label: string }>>): { kind: string; text: string } {
+  $: linkLabel = (l: Link, opts: Record<string, Array<{ ref: string; label: string }>>): { kind: string; text: string } => {
     const forge = LINK_KINDS.find((k) => k.kind === l.kind && (k.id === 'github' || k.id === 'gitlab'));
-    if (forge) return { kind: forge.label, text: opts[forge.id]?.find((o) => o.ref === l.ref_id)?.label ?? `Conexión de ${forge.label} (ya no existe)` };
+    if (forge) return { kind: kindLabel(forge.id), text: opts[forge.id]?.find((o) => o.ref === l.ref_id)?.label ?? $t('projects.link.forge_gone', { forge: kindLabel(forge.id) }) };
     for (const k of ['email', 'linkedin', 'whatsapp', 'repo']) {
       // Older email links hold the bare account id, newer ones `comms:<id>`.
       const hit = opts[k]?.find((o) => o.ref === l.ref_id || (k === 'email' && o.ref === `comms:${l.ref_id}`));
-      if (hit) return { kind: LINK_KINDS.find((x) => x.id === k)!.label, text: hit.label };
+      if (hit) return { kind: kindLabel(k), text: hit.label };
     }
-    if (l.ref_id.startsWith('comms:')) return { kind: 'Correo', text: 'Cuenta de correo (ya no existe)' };
-    if (l.ref_id.startsWith('linkedin:')) return { kind: 'LinkedIn', text: 'Cuenta de LinkedIn (ya no existe)' };
-    if (l.ref_id === 'whatsapp:default') return { kind: 'WhatsApp', text: 'Número vinculado (desconectado)' };
-    if (l.kind === 'website') return { kind: 'Sitio web', text: siteText(l.ref_id) };
-    if (l.kind === 'email_account') return { kind: 'Correo', text: l.ref_id.includes('@') ? l.ref_id : 'Cuenta de correo (ya no existe)' };
-    if (l.kind === 'repo' && /^[0-9a-f-]{36}$/.test(l.ref_id)) return { kind: 'Repositorio', text: 'Repo (ya no está registrado)' };
-    if (l.kind === 'workspace') return { kind: 'Workspace', text: l.ref_id };
-    if (l.kind === 'task_project') return { kind: 'Proyecto de tareas', text: l.ref_id };
-    return { kind: LINK_KINDS.find((k) => k.kind === l.kind && !k.pick)?.label ?? l.kind, text: l.ref_id };
-  }
+    if (l.ref_id.startsWith('comms:')) return { kind: kindLabel('email'), text: $t('projects.link.mail_gone') };
+    if (l.ref_id.startsWith('linkedin:')) return { kind: kindLabel('linkedin'), text: $t('projects.link.linkedin_gone') };
+    if (l.ref_id === 'whatsapp:default') return { kind: kindLabel('whatsapp'), text: $t('projects.link.whatsapp_off') };
+    if (l.kind === 'website') return { kind: kindLabel('website'), text: siteText(l.ref_id) };
+    if (l.kind === 'email_account') return { kind: kindLabel('email'), text: l.ref_id.includes('@') ? l.ref_id : $t('projects.link.mail_gone') };
+    if (l.kind === 'repo' && /^[0-9a-f-]{36}$/.test(l.ref_id)) return { kind: kindLabel('repo'), text: $t('projects.link.repo_gone') };
+    if (l.kind === 'workspace') return { kind: kindLabel('workspace'), text: l.ref_id };
+    if (l.kind === 'task_project') return { kind: kindLabel('task_project'), text: l.ref_id };
+    const manual = LINK_KINDS.find((k) => k.kind === l.kind && !k.pick);
+    return { kind: manual ? kindLabel(manual.id) : l.kind, text: l.ref_id };
+  };
 
   let projects: Project[] = [];
   let flows: Flow[] = [];
@@ -255,8 +259,8 @@
     s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
   $: if (!slugTouched) newSlug = slugify(newName);
   $: slugTaken = projects.some((p) => p.slug === newSlug);
-  $: nameError = !newName.trim() ? 'Poné el nombre del producto o negocio.' : '';
-  $: slugError = !newSlug ? 'Necesita al menos una letra o número.' : slugTaken ? 'Ya hay un proyecto con este identificador; cambialo.' : newSlug === 'webhook' ? 'Ese identificador está reservado.' : '';
+  $: nameError = !newName.trim() ? $t('projects.error.name_required') : '';
+  $: slugError = !newSlug ? $t('projects.error.slug_empty') : slugTaken ? $t('projects.error.slug_taken') : newSlug === 'webhook' ? $t('projects.error.slug_reserved') : '';
 
   async function startCreate() {
     mode = 'create';
@@ -281,7 +285,7 @@
       });
       mode = 'view';
       selectedId = r.project.id;
-      notice = 'Proyecto creado. Seguí con los próximos pasos.';
+      notice = $t('projects.notice.created');
       await load();
     } catch (e) {
       createError = e instanceof Error ? e.message : String(e);
@@ -304,14 +308,14 @@
         body: JSON.stringify({ name: editName.trim() || detail!.project.name, brief: fromDraft(editBrief, detail!.project.brief) }),
       });
       await load();
-    }, 'Ficha guardada');
+    }, $t('projects.notice.brief_saved'));
   };
 
   const setStatus = (p: Project, status: Status) => run(async () => {
     menuFor = '';
     await call(`/api/projects/${p.id}`, { method: 'PUT', body: JSON.stringify({ status }) });
     await load();
-  }, status === 'active' ? 'Proyecto activado' : status === 'paused' ? 'Proyecto pausado: sus oficinas dejan de trabajar para él' : 'Proyecto archivado');
+  }, $t(status === 'active' ? 'projects.notice.activated' : status === 'paused' ? 'projects.notice.paused' : 'projects.notice.archived'));
 
   const addLink = () => run(async () => {
     if (!detail || !linkRef.trim()) return;
@@ -322,7 +326,7 @@
     await call(`/api/projects/${detail.project.id}/links`, { method: 'POST', body: JSON.stringify({ kind: kind.kind, ref_id: linkRef.trim() }) });
     linkRef = '';
     await load();
-  }, 'Vinculado');
+  }, $t('projects.notice.linked'));
 
   // ForgeAccess tests the account before it calls these; they only write the link and reload.
   async function linkForge(kind: string, ref: string) {
@@ -349,14 +353,14 @@
     if (on) await call(`/api/projects/${pid}/offices/${flowId}`, { method: 'PUT', body: JSON.stringify({ active: true }) });
     else if (has) await call(`/api/projects/${pid}/offices/${flowId}`, { method: 'DELETE' });
     await load();
-  }, on ? 'Oficina asignada' : 'Oficina quitada');
+  }, $t(on ? 'projects.notice.office_assigned' : 'projects.notice.office_removed'));
 
   /** The project's own office: shared offices (Ventas…) keep this project's documents in its workspace. */
   const setHomeOffice = (flowId: string) => run(async () => {
     if (!detail) return;
     await call(`/api/projects/${detail.project.id}`, { method: 'PUT', body: JSON.stringify({ home_flow_id: flowId }) });
     await load();
-  }, flowId ? 'Oficina principal guardada' : 'Sin oficina principal');
+  }, $t(flowId ? 'projects.notice.home_saved' : 'projects.notice.home_cleared'));
 
   const saveConnector = () => run(async () => {
     if (!detail) return;
@@ -365,7 +369,7 @@
     await call(`/api/projects/${detail.project.id}/connector`, { method: 'PUT', body: JSON.stringify(body) });
     connToken = '';
     await load();
-  }, 'Conexión guardada');
+  }, $t('projects.notice.connector_saved'));
 
   const showWebhook = () => run(async () => {
     if (!detail) return;
@@ -378,10 +382,10 @@
     pullResult = '';
     try {
       const r = await call(`/api/projects/${detail.project.id}/pull`, { method: 'POST', body: '{}' });
-      pullResult = `Funciona: llegaron ${r.institutions} clientes y ${r.waitlist} en lista de espera.`;
+      pullResult = $t('projects.connector.pull_ok', { institutions: r.institutions, waitlist: r.waitlist });
       await load();
     } catch (e) {
-      pullResult = `No pudo conectar: ${e instanceof Error ? e.message : String(e)}`;
+      pullResult = $t('projects.connector.pull_fail', { error: e instanceof Error ? e.message : String(e) });
     } finally {
       pulling = false;
     }
@@ -396,18 +400,29 @@
   function initials(name: string): string {
     return name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? '').join('') || '?';
   }
-  const STATUS_LABEL: Record<Status, string> = { active: 'Activo', paused: 'Pausado', archived: 'Archivado' };
+  /** "a <b>b</b> c" as runs, so the markup stays in the template (scoped styles, no {@html}). */
+  const rich = (s: string) => {
+    const p = s.split(/<(b|code|a)>(.*?)<\/\1>/);
+    const out: Array<{ tag: string; text: string }> = [];
+    for (let i = 0; i < p.length; i += 3) {
+      if (p[i]) out.push({ tag: '', text: p[i] });
+      if (p[i + 1]) out.push({ tag: p[i + 1], text: p[i + 2] });
+    }
+    return out;
+  };
+  /** A counted phrase: `<base>.one` for 1, `<base>.other` for the rest. */
+  $: counted = (base: string, n: number) => $t(`${base}.${n === 1 ? 'one' : 'other'}`, { n });
 
-  function connState(p: Project): { cls: string; label: string } {
-    if (!p.connector_url) return { cls: 'off', label: 'Sin conexión de datos (opcional)' };
-    if (p.connector_error) return { cls: 'bad', label: `Error de conexión: ${p.connector_error}` };
-    if (!p.last_pull_at) return { cls: 'warn', label: 'Conexión configurada, todavía sin datos' };
+  $: connState = (p: Project): { cls: string; label: string } => {
+    if (!p.connector_url) return { cls: 'off', label: $t('projects.conn.none') };
+    if (p.connector_error) return { cls: 'bad', label: $t('projects.conn.error', { error: p.connector_error }) };
+    if (!p.last_pull_at) return { cls: 'warn', label: $t('projects.conn.no_data') };
     const fresh = Date.now() - Date.parse(p.last_pull_at) < 7 * 3600_000;
-    return fresh ? { cls: 'ok', label: `Datos al día (${p.last_pull_at.slice(5, 16).replace('T', ' ')})` } : { cls: 'warn', label: 'Datos atrasados' };
-  }
+    return fresh ? { cls: 'ok', label: $t('projects.conn.fresh', { when: p.last_pull_at.slice(5, 16).replace('T', ' ') }) } : { cls: 'warn', label: $t('projects.conn.stale') };
+  };
 
   async function copy(text: string) {
-    try { await navigator.clipboard.writeText(text); notice = 'Copiado'; } catch { /* manual copy */ }
+    try { await navigator.clipboard.writeText(text); notice = $t('projects.notice.copied'); } catch { /* manual copy */ }
   }
 
   $: officeOn = new Set((detail?.offices ?? []).filter((o) => o.active).map((o) => o.flow_id));
@@ -420,10 +435,10 @@
   $: linksIn = (gid: string) => (detail?.links ?? []).filter((l) => groupOfLink(l) === gid && !FORGE_KINDS.includes(l.kind)).length;
   $: steps = detail
     ? [
-        { done: true, label: 'Ficha del proyecto', go: () => (tab = 'brief') },
-        { done: detail.links.length > 0, label: 'Vincular una cuenta', go: () => (tab = 'social') },
-        { done: officeOn.size > 0, label: 'Asignar una oficina', go: () => (tab = 'offices') },
-        { done: !!detail.project.connector_url, label: 'Conectar datos', optional: true, go: () => (tab = 'connector') },
+        { done: true, label: $t('projects.steps.brief'), go: () => (tab = 'brief') },
+        { done: detail.links.length > 0, label: $t('projects.steps.link'), go: () => (tab = 'social') },
+        { done: officeOn.size > 0, label: $t('projects.steps.office'), go: () => (tab = 'offices') },
+        { done: !!detail.project.connector_url, label: $t('projects.steps.connector'), optional: true, go: () => (tab = 'connector') },
       ]
     : [];
   $: pendingSteps = steps.filter((s) => !s.done && !s.optional).length;
@@ -438,52 +453,53 @@
 <svelte:window on:click={() => (menuFor = '')} />
 
 <div class="pj k-form">
-<PageShell title="Proyectos" sub="{projects.length} proyecto{projects.length === 1 ? '' : 's'} · {activeN} activo{activeN === 1 ? '' : 's'} · {draftsN} borrador{draftsN === 1 ? '' : 'es'} por aprobar" cols="minmax(340px, 31%) minmax(0, 1fr)">
+<PageShell title={$t('projects.title')} sub="{counted('projects.sub.projects', projects.length)} · {counted('projects.sub.active', activeN)} · {counted('projects.sub.drafts', draftsN)}" cols="minmax(340px, 31%) minmax(0, 1fr)">
   <svelte:fragment slot="tiles">
-    <StatTile color={PALETTE.sky} value={projects.length} label="Proyectos" />
-    <StatTile color={PALETTE.emerald} value={activeN} label="Activos" />
-    <StatTile color={PALETTE.slate} value={pausedN} label="Pausados" />
-    <StatTile color={PALETTE.gold} value={draftsN} label="Por aprobar" />
-    <StatTile color={PALETTE.violet} value={leadsN} label="Leads" />
-    <StatTile color={PALETTE.cyan} value={connectedN} label="Datos al día" />
+    <StatTile color={PALETTE.sky} value={projects.length} label={$t('projects.tile.projects')} />
+    <StatTile color={PALETTE.emerald} value={activeN} label={$t('projects.tile.active')} />
+    <StatTile color={PALETTE.slate} value={pausedN} label={$t('projects.tile.paused')} />
+    <StatTile color={PALETTE.gold} value={draftsN} label={$t('projects.tile.pending')} />
+    <StatTile color={PALETTE.violet} value={leadsN} label={$t('projects.tile.leads')} />
+    <StatTile color={PALETTE.cyan} value={connectedN} label={$t('projects.tile.fresh')} />
   </svelte:fragment>
   <svelte:fragment slot="actions">
-    <Btn variant="primary" on:click={startCreate} disabled={mode === 'create'}>+ Nuevo proyecto</Btn>
+    <Btn variant="primary" on:click={startCreate} disabled={mode === 'create'}>{$t('projects.new')}</Btn>
   </svelte:fragment>
 
   <!-- ── List ───────────────────────────────────────── -->
-  <Card title="Tus proyectos" count={projects.length}>
+  <Card title={$t('projects.list.title')} count={projects.length}>
     {#if loading}
       <Skeleton variant="rows" rows={4} />
     {:else if projects.length === 0}
-      <p class="muted pad">Todavía no creaste ninguno.</p>
+      <p class="muted pad">{$t('projects.list.empty')}</p>
     {/if}
 
-    <ul class="list" aria-label="Tus proyectos">
+    <ul class="list" aria-label={$t('projects.list.title')}>
       {#each projects as p (p.id)}
         {@const cs = connState(p)}
+        {@const officeN = (p.offices ?? []).filter((o) => o.active).length}
         <li class:sel={mode === 'view' && p.id === selectedId} style="--hue: {hueOf(p.id)}">
           <button class="row" on:click={() => select(p.id)}>
             <span class="avatar" aria-hidden="true">{initials(p.name)}</span>
             <span class="name">{p.name}
               <small>
-                <span class="pill st-{p.status}">{STATUS_LABEL[p.status]}</span>
+                <span class="pill st-{p.status}">{$t(`projects.status.${p.status}`)}</span>
                 <span class="cdot {cs.cls}" title={cs.label} aria-hidden="true"></span>
-                <span class="offs">{(p.offices ?? []).filter((o) => o.active).length || 'sin'} oficina{(p.offices ?? []).filter((o) => o.active).length === 1 ? '' : 's'}</span>
+                <span class="offs">{officeN ? counted('projects.list.offices', officeN) : $t('projects.list.offices.none')}</span>
               </small>
             </span>
             <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
             <span class="num pending" class:hot={(p.pending_drafts ?? 0) > 0}
-              title={(p.pending_drafts ?? 0) > 0 ? 'Borradores que prepararon los agentes y esperan tu OK: tocá para revisarlos en Aprobaciones' : 'Nada esperando tu aprobación'}
-              on:click={(e) => { if ((p.pending_drafts ?? 0) > 0) { e.stopPropagation(); void goto(`/inbox?kind=approve&project=${encodeURIComponent(p.id)}`); } }}>{p.pending_drafts ?? 0}<small>por aprobar</small></span>
-            <span class="num leads" title="Leads de este proyecto">{p.leads ?? 0}<small>leads</small></span>
+              title={$t((p.pending_drafts ?? 0) > 0 ? 'projects.list.pending.hot_title' : 'projects.list.pending.none_title')}
+              on:click={(e) => { if ((p.pending_drafts ?? 0) > 0) { e.stopPropagation(); void goto(`/inbox?kind=approve&project=${encodeURIComponent(p.id)}`); } }}>{p.pending_drafts ?? 0}<small>{$t('projects.list.pending.label')}</small></span>
+            <span class="num leads" title={$t('projects.list.leads_title')}>{p.leads ?? 0}<small>{$t('projects.list.leads.label')}</small></span>
           </button>
-          <button class="more" aria-label="Más acciones para {p.name}" on:click|stopPropagation={() => (menuFor = menuFor === p.id ? '' : p.id)}>⋯</button>
+          <button class="more" aria-label={$t('projects.list.more', { name: p.name })} on:click|stopPropagation={() => (menuFor = menuFor === p.id ? '' : p.id)}>⋯</button>
           {#if menuFor === p.id}
             <div class="menu" role="menu">
-              {#if p.status !== 'active'}<button role="menuitem" on:click={() => setStatus(p, 'active')}>Activar</button>{/if}
-              {#if p.status === 'active'}<button role="menuitem" on:click={() => setStatus(p, 'paused')}>Pausar</button>{/if}
-              {#if p.status !== 'archived'}<button role="menuitem" on:click={() => setStatus(p, 'archived')}>Archivar</button>{/if}
+              {#if p.status !== 'active'}<button role="menuitem" on:click={() => setStatus(p, 'active')}>{$t('projects.menu.activate')}</button>{/if}
+              {#if p.status === 'active'}<button role="menuitem" on:click={() => setStatus(p, 'paused')}>{$t('projects.menu.pause')}</button>{/if}
+              {#if p.status !== 'archived'}<button role="menuitem" on:click={() => setStatus(p, 'archived')}>{$t('projects.menu.archive')}</button>{/if}
             </div>
           {/if}
         </li>
@@ -493,28 +509,28 @@
 
   <!-- ── Right panel ────────────────────────────────── -->
   <Card cls="detail">
-    <div class="dwrap" role="region" aria-label={mode === 'create' ? 'Nuevo proyecto' : 'Detalle del proyecto'}>
+    <div class="dwrap" role="region" aria-label={$t(mode === 'create' ? 'projects.create.title' : 'projects.detail.aria')}>
     {#if error}<div class="banner err" role="alert"><LinkedText text={error} /></div>{/if}
     {#if mode === 'create'}
       <form class="create" novalidate on:submit|preventDefault={create}>
         <header>
-          <h2>Nuevo proyecto</h2>
-          <p class="lead">Contale a tus agentes qué vendés y a quién. Con eso escriben posts, mails y propuestas en nombre del proyecto. Solo dos cosas son obligatorias; el resto lo podés completar después.</p>
+          <h2>{$t('projects.create.title')}</h2>
+          <p class="lead">{$t('projects.create.lead')}</p>
         </header>
 
         <div class="field">
-          <label for="new-name">Nombre del producto o negocio <span class="req" aria-hidden="true">*</span></label>
+          <label for="new-name">{$t('projects.create.name.label')} <span class="req" aria-hidden="true">*</span></label>
           <input id="new-name" bind:value={newName} on:blur={() => (nameTouched = true)} autocomplete="off"
-            aria-invalid={nameTouched && !!nameError} placeholder="Ej.: Contalia" />
+            aria-invalid={nameTouched && !!nameError} placeholder={$t('projects.create.name.placeholder')} />
           {#if nameTouched && nameError}<p class="err" role="alert">{nameError}</p>{/if}
           {#if newName.trim()}
             {#if editingSlug}
               <div class="slug-edit">
-                <label for="new-slug">Identificador</label>
+                <label for="new-slug">{$t('projects.create.slug.label')}</label>
                 <input id="new-slug" bind:value={newSlug} on:input={() => (slugTouched = true)} aria-invalid={!!slugError} />
               </div>
             {:else}
-              <p class="help">Identificador: <code>{newSlug || '—'}</code> <button type="button" class="link" on:click={() => (editingSlug = true)}>cambiar</button></p>
+              <p class="help">{#each rich($t('projects.create.slug.inline', { slug: newSlug || '—' })) as r}{#if r.tag === 'code'}<code>{r.text}</code>{:else}{r.text}{/if}{/each} <button type="button" class="link" on:click={() => (editingSlug = true)}>{$t('projects.create.slug.change')}</button></p>
             {/if}
             {#if slugError}<p class="err" role="alert">{slugError}</p>{/if}
           {/if}
@@ -524,16 +540,16 @@
 
         {#if createError}<div class="banner err" role="alert">{createError}</div>{/if}
         <div class="actions">
-          <button type="button" class="btn" on:click={cancelCreate}>Cancelar</button>
-          <button class="btn primary" disabled={saving}>{saving ? 'Creando…' : 'Crear proyecto'}</button>
+          <button type="button" class="btn" on:click={cancelCreate}>{$t('action.cancel')}</button>
+          <button class="btn primary" disabled={saving}>{$t(saving ? 'projects.create.submitting' : 'projects.create.submit')}</button>
         </div>
       </form>
     {:else if detail}
       <div class="dhead" style="--hue: {hueOf(detail.project.id)}">
         <span class="avatar big" aria-hidden="true">{initials(detail.project.name)}</span>
         <div class="dtitle">
-          <h2>{detail.project.name} <span class="pill st-{detail.project.status}">{STATUS_LABEL[detail.project.status]}</span></h2>
-          <p class="muted small">Identificador <code>{detail.project.slug}</code></p>
+          <h2>{detail.project.name} <span class="pill st-{detail.project.status}">{$t(`projects.status.${detail.project.status}`)}</span></h2>
+          <p class="muted small">{#each rich($t('projects.detail.slug', { slug: detail.project.slug })) as r}{#if r.tag === 'code'}<code>{r.text}</code>{:else}{r.text}{/if}{/each}</p>
         </div>
         {#if notice}<span class="notice" aria-live="polite">✓ {notice}</span>{/if}
       </div>
@@ -541,15 +557,15 @@
       <PendingApprovals projectId={detail.project.id} offices={detail.offices} />
 
       {#if pendingSteps > 0}
-        <ol class="steps" aria-label="Próximos pasos">
+        <ol class="steps" aria-label={$t('projects.steps.aria')}>
           {#each steps as s, i}
             <li class:is-done={s.done}>
               {#if s.done}
-                <span class="step-done"><span class="mark" aria-hidden="true">✓</span>{s.label}<span class="sr-only"> (hecho)</span></span>
+                <span class="step-done"><span class="mark" aria-hidden="true">✓</span>{s.label}<span class="sr-only"> {$t('projects.steps.done')}</span></span>
               {:else}
                 <button type="button" on:click={s.go}>
                   <span class="mark" aria-hidden="true">{i + 1}</span>
-                  {s.label}{#if s.optional}<em> (opcional)</em>{/if}
+                  {s.label}{#if s.optional}<em> {$t('projects.optional')}</em>{/if}
                 </button>
               {/if}
             </li>
@@ -558,73 +574,73 @@
       {/if}
 
       <div class="tabs" role="tablist">
-        <button role="tab" aria-selected={tab === 'brief'} class:on={tab === 'brief'} on:click={() => (tab = 'brief')}>Ficha</button>
+        <button role="tab" aria-selected={tab === 'brief'} class:on={tab === 'brief'} on:click={() => (tab = 'brief')}>{$t('projects.tab.brief')}</button>
         {#each GROUPS as g (g.id)}
-          <button role="tab" aria-selected={tab === g.id} class:on={tab === g.id} on:click={() => (tab = g.id)}>{g.title} <small>{linksIn(g.id)}</small></button>
+          <button role="tab" aria-selected={tab === g.id} class:on={tab === g.id} on:click={() => (tab = g.id)}>{$t(`projects.group.${g.id}.title`)} <small>{linksIn(g.id)}</small></button>
           {#if g.id === 'code'}
-            <button role="tab" aria-selected={tab === 'deploy'} class:on={tab === 'deploy'} on:click={() => (tab = 'deploy')}>Despliegue</button>
+            <button role="tab" aria-selected={tab === 'deploy'} class:on={tab === 'deploy'} on:click={() => (tab = 'deploy')}>{$t('projects.tab.deploy')}</button>
           {/if}
         {/each}
-        <button role="tab" aria-selected={tab === 'offices'} class:on={tab === 'offices'} on:click={() => (tab = 'offices')}>Oficinas <small>{officeOn.size}</small></button>
-        <button role="tab" aria-selected={tab === 'connector'} class:on={tab === 'connector'} on:click={() => (tab = 'connector')}>Datos del producto</button>
+        <button role="tab" aria-selected={tab === 'offices'} class:on={tab === 'offices'} on:click={() => (tab = 'offices')}>{$t('projects.tab.offices')} <small>{officeOn.size}</small></button>
+        <button role="tab" aria-selected={tab === 'connector'} class:on={tab === 'connector'} on:click={() => (tab = 'connector')}>{$t('projects.tab.connector')}</button>
       </div>
 
       {#if tab === 'brief'}
         <form class="stack" novalidate on:submit|preventDefault={saveBrief}>
           <div class="field">
-            <label for="edit-name">Nombre</label>
+            <label for="edit-name">{$t('projects.brief.name')}</label>
             <input id="edit-name" bind:value={editName} />
           </div>
           <BriefFields bind:this={editFields} bind:brief={editBrief} productName={editName} idPrefix="edit" />
-          <div class="actions"><button class="btn primary" disabled={saving}>{saving ? 'Guardando…' : 'Guardar ficha'}</button></div>
+          <div class="actions"><button class="btn primary" disabled={saving}>{$t(saving ? 'projects.brief.saving' : 'projects.brief.save')}</button></div>
         </form>
       {:else if tab === 'deploy'}
         <section class="res-group" id="res-deploy">
-          <DeployAccounts projectId={detail.project.id} projectName={detail.project.name} except={['git']} title="Despliegue y servicios" />
+          <DeployAccounts projectId={detail.project.id} projectName={detail.project.name} except={['git']} title={$t('projects.deploy.title_services')} />
         </section>
       {:else if RESOURCE_TABS.includes(tab)}
         {#each GROUPS.filter((x) => x.id === tab) as g (g.id)}
           {@const mine = detail.links.filter((l) => groupOfLink(l) === g.id && !FORGE_KINDS.includes(l.kind))}
           <section class="res-group" class:dense={g.id === 'code'} id="res-{g.id}">
             <header class="res-head">
-              <p class="help">{g.help}</p>
-              {#if g.id !== 'sites'}<button class="btn sm" on:click={() => openAdd(g)} aria-expanded={addOpen === g.id}>{addOpen === g.id ? 'Cerrar' : '+ Agregar'}</button>{/if}
+              <p class="help">{$t(`projects.group.${g.id}.help`)}</p>
+              {#if g.id !== 'sites'}<button class="btn sm" on:click={() => openAdd(g)} aria-expanded={addOpen === g.id}>{$t(addOpen === g.id ? 'action.close' : 'projects.res.add')}</button>{/if}
             </header>
             {#if g.id === 'sites'}
               <form class="link-form" on:submit|preventDefault={addSite}>
                 <div class="field grow">
-                  <label for="new-site" class="sr">Dirección del sitio</label>
-                  <input id="new-site" bind:value={newSite} placeholder="https://tusitio.com" autocomplete="off" />
+                  <label for="new-site" class="sr">{$t('projects.res.site.label')}</label>
+                  <input id="new-site" bind:value={newSite} placeholder={$t('projects.kind.website.hint')} autocomplete="off" />
                 </div>
-                <button class="btn" disabled={saving || !newSite.trim()}>Agregar sitio</button>
+                <button class="btn" disabled={saving || !newSite.trim()}>{$t('projects.res.site.add')}</button>
               </form>
             {:else if addOpen === g.id}
               <form class="link-form" on:submit|preventDefault={addLink}>
                 {#if g.kinds.length > 1}
                   <div class="field">
-                    <label for="link-kind-{g.id}">Tipo</label>
+                    <label for="link-kind-{g.id}">{$t('projects.res.kind_label')}</label>
                     <select id="link-kind-{g.id}" bind:value={linkKind}>
-                      {#each kindsOf(g.id) as k}<option value={k.id}>{k.label}</option>{/each}
+                      {#each kindsOf(g.id) as k}<option value={k.id}>{kindLabel(k.id)}</option>{/each}
                     </select>
                   </div>
                 {/if}
                 <div class="field grow">
-                  <label for="link-ref-{g.id}">{kind.pick ? 'Cuenta' : 'Nombre o referencia'}</label>
+                  <label for="link-ref-{g.id}">{$t(kind.pick ? 'projects.res.ref.account' : 'projects.res.ref.name')}</label>
                   {#if kind.pick}
                     {#if options.length}
                       <select id="link-ref-{g.id}" bind:value={linkRef}>
                         {#each options as o}<option value={o.ref}>{o.label}</option>{/each}
                       </select>
                     {:else}
-                      <p class="no-acc" id="link-ref-{g.id}">{kind.empty}</p>
+                      <p class="no-acc" id="link-ref-{g.id}">{$t(`projects.kind.${kind.id}.empty`)}</p>
                     {/if}
                   {:else}
-                    <input id="link-ref-{g.id}" bind:value={linkRef} placeholder={kind.hint} />
+                    <input id="link-ref-{g.id}" bind:value={linkRef} placeholder={$t(`projects.kind.${kind.id}.hint`)} />
                   {/if}
                 </div>
-                <button class="btn" disabled={saving || !linkRef.trim()}>Vincular</button>
+                <button class="btn" disabled={saving || !linkRef.trim()}>{$t('projects.res.link')}</button>
               </form>
-              <p class="help">{kind.help}</p>
+              <p class="help">{$t(`projects.kind.${kind.id}.help`)}</p>
             {/if}
             <ul class="links">
               {#each mine as l (l.kind + l.ref_id)}
@@ -632,72 +648,72 @@
                 <li>
                   {#if g.id !== 'sites' && g.id !== 'code'}<span class="chip">{ll.kind}</span>{/if}
                   {#if l.kind === 'website'}<a class="ref" href={l.ref_id} target="_blank" rel="noopener noreferrer">{ll.text} ↗</a>{:else}<span class="ref" title={l.ref_id}>{ll.text}</span>{/if}
-                  <button class="x" aria-label="Quitar {ll.text}" title="Quitar" on:click={() => removeLink(l)}>×</button>
+                  <button class="x" aria-label={$t('projects.res.remove_aria', { name: ll.text })} title={$t('projects.res.remove')} on:click={() => removeLink(l)}>×</button>
                 </li>
               {:else}
-                <li class="no-links">{g.empty}</li>
+                <li class="no-links">{$t(`projects.group.${g.id}.empty`)}</li>
               {/each}
             </ul>
             {#if g.id === 'code'}
               <div class="code-side">
                 <ForgeAccess projectId={detail.project.id} projectSlug={detail.project.slug} projectName={detail.project.name}
                   links={detail.links} options={{ gitlab: accountOptions.gitlab, github: accountOptions.github }} link={linkForge} unlink={unlinkForge} />
-                <DeployAccounts projectId={detail.project.id} projectName={detail.project.name} only={['git']} title="Autor de los commits"
-                  help="Con qué nombre y email firman los agentes sus commits y, si hace falta, una clave SSH de deploy sin passphrase (su parte pública va como Deploy key con escritura en los repos)." />
+                <DeployAccounts projectId={detail.project.id} projectName={detail.project.name} only={['git']} title={$t('projects.deploy.title_author')}
+                  help={$t('projects.deploy.help_author')} />
               </div>
             {/if}
           </section>
         {/each}
       {:else if tab === 'offices'}
       <div class="offices-box">
-        <h3>¿Qué oficinas trabajan para {detail.project.name}?</h3>
-        <p class="help">Cada oficina tildada usa esta ficha y estas cuentas cuando trabaja para el proyecto.</p>
+        <h3>{$t('projects.offices.title', { name: detail.project.name })}</h3>
+        <p class="help">{$t('projects.offices.help')}</p>
         <div class="office-grid">
           {#each flows as f (f.id)}
             <label class="toggle"><input type="checkbox" checked={officeOn.has(f.id)} on:change={(e) => toggleOffice(f.id, e.currentTarget.checked)} />{f.name}</label>
           {:else}
-            <span class="muted">No tenés oficinas todavía. Creá una desde <a href="/agents-flow?view=offices">Oficinas</a>.</span>
+            <span class="muted">{#each rich($t('projects.offices.empty')) as r}{#if r.tag === 'a'}<a href="/agents-flow?view=offices">{r.text}</a>{:else}{r.text}{/if}{/each}</span>
           {/each}
         </div>
         {#if officeOn.size > 0}
           <label class="home-office">
-            <span>Oficina principal</span>
+            <span>{$t('projects.offices.home')}</span>
             <select value={detail.project.home_flow_id ?? ''} on:change={(e) => setHomeOffice(e.currentTarget.value)}>
-              <option value="">Sin definir</option>
+              <option value="">{$t('projects.offices.home_none')}</option>
               {#each flows.filter((f) => officeOn.has(f.id)) as f (f.id)}
                 <option value={f.id}>{f.name}</option>
               {/each}
             </select>
           </label>
-          <p class="help">Las oficinas compartidas, como Ventas, guardan los documentos que hacen para {detail.project.name} en el workspace de esta oficina, no en el suyo.</p>
+          <p class="help">{$t('projects.offices.home_help', { name: detail.project.name })}</p>
         {/if}
       </div>
       {:else}
-        <p class="help">Si tu producto tiene un sistema propio (registros, clientes, lista de espera), podés conectarlo para que Ventas sepa quién se registró y quién usa más el producto. <b>No es necesario para empezar.</b> Lo configura quien desarrolla el producto, siguiendo la guía del conector.</p>
+        <p class="help">{#each rich($t('projects.connector.help')) as r}{#if r.tag === 'b'}<b>{r.text}</b>{:else}{r.text}{/if}{/each}</p>
         <form class="stack" on:submit|preventDefault={saveConnector}>
           <div class="field">
-            <label for="conn-url">Dirección de datos (URL)</label>
-            <input id="conn-url" bind:value={connUrl} placeholder="https://api.tu-producto.com/kernl/v1" />
+            <label for="conn-url">{$t('projects.connector.url.label')}</label>
+            <input id="conn-url" bind:value={connUrl} placeholder={$t('projects.connector.url.placeholder')} />
           </div>
           <div class="field">
-            <label for="conn-token">Clave de acceso</label>
+            <label for="conn-token">{$t('projects.connector.token.label')}</label>
             <input id="conn-token" type="password" bind:value={connToken} autocomplete="off"
-              placeholder={detail.project.has_connector_token ? '•••••• guardada (dejalo vacío para conservarla)' : 'La que te pasa quien desarrolla el producto'} />
+              placeholder={$t(detail.project.has_connector_token ? 'projects.connector.token.placeholder_saved' : 'projects.connector.token.placeholder_new')} />
           </div>
           <div class="actions">
-            <button type="button" class="btn" on:click={pullNow} disabled={pulling || !detail.project.connector_url}>{pulling ? 'Probando…' : 'Probar conexión'}</button>
-            <button class="btn primary" disabled={saving}>Guardar</button>
+            <button type="button" class="btn" on:click={pullNow} disabled={pulling || !detail.project.connector_url}>{$t(pulling ? 'projects.testing' : 'projects.connector.test')}</button>
+            <button class="btn primary" disabled={saving}>{$t('action.save')}</button>
           </div>
         </form>
         {#if pullResult}<p class="pull" aria-live="polite">{pullResult}</p>{/if}
         <details class="hook">
-          <summary>Avisos en tiempo real (para quien desarrolla el producto)</summary>
-          <p class="help">El producto puede avisarle a Kernl en el momento cuando alguien se registra. Pasale esta dirección y esta clave a quien lo desarrolla.</p>
+          <summary>{$t('projects.connector.hook.summary')}</summary>
+          <p class="help">{$t('projects.connector.hook.help')}</p>
           {#if !webhook}
-            <button class="btn" type="button" on:click={showWebhook}>Mostrar dirección y clave</button>
+            <button class="btn" type="button" on:click={showWebhook}>{$t('projects.connector.hook.show')}</button>
           {:else}
-            <button class="copyline" on:click={() => copy(webhook?.url || webhook?.path || '')}><span>Dirección</span><code>{webhook.url || webhook.path}</code><em>copiar</em></button>
-            <button class="copyline" on:click={() => copy(webhook?.secret ?? '')}><span>Clave</span><code>{webhook.secret}</code><em>copiar</em></button>
+            <button class="copyline" on:click={() => copy(webhook?.url || webhook?.path || '')}><span>{$t('projects.connector.hook.url')}</span><code>{webhook.url || webhook.path}</code><em>{$t('projects.connector.hook.copy')}</em></button>
+            <button class="copyline" on:click={() => copy(webhook?.secret ?? '')}><span>{$t('projects.connector.hook.secret')}</span><code>{webhook.secret}</code><em>{$t('projects.connector.hook.copy')}</em></button>
           {/if}
         </details>
       {/if}
@@ -709,14 +725,14 @@
             <path d="M12 21v-9" /><path d="M12 12C12 8 9 5 4 5c0 4 3 7 8 7Z" /><path d="M12 14c0-3.5 2.6-6 7-6 0 3.5-2.6 6-7 6Z" />
           </svg>
         </div>
-        <h2>Tus agentes trabajan mejor cuando saben para quién trabajan</h2>
-        <p>Un proyecto es un producto o negocio tuyo. Le contás a tus oficinas qué vendés y a quién, y ellas preparan posts, mails y propuestas para ese proyecto. <b>Nada se publica sin que lo apruebes.</b></p>
+        <h2>{$t('projects.intro.title')}</h2>
+        <p>{#each rich($t('projects.intro.body')) as r}{#if r.tag === 'b'}<b>{r.text}</b>{:else}{r.text}{/if}{/each}</p>
         <ol class="how">
-          <li><span>1</span>Creá el proyecto con dos datos: qué ofrecés y a quién le vendés.</li>
-          <li><span>2</span>Vinculá las cuentas desde las que querés publicar o escribir.</li>
-          <li><span>3</span>Elegí qué oficinas trabajan para él.</li>
+          <li><span>1</span>{$t('projects.intro.step1')}</li>
+          <li><span>2</span>{$t('projects.intro.step2')}</li>
+          <li><span>3</span>{$t('projects.intro.step3')}</li>
         </ol>
-        <button class="btn primary big" on:click={startCreate}>Crear mi primer proyecto</button>
+        <button class="btn primary big" on:click={startCreate}>{$t('projects.intro.cta')}</button>
       </div>
     {/if}
     </div>

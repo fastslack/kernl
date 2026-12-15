@@ -22,6 +22,7 @@
 	  under "Más detalles" until wanted.
 	*/
 	import ChipInput from './ChipInput.svelte';
+	import { t } from '$lib/i18n';
 
 	export let brief: BriefDraft;
 	/** Product name, used to fill the templates. */
@@ -35,20 +36,31 @@
 	let extras = openExtras;
 
 	const MIN = 25;
-	const name = () => productName.trim() || 'tu producto';
+	const name = () => productName.trim() || $t('projects.brief.fallback_name');
+
+	/** "a <b>b</b> c" as runs, so the markup stays in the template (scoped styles, no {@html}). */
+	const rich = (s: string) => {
+		const p = s.split(/<(b|code|a)>(.*?)<\/\1>/);
+		const out: Array<{ tag: string; text: string }> = [];
+		for (let i = 0; i < p.length; i += 3) {
+			if (p[i]) out.push({ tag: '', text: p[i] });
+			if (p[i + 1]) out.push({ tag: p[i + 1], text: p[i + 2] });
+		}
+		return out;
+	};
 
 	const BRACKETS = /\[[^\]]*\]/;
 	$: errors = {
 		value_prop: BRACKETS.test(brief.value_prop)
-			? 'Reemplazá las partes entre corchetes con lo tuyo.'
+			? $t('projects.brief.err.brackets')
 			: !brief.value_prop.trim()
-			? 'Contá en una o dos frases qué le resolvés a tus clientes.'
-			: brief.value_prop.trim().length < MIN ? 'Un poco más de detalle: qué problema resolvés y para quién.' : '',
+			? $t('projects.brief.err.value_empty')
+			: brief.value_prop.trim().length < MIN ? $t('projects.brief.err.value_short') : '',
 		audience: BRACKETS.test(brief.audience)
-			? 'Reemplazá las partes entre corchetes con lo tuyo.'
+			? $t('projects.brief.err.brackets')
 			: !brief.audience.trim()
-			? 'Contá a quién le vendés: tipo de cliente, dónde está y qué le duele.'
-			: brief.audience.trim().length < MIN ? 'Sumá dónde está y qué problema tiene ese cliente.' : '',
+			? $t('projects.brief.err.audience_empty')
+			: brief.audience.trim().length < MIN ? $t('projects.brief.err.audience_short') : '',
 	};
 
 	/** Mark everything touched, focus the first invalid field. True when valid. */
@@ -62,8 +74,8 @@
 	function useTemplate(field: 'value_prop' | 'audience') {
 		if (brief[field].trim()) return;
 		brief[field] = field === 'value_prop'
-			? `Para [quién], que [tiene tal problema], ${name()} [lo resuelve así], a diferencia de [lo que usan hoy].`
-			: `[Tipo de cliente] en [países], de [tamaño]. Decide la compra [quién]. Hoy sufren [problema].`;
+			? $t('projects.brief.tpl.value', { name: name() })
+			: $t('projects.brief.tpl.audience');
 		touched[field] = false;
 		setTimeout(() => {
 			const el = document.getElementById(`${idPrefix}-${field}`) as HTMLTextAreaElement | null;
@@ -77,73 +89,73 @@
 
 <div class="field">
 	<div class="lab">
-		<label for="{idPrefix}-value_prop">¿Qué le ofrecés a tus clientes? <span class="req" aria-hidden="true">*</span></label>
+		<label for="{idPrefix}-value_prop">{$t('projects.brief.value.label')} <span class="req" aria-hidden="true">*</span></label>
 		<span class="tools">
-			<button type="button" class="link" on:click={() => useTemplate('value_prop')} disabled={!!brief.value_prop.trim()}>Usar plantilla</button>
-			<button type="button" class="link" aria-expanded={!!showExample.value_prop} on:click={() => (showExample.value_prop = !showExample.value_prop)}>Ver ejemplo</button>
+			<button type="button" class="link" on:click={() => useTemplate('value_prop')} disabled={!!brief.value_prop.trim()}>{$t('projects.brief.use_template')}</button>
+			<button type="button" class="link" aria-expanded={!!showExample.value_prop} on:click={() => (showExample.value_prop = !showExample.value_prop)}>{$t('projects.brief.see_example')}</button>
 		</span>
 	</div>
 	<textarea id="{idPrefix}-value_prop" rows="3" bind:value={brief.value_prop}
 		on:blur={() => (touched.value_prop = true)}
 		aria-invalid={touched.value_prop && !!errors.value_prop}
 		aria-describedby="{idPrefix}-value_prop-help {idPrefix}-value_prop-err"
-		placeholder="Qué problema resolvés, para quién y por qué te elegirían a vos"></textarea>
-	<p class="help" id="{idPrefix}-value_prop-help">La <b>propuesta de valor</b>: el mensaje central de todo lo que escriban Marketing y Ventas. Hablá del beneficio para el cliente, no de la lista de funciones.</p>
+		placeholder={$t('projects.brief.value.placeholder')}></textarea>
+	<p class="help" id="{idPrefix}-value_prop-help">{#each rich($t('projects.brief.value.help')) as r}{#if r.tag === 'b'}<b>{r.text}</b>{:else}{r.text}{/if}{/each}</p>
 	{#if showExample.value_prop}
-		<p class="example">“Para estudios contables chicos que pierden horas pidiéndole papeles a cada cliente, Contalia junta los comprobantes solo y avisa los vencimientos, sin planillas ni mails sueltos.”</p>
+		<p class="example">{$t('projects.brief.value.example')}</p>
 	{/if}
 	{#if touched.value_prop && errors.value_prop}<p class="err" id="{idPrefix}-value_prop-err" role="alert">{errors.value_prop}</p>{/if}
 </div>
 
 <div class="field">
 	<div class="lab">
-		<label for="{idPrefix}-audience">¿A quién le vendés? <span class="req" aria-hidden="true">*</span></label>
+		<label for="{idPrefix}-audience">{$t('projects.brief.audience.label')} <span class="req" aria-hidden="true">*</span></label>
 		<span class="tools">
-			<button type="button" class="link" on:click={() => useTemplate('audience')} disabled={!!brief.audience.trim()}>Usar plantilla</button>
-			<button type="button" class="link" aria-expanded={!!showExample.audience} on:click={() => (showExample.audience = !showExample.audience)}>Ver ejemplo</button>
+			<button type="button" class="link" on:click={() => useTemplate('audience')} disabled={!!brief.audience.trim()}>{$t('projects.brief.use_template')}</button>
+			<button type="button" class="link" aria-expanded={!!showExample.audience} on:click={() => (showExample.audience = !showExample.audience)}>{$t('projects.brief.see_example')}</button>
 		</span>
 	</div>
 	<textarea id="{idPrefix}-audience" rows="3" bind:value={brief.audience}
 		on:blur={() => (touched.audience = true)}
 		aria-invalid={touched.audience && !!errors.audience}
 		aria-describedby="{idPrefix}-audience-help {idPrefix}-audience-err"
-		placeholder="Tipo de cliente, dónde está, de qué tamaño, quién decide y qué le duele"></textarea>
-	<p class="help" id="{idPrefix}-audience-help">El <b>público</b>: Ventas lo usa para saber a quién buscar y calificar leads; Marketing, para elegir canal y tono. Si tenés más de uno, poné uno por línea.</p>
+		placeholder={$t('projects.brief.audience.placeholder')}></textarea>
+	<p class="help" id="{idPrefix}-audience-help">{#each rich($t('projects.brief.audience.help')) as r}{#if r.tag === 'b'}<b>{r.text}</b>{:else}{r.text}{/if}{/each}</p>
 	{#if showExample.audience}
-		<p class="example">“Estudios contables de 1 a 10 personas en Argentina, con 30 a 200 clientes. Decide el socio titular. Hoy persiguen comprobantes por WhatsApp y se les pasan vencimientos.”</p>
+		<p class="example">{$t('projects.brief.audience.example')}</p>
 	{/if}
 	{#if touched.audience && errors.audience}<p class="err" id="{idPrefix}-audience-err" role="alert">{errors.audience}</p>{/if}
 </div>
 
 <button type="button" class="extras-toggle" aria-expanded={extras} on:click={() => (extras = !extras)}>
 	<span class="chev" class:open={extras} aria-hidden="true">›</span>
-	Más detalles <span class="opt">opcional · ayudan a que los agentes escriban mejor</span>
+	{$t('projects.brief.extras')} <span class="opt">{$t('projects.brief.extras.opt')}</span>
 </button>
 
 {#if extras}
 	<div class="extras">
 		<div class="field">
-			<label for="{idPrefix}-markets">Países o mercados</label>
-			<ChipInput id="{idPrefix}-markets" bind:values={brief.markets} placeholder="Escribí y apretá Enter" suggestions={['Argentina', 'España', 'México', 'Chile', 'Uruguay']} />
+			<label for="{idPrefix}-markets">{$t('projects.brief.markets.label')}</label>
+			<ChipInput id="{idPrefix}-markets" bind:values={brief.markets} placeholder={$t('projects.brief.chip.placeholder')} suggestions={$t('projects.brief.markets.suggestions').split(', ')} />
 		</div>
 		<div class="field">
-			<label for="{idPrefix}-languages">Idiomas en los que se comunica</label>
-			<ChipInput id="{idPrefix}-languages" bind:values={brief.languages} placeholder="Escribí y apretá Enter" suggestions={['Español', 'Inglés', 'Portugués']} />
+			<label for="{idPrefix}-languages">{$t('projects.brief.languages.label')}</label>
+			<ChipInput id="{idPrefix}-languages" bind:values={brief.languages} placeholder={$t('projects.brief.chip.placeholder')} suggestions={$t('projects.brief.languages.suggestions').split(', ')} />
 		</div>
 		<div class="field">
-			<label for="{idPrefix}-voice">Tono de voz</label>
-			<input id="{idPrefix}-voice" bind:value={brief.voice} placeholder="Ej.: cercano y claro, sin tecnicismos; tuteo" />
-			<p class="help">Cómo suena la marca cuando escriben los agentes.</p>
+			<label for="{idPrefix}-voice">{$t('projects.brief.voice.label')}</label>
+			<input id="{idPrefix}-voice" bind:value={brief.voice} placeholder={$t('projects.brief.voice.placeholder')} />
+			<p class="help">{$t('projects.brief.voice.help')}</p>
 		</div>
 		<div class="field">
-			<label for="{idPrefix}-pricing">Precios y planes</label>
-			<input id="{idPrefix}-pricing" bind:value={brief.pricing} placeholder="Ej.: plan gratis hasta 3 usuarios; Pro por profesional" />
-			<p class="help">Ventas lo usa al armar propuestas. Si todavía no está definido, dejalo vacío.</p>
+			<label for="{idPrefix}-pricing">{$t('projects.brief.pricing.label')}</label>
+			<input id="{idPrefix}-pricing" bind:value={brief.pricing} placeholder={$t('projects.brief.pricing.placeholder')} />
+			<p class="help">{$t('projects.brief.pricing.help')}</p>
 		</div>
 		<div class="field">
-			<label for="{idPrefix}-competitors">Competidores</label>
-			<ChipInput id="{idPrefix}-competitors" bind:values={brief.competitors} placeholder="Nombres de la competencia" />
-			<p class="help">Marketing los sigue y Ventas los usa para diferenciarte.</p>
+			<label for="{idPrefix}-competitors">{$t('projects.brief.competitors.label')}</label>
+			<ChipInput id="{idPrefix}-competitors" bind:values={brief.competitors} placeholder={$t('projects.brief.competitors.placeholder')} />
+			<p class="help">{$t('projects.brief.competitors.help')}</p>
 		</div>
 	</div>
 {/if}

@@ -9,11 +9,17 @@
    * something we can read ourselves. Manual fields appear only when discovery
    * comes back empty.
    */
-  import { onMount } from 'svelte';
+  import { onMount, onDestroy } from 'svelte';
+  import { createI18n } from '$shared/i18n';
+  import { dicts } from './i18n/index.js';
   import type { ExtPageContext } from '$shared/types';
 
   /** Supplied by the dashboard shell; carries the authenticated RPC bridge. */
   export let ctx: ExtPageContext;
+
+  const i18n = createI18n({ initial: ctx.locale, dicts, events: ctx.events });
+  const t = i18n.t;
+  onDestroy(i18n.destroy);
 
   const rpcPost = (action: string, args: Record<string, unknown> = {}) => ctx.rpc(action, args);
 
@@ -47,13 +53,14 @@
   let granting = false;
   let grantMsg = '';
 
-  const STATUS: Record<Status, { label: string; glyph: string; tone: string }> = {
-    connected:    { label: 'conectado',    glyph: '●', tone: 'ok' },
-    connecting:   { label: 'conectando…',  glyph: '◐', tone: 'wait' },
-    needs_auth:   { label: 'iniciar sesión', glyph: '▲', tone: 'warn' },
-    needs_reauth: { label: 'reautenticar', glyph: '▲', tone: 'warn' },
-    failed:       { label: 'falló',        glyph: '✕', tone: 'bad' },
-    disabled:     { label: 'desconectado', glyph: '○', tone: 'off' },
+  // Labels are translated at render: $t('status.' + code).
+  const STATUS: Record<Status, { glyph: string; tone: string }> = {
+    connected:    { glyph: '●', tone: 'ok' },
+    connecting:   { glyph: '◐', tone: 'wait' },
+    needs_auth:   { glyph: '▲', tone: 'warn' },
+    needs_reauth: { glyph: '▲', tone: 'warn' },
+    failed:       { glyph: '✕', tone: 'bad' },
+    disabled:     { glyph: '○', tone: 'off' },
   };
 
   async function load() {
@@ -69,14 +76,14 @@
 
   onMount(() => { load(); loadAgents(); });
 
-  function since(iso: string | null): string {
+  $: since = (iso: string | null): string => {
     if (!iso) return '';
     const s = Math.floor((Date.now() - Date.parse(iso)) / 1000);
-    if (s < 60) return 'recién';
-    if (s < 3600) return `hace ${Math.floor(s / 60)} min`;
-    if (s < 86400) return `hace ${Math.floor(s / 3600)} h`;
-    return `hace ${Math.floor(s / 86400)} d`;
-  }
+    if (s < 60) return $t('since.just_now');
+    if (s < 3600) return $t('since.minutes', { n: Math.floor(s / 60) });
+    if (s < 86400) return $t('since.hours', { n: Math.floor(s / 3600) });
+    return $t('since.days', { n: Math.floor(s / 86400) });
+  };
 
   /** Derives a sane prefix from the host: mcp.upwork.com → upwork */
   function suggestName(u: string): string {
@@ -91,9 +98,9 @@
     try {
       const res = await rpcPost('mcp.discover', { url: url.trim() });
       if (res?.ok) { probe = res; if (!name) name = suggestName(url); }
-      else probeError = res?.error ?? 'No se pudo leer ese endpoint.';
+      else probeError = res?.error ?? $t('add.error.unreadable');
     } catch (e: any) {
-      probeError = e?.message ?? 'No se pudo leer ese endpoint.';
+      probeError = e?.message ?? $t('add.error.unreadable');
     } finally { probing = false; }
   }
 
@@ -150,32 +157,32 @@
       assignment = {};
       await loadAgents();
     } catch (e: any) {
-      grantMsg = e?.message ?? 'No se pudo aplicar.';
+      grantMsg = e?.message ?? $t('grant.error');
     } finally { granting = false; }
   }
 </script>
 
 <div class="wrap">
   <header class="head">
-    <h1>Conexiones MCP</h1>
+    <h1>{$t('header.title')}</h1>
     <button class="primary" on:click={() => (adding = !adding)} aria-expanded={adding}>
-      {adding ? 'Cancelar' : '+ Agregar'}
+      {adding ? $t('header.cancel') : $t('header.add')}
     </button>
   </header>
 
   {#if adding}
-    <section class="add" aria-label="Agregar servidor">
-      <label for="mcp-url">URL del servidor MCP</label>
+    <section class="add" aria-label={$t('add.aria')}>
+      <label for="mcp-url">{$t('add.url.label')}</label>
       <div class="row">
         <input
           id="mcp-url" bind:value={url} placeholder="https://mcp.upwork.com/mcp"
           spellcheck="false" autocomplete="off"
           on:keydown={(e) => e.key === 'Enter' && runProbe()} />
         <button on:click={runProbe} disabled={!url.trim() || probing}>
-          {probing ? 'Leyendo…' : 'Detectar'}
+          {probing ? $t('add.reading') : $t('add.detect')}
         </button>
       </div>
-      <p class="hint">Solo la URL. El resto lo publica el propio servidor.</p>
+      <p class="hint">{$t('add.hint')}</p>
 
       {#if probeError}
         <p class="err" role="alert">{probeError}</p>
@@ -184,17 +191,17 @@
       {#if probe}
         <div class="probe">
           <div class="probe-line">
-            <strong>{probe.resource_name ?? 'Servidor MCP'}</strong>
-            <span class="chip">{probe.auth_mode === 'none' ? 'sin autenticación' : 'OAuth 2.1'}</span>
+            <strong>{probe.resource_name ?? $t('probe.default_name')}</strong>
+            <span class="chip">{probe.auth_mode === 'none' ? $t('probe.no_auth') : 'OAuth 2.1'}</span>
             {#if probe.pkce_s256}<span class="chip">PKCE S256</span>{/if}
           </div>
           {#if probe.manual_required}
-            <p class="warn-line">Pide autenticación pero no publica sus endpoints. Vas a tener que cargarlos a mano.</p>
+            <p class="warn-line">{$t('probe.manual_required')}</p>
           {/if}
-          <label for="mcp-name">Nombre <span class="sub">prefijo de las tools: mcp_{name || '…'}_*</span></label>
+          <label for="mcp-name">{$t('probe.name')} <span class="sub">{$t('probe.name.prefix', { pattern: `mcp_${name || '…'}_*` })}</span></label>
           <input id="mcp-name" bind:value={name} spellcheck="false" autocomplete="off" />
           <button class="primary" on:click={confirmAdd} disabled={!name.trim() || busy.add}>
-            {busy.add ? 'Agregando…' : 'Agregar servidor'}
+            {busy.add ? $t('probe.adding') : $t('probe.add')}
           </button>
         </div>
       {/if}
@@ -202,12 +209,12 @@
   {/if}
 
   {#if loading}
-    <p class="muted">Cargando…</p>
+    <p class="muted">{$t('loading')}</p>
   {:else if servers.length === 0}
     <section class="empty">
-      <h2>Todavía no hay conexiones</h2>
-      <p>Conectá un servidor MCP y sus tools quedan disponibles para el chat y tus agentes.</p>
-      <button class="primary" on:click={() => (adding = true)}>+ Agregar servidor</button>
+      <h2>{$t('empty.title')}</h2>
+      <p>{$t('empty.body')}</p>
+      <button class="primary" on:click={() => (adding = true)}>{$t('empty.add')}</button>
     </section>
   {:else}
     <ul class="list">
@@ -217,18 +224,18 @@
             <button class="disclose" on:click={() => openDetail(s.id)} aria-expanded={openId === s.id}>
               <span class="dot {STATUS[s.status].tone}" aria-hidden="true">{STATUS[s.status].glyph}</span>
               <span class="nm">{s.name}</span>
-              <span class="st {STATUS[s.status].tone}">{STATUS[s.status].label}</span>
-              {#if s.status === 'connected'}<span class="muted">· {s.tool_count} tools</span>{/if}
+              <span class="st {STATUS[s.status].tone}">{$t('status.' + s.status)}</span>
+              {#if s.status === 'connected'}<span class="muted">{$t('server.tool_count', { n: s.tool_count })}</span>{/if}
             </button>
             <div class="acts">
               {#if s.status === 'needs_auth' || s.status === 'needs_reauth'}
-                <button on:click={() => signIn(s.id)} disabled={busy[s.id]}>Iniciar sesión</button>
+                <button on:click={() => signIn(s.id)} disabled={busy[s.id]}>{$t('action.sign_in')}</button>
               {:else if s.status === 'failed' || s.status === 'disabled'}
-                <button on:click={() => act(s.id, 'mcp.connect')} disabled={busy[s.id]}>Reintentar</button>
+                <button on:click={() => act(s.id, 'mcp.connect')} disabled={busy[s.id]}>{$t('action.retry')}</button>
               {:else if s.status === 'connected'}
-                <button on:click={() => act(s.id, 'mcp.disconnect')} disabled={busy[s.id]}>Desconectar</button>
+                <button on:click={() => act(s.id, 'mcp.disconnect')} disabled={busy[s.id]}>{$t('action.disconnect')}</button>
               {/if}
-              <button class="danger" on:click={() => act(s.id, 'mcp.remove')} disabled={busy[s.id]}>Eliminar</button>
+              <button class="danger" on:click={() => act(s.id, 'mcp.remove')} disabled={busy[s.id]}>{$t('action.remove')}</button>
             </div>
           </div>
           <div class="sub-line">
@@ -242,14 +249,14 @@
           {#if openId === s.id}
             <div class="detail">
               {#if tools.length === 0}
-                <p class="muted">Sin tools descubiertas todavía. Conectá el servidor para listarlas.</p>
+                <p class="muted">{$t('detail.no_tools')}</p>
               {:else}
-                <div class="thead"><span>Tools ({tools.length})</span><span>asignar a</span></div>
+                <div class="thead"><span>{$t('detail.tools', { n: tools.length })}</span><span>{$t('detail.assign_to')}</span></div>
                 <ul class="tools">
-                  {#each tools as t (t.name)}
+                  {#each tools as tool (tool.name)}
                     <li>
-                      <code>{t.name}</code>
-                      <select bind:value={assignment[t.name]} aria-label={`Asignar ${t.name} a un agente`}>
+                      <code>{tool.name}</code>
+                      <select bind:value={assignment[tool.name]} aria-label={$t('detail.assign.aria', { tool: tool.name })}>
                         <option value="">—</option>
                         {#each agents.filter((a) => !a.unrestricted) as a (a.id)}
                           <option value={a.id}>{a.name}</option>
@@ -261,7 +268,7 @@
                 <div class="grant">
                   {#if grantMsg}<span class="muted" role="status">{grantMsg}</span>{/if}
                   <button class="primary" on:click={applyGrants} disabled={pending.length === 0 || granting}>
-                    {granting ? 'Aplicando…' : `Aplicar (${pending.length})`}
+                    {granting ? $t('grant.applying') : $t('grant.apply', { n: pending.length })}
                   </button>
                 </div>
               {/if}

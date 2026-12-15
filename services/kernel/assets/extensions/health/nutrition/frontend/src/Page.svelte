@@ -6,8 +6,17 @@
   import KpiCard from '$shared/components/KpiCard.svelte';
   import Empty from '$shared/components/Empty.svelte';
   import type { ExtPageContext } from '$shared/types';
+  import { onDestroy } from 'svelte';
+  import { createI18n, bcp47 } from '$shared/i18n';
+  import { dicts, fmtDay, DAY_NUMERIC, DAY_FULL } from './i18n/index.js';
 
   export let ctx: ExtPageContext;
+
+  const i18n = createI18n({ initial: ctx.locale, dicts, events: ctx.events });
+  const t = i18n.t;
+  const uiLocale = i18n.locale;
+  onDestroy(i18n.destroy);
+  $: dateLocale = bcp47($uiLocale);
 
   const nutrition = ctx.getStore('nutrition');
 
@@ -42,28 +51,28 @@
 
   interface Macro { label: string; val: number; goal: number; unit: string; col: string }
   $: macros = g ? [
-    { label: 'Calories', val: m.calories ?? 0, goal: g.calories ?? 0, unit: 'kcal', col: 'var(--orange)' },
-    { label: 'Protein',  val: m.protein_g ?? 0, goal: g.protein_g ?? 0, unit: 'g', col: 'var(--teal)' },
-    { label: 'Carbs',    val: m.carbs_g ?? 0, goal: g.carbs_g ?? 0, unit: 'g', col: 'var(--gold)' },
-    { label: 'Fat',      val: m.fat_g ?? 0, goal: g.fat_g ?? 0, unit: 'g', col: 'var(--purple)' },
-    { label: 'Fiber',    val: m.fiber_g ?? 0, goal: g.fiber_g ?? 0, unit: 'g', col: 'var(--text-2)' }
+    { label: $t('macro.calories'), val: m.calories ?? 0, goal: g.calories ?? 0, unit: 'kcal', col: 'var(--orange)' },
+    { label: $t('macro.protein'),  val: m.protein_g ?? 0, goal: g.protein_g ?? 0, unit: 'g', col: 'var(--teal)' },
+    { label: $t('macro.carbs'),    val: m.carbs_g ?? 0, goal: g.carbs_g ?? 0, unit: 'g', col: 'var(--gold)' },
+    { label: $t('macro.fat'),      val: m.fat_g ?? 0, goal: g.fat_g ?? 0, unit: 'g', col: 'var(--purple)' },
+    { label: $t('macro.fiber'),    val: m.fiber_g ?? 0, goal: g.fiber_g ?? 0, unit: 'g', col: 'var(--text-2)' }
   ] as Macro[] : [] as Macro[];
 </script>
 
-<ViewHeader title="Nutrition" sub="Macros & meals" />
+<ViewHeader title={$t('header.title')} sub={$t('header.sub')} />
 
 {#if !nt || !nt.available}
-  <Panel cls="anim"><Empty message="Nutrition module not available. Use MCP tools to log meals and track macros." /></Panel>
+  <Panel cls="anim"><Empty message={$t('empty.unavailable')} /></Panel>
 {:else}
   <div class="kpi-row anim">
-    <KpiCard label="Calories Today" value={k.caloriestoday ?? 0} sub={g ? '/ ' + g.calories + ' kcal' : 'kcal'} accent="--orange" color="var(--orange)" />
-    <KpiCard label="Protein Today" value={(k.proteinToday ?? 0) + 'g'} sub={g ? '/ ' + g.protein_g + 'g goal' : ''} accent="--teal" color="var(--teal)" />
-    <KpiCard label="Water" value={waterL + 'L'} sub={wPct + '% of goal'} accent="--blue" color={wPct >= 100 ? 'var(--teal)' : 'var(--blue)'} />
-    <KpiCard label="Fast" value={k.activeFast ? 'Active' : 'Inactive'} sub={k.activeFast && nt.activeFast ? nt.activeFast.elapsed_hours + 'h / ' + nt.activeFast.target_hours + 'h' : k.activeFast ? 'in progress' : 'not fasting'} accent="--purple" color={k.activeFast ? 'var(--teal)' : 'var(--text-2)'} />
+    <KpiCard label={$t('kpi.calories')} value={k.caloriestoday ?? 0} sub={g ? $t('kpi.calories.goal', { n: g.calories }) : 'kcal'} accent="--orange" color="var(--orange)" />
+    <KpiCard label={$t('kpi.protein')} value={(k.proteinToday ?? 0) + 'g'} sub={g ? $t('kpi.protein.goal', { n: g.protein_g }) : ''} accent="--teal" color="var(--teal)" />
+    <KpiCard label={$t('kpi.water')} value={waterL + 'L'} sub={$t('kpi.water.goal', { pct: wPct })} accent="--blue" color={wPct >= 100 ? 'var(--teal)' : 'var(--blue)'} />
+    <KpiCard label={$t('kpi.fast')} value={k.activeFast ? $t('fast.active') : $t('fast.inactive')} sub={k.activeFast && nt.activeFast ? nt.activeFast.elapsed_hours + 'h / ' + nt.activeFast.target_hours + 'h' : k.activeFast ? $t('fast.progress') : $t('fast.none')} accent="--purple" color={k.activeFast ? 'var(--teal)' : 'var(--text-2)'} />
   </div>
 
   {#if g && macros.length}
-    <Panel title="Macro Progress Today" dotColor="var(--orange)" cls="anim d1">
+    <Panel title={$t('macros.title')} dotColor="var(--orange)" cls="anim d1">
       {#each macros as mac}
         {#if mac.goal}
           {@const pct = Math.min(100, Math.round(mac.val / mac.goal * 100))}
@@ -82,7 +91,7 @@
   {/if}
 
   {#if weeklyCalories.length}
-    <Panel title="Calorie Trend (7 days)" dotColor="var(--orange)" cls="anim d2">
+    <Panel title={$t('trend.title')} dotColor="var(--orange)" cls="anim d2">
       <div style="display:flex;align-items:flex-end;gap:6px;height:80px;margin-top:12px;position:relative">
         {#if g?.calories}
           {@const goalY = Math.round((1 - g.calories / maxCal) * 80)}
@@ -92,18 +101,18 @@
           {@const barH = Math.max(4, Math.round((d.calories || 0) / maxCal * 80))}
           <div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:2px">
             <div style="width:100%;background:var(--orange);border-radius:3px 3px 0 0;height:{barH}px"></div>
-            <div style="font-size:9px;color:var(--text-3)">{d.date ? String(d.date).slice(5) : ''}</div>
+            <div style="font-size:9px;color:var(--text-3)">{d.date ? (fmtDay(d.date, dateLocale, DAY_NUMERIC) ?? String(d.date).slice(5)) : ''}</div>
           </div>
         {/each}
       </div>
     </Panel>
   {/if}
 
-  <Panel title="Today's Meals" dotColor="var(--gold)" cls="anim d3">
+  <Panel title={$t('meals.title')} dotColor="var(--gold)" cls="anim d3">
     {#each mealSections as section}
       {#if section.entries.length}
         <div style="margin-bottom:12px">
-          <div style="font-size:12px;font-weight:600;color:var(--text-2);text-transform:capitalize;margin-bottom:4px">{section.label}</div>
+          <div style="font-size:12px;font-weight:600;color:var(--text-2);text-transform:capitalize;margin-bottom:4px">{$t('meal.' + section.label)}</div>
           {#each section.entries as e}
             <div style="display:flex;justify-content:space-between;font-size:12px;padding:3px 0;border-bottom:1px solid var(--surface-2)">
               <span>{e.food_name ?? ''}</span>
@@ -114,17 +123,17 @@
       {/if}
     {/each}
     {#if !todayMeals.length}
-      <Empty message="No meals logged today." />
+      <Empty message={$t('meals.empty')} />
     {/if}
   </Panel>
 
   {#if recentBodyStats.length}
-    <Panel title="Body Stats (recent)" dotColor="var(--blue)" cls="anim d4">
+    <Panel title={$t('body.title')} dotColor="var(--blue)" cls="anim d4">
       <table class="data-table" style="width:100%;font-size:12px">
-        <tr><th>Date</th><th>Weight</th><th>Body Fat</th><th>BMI</th></tr>
+        <tr><th>{$t('body.date')}</th><th>{$t('body.weight')}</th><th>{$t('body.fat')}</th><th>{$t('body.bmi')}</th></tr>
         {#each recentBodyStats as s}
           <tr>
-            <td style="color:var(--text-2)">{s.date ? String(s.date).slice(0,10) : ''}</td>
+            <td style="color:var(--text-2)">{s.date ? (fmtDay(s.date, dateLocale, DAY_FULL) ?? String(s.date).slice(0,10)) : ''}</td>
             <td>{s.weight_kg != null ? s.weight_kg + ' kg' : '—'}</td>
             <td>{s.body_fat_pct != null ? s.body_fat_pct + '%' : '—'}</td>
             <td>{s.bmi != null ? s.bmi : '—'}</td>

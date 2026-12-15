@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { tick } from 'svelte';
+	import { dateLocale } from '$lib/i18n/index.js';
 	import type { Writable } from 'svelte/store';
 	import type { CommanderTab, PaneId, PaneState } from '$lib/commander-stores.js';
 	import {
@@ -96,7 +97,7 @@
 		const hours = Math.round(mins / 60);
 		if (hours < 24) return `${hours}h ago`;
 		const sameYear = then.getFullYear() === new Date().getFullYear();
-		return then.toLocaleDateString('en-GB', {
+		return then.toLocaleDateString($dateLocale, {
 			day: '2-digit',
 			month: 'short',
 			...(sameYear ? {} : { year: 'numeric' })

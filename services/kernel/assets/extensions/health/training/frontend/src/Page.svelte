@@ -8,8 +8,20 @@
   import PRsGrid from './PRsGrid.svelte';
   import type { ExtPageContext } from '$shared/types';
   import { createApi } from './api';
+  import { get } from 'svelte/store';
+  import { createI18n, bcp47 } from '$shared/i18n';
+  import { dicts, codeLabel, fmtDay, DAY_SHORT, DAY_FULL } from './i18n/index.js';
 
   export let ctx: ExtPageContext;
+
+  const i18n = createI18n({ initial: ctx.locale, dicts, events: ctx.events });
+  const t = i18n.t;
+  const uiLocale = i18n.locale;
+  onDestroy(i18n.destroy);
+  $: dateLocale = bcp47($uiLocale);
+
+  /** Suffix of the plural key pair (`x.one` / `x.other`) for a count. */
+  function pl(n: number): string { return Number(n) === 1 ? 'one' : 'other'; }
 
   const training = ctx.getStore('training');
 
@@ -74,7 +86,7 @@
   let showDeleteConfirm: string | null = null; // workout id to delete
 
   // ── Helpers ────────────────────────────────────────────
-  const api = createApi(ctx, showError);
+  const api = createApi(ctx, showError, (key, params) => get(t)(key, params));
 
   async function refreshTraining() {
     try {
@@ -243,21 +255,21 @@
 <div class="trn">
   <!-- Tabs -->
   <div class="trn-tabs">
-    <button type="button" class="trn-tab" class:active={tab === 'overview'} on:click={() => tab = 'overview'}>Overview</button>
+    <button type="button" class="trn-tab" class:active={tab === 'overview'} on:click={() => tab = 'overview'}>{$t('tab.overview')}</button>
     <button type="button" class="trn-tab" class:active={tab === 'workout'} on:click={() => tab = 'workout'}>
-      Workout
+      {$t('tab.workout')}
       {#if activeWorkout}<span class="live-dot"></span>{/if}
     </button>
-    <button type="button" class="trn-tab" class:active={tab === 'cardio'} on:click={() => tab = 'cardio'}>Cardio</button>
-    <button type="button" class="trn-tab" class:active={tab === 'prs'} on:click={() => tab = 'prs'}>PRs{#if topPrs.length > 0}<span class="tab-cnt">{topPrs.length}</span>{/if}</button>
-    <button type="button" class="trn-tab" class:active={tab === 'programs'} on:click={() => tab = 'programs'}>Programs</button>
+    <button type="button" class="trn-tab" class:active={tab === 'cardio'} on:click={() => tab = 'cardio'}>{$t('tab.cardio')}</button>
+    <button type="button" class="trn-tab" class:active={tab === 'prs'} on:click={() => tab = 'prs'}>{$t('tab.prs')}{#if topPrs.length > 0}<span class="tab-cnt">{topPrs.length}</span>{/if}</button>
+    <button type="button" class="trn-tab" class:active={tab === 'programs'} on:click={() => tab = 'programs'}>{$t('tab.programs')}</button>
   </div>
 
   {#if !tr || !tr.available}
     <div class="trn-empty">
       <div class="trn-empty-icon">💪</div>
-      <div class="trn-empty-title">Training module loading...</div>
-      <div class="trn-empty-sub">Start logging workouts to see your progress here.</div>
+      <div class="trn-empty-title">{$t('empty.loading.title')}</div>
+      <div class="trn-empty-sub">{$t('empty.loading.sub')}</div>
     </div>
 
   <!-- ═══════════════════ OVERVIEW ═══════════════════ -->
@@ -267,19 +279,19 @@
       <div class="trn-kpis">
         <div class="trn-kpi">
           <div class="trn-kpi-val" style="color:var(--teal)">{k.totalWorkouts ?? 0}</div>
-          <div class="trn-kpi-lbl">Total</div>
+          <div class="trn-kpi-lbl">{$t('kpi.total')}</div>
         </div>
         <div class="trn-kpi">
           <div class="trn-kpi-val" style="color:var(--gold)">{k.workoutsThisWeek ?? 0}</div>
-          <div class="trn-kpi-lbl">This Week</div>
+          <div class="trn-kpi-lbl">{$t('kpi.week')}</div>
         </div>
         <div class="trn-kpi">
           <div class="trn-kpi-val" style="color:var(--purple)">{k.prsAllTime ?? 0}</div>
-          <div class="trn-kpi-lbl">PRs</div>
+          <div class="trn-kpi-lbl">{$t('kpi.prs')}</div>
         </div>
         <div class="trn-kpi">
           <div class="trn-kpi-val" style="color:{k.activeProgramName ? 'var(--green)' : 'var(--text-3)'}">{k.activeProgramName ? '●' : '○'}</div>
-          <div class="trn-kpi-lbl">{k.activeProgramName ?? 'No Program'}</div>
+          <div class="trn-kpi-lbl">{k.activeProgramName ?? $t('kpi.noprogram')}</div>
         </div>
       </div>
 
@@ -287,25 +299,26 @@
       {#if weeklyVolume.length}
         <div class="trn-panel anim d1">
           <div class="trn-panel-head">
-            <span>Weekly Volume</span>
-            <span class="trn-panel-sub">Last {weeklyVolume.length} weeks</span>
+            <span>{$t('vol.title')}</span>
+            <span class="trn-panel-sub">{$t('vol.sub.' + pl(weeklyVolume.length), { n: weeklyVolume.length })}</span>
           </div>
           <div class="vol-chart">
             {#each weeklyVolume as w, i}
               {@const woH = Math.max(3, Math.round((w.workouts || 0) / maxWo * 56))}
               {@const setH = Math.max(2, Math.round((w.total_sets || 0) / maxSets * 56))}
+              {@const wk = /W(\d+)/.exec(String(w.week ?? ''))}
               <div class="vol-col" style="animation-delay:{i * 40}ms">
                 <div class="vol-bars">
-                  <div class="vol-bar wo" style="height:{woH}px" title="{w.workouts} workouts"></div>
-                  <div class="vol-bar sets" style="height:{setH}px" title="{w.total_sets} sets"></div>
+                  <div class="vol-bar wo" style="height:{woH}px" title={$t('vol.tip.workouts.' + pl(w.workouts), { n: w.workouts })}></div>
+                  <div class="vol-bar sets" style="height:{setH}px" title={$t('vol.tip.sets.' + pl(w.total_sets), { n: w.total_sets })}></div>
                 </div>
-                <div class="vol-lbl">{String(w.week ?? '').slice(5)}</div>
+                <div class="vol-lbl">{wk ? $t('vol.week', { n: wk[1] }) : String(w.week ?? '').slice(5)}</div>
               </div>
             {/each}
           </div>
           <div class="vol-legend">
-            <span><i class="vol-dot" style="background:var(--teal)"></i>Workouts</span>
-            <span><i class="vol-dot" style="background:var(--gold)"></i>Sets</span>
+            <span><i class="vol-dot" style="background:var(--teal)"></i>{$t('vol.legend.workouts')}</span>
+            <span><i class="vol-dot" style="background:var(--gold)"></i>{$t('vol.legend.sets')}</span>
           </div>
         </div>
       {/if}
@@ -313,7 +326,7 @@
       <!-- Recent Activity -->
       <div class="trn-grid anim d2">
         <div class="trn-panel">
-          <div class="trn-panel-head">Recent Workouts</div>
+          <div class="trn-panel-head">{$t('recent.workouts')}</div>
           {#if recentWorkouts.length}
             <div class="wo-list">
               {#each recentWorkouts.slice(0, 6) as w}
@@ -321,31 +334,31 @@
                   <span class="wo-icon">{sportIcon(w.sport ?? 'strength')}</span>
                   <div class="wo-info">
                     <div class="wo-name">{w.name}</div>
-                    <div class="wo-meta">{w.date ? String(w.date).slice(5,10) : ''} · {w.duration_minutes ? w.duration_minutes + 'm' : 'in progress'}</div>
+                    <div class="wo-meta">{w.date ? (fmtDay(w.date, dateLocale, DAY_SHORT) ?? String(w.date).slice(5,10)) : ''} · {w.duration_minutes ? w.duration_minutes + 'm' : $t('recent.inprogress')}</div>
                   </div>
                   {#if w.calories_burned}
                     <span class="wo-cal">{w.calories_burned} kcal</span>
                   {/if}
-                  <button type="button" class="wo-del-btn" on:click={() => { showDeleteConfirm = w.id; }} title="Delete workout">✕</button>
+                  <button type="button" class="wo-del-btn" on:click={() => { showDeleteConfirm = w.id; }} title={$t('recent.delete')}>✕</button>
                 </div>
               {/each}
             </div>
           {:else}
-            <div class="trn-empty-sm">No workouts yet</div>
+            <div class="trn-empty-sm">{$t('recent.none.workouts')}</div>
           {/if}
         </div>
 
         <div class="trn-panel">
-          <div class="trn-panel-head">Recent Cardio</div>
+          <div class="trn-panel-head">{$t('recent.cardio')}</div>
           {#if recentCardio.length}
             <div class="wo-list">
               {#each recentCardio.slice(0, 6) as c}
                 <div class="wo-row">
                   <span class="wo-icon">{sportIcon(c.sport ?? 'running')}</span>
                   <div class="wo-info">
-                    <div class="wo-name">{c.sport}</div>
+                    <div class="wo-name">{codeLabel($t, 'sport.', c.sport)}</div>
                     <div class="wo-meta">
-                      {c.date ? String(c.date).slice(5,10) : ''} ·
+                      {c.date ? (fmtDay(c.date, dateLocale, DAY_SHORT) ?? String(c.date).slice(5,10)) : ''} ·
                       {c.duration_minutes}m
                       {#if c.distance_m} · {(c.distance_m / 1000).toFixed(1)}km{/if}
                     </div>
@@ -357,7 +370,7 @@
               {/each}
             </div>
           {:else}
-            <div class="trn-empty-sm">No cardio sessions</div>
+            <div class="trn-empty-sm">{$t('recent.none.cardio')}</div>
           {/if}
         </div>
       </div>
@@ -365,7 +378,7 @@
       <!-- Quick PRs -->
       {#if topPrs.length}
         <div class="trn-panel anim d3">
-          <div class="trn-panel-head">Latest PRs</div>
+          <div class="trn-panel-head">{$t('prs.latest')}</div>
           <div class="pr-strip">
             {#each topPrs.slice(0, 5) as pr}
               <div class="pr-chip">
@@ -389,24 +402,24 @@
               <span class="wo-start-icon">🏋️</span>
             </div>
           </div>
-          <div class="wo-start-title">Ready to train?</div>
-          <div class="wo-start-sub">Start a workout to log sets in real-time</div>
+          <div class="wo-start-title">{$t('start.title')}</div>
+          <div class="wo-start-sub">{$t('start.sub')}</div>
           <button type="button" class="wo-start-btn" on:click={() => { showStartModal = true; }}>
-            Start Workout
+            {$t('start.cta')}
           </button>
 
           <!-- Recent workouts quick view -->
           {#if recentWorkouts.length}
             <div class="wo-recent">
-              <div class="trn-panel-head" style="margin-top:24px">Recent</div>
+              <div class="trn-panel-head" style="margin-top:24px">{$t('recent.title')}</div>
               {#each recentWorkouts.slice(0, 4) as w}
                 <div class="wo-row">
                   <span class="wo-icon">{sportIcon(w.sport ?? 'strength')}</span>
                   <div class="wo-info">
                     <div class="wo-name">{w.name}</div>
-                    <div class="wo-meta">{w.date ? String(w.date).slice(0,10) : ''} · {w.duration_minutes ? w.duration_minutes + 'm' : '—'}</div>
+                    <div class="wo-meta">{w.date ? (fmtDay(w.date, dateLocale, DAY_FULL) ?? String(w.date).slice(0,10)) : ''} · {w.duration_minutes ? w.duration_minutes + 'm' : '—'}</div>
                   </div>
-                  <button type="button" class="wo-del-btn" on:click={() => { showDeleteConfirm = w.id; }} title="Delete workout">✕</button>
+                  <button type="button" class="wo-del-btn" on:click={() => { showDeleteConfirm = w.id; }} title={$t('recent.delete')}>✕</button>
                 </div>
               {/each}
             </div>
@@ -419,10 +432,10 @@
           <!-- Header with timer -->
           <div class="wo-header">
             <div class="wo-header-left">
-              <span class="live-badge">LIVE</span>
+              <span class="live-badge">{$t('live.badge')}</span>
               <div>
                 <div class="wo-header-name">{activeWorkout.name}</div>
-                <div class="wo-header-sport">{sportIcon(activeWorkout.sport)} {activeWorkout.sport}</div>
+                <div class="wo-header-sport">{sportIcon(activeWorkout.sport)} {codeLabel($t, 'sport.', activeWorkout.sport)}</div>
               </div>
             </div>
             <div class="wo-timer">{fmtTimer(timerSecs)}</div>
@@ -432,7 +445,7 @@
           {#if showPrFlash}
             <div class="pr-flash">
               <span class="pr-flash-icon">🏆</span>
-              <span>NEW PR — {lastPrExercise}</span>
+              <span>{$t('pr.flash', { exercise: lastPrExercise })}</span>
             </div>
           {/if}
 
@@ -443,7 +456,7 @@
                 <input
                   class="set-input"
                   type="text"
-                  placeholder="Exercise"
+                  placeholder={$t('set.exercise')}
                   bind:value={setExercise}
                   on:input={onExInput}
                   on:focus={onExInput}
@@ -454,13 +467,13 @@
                     {#each exFiltered as ex}
                       <button class="ex-option" on:mousedown={() => pickExercise(ex.name)}>
                         <span class="ex-opt-name">{ex.name}</span>
-                        <span class="ex-opt-cat">{ex.category}</span>
+                        <span class="ex-opt-cat">{codeLabel($t, 'category.', ex.category)}</span>
                       </button>
                     {/each}
                   </div>
                 {/if}
               </div>
-              <input class="set-input sm" type="number" placeholder="Reps" bind:value={setReps} />
+              <input class="set-input sm" type="number" placeholder={$t('set.reps')} bind:value={setReps} />
               <input class="set-input sm" type="number" placeholder="kg" bind:value={setWeight} step="0.5" />
               <div class="set-field rpe-field">
                 <select class="set-select" bind:value={setRpe}>
@@ -470,9 +483,9 @@
                   {/each}
                 </select>
               </div>
-              <label class="set-warmup" title="Warmup set">
+              <label class="set-warmup" title={$t('set.warmup.title')}>
                 <input type="checkbox" bind:checked={setWarmup} />
-                <span>W</span>
+                <span>{$t('set.warmup.short')}</span>
               </label>
               <button type="button" class="set-add-btn" on:click={logSet} disabled={!setExercise.trim()}>+</button>
             </div>
@@ -485,22 +498,22 @@
                 <div class="sets-group">
                   <div class="sets-group-head">
                     <span class="sets-group-name">{exName}</span>
-                    <span class="sets-group-cnt">{sets.length} sets</span>
+                    <span class="sets-group-cnt">{$t('set.count.' + pl(sets.length), { n: sets.length })}</span>
                   </div>
                   <div class="sets-grid">
                     {#each sets as s}
                       <div class="set-chip" class:warmup={s.is_warmup} class:pr={s.is_pr}>
-                        <span class="set-num">S{s.set_number}</span>
+                        <span class="set-num">{$t('set.number', { n: s.set_number })}</span>
                         {#if s.reps && s.weight_kg}
                           <span class="set-detail">{s.reps}×{s.weight_kg}kg</span>
                         {:else if s.reps}
-                          <span class="set-detail">{s.reps} reps</span>
+                          <span class="set-detail">{$t('set.reps.' + pl(s.reps), { n: s.reps })}</span>
                         {:else if s.duration_secs}
                           <span class="set-detail">{s.duration_secs}s</span>
                         {/if}
                         {#if s.rpe}<span class="set-rpe">@{s.rpe}</span>{/if}
-                        {#if s.is_pr}<span class="set-pr-badge">PR</span>{/if}
-                        {#if s.is_warmup}<span class="set-w-badge">W</span>{/if}
+                        {#if s.is_pr}<span class="set-pr-badge">{$t('set.pr.short')}</span>{/if}
+                        {#if s.is_warmup}<span class="set-w-badge">{$t('set.warmup.short')}</span>{/if}
                       </div>
                     {/each}
                   </div>
@@ -509,14 +522,14 @@
             </div>
           {:else}
             <div class="sets-empty">
-              <div class="sets-empty-text">Log your first set above</div>
+              <div class="sets-empty-text">{$t('set.empty')}</div>
             </div>
           {/if}
 
           <!-- Finish Button -->
           <div class="wo-footer">
             <button type="button" class="wo-finish-btn" on:click={() => { showFinishModal = true; }}>
-              Finish Workout
+              {$t('finish.cta')}
             </button>
           </div>
         </div>
@@ -525,23 +538,23 @@
 
   <!-- ═══════════════════ CARDIO ═══════════════════ -->
   {:else if tab === 'cardio'}
-    <CardioPanel {ctx} {recentCardio} on:logged={refreshTraining} />
+    <CardioPanel {ctx} {recentCardio} t={$t} locale={dateLocale} on:logged={refreshTraining} />
 
   <!-- ═══════════════════ PRs ═══════════════════ -->
   {:else if tab === 'prs'}
-    <PRsGrid prs={topPrs} />
+    <PRsGrid prs={topPrs} t={$t} locale={dateLocale} />
 
   <!-- ═══════════════════ PROGRAMS ═══════════════════ -->
   {:else if tab === 'programs'}
     <div class="anim">
       {#if tr.activeProgram}
         <div class="prog-active trn-panel">
-          <div class="prog-badge"><Badge text={tr.activeProgram.status} variant="active" /></div>
+          <div class="prog-badge"><Badge text={codeLabel($t, 'status.', tr.activeProgram.status)} variant="active" /></div>
           <div class="prog-name">{tr.activeProgram.name}</div>
           <div class="prog-meta">
-            <span>{tr.activeProgram.goal}</span>
+            <span>{codeLabel($t, 'goal.', tr.activeProgram.goal)}</span>
             <span>·</span>
-            <span>{tr.activeProgram.days_per_week}d/wk</span>
+            <span>{$t('prog.perweek', { n: tr.activeProgram.days_per_week })}</span>
           </div>
         </div>
       {/if}
@@ -552,10 +565,10 @@
             <div class="prog-card trn-panel">
               <div class="prog-card-head">
                 <span class="prog-card-name">{p.name}</span>
-                <Badge text={p.status} variant={p.status === 'active' ? 'active' : p.status === 'completed' ? 'done' : 'pending'} />
+                <Badge text={codeLabel($t, 'status.', p.status)} variant={p.status === 'active' ? 'active' : p.status === 'completed' ? 'done' : 'pending'} />
               </div>
               <div class="prog-card-meta">
-                {p.goal} · {p.difficulty} · {p.days_per_week}d/wk × {p.duration_weeks}wks
+                {$t('prog.meta', { goal: codeLabel($t, 'goal.', p.goal), difficulty: codeLabel($t, 'difficulty.', p.difficulty), days: p.days_per_week, weeks: p.duration_weeks })}
               </div>
               {#if p.description}
                 <div class="prog-card-desc">{p.description}</div>
@@ -566,8 +579,8 @@
       {:else if !tr.activeProgram}
         <div class="trn-empty">
           <div class="trn-empty-icon">📋</div>
-          <div class="trn-empty-title">No programs</div>
-          <div class="trn-empty-sub">Create a training program via MCP tools to structure your workouts</div>
+          <div class="trn-empty-title">{$t('prog.empty.title')}</div>
+          <div class="trn-empty-sub">{$t('prog.empty.sub')}</div>
         </div>
       {/if}
     </div>
@@ -578,29 +591,29 @@
 {#if showStartModal}
   <div class="modal-scrim" on:click={() => { showStartModal = false; }} on:keydown={(e) => { if (e.key === 'Escape') showStartModal = false; }}>
     <div class="modal-box" on:click|stopPropagation on:keydown|stopPropagation>
-      <div class="modal-title">Start Workout</div>
+      <div class="modal-title">{$t('modal.start.title')}</div>
 
       <div class="modal-field">
-        <label class="modal-label">Name *</label>
-        <input class="modal-input" type="text" placeholder="Push Day A, Leg Day, Full Body..." bind:value={woName} autofocus />
+        <label class="modal-label">{$t('modal.start.name')}</label>
+        <input class="modal-input" type="text" placeholder={$t('modal.start.name.placeholder')} bind:value={woName} autofocus />
       </div>
 
       <div class="modal-field">
-        <label class="modal-label">Type</label>
+        <label class="modal-label">{$t('modal.start.type')}</label>
         <select class="modal-input" bind:value={woSport}>
-          <option value="strength">🏋️ Strength</option>
-          <option value="cardio">🏃 Cardio</option>
-          <option value="yoga">🧘 Yoga</option>
-          <option value="boxing">🥊 Boxing</option>
-          <option value="sport">⚽ Sport</option>
-          <option value="crossfit">💥 CrossFit</option>
-          <option value="calisthenics">🤸 Calisthenics</option>
-          <option value="other">💪 Other</option>
+          <option value="strength">🏋️ {$t('sport.strength')}</option>
+          <option value="cardio">🏃 {$t('sport.cardio')}</option>
+          <option value="yoga">🧘 {$t('sport.yoga')}</option>
+          <option value="boxing">🥊 {$t('sport.boxing')}</option>
+          <option value="sport">⚽ {$t('sport.sport')}</option>
+          <option value="crossfit">💥 {$t('sport.crossfit')}</option>
+          <option value="calisthenics">🤸 {$t('sport.calisthenics')}</option>
+          <option value="other">💪 {$t('sport.other')}</option>
         </select>
       </div>
 
       <div class="modal-field">
-        <label class="modal-label">How are you feeling?</label>
+        <label class="modal-label">{$t('modal.start.feeling')}</label>
         <div class="mood-row">
           {#each MOODS as m, i}
             <button
@@ -608,14 +621,14 @@
               class="mood-btn"
               class:selected={woMoodBefore === i + 1}
               on:click={() => { woMoodBefore = woMoodBefore === i + 1 ? null : i + 1; }}
-              title="Mood: {i + 1}/10"
+              title={$t('modal.start.mood.tip', { n: i + 1 })}
             >{m}</button>
           {/each}
         </div>
       </div>
 
       <div class="modal-field">
-        <label class="modal-label">Fatigue level</label>
+        <label class="modal-label">{$t('modal.start.fatigue')}</label>
         <div class="fatigue-row">
           {#each Array(10) as _, i}
             <button
@@ -624,7 +637,7 @@
               class:active={woFatigue !== null && i < woFatigue}
               style="background:{woFatigue !== null && i < woFatigue ? (i < 3 ? 'var(--green)' : i < 6 ? 'var(--gold)' : i < 8 ? 'var(--orange)' : 'var(--red)') : 'var(--surface-3)'}"
               on:click={() => { woFatigue = woFatigue === i + 1 ? null : i + 1; }}
-              title="Fatigue: {i + 1}/10"
+              title={$t('modal.start.fatigue.tip', { n: i + 1 })}
             ></button>
           {/each}
           <span class="fatigue-label">{woFatigue ? woFatigue + '/10' : '—'}</span>
@@ -632,8 +645,8 @@
       </div>
 
       <div class="modal-actions">
-        <button type="button" class="modal-cancel" on:click={() => { showStartModal = false; }}>Cancel</button>
-        <button type="button" class="modal-go" on:click={startWorkout} disabled={!woName.trim()}>Start</button>
+        <button type="button" class="modal-cancel" on:click={() => { showStartModal = false; }}>{$t('modal.cancel')}</button>
+        <button type="button" class="modal-go" on:click={startWorkout} disabled={!woName.trim()}>{$t('modal.start.go')}</button>
       </div>
     </div>
   </div>
@@ -643,11 +656,11 @@
 {#if showFinishModal}
   <div class="modal-scrim" on:click={() => { showFinishModal = false; }} on:keydown={(e) => { if (e.key === 'Escape') showFinishModal = false; }}>
     <div class="modal-box" on:click|stopPropagation on:keydown|stopPropagation>
-      <div class="modal-title">Finish Workout</div>
-      <div class="modal-sub">{fmtTimer(timerSecs)} · {workoutSets.length} sets logged</div>
+      <div class="modal-title">{$t('modal.finish.title')}</div>
+      <div class="modal-sub">{$t('modal.finish.sub.' + pl(workoutSets.length), { time: fmtTimer(timerSecs), n: workoutSets.length })}</div>
 
       <div class="modal-field">
-        <label class="modal-label">How do you feel now?</label>
+        <label class="modal-label">{$t('modal.finish.feeling')}</label>
         <div class="mood-row">
           {#each MOODS as m, i}
             <button
@@ -661,13 +674,13 @@
       </div>
 
       <div class="modal-field">
-        <label class="modal-label">Estimated calories (optional)</label>
+        <label class="modal-label">{$t('modal.finish.calories')}</label>
         <input class="modal-input" type="number" placeholder="350" bind:value={finishCalories} />
       </div>
 
       <div class="modal-actions">
-        <button type="button" class="modal-cancel" on:click={() => { showFinishModal = false; }}>Cancel</button>
-        <button type="button" class="modal-go finish" on:click={finishWorkout}>Complete</button>
+        <button type="button" class="modal-cancel" on:click={() => { showFinishModal = false; }}>{$t('modal.cancel')}</button>
+        <button type="button" class="modal-go finish" on:click={finishWorkout}>{$t('modal.finish.go')}</button>
       </div>
     </div>
   </div>
@@ -677,11 +690,11 @@
 {#if showDeleteConfirm}
   <div class="modal-scrim" on:click={() => { showDeleteConfirm = null; }} on:keydown={(e) => { if (e.key === 'Escape') showDeleteConfirm = null; }}>
     <div class="modal-box modal-sm" on:click|stopPropagation on:keydown|stopPropagation>
-      <div class="modal-title" style="color:var(--red)">Delete Workout?</div>
-      <div class="modal-del-text">This will permanently remove the workout and all its sets. This cannot be undone.</div>
+      <div class="modal-title" style="color:var(--red)">{$t('modal.delete.title')}</div>
+      <div class="modal-del-text">{$t('modal.delete.text')}</div>
       <div class="modal-actions">
-        <button type="button" class="modal-cancel" on:click={() => { showDeleteConfirm = null; }}>Cancel</button>
-        <button type="button" class="modal-go modal-del" on:click={() => { if (showDeleteConfirm) deleteWorkout(showDeleteConfirm); }}>Delete</button>
+        <button type="button" class="modal-cancel" on:click={() => { showDeleteConfirm = null; }}>{$t('modal.cancel')}</button>
+        <button type="button" class="modal-go modal-del" on:click={() => { if (showDeleteConfirm) deleteWorkout(showDeleteConfirm); }}>{$t('modal.delete.go')}</button>
       </div>
     </div>
   </div>

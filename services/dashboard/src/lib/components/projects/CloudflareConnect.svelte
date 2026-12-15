@@ -9,6 +9,7 @@
     without switching `wrangler login`.
   */
   import { createEventDispatcher } from 'svelte';
+  import { t } from '$lib/i18n';
 
   export let projectName: string;
   /** The stored Account ID, when the project already has one. */
@@ -34,9 +35,20 @@
   let account = accountId;
   let advanced = !!accountId;
   let opened = false;
-  $: tokenShape = token.trim() && token.trim().length < 30 ? 'El token parece cortado: copialo entero desde Cloudflare.' : '';
-  $: accountShape = account.trim() && !/^[0-9a-f]{32}$/i.test(account.trim()) ? 'El Account ID son 32 caracteres (letras a-f y números).' : '';
+  $: tokenShape = token.trim() && token.trim().length < 30 ? $t('projects.cf.token_cut') : '';
+  $: accountShape = account.trim() && !/^[0-9a-f]{32}$/i.test(account.trim()) ? $t('projects.cf.account_shape') : '';
   $: ready = (!!token.trim() || !!savedToken) && !tokenShape && !accountShape;
+
+  /** "a <b>b</b> c" as runs, so the markup stays in the template (scoped styles, no {@html}). */
+  const rich = (s: string) => {
+    const p = s.split(/<(b|code|a)>(.*?)<\/\1>/);
+    const out: Array<{ tag: string; text: string }> = [];
+    for (let i = 0; i < p.length; i += 3) {
+      if (p[i]) out.push({ tag: '', text: p[i] });
+      if (p[i + 1]) out.push({ tag: p[i + 1], text: p[i + 2] });
+    }
+    return out;
+  };
 
   function submit() {
     dispatch('save', { api_token: token.trim(), account_id: account.trim() });
@@ -48,15 +60,13 @@
     <li>
       <span class="num">1</span>
       <div class="body">
-        <span class="title">Creá el token en Cloudflare</span>
+        <span class="title">{$t('projects.cf.step1.title')}</span>
         <span class="sub">
-          Se abre con todo cargado: los permisos para deployar Workers y Pages y el nombre <b>{tokenName}</b>.
-          Si te pregunta, elegí la cuenta de <b>{projectName}</b>. En <b>Zone Resources</b> dejá sus dominios, tocá
-          <b>Continue to summary</b> → <b>Create Token</b> y copiá el token.
+          {#each rich($t('projects.cf.step1.sub', { token: tokenName, project: projectName })) as r}{#if r.tag === 'b'}<b>{r.text}</b>{:else}{r.text}{/if}{/each}
         </span>
         <div class="pair">
           <a class="btn open" class:done={opened} href={createUrl} target="_blank" rel="noopener noreferrer" on:click={() => (opened = true)}>
-            {opened ? 'Abrir de nuevo ↗' : 'Crear token en Cloudflare ↗'}
+            {$t(opened ? 'projects.cf.open_again' : 'projects.cf.open')}
           </a>
         </div>
       </div>
@@ -65,29 +75,29 @@
     <li>
       <span class="num">2</span>
       <div class="body">
-        <span class="title">Pegá el token</span>
-        <span class="sub">Cloudflare lo muestra una sola vez. La cuenta la averigua Kernl con el token.</span>
+        <span class="title">{$t('projects.cf.step2.title')}</span>
+        <span class="sub">{$t('projects.cf.step2.sub')}</span>
         <div class="pair">
-          <input type="password" autocomplete="off" spellcheck="false" aria-label="API token de Cloudflare" bind:value={token}
-            placeholder={savedToken ? `Guardado (${savedToken}): vacío = no cambiar` : 'Pegá el token acá'} />
+          <input type="password" autocomplete="off" spellcheck="false" aria-label={$t('projects.cf.token_aria')} bind:value={token}
+            placeholder={savedToken ? $t('projects.saved.m', { mask: savedToken }) : $t('projects.cf.paste')} />
         </div>
         {#if tokenShape}<span class="warn">{tokenShape}</span>{/if}
         {#if advanced}
-          <label class="adv">Account ID <span class="opt">(solo si el token ve varias cuentas)</span>
-            <input autocomplete="off" spellcheck="false" bind:value={account} placeholder="32 caracteres" />
+          <label class="adv">Account ID <span class="opt">{$t('projects.cf.account_opt')}</span>
+            <input autocomplete="off" spellcheck="false" bind:value={account} placeholder={$t('projects.deploy.ph.chars32')} />
           </label>
           {#if accountShape}<span class="warn">{accountShape}</span>{/if}
         {:else}
-          <button type="button" class="link" on:click={() => (advanced = true)}>¿El token ve varias cuentas? Elegí cuál</button>
+          <button type="button" class="link" on:click={() => (advanced = true)}>{$t('projects.cf.several')}</button>
         {/if}
       </div>
     </li>
   </ol>
 
   <div class="submit">
-    <button class="btn primary" disabled={busy || !ready}>{busy ? 'Conectando…' : 'Conectar Cloudflare'}</button>
-    <button type="button" class="btn" on:click={() => dispatch('cancel')}>Cancelar</button>
-    <span class="hint">Kernl prueba el token con Cloudflare antes de guardarlo y lo guarda cifrado. Los deploys de {projectName} lo usan solo a él.</span>
+    <button class="btn primary" disabled={busy || !ready}>{$t(busy ? 'projects.connecting' : 'projects.cf.submit')}</button>
+    <button type="button" class="btn" on:click={() => dispatch('cancel')}>{$t('action.cancel')}</button>
+    <span class="hint">{$t('projects.cf.hint', { project: projectName })}</span>
   </div>
 </form>
 

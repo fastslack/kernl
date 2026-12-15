@@ -8,6 +8,7 @@
   */
   import { goto } from '$app/navigation';
   import { apiFetchRaw } from '$lib/api.js';
+  import { t } from '$lib/i18n';
 
   export let projectId: string;
   /** The project's offices, to name who made each draft. */
@@ -27,24 +28,21 @@
   $: if (projectId && projectId !== loadedFor) { loadedFor = projectId; items = []; void load(projectId); }
 
   // What each kind is, in plain words, and what approving it does.
-  const KIND: Record<string, { one: string; many: string; icon: string; does: string }> = {
-    email: { one: 'mail', many: 'mails', icon: '✉', does: 'Al aprobarlos se envían de verdad al destinatario.' },
-    email_campaign: { one: 'campaña de mail', many: 'campañas de mail', icon: '✉', does: 'Al aprobarla sale a toda la lista.' },
-    web_change: { one: 'cambio en el sitio', many: 'cambios en el sitio', icon: '◇', does: 'Al aprobarlo se le pide a Desarrollo (abre un issue); el sitio no cambia solo.' },
-    x_post: { one: 'post en X', many: 'posts en X', icon: '✦', does: 'Al aprobarlo se publica.' },
-    linkedin_post: { one: 'post en LinkedIn', many: 'posts en LinkedIn', icon: '✦', does: 'Al aprobarlo se publica.' },
-    tiktok_post: { one: 'video en TikTok', many: 'videos en TikTok', icon: '▶', does: 'Al aprobarlo se publica.' },
-    reddit_post: { one: 'post en Reddit', many: 'posts en Reddit', icon: '✦', does: 'Al aprobarlo se publica.' },
-    whatsapp: { one: 'mensaje de WhatsApp', many: 'mensajes de WhatsApp', icon: '✆', does: 'Al aprobarlo se envía.' },
+  // The channels with wording of their own (`projects.pa.kind.<channel>.*`) and their icon.
+  const KIND_ICON: Record<string, string> = {
+    email: '✉', email_campaign: '✉', web_change: '◇', x_post: '✦', linkedin_post: '✦', tiktok_post: '▶', reddit_post: '✦', whatsapp: '✆',
   };
-  const kind = (c: string) => KIND[c] ?? { one: c.replace(/_/g, ' '), many: c.replace(/_/g, ' '), icon: '•', does: 'Al aprobarlo sale.' };
+  $: kind = (c: string, n: number) => KIND_ICON[c]
+    ? { icon: KIND_ICON[c], count: $t(`projects.pa.kind.${c}.${n === 1 ? 'one' : 'other'}`, { n }), does: $t(`projects.pa.kind.${c}.does`) }
+    : { icon: '•', count: $t('projects.pa.kind.default.count', { n, kind: c.replace(/_/g, ' ') }), does: $t('projects.pa.kind.default.does') };
   const office = (flow: string) => offices.find((o) => o.flow_id === flow)?.name ?? '';
   const parse = (p: Item['payload']): Record<string, any> => { if (typeof p !== 'string') return p ?? {}; try { return JSON.parse(p); } catch { return {}; } };
-  const sample = (it: Item) => {
+  $: sample = (it: Item) => {
     const p = parse(it.payload);
     const to = Array.isArray(p.to) ? p.to[0] : p.to;
     const what = p.subject || p.title || (typeof p.text === 'string' ? p.text.slice(0, 80) : '');
-    return [what && `«${what}»`, to && `a ${to}`].filter(Boolean).join(' ');
+    if (what && to) return $t('projects.pa.sample.to', { what: `«${what}»`, to });
+    return what ? `«${what}»` : to ? $t('projects.pa.sample.to_only', { to }) : '';
   };
 
   $: groups = Object.values(items.reduce((acc, it) => {
@@ -57,22 +55,22 @@
 </script>
 
 {#if groups.length}
-  <section class="pa" aria-label="Esperan tu aprobación">
+  <section class="pa" aria-label={$t('projects.pa.aria')}>
     <header>
-      <h3>Esperan tu OK <span class="n">{items.length}</span></h3>
-      <p>Lo prepararon los agentes; nada sale sin que lo apruebes en Aprobaciones.</p>
+      <h3>{$t('projects.pa.title')} <span class="n">{items.length}</span></h3>
+      <p>{$t('projects.pa.sub')}</p>
     </header>
     <ul>
       {#each groups as g (g.channel + g.flow)}
-        {@const k = kind(g.channel)}
+        {@const k = kind(g.channel, g.items.length)}
         <li class="ch-{g.channel}">
           <span class="ic" aria-hidden="true">{k.icon}</span>
           <span class="what">
-            <b>{g.items.length} {g.items.length === 1 ? k.one : k.many}{#if office(g.flow)}{' '}<i>de {office(g.flow)}</i>{/if}</b>
-            <small title={sample(g.items[0])}>{sample(g.items[0])}{g.items.length > 1 ? ` y ${g.items.length - 1} más` : ''}</small>
+            <b>{k.count}{#if office(g.flow)}{' '}<i>{$t('projects.pa.from_office', { office: office(g.flow) })}</i>{/if}</b>
+            <small title={sample(g.items[0])}>{g.items.length > 1 ? $t('projects.pa.sample.more', { sample: sample(g.items[0]), n: g.items.length - 1 }) : sample(g.items[0])}</small>
             <small class="does">{k.does}</small>
           </span>
-          <button class="go" on:click={() => review(g.channel)}>Revisar {g.items.length === 1 ? 'y aprobar' : 'uno por uno'} ›</button>
+          <button class="go" on:click={() => review(g.channel)}>{$t(g.items.length === 1 ? 'projects.pa.review.one' : 'projects.pa.review.many')}</button>
         </li>
       {/each}
     </ul>

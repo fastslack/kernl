@@ -80,6 +80,17 @@ function interpolate(
   );
 }
 
+/**
+ * BCP 47 tag for dates and numbers in a UI locale: the regional variant Kernl
+ * writes in. Use as `toLocaleDateString(bcp47($locale), …)` so a page's dates
+ * follow the same language as its copy. An unknown locale is passed through.
+ */
+const BCP47: Record<string, string> = { en: "en-US", es: "es-AR", nl: "nl-NL" };
+export function bcp47(loc: string | undefined | null): string {
+  if (!loc) return "en-US";
+  return BCP47[loc] ?? BCP47[loc.split("-")[0]] ?? loc;
+}
+
 export function createI18n(opts: CreateI18nOptions): ExtI18n {
   const { dicts, events } = opts;
   const fallback = opts.fallback ?? "en";

@@ -10,6 +10,7 @@
     listEmailSuggestions, approveEmailSuggestion, dismissEmailSuggestion } from '$lib/api.js';
   import { goto } from '$app/navigation';
   import { onMount } from 'svelte';
+  import { dateLocale } from '$lib/i18n/index.js';
 
   const flowWidgetsStore = ensureStore('flowWidgets');
   $: rawWidgets = ($flowWidgetsStore as any)?.widgets;
@@ -135,8 +136,9 @@
     return 'Night owl mode';
   }
 
-  function todayStr(): string {
-    return new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+  // Takes the tag as an argument so the markup re-renders when the language changes.
+  function todayStr(tag: string): string {
+    return new Date().toLocaleDateString(tag, { weekday: 'long', month: 'long', day: 'numeric' });
   }
 
   // ── Donut chart ──
@@ -289,7 +291,7 @@
   <div class="home-hero">
     <div class="hero-left">
       <h1 class="hero-title">{greetingText()}</h1>
-      <p class="hero-date">{todayStr()}</p>
+      <p class="hero-date">{todayStr($dateLocale)}</p>
     </div>
     <div class="hero-stats">
       {#if urgentItems > 0}
@@ -516,7 +518,7 @@
                 <div class="mini-forecast">
                   {#each wDaily.slice(0, 5) as day}
                     <div class="mf-day">
-                      <span class="mf-name">{new Date(day.date).toLocaleDateString('en', { weekday: 'short' })}</span>
+                      <span class="mf-name">{new Date(day.date).toLocaleDateString($dateLocale, { weekday: 'short' })}</span>
                       <span class="mf-icon">{weatherEmoji(day.weatherCode ?? 0)}</span>
                       <span class="mf-temps">
                         <span class="mf-hi">{Math.round(day.tempMax ?? 0)}°</span>

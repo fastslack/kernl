@@ -1,6 +1,12 @@
 import { describe, it, expect } from 'bun:test';
 import { destinationsOf, defaultDest, primaryLabel, officeChoices, officeFor, isConfidential, optionReady } from './destinations.js';
 import type { OutboxItem } from './view.js';
+import { get } from 'svelte/store';
+import { t as translate, locale } from '../i18n/index.js';
+
+// The texts asserted below are the Spanish ones.
+locale.set('es');
+const tr = get(translate);
 
 const item = (over: Partial<OutboxItem> = {}): OutboxItem => ({
   id: 'i', project_id: 'P1', flow_id: 'F', agent_id: 'A', channel: 'web_change', account_ref: 'growth', payload: {}, scheduled_for: null,
@@ -16,22 +22,22 @@ describe('destinations', () => {
   ] };
 
   it("lists the channel's own destinations, then the hand-off; an unavailable one stays, marked", () => {
-    const d = destinationsOf(item({ preview: { title: 't', body: 'b', choice } }), 'x', 'post');
+    const d = destinationsOf(item({ preview: { title: 't', body: 'b', choice } }), 'x', 'post', tr);
     expect(d.map((x) => x.id)).toEqual(['opt:issue', 'opt:office:dev', 'opt:manual', 'handoff']);
     expect(d[0]).toMatchObject({ label: 'Issue en GitHub', ready: false });
     expect(defaultDest(d, item({ preview: { title: 't', body: 'b', choice } }))).toBe('opt:office:dev');
   });
 
   it('a plain draft goes out as it is; a failed one retries; a rehearsal never goes out', () => {
-    expect(destinationsOf(item({ channel: 'email' }), 'Sale un mail a x', 'mail').map((d) => d.label)).toEqual(['Enviar el mail', 'Otra oficina o proyecto']);
-    expect(destinationsOf(item({ status: 'failed' }), 'x', 'post')[0].kind).toBe('retry');
-    expect(destinationsOf(item({ payload: { rehearsal: true } }), 'x', 'mail')[0].ready).toBe(false);
+    expect(destinationsOf(item({ channel: 'email' }), 'Sale un mail a x', 'mail', tr).map((d) => d.label)).toEqual(['Enviar el mail', 'Otra oficina o proyecto']);
+    expect(destinationsOf(item({ status: 'failed' }), 'x', 'post', tr)[0].kind).toBe('retry');
+    expect(destinationsOf(item({ payload: { rehearsal: true } }), 'x', 'mail', tr)[0].ready).toBe(false);
   });
 
   it('the main button says what the chosen card does', () => {
-    expect(primaryLabel({ id: 'opt:manual', kind: 'option', label: 'Lo aplico a mano', hint: '', ready: true }, 'post')).toBe('Aprobar · Lo aplico a mano');
-    expect(primaryLabel({ id: 'handoff', kind: 'handoff', label: '', hint: '', ready: true }, 'post', 'Legales')).toBe('Pasar a Legales');
-    expect(primaryLabel({ id: 'send', kind: 'send', label: '', hint: '', ready: true }, 'mail')).toBe('Aprobar y enviar');
+    expect(primaryLabel({ id: 'opt:manual', kind: 'option', label: 'Lo aplico a mano', hint: '', ready: true }, 'post', tr)).toBe('Aprobar · Lo aplico a mano');
+    expect(primaryLabel({ id: 'handoff', kind: 'handoff', label: '', hint: '', ready: true }, 'post', tr, 'Legales')).toBe('Pasar a Legales');
+    expect(primaryLabel({ id: 'send', kind: 'send', label: '', hint: '', ready: true }, 'mail', tr)).toBe('Aprobar y enviar');
   });
 
   it("offers the project's own offices first and keeps the chosen office when it serves the new project", () => {

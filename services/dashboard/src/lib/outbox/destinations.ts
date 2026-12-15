@@ -3,6 +3,7 @@
  * e.g. an issue, an office, by hand), or its plain send, and always «another office or project» — the hand-off. One
  * control decides where it goes; the main button does what the chosen card says.
  */
+import type { Translate } from '../i18n/index.js';
 import type { OutboxItem, OutboxProject } from './view.js';
 
 export type DestKind = 'option' | 'send' | 'retry' | 'handoff';
@@ -17,16 +18,16 @@ export const optionReady = (o: { label: string; ready?: boolean }) => o.ready !=
 export const isConfidential = (p: Record<string, unknown>) =>
   p.confidential === true || (typeof p.confidential === 'string' && p.confidential.trim().toLowerCase() === 'true');
 
-export const HANDOFF: Dest = {
-  id: 'handoff', kind: 'handoff', ready: true, label: 'Otra oficina o proyecto',
-  hint: 'Elegís el proyecto y la oficina: su líder lo recibe con tu nota y el ítem sale de la Bandeja.',
-};
+export const HANDOFF_ID = 'handoff';
+export const handoffDest = (t: Translate): Dest => ({
+  id: HANDOFF_ID, kind: 'handoff', ready: true, label: t('inbox.dest.handoff.label'), hint: t('inbox.dest.handoff.hint'),
+});
 
 /** Every destination of a draft (or a failed send), in the order the cards show them. */
-export function destinationsOf(it: OutboxItem, intent: string, kind: 'post' | 'mail' | 'chat'): Dest[] {
+export function destinationsOf(it: OutboxItem, intent: string, kind: 'post' | 'mail' | 'chat', t: Translate): Dest[] {
   const out: Dest[] = [];
   if (it.status === 'failed') {
-    out.push({ id: 'retry', kind: 'retry', ready: true, label: 'Reintentar el envío', hint: intent });
+    out.push({ id: 'retry', kind: 'retry', ready: true, label: t('inbox.dest.retry'), hint: intent });
   } else {
     const c = it.preview?.choice;
     if (c?.options.length) {
@@ -34,27 +35,26 @@ export function destinationsOf(it: OutboxItem, intent: string, kind: 'post' | 'm
         out.push({ id: `opt:${o.value}`, kind: 'option', value: o.value, label: o.label.replace(NOT_READY, ''), hint: o.hint ?? '', ready: optionReady(o) });
       }
     } else {
-      const label = kind === 'mail' ? 'Enviar el mail' : kind === 'chat' ? 'Enviar el mensaje' : 'Sale como está';
-      out.push({ id: 'send', kind: 'send', ready: it.payload.rehearsal !== true, label, hint: it.payload.rehearsal === true ? 'Es un ensayo: no sale, probalo en tu casilla.' : intent });
+      out.push({ id: 'send', kind: 'send', ready: it.payload.rehearsal !== true, label: t(`inbox.dest.send.${kind}`), hint: it.payload.rehearsal === true ? t('inbox.dest.rehearsal_hint') : intent });
     }
   }
-  out.push(HANDOFF);
+  out.push(handoffDest(t));
   return out;
 }
 
 /** The card a draft opens on: the destination its choice holds, else its send. */
 export function defaultDest(dests: Dest[], it: OutboxItem): string {
   const v = it.preview?.choice?.value;
-  return (v !== undefined && dests.find((d) => d.kind === 'option' && d.value === v)?.id) || dests[0]?.id || HANDOFF.id;
+  return (v !== undefined && dests.find((d) => d.kind === 'option' && d.value === v)?.id) || dests[0]?.id || HANDOFF_ID;
 }
 
 /** What the main button says for the chosen card. */
-export function primaryLabel(d: Dest | undefined, kind: 'post' | 'mail' | 'chat', office = ''): string {
-  if (!d) return 'Aprobar';
-  if (d.kind === 'handoff') return office ? `Pasar a ${office}` : 'Pasar a la oficina';
-  if (d.kind === 'retry') return 'Reintentar';
-  if (d.kind === 'option') return `Aprobar · ${d.label}`;
-  return kind === 'mail' || kind === 'chat' ? 'Aprobar y enviar' : 'Aprobar';
+export function primaryLabel(d: Dest | undefined, kind: 'post' | 'mail' | 'chat', t: Translate, office = ''): string {
+  if (!d) return t('inbox.main.approve');
+  if (d.kind === 'handoff') return office ? t('inbox.main.handoff_to', { office }) : t('inbox.main.handoff');
+  if (d.kind === 'retry') return t('inbox.main.retry');
+  if (d.kind === 'option') return t('inbox.main.approve_option', { label: d.label });
+  return kind === 'mail' || kind === 'chat' ? t('inbox.main.approve_send') : t('inbox.main.approve');
 }
 
 /** The office choices for a project: its own active offices first, then every other one. */

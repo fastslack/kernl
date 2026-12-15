@@ -11,13 +11,14 @@
   import CloudflareConnect from './CloudflareConnect.svelte';
   import GoogleConnect from './GoogleConnect.svelte';
   import { onMount } from 'svelte';
+  import { t } from '$lib/i18n';
 
   export let projectId: string;
   export let projectName: string;
   /** Which services this block shows (the git identity lives with the code, the rest under deploy). Empty = all. */
   export let only: string[] = [];
   export let except: string[] = [];
-  export let title = 'Cuentas y conexiones';
+  export let title = $t('projects.deploy.title');
   /** Plain text under the title; empty = the default sentence. */
   export let help = '';
 
@@ -25,27 +26,40 @@
     provider: string; identity: string; config: Record<string, string>; secrets: Record<string, string>;
     last_test_at: string | null; last_test_ok: boolean | null; last_test_error: string;
   }
-  interface Field { key: string; label: string; secret?: boolean; optional?: boolean; placeholder?: string; multiline?: boolean }
+  /** `labelKey` / `placeholderKey` are dictionary keys; a plain `label` is the service's own term and stays as is. */
+  interface Field { key: string; label?: string; labelKey?: string; secret?: boolean; optional?: boolean; placeholder?: string; placeholderKey?: string; multiline?: boolean }
 
-  const PROVIDERS: Array<{ id: string; label: string; fields: Field[]; help: string; custom?: boolean }> = [
-    { id: 'cloudflare', label: 'Cloudflare', help: 'Un token de la cuenta de Cloudflare del proyecto, con solo lo que despliega (Workers, Pages, DNS de sus zonas).',
-      fields: [{ key: 'account_id', label: 'Account ID', placeholder: '32 caracteres' }, { key: 'api_token', label: 'API token', secret: true }] },
-    { id: 'datadog', label: 'Datadog', help: 'La API key para mandar datos; la application key solo si algo tiene que leer (la Plaza de Growth).',
-      fields: [{ key: 'site', label: 'Región', optional: true, placeholder: 'datadoghq.com' }, { key: 'api_key', label: 'API key', secret: true }, { key: 'app_key', label: 'Application key', secret: true, optional: true }] },
-    { id: 'google', label: 'Google', help: '', fields: [] },
+  /** `labelKey` as above; every provider but Google has its help under `projects.deploy.<id>.help`. */
+  const PROVIDERS: Array<{ id: string; label?: string; labelKey?: string; fields: Field[]; custom?: boolean }> = [
+    { id: 'cloudflare', label: 'Cloudflare',
+      fields: [{ key: 'account_id', label: 'Account ID', placeholderKey: 'projects.deploy.ph.chars32' }, { key: 'api_token', label: 'API token', secret: true }] },
+    { id: 'datadog', label: 'Datadog',
+      fields: [{ key: 'site', labelKey: 'projects.deploy.field.region', optional: true, placeholder: 'datadoghq.com' }, { key: 'api_key', label: 'API key', secret: true }, { key: 'app_key', label: 'Application key', secret: true, optional: true }] },
+    { id: 'google', label: 'Google', fields: [] },
     { id: 'meta', label: 'Meta',
-      help: 'Un token de un usuario del sistema de Business Manager (Configuración del negocio → Usuarios del sistema → Generar token, con ads_read; instagram_basic e instagram_manage_insights si cargás Instagram). Asignale al usuario la cuenta publicitaria, el Pixel y la cuenta de Instagram del proyecto. Growth lee de acá el gasto de Meta Ads; Kernl nunca cambia nada en Meta.',
-      fields: [{ key: 'access_token', label: 'Token de acceso', secret: true, placeholder: 'EAAG…' },
-        { key: 'ad_account_ids', label: 'Cuentas publicitarias', optional: true, placeholder: 'act_123…, separadas por coma' },
-        { key: 'pixel_id', label: 'Pixel', optional: true, placeholder: 'ID del Pixel / dataset' },
-        { key: 'instagram_id', label: 'Instagram', optional: true, placeholder: 'ID de la cuenta profesional' }] },
-    { id: 'aws', label: 'AWS', help: 'Un usuario IAM propio de este proyecto, con solo los permisos de su deploy. Nunca la clave de la cuenta raíz.',
-      fields: [{ key: 'region', label: 'Región', placeholder: 'eu-west-1' }, { key: 'access_key_id', label: 'Access key ID', placeholder: 'AKIA…' }, { key: 'secret_access_key', label: 'Secret access key', secret: true }] },
-    { id: 'git', label: 'Autor y SSH', help: 'El autor de los commits y, si hace falta, una clave SSH de deploy sin passphrase: agregá su parte pública como Deploy key con escritura en los repos del proyecto.',
-      fields: [{ key: 'name', label: 'Nombre' }, { key: 'email', label: 'Email' }, { key: 'ssh_private_key', label: 'Clave SSH privada', secret: true, optional: true, multiline: true, placeholder: '-----BEGIN OPENSSH PRIVATE KEY-----' }] },
-    { id: 'env', label: 'Entorno', custom: true, fields: [],
-      help: 'Cualquier otra cosa que necesite el deploy (un token de Vercel, Fly, Netlify, GCP…): variables con el nombre que lea tu herramienta, todas cifradas. Y si el deploy necesita herramientas que no están en la imagen de Kernl (git, ssh, rsync, aws, wrangler), una imagen de Docker propia, que tenga sh y base64.' },
+      fields: [{ key: 'access_token', labelKey: 'projects.deploy.field.access_token', secret: true, placeholder: 'EAAG…' },
+        { key: 'ad_account_ids', labelKey: 'projects.deploy.field.ad_accounts', optional: true, placeholderKey: 'projects.deploy.ph.ad_accounts' },
+        { key: 'pixel_id', label: 'Pixel', optional: true, placeholderKey: 'projects.deploy.ph.pixel' },
+        { key: 'instagram_id', label: 'Instagram', optional: true, placeholderKey: 'projects.deploy.ph.instagram' }] },
+    { id: 'aws', label: 'AWS',
+      fields: [{ key: 'region', labelKey: 'projects.deploy.field.region', placeholder: 'eu-west-1' }, { key: 'access_key_id', label: 'Access key ID', placeholder: 'AKIA…' }, { key: 'secret_access_key', label: 'Secret access key', secret: true }] },
+    { id: 'git', labelKey: 'projects.deploy.provider.git',
+      fields: [{ key: 'name', labelKey: 'projects.deploy.field.name' }, { key: 'email', label: 'Email' }, { key: 'ssh_private_key', labelKey: 'projects.deploy.field.ssh_key', secret: true, optional: true, multiline: true, placeholder: '-----BEGIN OPENSSH PRIVATE KEY-----' }] },
+    { id: 'env', labelKey: 'projects.deploy.provider.env', custom: true, fields: [] },
   ];
+  $: nameOf = (x: { label?: string; labelKey?: string }) => (x.labelKey ? $t(x.labelKey) : x.label ?? '');
+  $: hintOf = (f: Field) => (f.placeholderKey ? $t(f.placeholderKey) : f.placeholder ?? '');
+
+  /** "a <b>b</b> c" as runs, so the markup stays in the template (scoped styles, no {@html}). */
+  const rich = (s: string) => {
+    const p = s.split(/<(b|code|a)>(.*?)<\/\1>/);
+    const out: Array<{ tag: string; text: string }> = [];
+    for (let i = 0; i < p.length; i += 3) {
+      if (p[i]) out.push({ tag: '', text: p[i] });
+      if (p[i + 1]) out.push({ tag: p[i + 1], text: p[i + 2] });
+    }
+    return out;
+  };
 
   /** The custom environment's rows; a stored variable comes back with an empty value (= keep it). */
   let vars: Array<{ name: string; value: string }> = [];
@@ -76,8 +90,11 @@
     const u = new URL(window.location.href);
     const result = u.searchParams.get('google_auth');
     if (!result || u.searchParams.get('account') !== 'google') return;
-    if (result === 'success') { open = 'google'; notice = 'Google conectado: elegí qué leer'; }
-    else error = result === 'denied' ? 'Google no se conectó: no se aceptaron los permisos' : `Google no se conectó: ${u.searchParams.get('google_error') || 'probá de nuevo'}`;
+    if (result === 'success') { open = 'google'; notice = $t('projects.deploy.google.connected'); }
+    else {
+      const why = u.searchParams.get('google_error');
+      error = result === 'denied' ? $t('projects.deploy.google.denied') : why ? $t('projects.deploy.google.failed', { error: why }) : $t('projects.deploy.google.failed_retry');
+    }
     for (const k of ['google_auth', 'google_error', 'account']) u.searchParams.delete(k);
     history.replaceState(history.state, '', u.toString());
   });
@@ -101,32 +118,32 @@
     await call(`/api/projects/${projectId}/accounts/${id}`, { method: 'PUT', body: JSON.stringify(body) });
     open = '';
     await load(projectId);
-  }, 'Cuenta probada y guardada');
+  }, $t('projects.deploy.notice.saved'));
 
   const test = (id: string) => act(id, async () => {
     const r = await call(`/api/projects/${projectId}/accounts/${id}/test`, { method: 'POST', body: '{}' });
     await load(projectId);
     if (!r.ok) throw new Error(r.detail);
-  }, 'La cuenta sigue funcionando');
+  }, $t('projects.deploy.notice.working'));
 
   const remove = (id: string) => act(id, async () => {
     accounts = (await call(`/api/projects/${projectId}/accounts/${id}`, { method: 'DELETE' })).accounts ?? [];
-  }, 'Cuenta quitada');
+  }, $t('projects.deploy.notice.removed'));
 
-  function status(a: Account | undefined, id = ''): { cls: string; text: string } {
-    if (!a) return { cls: 'off', text: id === 'google' ? 'Sin conectar: Growth usa la cuenta de Google general de Kernl'
-      : id === 'meta' ? 'Sin conectar: Growth no lee el gasto de Meta Ads de este proyecto (salvo por la extensión Ads)'
-      : 'Sin cuenta: los deploys no reciben credenciales de este servicio' };
-    if (a.last_test_ok === false) return { cls: 'bad', text: `Falló la última prueba: ${a.last_test_error}` };
+  $: status = (a: Account | undefined, id = ''): { cls: string; text: string } => {
+    if (!a) return { cls: 'off', text: $t(id === 'google' ? 'projects.deploy.status.google_off'
+      : id === 'meta' ? 'projects.deploy.status.meta_off'
+      : 'projects.deploy.status.none') };
+    if (a.last_test_ok === false) return { cls: 'bad', text: $t('projects.deploy.status.failed', { error: a.last_test_error }) };
     const secrets = Object.entries(a.secrets).map(([k, v]) => `${k} ${v}`).join(' · ');
     return { cls: 'ok', text: [a.identity, secrets].filter(Boolean).join(' · ') };
-  }
+  };
 </script>
 
 <section class="deploy">
   {#if title}<h3>{title}</h3>{/if}
   {#if help}<p class="help">{help}</p>
-  {:else}<p class="help">Con estas cuentas despliega y lee <b>{projectName}</b>, y con ninguna otra. Cada una se prueba contra su servicio antes de guardarse y queda cifrada.</p>{/if}
+  {:else}<p class="help">{#each rich($t('projects.deploy.help', { project: projectName })) as r}{#if r.tag === 'b'}<b>{r.text}</b>{:else}{r.text}{/if}{/each}</p>{/if}
   {#if error}<p class="err" role="alert">{error}</p>{/if}
   {#if notice}<p class="ok-note">{notice}</p>{/if}
   <ul class="rows">
@@ -135,15 +152,15 @@
       {@const st = status(a, p.id)}
       <li class:open={open === p.id}>
         <div class="row">
-          <span class="name">{p.label}</span>
+          <span class="name">{nameOf(p)}</span>
           <span class="state {st.cls}" title={st.text}>{st.text}</span>
           <span class="acts">
             {#if a}
-              <button class="btn sm" disabled={busy === p.id} on:click={() => test(p.id)}>Probar</button>
-              <button class="btn sm" disabled={busy === p.id} on:click={() => edit(p.id)}>Cambiar</button>
-              <button class="btn sm" disabled={busy === p.id} aria-label="Quitar la cuenta de {p.label}" on:click={() => remove(p.id)}>Quitar</button>
+              <button class="btn sm" disabled={busy === p.id} on:click={() => test(p.id)}>{$t('projects.test')}</button>
+              <button class="btn sm" disabled={busy === p.id} on:click={() => edit(p.id)}>{$t('projects.deploy.change')}</button>
+              <button class="btn sm" disabled={busy === p.id} aria-label={$t('projects.deploy.remove_aria', { provider: nameOf(p) })} on:click={() => remove(p.id)}>{$t('projects.res.remove')}</button>
             {:else}
-              <button class="btn sm" disabled={busy === p.id} on:click={() => edit(p.id)}>{['datadog', 'google', 'cloudflare', 'meta'].includes(p.id) ? 'Conectar' : 'Cargar'}</button>
+              <button class="btn sm" disabled={busy === p.id} on:click={() => edit(p.id)}>{$t(['datadog', 'google', 'cloudflare', 'meta'].includes(p.id) ? 'projects.connect' : 'projects.deploy.load')}</button>
             {/if}
           </span>
         </div>
@@ -160,39 +177,39 @@
           <form class="fields" on:submit|preventDefault={() => save(p.id)}>
             {#if p.custom}
               <div class="field wide">
-                <label for="acct-env-image">Imagen de Docker (opcional)</label>
-                <input id="acct-env-image" bind:value={form.image} placeholder="Vacía = la de Kernl. Ej.: ghcr.io/tu-org/deploy:1" />
+                <label for="acct-env-image">{$t('projects.deploy.env.image.label')}</label>
+                <input id="acct-env-image" bind:value={form.image} placeholder={$t('projects.deploy.env.image.placeholder')} />
               </div>
               {#each vars as v, i}
                 <div class="var">
-                  <input aria-label="Nombre de la variable {i + 1}" bind:value={v.name} placeholder="NOMBRE_DE_LA_VARIABLE" spellcheck="false" />
-                  <input aria-label="Valor de la variable {i + 1}" type="password" autocomplete="off" bind:value={v.value}
-                    placeholder={a?.secrets[v.name] ? `Guardado (${a.secrets[v.name]}): vacío = no cambiar` : 'Valor'} />
-                  <button type="button" class="btn sm" aria-label="Quitar la variable {i + 1}" on:click={() => (vars = vars.filter((_, j) => j !== i))}>×</button>
+                  <input aria-label={$t('projects.deploy.env.var.name_aria', { n: i + 1 })} bind:value={v.name} placeholder={$t('projects.deploy.env.var.name_placeholder')} spellcheck="false" />
+                  <input aria-label={$t('projects.deploy.env.var.value_aria', { n: i + 1 })} type="password" autocomplete="off" bind:value={v.value}
+                    placeholder={a?.secrets[v.name] ? $t('projects.saved.m', { mask: a.secrets[v.name] }) : $t('projects.deploy.env.var.value')} />
+                  <button type="button" class="btn sm" aria-label={$t('projects.deploy.env.var.remove_aria', { n: i + 1 })} on:click={() => (vars = vars.filter((_, j) => j !== i))}>×</button>
                 </div>
               {/each}
-              <button type="button" class="btn sm" on:click={() => (vars = [...vars, { name: '', value: '' }])}>Agregar variable</button>
+              <button type="button" class="btn sm" on:click={() => (vars = [...vars, { name: '', value: '' }])}>{$t('projects.deploy.env.add_var')}</button>
             {/if}
             {#each p.fields as f (f.key)}
               <div class="field" class:wide={f.multiline}>
-                <label for="acct-{p.id}-{f.key}">{f.label}{f.optional ? ' (opcional)' : ''}</label>
+                <label for="acct-{p.id}-{f.key}">{nameOf(f)}{f.optional ? ` ${$t('projects.optional')}` : ''}</label>
                 {#if f.multiline}
                   <textarea id="acct-{p.id}-{f.key}" rows="4" spellcheck="false" bind:value={form[f.key]}
-                    placeholder={a?.secrets[f.key] ? `Guardada (${a.secrets[f.key]}): dejala vacía para no cambiarla` : f.placeholder ?? ''}></textarea>
+                    placeholder={a?.secrets[f.key] ? $t('projects.deploy.saved_multiline', { mask: a.secrets[f.key] }) : hintOf(f)}></textarea>
                 {:else if f.secret}
                   <input id="acct-{p.id}-{f.key}" type="password" autocomplete="off" bind:value={form[f.key]}
-                    placeholder={a?.secrets[f.key] ? `Guardado (${a.secrets[f.key]}): vacío = no cambiar` : f.placeholder ?? ''} />
+                    placeholder={a?.secrets[f.key] ? $t('projects.saved.m', { mask: a.secrets[f.key] }) : hintOf(f)} />
                 {:else}
-                  <input id="acct-{p.id}-{f.key}" bind:value={form[f.key]} placeholder={f.placeholder ?? ''} />
+                  <input id="acct-{p.id}-{f.key}" bind:value={form[f.key]} placeholder={hintOf(f)} />
                 {/if}
               </div>
             {/each}
             <div class="submit">
-              <button class="btn primary" disabled={busy === p.id}>{busy === p.id ? 'Probando…' : 'Probar y guardar'}</button>
-              <button type="button" class="btn" on:click={() => (open = '')}>Cancelar</button>
+              <button class="btn primary" disabled={busy === p.id}>{$t(busy === p.id ? 'projects.testing' : 'projects.deploy.submit')}</button>
+              <button type="button" class="btn" on:click={() => (open = '')}>{$t('action.cancel')}</button>
             </div>
           </form>
-          <p class="help">{p.help}</p>
+          <p class="help">{$t(`projects.deploy.${p.id}.help`)}</p>
         {/if}
       </li>
     {/each}
