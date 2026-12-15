@@ -7,6 +7,15 @@ y el proyecto sigue [Versionado Semántico](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+### Cambiado
+
+- **El grafo integrado usa Relate 1.6.0.** La búsqueda de texto es más
+  rápida, los grafos con embeddings ocupan menos en disco y en memoria, y sus
+  errores dicen qué falló en lugar de "internal error". El grafo se convierte
+  la primera vez que esta versión lo abre, y las versiones anteriores de
+  Kernl ya no pueden abrirlo: copiá `data/graph` antes de actualizar si
+  quizás quieras volver atrás.
+
 ## [0.6.0] - 2026-12-01
 
 ### Actualizar desde 0.5.2
