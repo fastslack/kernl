@@ -21,7 +21,7 @@
  * break message posting.
  */
 
-import { log, isoNow, type EventBus, type KernelConfig } from "@kernl/extension-sdk";
+import { byLang, log, isoNow, type EventBus, type KernelConfig } from "@kernl/extension-sdk";
 import type { AgentService } from "../../../../../src/modules/agents/service.js";
 import type { AgentExecutor } from "../../../../../src/modules/agents/executor.js";
 import { resolveAgentLanguage } from "../../../../../src/modules/agents/i18n.js";
@@ -111,14 +111,23 @@ export class ConversationSubscriptionEngine {
         const topic = (conversation.topic || "").slice(0, 200);
         const preview = (message.body || "").slice(0, 800);
         const lang = resolveAgentLanguage(agent, this.kernelConfig ?? null);
-        const header = lang === "es"
-          ? `Nuevo turno en la conversación "${topic}" (id: ${conversation.id}).\n\n` +
-            `${senderName} dijo (rol=${message.role}):\n${preview}\n\n`
-          : `New turn in conversation "${topic}" (id: ${conversation.id}).\n\n` +
-            `${senderName} said (role=${message.role}):\n${preview}\n\n`;
-        const responderInstr = lang === "es"
-          ? `${promptSubscriptionResponder(lang)} Si vas a responder, posteá con kernel_agents_post_to_colleague usando conversation_id="${conversation.id}" e in_reply_to_message_id="${message.id}".`
-          : `${promptSubscriptionResponder(lang)} If you reply, post with kernel_agents_post_to_colleague using conversation_id="${conversation.id}" and in_reply_to_message_id="${message.id}".`;
+        const header = byLang(lang, {
+          es:
+            `Nuevo turno en la conversación "${topic}" (id: ${conversation.id}).\n\n` +
+            `${senderName} dijo (rol=${message.role}):\n${preview}\n\n`,
+          en:
+            `New turn in conversation "${topic}" (id: ${conversation.id}).\n\n` +
+            `${senderName} said (role=${message.role}):\n${preview}\n\n`,
+          nl:
+            `Nieuwe beurt in het gesprek "${topic}" (id: ${conversation.id}).\n\n` +
+            `${senderName} zei (rol=${message.role}):\n${preview}\n\n`,
+        });
+        const responder = promptSubscriptionResponder(lang);
+        const responderInstr = byLang(lang, {
+          es: `${responder} Si vas a responder, posteá con kernel_agents_post_to_colleague usando conversation_id="${conversation.id}" e in_reply_to_message_id="${message.id}".`,
+          en: `${responder} If you reply, post with kernel_agents_post_to_colleague using conversation_id="${conversation.id}" and in_reply_to_message_id="${message.id}".`,
+          nl: `${responder} Als je antwoordt, post dan met kernel_agents_post_to_colleague met conversation_id="${conversation.id}" en in_reply_to_message_id="${message.id}".`,
+        });
         const goal = header + responderInstr + "\n\n" + promptStyleDirective(lang);
 
         const run = this.service.createRun({

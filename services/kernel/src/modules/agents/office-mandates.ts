@@ -12,6 +12,7 @@
  * bootstrapped kernel; the operation passes `llm().chatJson`.
  */
 import type { KernelLanguage } from "../../core/config.js";
+import { byLang } from "../../sdk/lang.js";
 import type { ChatJson } from "./office-draft.js";
 import type { OfficeDefinition } from "./office-kit.js";
 
@@ -20,7 +21,7 @@ const MIN_MANDATE = 200;
 const MAX_MANDATE = 6000;
 
 function systemPrompt(language: KernelLanguage): string {
-  const human = language === "es" ? "Spanish (Rioplatense, voseo)" : "English";
+  const human = byLang(language, { es: "Spanish (Rioplatense, voseo)", en: "English", nl: "Dutch (informal, je/jij)" });
   return [
     "You write the standing mandate (system prompt) for AI agents that work in an office of a personal operations platform.",
     "Each agent runs on its own, again and again, with only this mandate as its standing instructions — so it must carry real context.",

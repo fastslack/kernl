@@ -102,12 +102,13 @@
 
 	// The Oficinas strip: who you can reach, what is moving, what came and went.
 	$: es = $locale === 'es';
+	$: nl = $locale === 'nl';
 	$: moving = transfers.filter((x) => ['staging', 'pending', 'accepted', 'sending'].includes(x.state)).length;
 	$: kpis = [
-		{ key: 'friends', n: trusted.length, label: es ? 'amigos de confianza' : 'trusted friends', color: '#22D3EE' },
-		{ key: 'moving', n: moving, label: es ? 'en camino ahora' : 'moving now', color: '#34D399', live: moving > 0 },
-		{ key: 'in', n: transfers.filter((x) => x.direction === 'in').length, label: es ? 'recibidos' : 'received', color: '#A78BFA', on: filter === 'in' },
-		{ key: 'out', n: transfers.filter((x) => x.direction === 'out').length, label: es ? 'enviados' : 'sent', color: '#FBBF24', on: filter === 'out' },
+		{ key: 'friends', n: trusted.length, label: nl ? 'vertrouwde vrienden' : es ? 'amigos de confianza' : 'trusted friends', color: '#22D3EE' },
+		{ key: 'moving', n: moving, label: nl ? 'nu onderweg' : es ? 'en camino ahora' : 'moving now', color: '#34D399', live: moving > 0 },
+		{ key: 'in', n: transfers.filter((x) => x.direction === 'in').length, label: nl ? 'ontvangen' : es ? 'recibidos' : 'received', color: '#A78BFA', on: filter === 'in' },
+		{ key: 'out', n: transfers.filter((x) => x.direction === 'out').length, label: nl ? 'verzonden' : es ? 'enviados' : 'sent', color: '#FBBF24', on: filter === 'out' },
 	];
 	function pick(key: string) {
 		if (key === 'in' || key === 'out') filter = filter === key ? 'all' : key;
@@ -119,8 +120,8 @@
 </script>
 
 <div class="S">
-	<DirectoryStrip eyebrow={es ? 'Social · compartir' : 'Social · share'} title={es ? '¿Qué le mandás a quién?' : 'What are you sending, and to whom?'} {kpis} on:pick={(e) => pick(e.detail.key)}>
-		<a slot="aside" class="S-add" href="/friends">+ {es ? 'Amigo' : 'Friend'}</a>
+	<DirectoryStrip eyebrow={nl ? 'Social · delen' : es ? 'Social · compartir' : 'Social · share'} title={nl ? 'Wat stuur je naar wie?' : es ? '¿Qué le mandás a quién?' : 'What are you sending, and to whom?'} {kpis} on:pick={(e) => pick(e.detail.key)}>
+		<a slot="aside" class="S-add" href="/friends">+ {nl ? 'Vriend' : es ? 'Amigo' : 'Friend'}</a>
 		<p slot="tools" class="S-sub">{$t('share.sub')}</p>
 	</DirectoryStrip>
 	{#if error}<div class="S-err" role="alert">{error}</div>{/if}
@@ -133,8 +134,8 @@
 				<div class="S-pick">
 					<span class="S-pick-mark" aria-hidden="true">↗</span>
 					<div>
-						<b>{trusted.length ? $t('share.pick_friend') : (es ? 'Sumá un amigo para empezar' : 'Add a friend to start')}</b>
-						<small>{es ? 'Texto y archivos de punta a punta, sin pasar por la nube.' : 'Text and files end to end, never through a cloud.'}</small>
+						<b>{trusted.length ? $t('share.pick_friend') : (nl ? 'Voeg een vriend toe om te beginnen' : es ? 'Sumá un amigo para empezar' : 'Add a friend to start')}</b>
+						<small>{nl ? 'Tekst en bestanden end-to-end, nooit via een cloud.' : es ? 'Texto y archivos de punta a punta, sin pasar por la nube.' : 'Text and files end to end, never through a cloud.'}</small>
 					</div>
 				</div>
 			{/if}

@@ -52,7 +52,7 @@
     <button type="submit" disabled={busy}>
       {busy ? '…' : confirming ? textOf(action.confirm, $locale) : textOf(action.label, $locale)}
     </button>
-    {#if confirming}<button type="button" class="pf-cancel" on:click={() => (confirming = false)}>{$locale.startsWith('en') ? 'Cancel' : 'Cancelar'}</button>{/if}
+    {#if confirming}<button type="button" class="pf-cancel" on:click={() => (confirming = false)}>{$locale.startsWith('nl') ? 'Annuleren' : $locale.startsWith('en') ? 'Cancel' : 'Cancelar'}</button>{/if}
   </div>
   {#if message}<p class="pf-msg" class:ok role="status">{message}</p>{/if}
 </form>

@@ -64,6 +64,7 @@
   }
 
   function previewPhrase(v: VoiceOption): string {
+    if (v.lang === 'nl') return 'Hoi, ik ben de Chief. Wat kan ik voor je doen?';
     return v.lang === 'en' ? "Hi, I'm the Chief. What can I do for you?" : $t('settings.voice.test_phrase');
   }
 

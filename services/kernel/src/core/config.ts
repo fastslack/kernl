@@ -4,7 +4,8 @@ import type { ChannelConfig } from "../channels/types.js";
 import type { VoiceSettings } from "../voice/types.js";
 import { voiceSettingsFromEnv } from "../voice/settings.js";
 
-export type KernelLanguage = "es" | "en";
+import { toKernelLanguage, type KernelLanguage } from "../sdk/lang.js";
+export type { KernelLanguage };
 
 export interface KernelConfig {
   sqlite: { path: string };
@@ -292,8 +293,7 @@ export function bridgeFlag(value: string | undefined, mcpTransport: string | und
 }
 
 function parseLanguage(value?: string): KernelLanguage {
-  if (value === "es") return "es";
-  return "en";
+  return toKernelLanguage(value, "en");
 }
 
 /**

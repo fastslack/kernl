@@ -1,22 +1,31 @@
 import { writable, derived } from "svelte/store";
 import en, { type I18nKey } from "./en.js";
 import es from "./es.js";
+import nl from "./nl.js";
 import llmEn, { type LlmConnectKey } from "./llm-connect.en.js";
 import llmEs from "./llm-connect.es.js";
+import llmNl from "./llm-connect.nl.js";
 import mailSyncEn, { type MailSyncKey } from "./mail-sync.en.js";
 import mailSyncEs from "./mail-sync.es.js";
+import mailSyncNl from "./mail-sync.nl.js";
 import storageEn, { type StorageKey } from "./storage.en.js";
 import storageEs from "./storage.es.js";
+import storageNl from "./storage.nl.js";
 import attachEn, { type AttachmentsKey } from "./attachments.en.js";
 import attachEs from "./attachments.es.js";
+import attachNl from "./attachments.nl.js";
 import graphEn, { type GraphKey } from "./graph.en.js";
 import graphEs from "./graph.es.js";
+import graphNl from "./graph.nl.js";
 import tmEn, { type TimeMachineKey } from "./time-machine.en.js";
 import tmEs from "./time-machine.es.js";
+import tmNl from "./time-machine.nl.js";
 import workingEn, { type WorkingHudKey } from "./working-hud.en.js";
 import workingEs from "./working-hud.es.js";
+import workingNl from "./working-hud.nl.js";
 import accessEn, { type AccessKey } from "./access.en.js";
 import accessEs from "./access.es.js";
+import accessNl from "./access.nl.js";
 
 export type Locale = "en" | "es" | "nl" | "de" | "fr" | "pt" | "ja" | "zh";
 
@@ -40,6 +49,7 @@ export type Translate = <K extends string>(key: KeyArg<K>, params?: Record<strin
 const translations: Record<string, Record<string, string>> = {
   en: { ...en, ...llmEn, ...mailSyncEn, ...storageEn, ...attachEn, ...graphEn, ...tmEn, ...workingEn, ...accessEn },
   es: { ...es, ...llmEs, ...mailSyncEs, ...storageEs, ...attachEs, ...graphEs, ...tmEs, ...workingEs, ...accessEs },
+  nl: { ...nl, ...llmNl, ...mailSyncNl, ...storageNl, ...attachNl, ...graphNl, ...tmNl, ...workingNl, ...accessNl },
 };
 
 /** Active locale. Defaults to "en" — same default as the backend

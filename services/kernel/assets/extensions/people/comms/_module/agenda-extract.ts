@@ -24,6 +24,8 @@ const DATETIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
 /** The language agenda titles are written in, whatever the mail's (app setting comms.agenda.language). */
 export const AGENDA_LANGUAGE_KEY = "comms.agenda.language";
 export const DEFAULT_AGENDA_LANGUAGE = "español (Spanish)";
+/** Unset on a Dutch kernel, titles go in Dutch; es and en keep the historical default above. */
+export const DEFAULT_AGENDA_LANGUAGE_NL = "Nederlands (Dutch)";
 
 export function agendaPromptRules(language: string = DEFAULT_AGENDA_LANGUAGE): string {
   return [

@@ -124,6 +124,7 @@ const NLLB_BY_ISO: Record<string, string> = {
   ru: "rus_Cyrl",
   ko: "kor_Hang",
   ar: "arb_Arab",
+  nl: "nld_Latn",
 };
 
 export function nllbCode(iso: string): string {
@@ -137,7 +138,7 @@ export function langName(iso: string): string {
   const m: Record<string, string> = {
     en: "English", es: "Español", pt: "Português", fr: "Français",
     de: "Deutsch", it: "Italiano", ja: "日本語", zh: "中文",
-    ru: "Русский", ko: "한국어", ar: "العربية",
+    ru: "Русский", ko: "한국어", ar: "العربية", nl: "Nederlands",
   };
   return m[iso.toLowerCase()] ?? iso.toUpperCase();
 }

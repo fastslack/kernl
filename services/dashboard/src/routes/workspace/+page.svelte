@@ -391,21 +391,22 @@
   });
   // The strip speaks the dashboard's language; the rest of the page is still English-only.
   $: es = $locale.startsWith('es');
+  $: nl = $locale.startsWith('nl');
 </script>
 
 <div class="workspace-page">
   <header class="ol-strip">
     <div class="ol-ttl">
-      <p class="ol-eyebrow">{es ? 'El taller de las oficinas' : "The offices' workshop"}</p>
-      <h1 class="ol-title">{es ? '¿En qué está trabajando cada oficina?' : 'What is each office working on?'}</h1>
+      <p class="ol-eyebrow">{nl ? 'De werkplaats van de kantoren' : es ? 'El taller de las oficinas' : "The offices' workshop"}</p>
+      <h1 class="ol-title">{nl ? 'Waar werkt elk kantoor aan?' : es ? '¿En qué está trabajando cada oficina?' : 'What is each office working on?'}</h1>
     </div>
     <div class="ol-kpis">
-      <div class="ol-kpi" style="--c: {PALETTE.cyan}"><b>{offices.length}</b><small>{es ? 'oficinas' : 'offices'}</small></div>
-      <div class="ol-kpi" style="--c: {PALETTE.violet}"><b>{allWs.length}</b><small>{es ? 'espacios de trabajo' : 'workspaces'}</small></div>
-      <div class="ol-kpi" style="--c: {PALETTE.emerald}"><b>{sharedN}</b><small>{es ? 'compartidos' : 'shared'}</small></div>
-      <div class="ol-kpi" style="--c: {PALETTE.gold}"><b>{filesN}</b><small>{es ? 'archivos' : 'files'} · {fmtBytes(bytesN)}</small></div>
+      <div class="ol-kpi" style="--c: {PALETTE.cyan}"><b>{offices.length}</b><small>{nl ? 'kantoren' : es ? 'oficinas' : 'offices'}</small></div>
+      <div class="ol-kpi" style="--c: {PALETTE.violet}"><b>{allWs.length}</b><small>{nl ? 'werkruimtes' : es ? 'espacios de trabajo' : 'workspaces'}</small></div>
+      <div class="ol-kpi" style="--c: {PALETTE.emerald}"><b>{sharedN}</b><small>{nl ? 'gedeeld' : es ? 'compartidos' : 'shared'}</small></div>
+      <div class="ol-kpi" style="--c: {PALETTE.gold}"><b>{filesN}</b><small>{nl ? 'bestanden' : es ? 'archivos' : 'files'} · {fmtBytes(bytesN)}</small></div>
     </div>
-    <button class="ol-btn" on:click={loadWorkspaces} title={es ? 'Actualizar' : 'Refresh'}><span aria-hidden="true">↻</span> {es ? 'Actualizar' : 'Refresh'}</button>
+    <button class="ol-btn" on:click={loadWorkspaces} title={nl ? 'Vernieuwen' : es ? 'Actualizar' : 'Refresh'}><span aria-hidden="true">↻</span> {nl ? 'Vernieuwen' : es ? 'Actualizar' : 'Refresh'}</button>
   </header>
 
   <div class="panes">

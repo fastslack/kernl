@@ -65,7 +65,7 @@
 		}
 	}
 
-	$: language = ($locale === 'es' ? 'es' : 'en') as 'es' | 'en';
+	$: language = ($locale === 'es' ? 'es' : $locale === 'nl' ? 'nl' : 'en') as 'es' | 'en' | 'nl';
 	$: hostAllowed = templates?.host_allowed ?? false;
 	$: allNames = [...existingNames, ...knownNames];
 	$: officeErrors = officeStepErrors(state, allNames);

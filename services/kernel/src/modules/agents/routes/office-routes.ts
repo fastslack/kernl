@@ -5,6 +5,7 @@
  */
 import { HttpError, type KernelHttpServer } from "../../../core/http-server.js";
 import type { KernelLanguage } from "../../../core/config.js";
+import { isKernelLanguage } from "../../../sdk/lang.js";
 import { log } from "../../../core/logger.js";
 import { buildOfficeTemplates, type ExtensionOfficeSource } from "../office-templates.js";
 import { hostIsolationAllowed } from "../repo-isolation.js";
@@ -17,7 +18,7 @@ export interface OfficeRoutesDeps {
 }
 
 function languageFrom(value: unknown, fallback: KernelLanguage): KernelLanguage {
-  return value === "es" || value === "en" ? value : fallback;
+  return isKernelLanguage(value) ? value : fallback;
 }
 
 export function registerOfficeRoutes(server: KernelHttpServer, deps: OfficeRoutesDeps): void {

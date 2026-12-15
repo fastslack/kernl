@@ -12,6 +12,9 @@ describe("textOf", () => {
   it("picks the locale and falls back", () => {
     expect(textOf({ es: "Hola", en: "Hi" }, "en")).toBe("Hi");
     expect(textOf({ es: "Hola" }, "en")).toBe("Hola");
+    expect(textOf({ es: "Hola", en: "Hi", nl: "Hoi" }, "nl")).toBe("Hoi");
+    expect(textOf({ es: "Hola", en: "Hi" }, "nl")).toBe("Hi");
+    expect(textOf({ es: "Hola" }, "nl")).toBe("Hola");
     expect(textOf("Fijo", "es")).toBe("Fijo");
   });
 });

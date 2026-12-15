@@ -20,6 +20,7 @@
   export let ctx: ExtPageContext;
 
   const es = (ctx.locale || 'es').startsWith('es');
+  const nl = (ctx.locale || 'es').startsWith('nl');
   const T = es
     ? {
         title: '¿Qué te espera hoy?', eyebrow: 'Social · correo, contactos e IRC',
@@ -36,6 +37,23 @@
         irc: 'IRC · últimos mensajes', openIrc: 'Abrir IRC', noIrc: 'No hay mensajes en los canales.',
         accounts: 'Cuentas', unavailable: 'No disponible', retry: 'Reintentar', actions: 'Acciones',
         accOk: (n: number, t: number) => `${n} de ${t} al día`, syncOk: 'sincronizada', syncGoogle: 'vía Google', syncErr: 'con error', syncNever: 'sin sincronizar',
+      }
+    : nl
+    ? {
+        title: 'Wat staat er op je te wachten?', eyebrow: 'Social · mail, contacten en IRC',
+        mailNeeds: 'e-mails vragen aandacht', critical: 'kritiek', high: 'hoog',
+        drafts: 'antwoorden klaar', draftsSub: 'concepten om na te kijken',
+        quiet: 'contacten om op te volgen', quietSub: 'al 30+ dagen stil',
+        ircToday: 'IRC-berichten vandaag', ircIdle: 'geen activiteit sinds', ircNever: 'nog geen berichten',
+        channels: 'kanalen', networks: 'netwerken',
+        toAnswer: 'Te beantwoorden', allMail: 'Mail openen', nothingToAnswer: 'Niets in behandeling: je mail is bij.',
+        open: 'Openen', archive: 'Archiveren', dismiss: 'Uit aandacht halen',
+        followUp: 'Contacten om op te volgen', allContacts: 'Alle contacten',
+        noFollowUp: 'Niemand om op te volgen. Mensen met wie je contact had verschijnen hier na 30 stille dagen.',
+        interactions: 'interacties',
+        irc: 'IRC · laatste berichten', openIrc: 'IRC openen', noIrc: 'Geen berichten in de kanalen.',
+        accounts: 'Accounts', unavailable: 'Niet beschikbaar', retry: 'Opnieuw proberen', actions: 'Acties',
+        accOk: (n: number, t: number) => `${n} van ${t} bij`, syncOk: 'gesynchroniseerd', syncGoogle: 'via Google', syncErr: 'met fout', syncNever: 'nooit gesynchroniseerd',
       }
     : {
         title: 'What is waiting for you?', eyebrow: 'Social · mail, contacts and IRC',

@@ -3,8 +3,8 @@
 
   export let variant: 'pill' | 'minimal' = 'pill';
 
-  // Pages can pass their own list; default = the two we curate copy for.
-  export let langs: Locale[] = ['es', 'en'];
+  // Pages can pass their own list; default = the ones we curate copy for.
+  export let langs: Locale[] = ['es', 'en', 'nl'];
 
   function pick(loc: Locale): void {
     if ($locale === loc) return;

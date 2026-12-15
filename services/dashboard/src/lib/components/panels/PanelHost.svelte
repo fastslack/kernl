@@ -104,7 +104,7 @@
       {/each}
       <button role="tab" class="ph-log" aria-selected={active === '__activity'} class:on={active === '__activity'} style="--hue:#94A3B8" on:click={() => select('__activity')}>
         <!-- The log of the panel's own actions; "Activity" is a name offices give their own views. -->
-        <i aria-hidden="true"></i>{$locale.startsWith('en') ? 'Action log' : 'Registro de acciones'}
+        <i aria-hidden="true"></i>{$locale.startsWith('nl') ? 'Actielog' : $locale.startsWith('en') ? 'Action log' : 'Registro de acciones'}
       </button>
     </div>
     {#if error}<p class="ph-err" role="alert">{error}</p>{/if}

@@ -1,0 +1,43 @@
+import type { MailSyncKey } from "./mail-sync.en.js";
+
+// Exactly the keys of mail-sync.en.ts: a missing or extra key is a compile error.
+const nl: Record<MailSyncKey, string> = {
+  "mailsync.waiting.title": "Deze mailbox wordt klaargezet",
+  "mailsync.waiting.body": "Kernl heeft {email} nog niet gedownload. De eerste controle start binnen {poll} minuten en haalt de {batch} recentste berichten op; daarna voegt elke controle de nieuw binnengekomen mail toe.",
+  "mailsync.connecting.title": "Verbinden met de mailserver…",
+  "mailsync.connecting.body": "Kernl logt in bij {email} om te zien wat er klaarstaat.",
+  "mailsync.downloading.title": "Je mail wordt gedownload",
+  "mailsync.downloading.body": "{done} van {total} berichten van {email}. Ze verschijnen in de lijst zodra ze binnenkomen — herladen is niet nodig.",
+  "mailsync.error.title": "Kon {email} niet bereiken",
+  "mailsync.error.server": "De server meldde: {error}",
+  "mailsync.error.auth_hint": "Het wachtwoord lijkt niet te kloppen. Pas het aan in E-mailaccounts en Kernl pikt het op bij de volgende controle.",
+  "mailsync.error.retry_hint": "Kernl probeert het elke {poll} minuten vanzelf opnieuw.",
+  "mailsync.error.last_ok": "Laatste geslaagde download: {ago}.",
+  "mailsync.error.accounts_link": "E-mailaccounts openen",
+  "mailsync.empty.title": "Helemaal bij",
+  "mailsync.empty.body": "Kernl heeft {email} {ago} gecontroleerd en de inbox op de server is leeg. Elke {poll} minuten wordt er opnieuw gekeken.",
+  "mailsync.gmail.title": "Wachten op Gmail",
+  "mailsync.gmail.body": "Dit account synchroniseert via Google, niet via de mailophaler. De berichten verschijnen na de volgende Gmail-synchronisatie.",
+  "mailsync.summary.title": "Sommige mailboxen worden nog geladen",
+  "mailsync.summary.pending": "Downloaden",
+  "mailsync.summary.failing": "Kan niet verbinden",
+  "mailsync.summary.ready": "{n} gereed",
+  "mailsync.summary.hint": "Kies een account om de details te zien.",
+  "mailbody.images_blocked": "{n} externe afbeelding(en) geblokkeerd. Als je ze laadt, weet de afzender dat je deze e-mail hebt geopend, wanneer en waarvandaan.",
+  "mailbody.show_images": "Afbeeldingen tonen",
+  "mailbody.view_text": "Platte tekst",
+  "mailbody.view_html": "Opgemaakt",
+  "mailbody.empty": "(leeg)",
+  "mailsync.check.button": "Controleren op nieuwe mail",
+  "mailsync.check.running": "Controleren…",
+  "mailsync.check.found": "{n} nieuw",
+  "mailsync.check.none": "Geen nieuwe mail",
+  "mailsync.check.done": "Gecontroleerd",
+  "mailsync.check.slow": "Controleert nog op de achtergrond",
+  "mailsync.check.failed": "De controle is mislukt",
+  "mailsync.check.office_off": "Het kantoor {office} is uitgeschakeld",
+  "mailsync.check.switch_on": "Inschakelen en controleren",
+  "mailsync.check.resume_failed": "Kon het kantoor niet inschakelen",
+};
+
+export default nl;

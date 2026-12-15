@@ -16,6 +16,8 @@
   export let onRename: (ev: any, title: string) => void = () => {};
   export let onDelete: (ev: any) => void = () => {};
   export let busy = false;
+  /** Active UI locale (`ctx.locale`). Only Dutch changes the date label; anything else keeps en-US. */
+  export let locale = '';
 
   const todayStr = new Date().toISOString().split('T')[0];
   // Only these chip types support inline management.
@@ -38,7 +40,8 @@
   function formatDateLabel(d: string): string {
     if (!d) return '';
     const dt = new Date(d + 'T12:00:00Z');
-    return dt.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+    const tag = (locale || '').toLowerCase().startsWith('nl') ? 'nl-NL' : 'en-US';
+    return dt.toLocaleDateString(tag, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
   }
 
   function handleKeydown(e: KeyboardEvent) {

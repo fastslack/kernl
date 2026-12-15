@@ -6,6 +6,7 @@
   import SpamFilterPanel from '$lib/components/mail/SpamFilterPanel.svelte';
   import { goto } from '$app/navigation';
   import { fmtRelTime } from '$lib/display-format.js';
+  import { locale } from '$lib/i18n/index.js';
   import {
     buildAccountView, filterGroups,
     type SyncEntry, type AccountFilter, type AccountRow,
@@ -148,7 +149,7 @@
     menuId = null;
     fn();
   }
-  const num = (n: number) => n.toLocaleString('es-AR');
+  const num = (n: number) => n.toLocaleString($locale === 'nl' ? 'nl-NL' : 'es-AR');
   const TYPE_LABEL: Record<string, string> = { personal: 'Personal', work: 'Work', transactional: 'Transactional', marketing: 'Marketing' };
   function rowTest(r: AccountRow<EmailAccount>) { return testResults[r.id]; }
 

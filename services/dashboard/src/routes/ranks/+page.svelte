@@ -49,8 +49,22 @@
       delTitle: 'Delete "{n}"?', delWith: '{c} agent(s) will be left without a rank. This cannot be undone.', delPlain: 'This cannot be undone.', delOk: 'Delete rank',
       noRanks: 'No ranks yet. Create the first one with "New rank".', err: 'Error',
     },
+    nl: {
+      eyebrow: 'De hiërarchie in één oogopslag', question: 'Wie rapporteert aan wie?',
+      title: 'Rangen', sub: '{r} rangen · {a} agents met rang · {u} zonder rang', create: 'Nieuwe rang',
+      kRanks: 'rangen', kAssigned: 'met rang', kNone: 'zonder rang', kTop: 'hoogste niveau', ofAll: 'van het totaal',
+      ladder: 'Bevelsstructuur', ladderHint: 'Van boven naar beneden: wie rapporteert aan wie. Kies een rang om de agents te zien.',
+      agents: 'agents', agent: 'agent', none: 'Geen rang', noneHint: 'Agents zonder plek op de ladder: geef ze er een.',
+      search: 'Zoek agent…', all: 'Alle', empty: 'Geen agent heeft deze rang.', emptySearch: 'Geen agent komt overeen.',
+      edit: 'Bewerken', del: 'Verwijderen', view: 'Agents bekijken', move: 'Verplaatsen naar', noRank: '— geen rang —',
+      mTitleNew: 'Nieuwe rang', mTitleEdit: 'Rang bewerken', name: 'Naam', namePh: 'Bijv.: Kolonel', level: 'Niveau', levelHint: '1 = laagste',
+      insignia: 'Insigne', insigniaHint: 'symbolen, bijv. ★★★', color: 'Kleur', desc: 'Beschrijving', descPh: 'Wat deze rang doet (optioneel)',
+      preview: 'Voorbeeld', save: 'Opslaan', saving: 'Opslaan…', cancel: 'Annuleren',
+      delTitle: '"{n}" verwijderen?', delWith: '{c} agent(s) blijven zonder rang achter. Dit kan niet ongedaan worden gemaakt.', delPlain: 'Dit kan niet ongedaan worden gemaakt.', delOk: 'Rang verwijderen',
+      noRanks: 'Nog geen rangen. Maak de eerste aan met "Nieuwe rang".', err: 'Fout',
+    },
   };
-  $: tx = $locale === 'es' ? L.es : L.en;
+  $: tx = $locale === 'es' ? L.es : $locale === 'nl' ? L.nl : L.en;
   const fill = (s: string, p: Record<string, unknown>) => s.replace(/\{(\w+)\}/g, (_, k) => String(p[k] ?? ''));
 
   let ranks: Rank[] = [];

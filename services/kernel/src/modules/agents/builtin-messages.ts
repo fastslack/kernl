@@ -12,10 +12,11 @@
  */
 
 import type { KernelLanguage } from "../../core/config.js";
+import { bcp47For, byLang } from "../../sdk/lang.js";
 
 /** BCP-47 tag used for `toLocaleTimeString` / `toLocaleDateString`. */
 export function localeFor(language: KernelLanguage): string {
-  return language === "es" ? "es-AR" : "en-US";
+  return bcp47For(language);
 }
 
 interface BuiltinMessages {
@@ -117,7 +118,40 @@ const ES: BuiltinMessages = {
   },
 };
 
+const NL: BuiltinMessages = {
+  morning: {
+    greeting: "Goedemorgen!\n",
+    tasksToday: (n) => `${n} ${n === 1 ? "taak" : "taken"} voor vandaag`,
+    tasksOverdue: (n) => `${n} ${n === 1 ? "taak" : "taken"} te laat`,
+    upcomingReminders: "\nKomende herinneringen:",
+    nothingPending: "Geen openstaande taken of herinneringen. Fijne dag!",
+  },
+  evening: {
+    heading: "Dagoverzicht\n",
+    completed: (n) => `Taken afgerond: ${n}`,
+    remaining: (n) => `Openstaande taken: ${n}`,
+    tomorrow: (n) => `Voor morgen: ${n}`,
+    remindersFired: (n) => `Herinneringen afgegaan: ${n}`,
+    wellDone: "\nGoed gewerkt vandaag!",
+  },
+  weekly: {
+    heading: "Weekoverzicht\n",
+    tasksCreated: (n) => `Taken aangemaakt: ${n}`,
+    tasksCompleted: (n) => `Taken afgerond: ${n}`,
+    remindersFired: (n) => `Herinneringen afgegaan: ${n}`,
+    contactsAdded: (n) => `Contacten toegevoegd: ${n}`,
+    spending: (amount, currency) => `Uitgaven: ${amount} ${currency}`,
+    completionRate: (pct) => `\nAfrondingspercentage: ${pct}%`,
+  },
+  monitor: {
+    offlineBody: "De agent heeft de afgelopen 10 minuten niet gereageerd.",
+    allOnline: "Alle externe agents zijn online.",
+    someOffline: (n) => `${n} agent(s) offline gegaan.`,
+    skipped: "Controle van agents overgeslagen (tabel niet beschikbaar).",
+  },
+};
+
 /** Message catalogue for a language. Unknown values fall back to English. */
 export function messagesFor(language: KernelLanguage | undefined): BuiltinMessages {
-  return language === "es" ? ES : EN;
+  return byLang(language, { es: ES, en: EN, nl: NL });
 }

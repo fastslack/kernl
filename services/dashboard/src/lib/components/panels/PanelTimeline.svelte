@@ -26,6 +26,7 @@
   let limit = PAGE;
 
   $: en = $locale.startsWith('en');
+  $: nl = $locale.startsWith('nl');
   $: all = view
     ? flowItems(rows, view)
     : flowItems(items.map((it, i) => ({ key: String(i), at: it.at, text: it.text })), { time: 'at', text: '{{text}}' });
@@ -35,8 +36,8 @@
   $: if (query || kinds) limit = PAGE;
   $: now = new Date();
   $: days = page.map((it, i) => {
-    const d = dayOf(it.at, now, en);
-    return i === 0 || dayOf(page[i - 1].at, now, en) !== d ? d : '';
+    const d = dayOf(it.at, now, en, nl);
+    return i === 0 || dayOf(page[i - 1].at, now, en, nl) !== d ? d : '';
   });
 
   const fmt = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? iso : d.toLocaleString(); };
@@ -80,16 +81,16 @@
   <div class="ptl-bar">
     <label class="ptl-search">
       <Icon name="search" size={13} />
-      <input type="search" bind:value={query} placeholder={en ? 'Search' : 'Buscar'} aria-label={en ? 'Search' : 'Buscar'} />
+      <input type="search" bind:value={query} placeholder={nl ? 'Zoeken' : en ? 'Search' : 'Buscar'} aria-label={nl ? 'Zoeken' : en ? 'Search' : 'Buscar'} />
     </label>
     {#if counts.length > 1}
-      <div class="ptl-kinds" role="group" aria-label={en ? 'Filter by kind' : 'Filtrar por tipo'}>
+      <div class="ptl-kinds" role="group" aria-label={nl ? 'Filteren op type' : en ? 'Filter by kind' : 'Filtrar por tipo'}>
         {#each counts as c (c.kind)}
           <button class:on={kinds.has(c.kind)} style="--hue:{tone(c.kind)}" aria-pressed={kinds.has(c.kind)} on:click={() => toggleKind(c.kind)}>
             <i aria-hidden="true"></i>{c.kind}<b>{c.n}</b>
           </button>
         {/each}
-        {#if kinds.size}<button class="ptl-clear" on:click={() => (kinds = new Set())}>{en ? 'All' : 'Todos'}</button>{/if}
+        {#if kinds.size}<button class="ptl-clear" on:click={() => (kinds = new Set())}>{nl ? 'Alle' : en ? 'All' : 'Todos'}</button>{/if}
       </div>
     {/if}
     <span class="ptl-count">{shown.length}{shown.length !== all.length ? ` / ${all.length}` : ''}</span>
@@ -124,11 +125,11 @@
                   {:else}{d.text}{/if}
                 </dd>
               {/each}
-              <dt>{en ? 'When' : 'Cuándo'}</dt><dd>{fmt(it.at)}</dd>
+              <dt>{nl ? 'Wanneer' : en ? 'When' : 'Cuándo'}</dt><dd>{fmt(it.at)}</dd>
             </dl>
             {#if it.open || links(it).length}
               <div class="ptl-acts">
-                {#if it.open}<button class="ptl-btn primary" on:click={() => dispatch('open', it.open)}><Icon name="eye" size={13} />{en ? `Open ${it.open}` : `Ver ${it.open}`}</button>{/if}
+                {#if it.open}<button class="ptl-btn primary" on:click={() => dispatch('open', it.open)}><Icon name="eye" size={13} />{nl ? `${it.open} openen` : en ? `Open ${it.open}` : `Ver ${it.open}`}</button>{/if}
                 {#each links(it) as l (l.href)}<a class="ptl-btn" href={l.href} target="_blank" rel="noopener noreferrer"><Icon name="globe" size={13} />{l.label}</a>{/each}
               </div>
             {/if}
@@ -137,10 +138,10 @@
       </div>
     </li>
   {:else}
-    <li class="ptl-empty"><Icon name="activity" size={22} /><span>{all.length ? (en ? 'Nothing matches.' : 'Nada coincide.') : (en ? 'Nothing has happened yet.' : 'Todavía no pasó nada.')}</span></li>
+    <li class="ptl-empty"><Icon name="activity" size={22} /><span>{all.length ? (nl ? 'Geen resultaten.' : en ? 'Nothing matches.' : 'Nada coincide.') : (nl ? 'Er is nog niets gebeurd.' : en ? 'Nothing has happened yet.' : 'Todavía no pasó nada.')}</span></li>
   {/each}
   {#if shown.length > page.length}
-    <li class="ptl-moreitems"><button on:click={() => (limit += PAGE)}>{en ? `Show ${Math.min(PAGE, shown.length - page.length)} more` : `Ver ${Math.min(PAGE, shown.length - page.length)} más`}</button></li>
+    <li class="ptl-moreitems"><button on:click={() => (limit += PAGE)}>{nl ? `Nog ${Math.min(PAGE, shown.length - page.length)} tonen` : en ? `Show ${Math.min(PAGE, shown.length - page.length)} more` : `Ver ${Math.min(PAGE, shown.length - page.length)} más`}</button></li>
   {/if}
 </ol>
 

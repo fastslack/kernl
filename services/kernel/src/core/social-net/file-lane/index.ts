@@ -10,6 +10,7 @@ import type { SqliteDb } from "../../db/sqlite.js";
 import type { FriendsStore } from "../../peering/friends-store.js";
 import type { PeerClient } from "../../peering/client.js";
 import { log } from "../../logger.js";
+import { byLang, type KernelLanguage } from "../../../sdk/lang.js";
 import { TransferStore, type Transfer } from "./store.js";
 import { TransferReceiver } from "./receiver.js";
 import { TransferWorker } from "./worker.js";
@@ -25,7 +26,7 @@ export function startFileLane(opts: {
   dataDir: string;
   peering: { friends: FriendsStore; client: PeerClient };
   notifier?: Notify;
-  lang: "es" | "en";
+  lang: KernelLanguage;
   allowedRoots: string[];
 }): { owner: TransferOwner; worker: TransferWorker } {
   const store = new TransferStore(opts.sqlite);
@@ -49,13 +50,13 @@ export function startFileLane(opts: {
   return { owner, worker };
 }
 
-function notification(t: Transfer, store: TransferStore, friends: FriendsStore, lang: "es" | "en") {
-  const who = friends.get(t.peer_npub)?.petname || (lang === "es" ? "Un amigo" : "A friend");
+function notification(t: Transfer, store: TransferStore, friends: FriendsStore, lang: KernelLanguage) {
+  const who = friends.get(t.peer_npub)?.petname || byLang(lang, { es: "Un amigo", en: "A friend", nl: "Een vriend" });
   const files = store.files(t.id).length;
   const title = files === 0
-    ? (lang === "es" ? `${who} te mandó un mensaje` : `${who} sent you a message`)
+    ? byLang(lang, { es: `${who} te mandó un mensaje`, en: `${who} sent you a message`, nl: `${who} heeft je een bericht gestuurd` })
     : t.state === "pending"
-      ? (lang === "es" ? `${who} quiere mandarte ${files} archivo(s)` : `${who} wants to send you ${files} file(s)`)
-      : (lang === "es" ? `${who} te está mandando ${files} archivo(s)` : `${who} is sending you ${files} file(s)`);
+      ? byLang(lang, { es: `${who} quiere mandarte ${files} archivo(s)`, en: `${who} wants to send you ${files} file(s)`, nl: `${who} wil je ${files} bestand(en) sturen` })
+      : byLang(lang, { es: `${who} te está mandando ${files} archivo(s)`, en: `${who} is sending you ${files} file(s)`, nl: `${who} stuurt je ${files} bestand(en)` });
   return { title, body: t.text ? t.text.slice(0, 200) : undefined, source: "share", priority: "normal" as const };
 }

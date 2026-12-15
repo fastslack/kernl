@@ -25,6 +25,7 @@
  */
 import type { EventBus } from "../../core/event-bus.js";
 import type { KernelLanguage } from "../../core/config.js";
+import { byLang } from "../../sdk/lang.js";
 import { log } from "../../core/logger.js";
 import { restrictCallerTools } from "../../core/caller-tool-gate.js";
 import type { AgentService, AgentQuestion } from "./service.js";
@@ -123,9 +124,11 @@ export function investigatorDefinition(
 ) {
   return {
     name: "Kernl Investigator",
-    description: language === "es"
-      ? "Investiga las preguntas escaladas antes de opinar: lee el issue, el MR, el código y git. Solo lectura. Lo lanza «¿Qué contestaría la IA?» en la tarjeta de la pregunta."
-      : "Investigates escalated questions before giving an opinion: reads the issue, the MR, the code and git. Read-only. Started by \"What would the AI answer?\" on the question card.",
+    description: byLang(language, {
+      es: "Investiga las preguntas escaladas antes de opinar: lee el issue, el MR, el código y git. Solo lectura. Lo lanza «¿Qué contestaría la IA?» en la tarjeta de la pregunta.",
+      en: "Investigates escalated questions before giving an opinion: reads the issue, the MR, the code and git. Read-only. Started by \"What would the AI answer?\" on the question card.",
+      nl: "Onderzoekt geëscaleerde vragen voordat hij een mening geeft: leest het issue, de MR, de code en git. Alleen-lezen. Gestart via \"Wat zou de AI antwoorden?\" op de vraagkaart.",
+    }),
     system_prompt: INVESTIGATOR_PROMPT[language],
     allowed_tools: [...INVESTIGATOR_TOOLS],
     denied_tools: [...INVESTIGATOR_DENIED],

@@ -51,8 +51,21 @@
       attention: 'Need a look', attentionNone: 'No agent in trouble: all running fine.', autoPaused: 'auto-paused', inARow: '{n} failures in a row', rate: '{p}% success over {n} runs',
       ago: { s: 'just now', m: '{n} min ago', h: '{n} h ago', d: '{n} d ago' }, for: '{t} ago',
     },
+    nl: {
+      eyebrow: 'De AI van deze Kernl, live', kFailed: 'mislukt',
+      title: 'AI', working: '{n} agents nu aan het werk', calm: 'Alles rustig: er is nu geen agent aan het werk',
+      success: 'geslaagd', recentRuns: 'van de laatste {n} runs', failures: '{n} mislukt', today: 'vandaag', tokens: 'tokens', cost: 'vandaag uitgegeven',
+      open3d: '3D openen', chief: 'Chief', chiefT: 'Vragen die op jou wachten', newAgent: 'Nieuwe agent', offices: 'Kantoren', evolutions: 'Evoluties', skillsBtn: 'Skills',
+      kAgents: 'actieve agents', kOffices: 'kantoren aan', kSched: 'geplande taken', kCost: 'uitgaven 7 dagen', kSkills: 'skills', kAuto: 'automatiseringen', of: 'van',
+      live: 'Live', liveNone: 'Er is nu niemand aan het werk. Kantoren starten vanzelf volgens hun planning.',
+      last: 'Laatste runs', ok: 'klaar', failed: 'mislukt', running: 'aan het werk', cancelled: 'geannuleerd',
+      officesT: 'Kantoren op activiteit', agentsN: '{n} agents', paused: 'uit', idle: 'inactief', nowN: '{n} nu',
+      models: 'Modellen · laatste 7 dagen', calls: 'aanroepen', perDay: 'Uitgaven per dag', noUsage: 'Geen modelgebruik in deze dagen.',
+      attention: 'Vragen aandacht', attentionNone: 'Geen agent met problemen: alles draait goed.', autoPaused: 'automatisch gepauzeerd', inARow: '{n} fouten op rij', rate: '{p}% geslaagd over {n} runs',
+      ago: { s: 'zojuist', m: '{n} min geleden', h: '{n} u geleden', d: '{n} d geleden' }, for: '{t} geleden',
+    },
   };
-  $: tx = $locale === 'es' ? L.es : L.en;
+  $: tx = $locale === 'es' ? L.es : $locale === 'nl' ? L.nl : L.en;
   const fill = (s: string, p: Record<string, unknown>) => s.replace(/\{(\w+)\}/g, (_, k) => String(p[k] ?? ''));
 
   let agents: Agent[] = [];

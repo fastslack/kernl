@@ -1,7 +1,9 @@
 import type { KernelConfig, KernelLanguage } from "../../core/config.js";
+import { isKernelLanguage } from "../../sdk/lang.js";
 import type { Agent } from "./types.js";
 
-const VALID_LANGUAGES: ReadonlySet<KernelLanguage> = new Set(["es", "en"]);
+/** Tried in this order when the requested language has no text. */
+const FALLBACK_ORDER: readonly KernelLanguage[] = ["en", "es"];
 
 /**
  * An agent's effective language: `language_override` beats `config.language`.
@@ -14,8 +16,8 @@ export function resolveAgentLanguage(
   config?: Pick<KernelConfig, "language"> | null,
 ): KernelLanguage {
   const override = (agent.language_override ?? "").trim().toLowerCase();
-  if (override && VALID_LANGUAGES.has(override as KernelLanguage)) {
-    return override as KernelLanguage;
+  if (isKernelLanguage(override)) {
+    return override;
   }
   return config?.language ?? "es";
 }
@@ -23,7 +25,7 @@ export function resolveAgentLanguage(
 /**
  * Resolve an agent's i18n field.
  * - If the `*_i18n` column holds valid JSON for the requested language, return it.
- * - Otherwise try the fallback language ("en" when "es" was asked for and is missing, or vice versa).
+ * - Otherwise try the fallback languages: English first, then Spanish.
  * - Last resort: return the original column (the un-suffixed field).
  */
 export function resolveI18nField(
@@ -37,9 +39,11 @@ export function resolveI18nField(
       if (map && typeof map === "object") {
         const primary = map[language];
         if (primary && primary.trim().length > 0) return primary;
-        const other: KernelLanguage = language === "es" ? "en" : "es";
-        const fb = map[other];
-        if (fb && fb.trim().length > 0) return fb;
+        for (const other of FALLBACK_ORDER) {
+          if (other === language) continue;
+          const fb = map[other];
+          if (fb && fb.trim().length > 0) return fb;
+        }
       }
     } catch {
       // Invalid JSON — ignore it and use the fallback.

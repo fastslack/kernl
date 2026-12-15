@@ -755,6 +755,8 @@ const es: Record<I18nKey, string> = {
   "setup.lang_es_desc": "Idioma por defecto. Toda la UI traducida y los agentes responden en español.",
   "setup.lang_en": "English",
   "setup.lang_en_desc": "Interfaz completa en inglés. Los agentes responden en inglés. Es el default.",
+  "setup.lang_nl": "Nederlands",
+  "setup.lang_nl_desc": "Interfaz completa en neerlandés. Los agentes responden en neerlandés.",
   "setup.llm_load_error": "No se pudo cargar la lista de proveedores — ¿está corriendo el kernel?",
   "office.env.title": "Entorno de la oficina",
   "office.env.what": "Un contenedor que comparten los agentes de esta oficina para correr comandos y levantar un stack de desarrollo. No corre nada hasta que lo arranques.",

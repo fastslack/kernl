@@ -547,6 +547,7 @@
   date={selectedDay}
   events={selectedEvents}
   {busy}
+  locale={ctx.locale}
   onClose={() => modalOpen = false}
   onCreate={createOnDay}
   onComplete={completeChip}

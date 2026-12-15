@@ -387,9 +387,11 @@ export class MeetingExecutor {
                 `Meeting ${meetingId}: ${attendee.name} could not take their turn — ${why}`,
               );
               attTurn = {
-                content: attendeeLang === "es"
-                  ? "(sin respuesta — este asistente no pudo intervenir en esta ronda)"
-                  : "(no reply — this attendee could not take their turn this round)",
+                content: byLang(attendeeLang, {
+                  es: "(sin respuesta — este asistente no pudo intervenir en esta ronda)",
+                  en: "(no reply — this attendee could not take their turn this round)",
+                  nl: "(geen antwoord — deze deelnemer kon deze ronde niet aan de beurt komen)",
+                }),
                 tokens: 0,
               };
             }
@@ -727,12 +729,13 @@ export class MeetingExecutor {
   }
 
   private extractBullets(text: string, kind: "decision" | "action"): string[] {
-    // Match both English (decisions / action items) and Spanish (decisiones /
-    // acciones / elementos de acción) section headers — the moderator writes
-    // the summary in its configured language, so we must parse either.
+    // Match English (decisions / action items), Spanish (decisiones /
+    // acciones / elementos de acción) and Dutch (beslissingen / besluiten /
+    // actiepunten / acties) section headers — the moderator writes the summary
+    // in its configured language, so we must parse any of them.
     const sectionRegex = kind === "decision"
-      ? /\*?\*?(?:decisions?|decisiones?)\*?\*?[:\s]*\n([\s\S]*?)(?=\n\*?\*?\w|\n---|\n##|$)/i
-      : /\*?\*?(?:action\s*items?|acciones?|elementos\s*de\s*acci[oó]n)\*?\*?[:\s]*\n([\s\S]*?)(?=\n\*?\*?\w|\n---|\n##|$)/i;
+      ? /\*?\*?(?:decisions?|decisiones?|beslissing(?:en)?|besluit(?:en)?)\*?\*?[:\s]*\n([\s\S]*?)(?=\n\*?\*?\w|\n---|\n##|$)/i
+      : /\*?\*?(?:action\s*items?|acciones?|elementos\s*de\s*acci[oó]n|actiepunt(?:en)?|acties?)\*?\*?[:\s]*\n([\s\S]*?)(?=\n\*?\*?\w|\n---|\n##|$)/i;
 
     const match = text.match(sectionRegex);
     if (!match) return [];

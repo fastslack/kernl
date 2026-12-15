@@ -73,11 +73,11 @@ export interface OfficePatch {
 	repo_isolation?: Isolation;
 }
 
-export function fetchOfficeTemplates(language: 'es' | 'en'): Promise<OfficeTemplatesResponse> {
+export function fetchOfficeTemplates(language: 'es' | 'en' | 'nl'): Promise<OfficeTemplatesResponse> {
 	return apiFetch(`/api/offices/templates?language=${language}`) as Promise<OfficeTemplatesResponse>;
 }
 
-export async function draftOffice(description: string, language: 'es' | 'en'): Promise<DraftResult> {
+export async function draftOffice(description: string, language: 'es' | 'en' | 'nl'): Promise<DraftResult> {
 	try {
 		const res = (await post('/api/offices/draft', { description, language })) as { definition: OfficeDefinition };
 		return { ok: true, definition: res.definition };

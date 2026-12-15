@@ -103,7 +103,8 @@
     if (typeof txt === 'string') return txt;
     if (typeof txt === 'object') {
       const o = txt as Record<string, string>;
-      return o[loc] ?? o.es ?? o.en ?? Object.values(o)[0] ?? '';
+      // Dutch falls back to English; every other locale keeps the Spanish-first order.
+      return o[loc] ?? (loc === 'nl' ? o.en : undefined) ?? o.es ?? o.en ?? Object.values(o)[0] ?? '';
     }
     return String(txt);
   }
@@ -364,7 +365,7 @@
       const updated: string[] = res.updated ?? [];
       if (updated.includes('KERNEL_DEFAULT_LANGUAGE')) {
         const v = entries['KERNEL_DEFAULT_LANGUAGE'];
-        if (v === 'es' || v === 'en') await setUserLocale(v as Locale);
+        if (v === 'es' || v === 'en' || v === 'nl') await setUserLocale(v as Locale);
       }
       await refreshCatalog(dirty.map((d) => d.key));
       // The shell reads some settings too (e.g. whether Tools shows in the sidebar).
@@ -997,7 +998,7 @@
                   </div>
                   <SelectField
                     bind:value={values[it.key]}
-                    options={[{ value: 'es', label: 'Español' }, { value: 'en', label: 'English' }]}
+                    options={[{ value: 'es', label: 'Español' }, { value: 'en', label: 'English' }, { value: 'nl', label: 'Nederlands' }]}
                     disabled={it.readonly}
                   />
                 </div>

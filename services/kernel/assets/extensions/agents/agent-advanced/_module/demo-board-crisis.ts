@@ -37,7 +37,7 @@
  * Nothing here is scheduled. The demo only ever runs when somebody asks for it.
  */
 
-import { log, sleep, type EventBus } from "@kernl/extension-sdk";
+import { log, sleep, type EventBus, type KernelLanguage } from "@kernl/extension-sdk";
 import type { AgentService } from "../../../../../src/modules/agents/service.js";
 import type { Agent, AgentFlow } from "../../../../../src/modules/agents/types.js";
 import type { BuiltinHandler } from "../../../../../src/modules/agents/builtin-handlers.js";
@@ -67,10 +67,10 @@ const BOARD_TRAVEL_MS = 13_000;
 /** Shorter: the emergency crowd runs (1.6x) and is picked from nearby offices. */
 const CRISIS_TRAVEL_MS = 7_000;
 
-type Lang = "es" | "en";
+type Lang = KernelLanguage;
 
 /**
- * The demo's own script, in both languages.
+ * The demo's own script, in every language the kernel writes in.
  *
  * This used to be hardcoded Spanish, which produced the exact mess it was
  * meant to avoid: the moderator mirrored the Spanish topic it was handed while
@@ -163,6 +163,42 @@ const SCRIPT: Record<Lang, {
       "bringing it back blind is the most expensive risk.",
     question: (o) => `What do we do about ${o}?`,
     options: ["Restore now", "Investigate before bringing it up", "Leave it down until tomorrow"],
+  },
+  nl: {
+    boardTopic:
+      "Prioriteiten tussen de kantoren doornemen: het ene ding dat elk kantoor " +
+      "deze week opgelost moet hebben, en welk daarvan als eerste gaat.",
+    boardContext: [
+      "Dit is de reguliere bestuursvergadering. Elke deelnemer spreekt namens zijn kantoor.",
+      "Wees concreet en kort (2 tot 4 zinnen): waar je kantoor mee bezig is, wat",
+      "het tegenhoudt, en wat je van een ander kantoor nodig hebt. Verzin geen cijfers.",
+      "De voorzitter sluit af door ÉÉN prioriteit te kiezen en te zeggen waarom.",
+    ].join(" "),
+    crisisContext: [
+      "Dit is een spoedvergadering: een kantoor is zijn infrastructuur kwijt en",
+      "het werk ligt stil. Antwoord in 1 tot 3 zinnen. Ieder zegt wat hij NU kan",
+      "doen en welk risico hij ziet. Ben je het met iemand oneens, zeg dat dan",
+      "uitdrukkelijk. De voorzitter sluit af met een aanbeveling voor de operator.",
+    ].join(" "),
+    crisisTopic: (o) =>
+      `${o} is zijn infrastructuur kwijt en het werk ligt stil. Herstellen we ` +
+      `die nu, of zoeken we eerst de oorzaak voordat we alles weer opstarten?`,
+    escalationSubject: (o) => `${o} zonder infrastructuur`,
+    escalationBody: (o) =>
+      `${o} is zijn omgeving kwijt en het werk ligt stil. Ik roep een ` +
+      `spoedvergadering bijeen en kom bij je terug met een aanbeveling.`,
+    postmortemTopic: (o) => `Postmortem — ${o}`,
+    restoreNow: (o) =>
+      `Ik stel voor dat we ${o} nu meteen herstellen en de oorzaak daarna ` +
+      `uitzoeken, met de dienst in de lucht.`,
+    counterEvidence:
+      "Daar ben ik het niet mee eens. Als we het opstarten zonder te weten " +
+      "waarom het uitviel, valt het opnieuw uit en zijn we het bewijs kwijt.",
+    counterCorruption:
+      "Ook niet. Eerst bevestigen we dat er tijdens de storing niets is " +
+      "beschadigd; blind weer opstarten is het duurste risico.",
+    question: (o) => `Wat doen we met ${o}?`,
+    options: ["Nu herstellen", "Eerst onderzoeken, dan opstarten", "Uit laten tot morgen"],
   },
 };
 

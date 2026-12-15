@@ -24,6 +24,7 @@
   };
   const dispatch = createEventDispatcher<{ open: string }>();
   $: en = $locale.startsWith('en');
+  $: nl = $locale.startsWith('nl');
   $: columns = groupBy(rows, view.columns ?? 'state', view.order ?? []);
   $: pipe = pipelineOf(columns, totalOf);
   // Rework a stage receives: cards that came back to it from a later one (rows that carry their `path`).
@@ -65,7 +66,7 @@
     if (/^(prio|priority|prioridad)$/i.test(key) && /^\d+$/.test(s)) return { text: `P${s}`, late: false, prio: true };
     if (/^\d{4}-\d{2}-\d{2}T/.test(s)) {
       const d = new Date(s);
-      if (!Number.isNaN(d.getTime())) return { text: d.toLocaleDateString(en ? 'en' : 'es', { day: '2-digit', month: '2-digit' }), late: d.getTime() < Date.now(), prio: false };
+      if (!Number.isNaN(d.getTime())) return { text: d.toLocaleDateString(nl ? 'nl' : en ? 'en' : 'es', { day: '2-digit', month: '2-digit' }), late: d.getTime() < Date.now(), prio: false };
     }
     if (/^\d+$/.test(s)) return { text: `${s} ${humanize(key).toLowerCase()}`, late: false, prio: false };
     return { text: s, late: false, prio: false };
@@ -84,26 +85,26 @@
 
 <div class="pb">
   <div class="pb-bar">
-    <span class="pb-sum"><b>{pipe.summary.open}</b> {en ? 'open' : 'en curso'}</span>
-    <span class="pb-sum pb-sum--live" class:off={!pipe.summary.live}><i aria-hidden="true"></i><b>{pipe.summary.live}</b> {en ? 'being worked now' : 'trabajando ahora'}</span>
-    {#if pipe.summary.checks}<span class="pb-sum pb-sum--chk"><i aria-hidden="true"></i><b>{pipe.summary.checks}</b> {en ? 'in checks' : 'en chequeos'}</span>{/if}
-    <span class="pb-sum pb-sum--stuck" class:off={!pipe.summary.stuck}><i aria-hidden="true"></i><b>{pipe.summary.stuck}</b> {en ? 'waiting on someone' : 'detenidos'}</span>
-    {#if pipe.done.length}<span class="pb-sum pb-sum--done"><b>{pipe.summary.done}</b> {en ? 'finished' : 'terminados'}</span>{/if}
+    <span class="pb-sum"><b>{pipe.summary.open}</b> {nl ? 'open' : en ? 'open' : 'en curso'}</span>
+    <span class="pb-sum pb-sum--live" class:off={!pipe.summary.live}><i aria-hidden="true"></i><b>{pipe.summary.live}</b> {nl ? 'nu in behandeling' : en ? 'being worked now' : 'trabajando ahora'}</span>
+    {#if pipe.summary.checks}<span class="pb-sum pb-sum--chk"><i aria-hidden="true"></i><b>{pipe.summary.checks}</b> {nl ? 'in checks' : en ? 'in checks' : 'en chequeos'}</span>{/if}
+    <span class="pb-sum pb-sum--stuck" class:off={!pipe.summary.stuck}><i aria-hidden="true"></i><b>{pipe.summary.stuck}</b> {nl ? 'wachten op iemand' : en ? 'waiting on someone' : 'detenidos'}</span>
+    {#if pipe.done.length}<span class="pb-sum pb-sum--done"><b>{pipe.summary.done}</b> {nl ? 'afgerond' : en ? 'finished' : 'terminados'}</span>{/if}
     <span class="pb-gap"></span>
-    <div class="pb-mode" role="tablist" aria-label={en ? 'Board view' : 'Vista del tablero'}>
-      <button role="tab" aria-selected={mode === 'board'} class:on={mode === 'board'} on:click={() => setMode('board')}>{en ? 'Board' : 'Tablero'}</button>
-      <button role="tab" aria-selected={mode === 'track'} class:on={mode === 'track'} on:click={() => setMode('track')}>{en ? '3D track' : 'Pista 3D'}</button>
+    <div class="pb-mode" role="tablist" aria-label={nl ? 'Bordweergave' : en ? 'Board view' : 'Vista del tablero'}>
+      <button role="tab" aria-selected={mode === 'board'} class:on={mode === 'board'} on:click={() => setMode('board')}>{nl ? 'Bord' : en ? 'Board' : 'Tablero'}</button>
+      <button role="tab" aria-selected={mode === 'track'} class:on={mode === 'track'} on:click={() => setMode('track')}>{nl ? '3D-baan' : en ? '3D track' : 'Pista 3D'}</button>
     </div>
   </div>
 
   {#if mode === 'track' && Track}
-    <svelte:component this={Track} {pipe} {en} toneOf={laneTone} titleOf={cardOf} on:open={openKey} />
+    <svelte:component this={Track} {pipe} {en} {nl} toneOf={laneTone} titleOf={cardOf} on:open={openKey} />
   {:else}
     <div class="pb-lanes" style="grid-template-columns:{track}">
       {#each items as it (it.kind === 'sep' ? `sep:${it.id}` : it.lane.column)}
         {#if it.kind === 'sep'}
           <div class="pb-sep" class:pb-sep--done={it.id === 'done'} aria-hidden="true">
-            <span>{it.id === 'stuck' ? (en ? 'Waiting' : 'Detenidos') : (en ? 'Finished' : 'Terminados')}</span>
+            <span>{it.id === 'stuck' ? (nl ? 'Wachtend' : en ? 'Waiting' : 'Detenidos') : (nl ? 'Afgerond' : en ? 'Finished' : 'Terminados')}</span>
           </div>
         {:else if it.lane.total === 0}
           <div class="pb-mark" class:pb-mark--stuck={it.lane.phase === 'stuck'} style="--tone:{laneTone(it.lane)}" title="{label(it.lane.column)}: 0">
@@ -121,9 +122,9 @@
             <header>
               <span class="pb-dot" class:pb-dot--live={lane.live > 0} aria-hidden="true"></span>
               <span class="pb-name" title={label(lane.column)}>{label(lane.column)}</span>
-              {#if rework.get(lane.column)}<span class="pb-rework" title={en ? `${rework.get(lane.column)} came back here from a later stage` : `${rework.get(lane.column)} volvieron acá desde una etapa posterior`}>↩{rework.get(lane.column)}</span>{/if}
-              {#if lane.phase === 'done'}<button class="pb-fold" on:click={() => (doneOpen = false)} title={en ? 'Fold' : 'Plegar'} aria-label={en ? 'Fold' : 'Plegar'}>‹</button>{/if}
-              <span class="pb-count" class:pb-count--live={lane.live > 0} title={lane.live ? `${lane.live} ${en ? 'being worked now' : 'trabajando ahora'}` : ''}>{lane.total}</span>
+              {#if rework.get(lane.column)}<span class="pb-rework" title={nl ? `${rework.get(lane.column)} kwamen hier terug vanuit een latere fase` : en ? `${rework.get(lane.column)} came back here from a later stage` : `${rework.get(lane.column)} volvieron acá desde una etapa posterior`}>↩{rework.get(lane.column)}</span>{/if}
+              {#if lane.phase === 'done'}<button class="pb-fold" on:click={() => (doneOpen = false)} title={nl ? 'Inklappen' : en ? 'Fold' : 'Plegar'} aria-label={nl ? 'Inklappen' : en ? 'Fold' : 'Plegar'}>‹</button>{/if}
+              <span class="pb-count" class:pb-count--live={lane.live > 0} title={lane.live ? `${lane.live} ${nl ? 'nu in behandeling' : en ? 'being worked now' : 'trabajando ahora'}` : ''}>{lane.total}</span>
             </header>
             <div class="pb-list">
               {#each lane.rows as r, i (String(r.key ?? i))}
@@ -141,16 +142,16 @@
                   </div>
                   <div class="pb-t" class:pb-t--one={dense}>{c.text}</div>
                   {#if c.agent}
-                    <div class="pb-who pb-who--live" title={en ? 'Working on it now' : 'Lo está trabajando ahora'}><i aria-hidden="true"></i>{c.agent}</div>
+                    <div class="pb-who pb-who--live" title={nl ? 'Werkt er nu aan' : en ? 'Working on it now' : 'Lo está trabajando ahora'}><i aria-hidden="true"></i>{c.agent}</div>
                   {:else if c.checks}
-                    <div class="pb-who pb-who--chk" title={en ? 'Checks running on the host' : 'Chequeos corriendo en el host'}><i aria-hidden="true"></i>{c.checks}</div>
+                    <div class="pb-who pb-who--chk" title={nl ? 'Checks draaien op de host' : en ? 'Checks running on the host' : 'Chequeos corriendo en el host'}><i aria-hidden="true"></i>{c.checks}</div>
                   {:else if c.sub && !dense}
                     <div class="pb-s">{c.sub}</div>
                   {/if}
                 </div>
               {/each}
               {#if lane.total > lane.rows.length}
-                <div class="pb-more">+{lane.total - lane.rows.length} {en ? 'more' : 'más'}</div>
+                <div class="pb-more">+{lane.total - lane.rows.length} {nl ? 'meer' : en ? 'more' : 'más'}</div>
               {/if}
             </div>
           </section>

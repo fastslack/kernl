@@ -15,6 +15,7 @@
  */
 
 import {
+  byLang,
   log,
   sanitizePromptText,
   stripReasoning,
@@ -66,6 +67,25 @@ Reglas:
 - NO incluyas ejemplos inline de tool calls ni JSON schemas — eso lo provee el framework.
 - Escribí hypothesis, changes_summary y new_system_prompt en ESPAÑOL.`;
 
+const PROPOSAL_SYSTEM_PROMPT_NL = `Je bent een prompt engineer voor agents. Je herschrijft de system_prompt van een autonome agent op basis van concrete fouten.
+
+Geef UITSLUITEND STRIKTE JSON terug (geen markdown-fences, geen inleiding):
+
+{
+  "hypothesis": "<1-2 zinnen die de grondoorzaak benoemen die je in de fouten ziet>",
+  "new_system_prompt": "<volledige vervangende system_prompt, klaar om letterlijk te gebruiken>",
+  "changes_summary": "<1-2 zinnen over wat je hebt gewijzigd en waarom>"
+}
+
+Regels:
+- Behoud de identiteit en de rol van de agent. Je repareert instructies, je vindt de agent niet opnieuw uit.
+- Wees minimaal en chirurgisch. Kleine, gerichte aanpassingen zijn beter dan volledig herschrijven.
+- Als de fouten erop wijzen dat de agent een beperking mist, voeg dan een concrete regel toe ("Als X gebeurt, doe dan Y").
+- Als de fouten erop wijzen dat een overladen prompt de agent in de war brengt, snoei dan overbodige regels weg in plaats van er meer toe te voegen.
+- De new_system_prompt MOET de volledige prompttekst zijn, geen diff of delta.
+- Neem GEEN voorbeelden van tool calls of JSON-schema's inline op — die levert het framework.
+- Schrijf hypothesis, changes_summary en new_system_prompt in het NEDERLANDS.`;
+
 const JUDGE_SYSTEM_PROMPT_EN = `You are comparing two candidate system prompts for the same autonomous agent against the same failing execution.
 
 Output STRICT JSON only:
@@ -106,11 +126,39 @@ Rúbrica de puntaje:
 Sé estricto. Si el candidato solo difiere cosméticamente, declará empate. Tweaks de redacción no se llevan puntaje más alto salvo que plausiblemente eviten la falla observada.
 Escribí reasoning en ESPAÑOL.`;
 
+const JUDGE_SYSTEM_PROMPT_NL = `Je vergelijkt twee kandidaat-systeemprompts voor dezelfde autonome agent aan de hand van dezelfde mislukte uitvoering.
+
+Geef UITSLUITEND STRIKTE JSON terug:
+
+{
+  "baseline_score": <0-10>,
+  "candidate_score": <0-10>,
+  "reasoning": "<1-3 zinnen>",
+  "winner": "baseline" | "candidate" | "tie"
+}
+
+Scorerubriek:
+- 10 = zou de taak in één keer netjes hebben opgelost
+- 7  = zou de taak na zelfcorrectie hebben opgelost
+- 4  = zou tegen hetzelfde soort fout zijn aangelopen
+- 0  = duidelijk slechter dan wat er werkelijk gebeurde
+
+Wees streng. Als de kandidaat alleen cosmetisch verschilt, verklaar het dan gelijkspel. Kleine aanpassingen in de formulering leveren geen hogere score op, tenzij ze de waargenomen fout aannemelijk voorkomen.
+Schrijf reasoning in het NEDERLANDS.`;
+
 function pickProposalSystemPrompt(lang: KernelLanguage): string {
-  return lang === "en" ? PROPOSAL_SYSTEM_PROMPT_EN : PROPOSAL_SYSTEM_PROMPT_ES;
+  return byLang(lang, {
+    es: PROPOSAL_SYSTEM_PROMPT_ES,
+    en: PROPOSAL_SYSTEM_PROMPT_EN,
+    nl: PROPOSAL_SYSTEM_PROMPT_NL,
+  });
 }
 function pickJudgeSystemPrompt(lang: KernelLanguage): string {
-  return lang === "en" ? JUDGE_SYSTEM_PROMPT_EN : JUDGE_SYSTEM_PROMPT_ES;
+  return byLang(lang, {
+    es: JUDGE_SYSTEM_PROMPT_ES,
+    en: JUDGE_SYSTEM_PROMPT_EN,
+    nl: JUDGE_SYSTEM_PROMPT_NL,
+  });
 }
 
 export interface ReflectConfig {
@@ -323,16 +371,34 @@ export class ReflectionOptimizer {
   ): Promise<{ hypothesis: string; new_system_prompt: string; changes_summary: string } | null> {
     const lang = this.configRef?.language ?? "es";
     const isEs = lang === "es";
+    const isNl = lang === "nl";
 
     const failureSummaries = triggerRuns.slice(0, 5).map((r, i) => {
       const fb = feedbackMap.get(r.id);
+      const lesson = fb?.lesson ? ` — ${fb.lesson}` : "";
       return [
-        isEs ? `### Falla #${i + 1}` : `### Failure #${i + 1}`,
-        isEs ? `Objetivo: ${r.goal.slice(0, 400)}` : `Goal: ${r.goal.slice(0, 400)}`,
+        byLang(lang, { es: `### Falla #${i + 1}`, en: `### Failure #${i + 1}`, nl: `### Fout #${i + 1}` }),
+        byLang(lang, {
+          es: `Objetivo: ${r.goal.slice(0, 400)}`,
+          en: `Goal: ${r.goal.slice(0, 400)}`,
+          nl: `Doel: ${r.goal.slice(0, 400)}`,
+        }),
         `Status: ${r.status}`,
         r.error ? `Error: ${r.error.slice(0, 400)}` : "",
-        r.result ? (isEs ? `Resultado: ${r.result.slice(0, 600)}` : `Result: ${r.result.slice(0, 600)}`) : "",
-        fb ? (isEs ? `Feedback: ${fb.outcome}${fb.lesson ? ` — ${fb.lesson}` : ""}` : `Feedback outcome: ${fb.outcome}${fb.lesson ? ` — ${fb.lesson}` : ""}`) : "",
+        r.result
+          ? byLang(lang, {
+              es: `Resultado: ${r.result.slice(0, 600)}`,
+              en: `Result: ${r.result.slice(0, 600)}`,
+              nl: `Resultaat: ${r.result.slice(0, 600)}`,
+            })
+          : "",
+        fb
+          ? byLang(lang, {
+              es: `Feedback: ${fb.outcome}${lesson}`,
+              en: `Feedback outcome: ${fb.outcome}${lesson}`,
+              nl: `Uitkomst van de feedback: ${fb.outcome}${lesson}`,
+            })
+          : "",
       ].filter(Boolean).join("\n");
     }).join("\n\n");
 
@@ -349,6 +415,20 @@ export class ReflectionOptimizer {
           failureSummaries || "(ninguna)",
           "",
           `Reescribí el system_prompt para atacar el patrón que ves en estas fallas. Devolvé JSON únicamente.`,
+        ].join("\n")
+      : isNl
+      ? [
+          `## Agent`,
+          `Naam: ${agent.name}`,
+          `Beschrijving: ${agent.description || "(geen)"}`,
+          "",
+          `## Huidige system_prompt`,
+          agent.system_prompt || "(leeg)",
+          "",
+          `## Recente fouten`,
+          failureSummaries || "(geen)",
+          "",
+          `Herschrijf de system_prompt zodat die het patroon in deze fouten aanpakt. Geef alleen JSON terug.`,
         ].join("\n")
       : [
           `## Agent`,
@@ -403,6 +483,7 @@ export class ReflectionOptimizer {
 
     const lang = this.configRef?.language ?? "es";
     const isEs = lang === "es";
+    const isNl = lang === "nl";
 
     const userText = isEs
       ? [
@@ -422,6 +503,25 @@ export class ReflectionOptimizer {
           candidatePrompt.slice(0, 2500),
           "",
           `Decidí qué prompt habría llevado a un mejor resultado en esta falla. Devolvé JSON únicamente.`,
+        ].join("\n")
+      : isNl
+      ? [
+          `## Agent: ${agent.name}`,
+          `## Mislukt doel`,
+          sample.goal.slice(0, 600),
+          "",
+          `## Wat er werkelijk gebeurde`,
+          `Status: ${sample.status}`,
+          sample.error ? `Error: ${sample.error.slice(0, 400)}` : "",
+          `Resultaat: ${(sample.result || "(leeg)").slice(0, 800)}`,
+          "",
+          `## Baseline-system_prompt`,
+          baselinePrompt.slice(0, 2500),
+          "",
+          `## Kandidaat-system_prompt`,
+          candidatePrompt.slice(0, 2500),
+          "",
+          `Beoordeel welke prompt bij deze fout waarschijnlijk tot een beter resultaat had geleid. Geef alleen JSON terug.`,
         ].join("\n")
       : [
           `## Agent: ${agent.name}`,

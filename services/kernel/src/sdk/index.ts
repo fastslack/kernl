@@ -25,6 +25,7 @@ export { log } from "./log.js";
 export * from "./facades.js";
 export * from "./access.js";
 export * from "./types.js";
+export { KERNEL_LANGUAGES, isKernelLanguage, toKernelLanguage, bcp47For, languageName, byLang } from "./lang.js";
 
 export * from "./helpers.js";
 export * from "./graph-batch.js";

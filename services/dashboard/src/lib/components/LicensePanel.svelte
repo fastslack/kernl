@@ -46,7 +46,7 @@
     return it ? `${it.icon ? `${it.icon} ` : ''}${it.name}` : f.replace(/^pro:/, '');
   };
   const fmtDate = (epoch: number | null) =>
-    epoch ? new Date(epoch * 1000).toLocaleDateString($locale === 'es' ? 'es-AR' : 'en-US', { day: 'numeric', month: 'long', year: 'numeric' }) : '—';
+    epoch ? new Date(epoch * 1000).toLocaleDateString($locale === 'es' ? 'es-AR' : $locale === 'nl' ? 'nl-NL' : 'en-US', { day: 'numeric', month: 'long', year: 'numeric' }) : '—';
   $: days = status?.expires_at ? Math.floor((status.expires_at - Date.now() / 1000) / 86400) : null;
 
   async function loadStatus() {

@@ -6,6 +6,7 @@ import type { ToolDefinition } from "../../core/types.js";
 import type { ChatService } from "../chat/service.js";
 import type { InlineButton } from "../../core/extension-seams.js";
 import type { KernelLanguage } from "../../core/config.js";
+import { byLang } from "../../sdk/lang.js";
 import { newId, isoNow } from "../../core/helpers.js";
 import { today, daysFromNow, localDayRange, toInstant, kernelTimezone } from "../../sdk/clock.js";
 import { formatDateForLang } from "../../core/i18n/prompts.js";
@@ -156,9 +157,11 @@ export async function quickAddReminder(deps: CommandDeps, text: string): Promise
     hour: "2-digit",
     minute: "2-digit",
   });
-  const out = lang === "es"
-    ? `🔔 Recordatorio creado: *${parsed.title}*\n\nDispara: ${formatted}`
-    : `🔔 Reminder set: *${parsed.title}*\n\nTrigger: ${formatted}`;
+  const out = byLang(lang, {
+    es: `🔔 Recordatorio creado: *${parsed.title}*\n\nDispara: ${formatted}`,
+    en: `🔔 Reminder set: *${parsed.title}*\n\nTrigger: ${formatted}`,
+    nl: `🔔 Herinnering ingesteld: *${parsed.title}*\n\nGaat af: ${formatted}`,
+  });
 
   return { text: out };
 }
@@ -413,8 +416,8 @@ export async function getExternalAgents(deps: CommandDeps): Promise<Orchestrator
     ).get() as { c: number };
 
     const lang = depsLang(deps);
-    const neverLabel = lang === "es" ? "nunca" : "never";
-    const lastSeenLabel = lang === "es" ? "Visto" : "Last seen";
+    const neverLabel = byLang(lang, { es: "nunca", en: "never", nl: "nooit" });
+    const lastSeenLabel = byLang(lang, { es: "Visto", en: "Last seen", nl: "Laatst gezien" });
     const lines = agents.map((a) => {
       const statusIcon = a.status === "online" ? "🟢" : a.status === "offline" ? "🔴" : a.status === "error" ? "⚠️" : "⚪";
       const lastSeen = a.last_seen_at

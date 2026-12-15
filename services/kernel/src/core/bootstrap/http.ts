@@ -22,6 +22,7 @@ import { existsSync, mkdirSync, mkdtempSync } from "node:fs";
 import { join } from "node:path";
 import { log } from "../logger.js";
 import type { KernelConfig } from "../config.js";
+import { isKernelLanguage } from "../../sdk/lang.js";
 import type { SqliteDb } from "../db/sqlite.js";
 import type { Neo4jClient } from "../db/neo4j.js";
 import type { EventBus } from "../event-bus.js";
@@ -244,7 +245,7 @@ export async function initHttpAndMcp(args: {
       // fleet quietly answered in English on an instance set to Spanish.
       const restoredLanguage = process.env.KERNEL_DEFAULT_LANGUAGE;
       if (
-        (restoredLanguage === "es" || restoredLanguage === "en") &&
+        isKernelLanguage(restoredLanguage) &&
         config.language !== restoredLanguage
       ) {
         config.language = restoredLanguage;

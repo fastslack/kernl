@@ -15,8 +15,11 @@ describe("builtinTemplates", () => {
     const es = builtinTemplates("es").find((t) => t.id === "builtin:builder")!;
     const en = builtinTemplates("en").find((t) => t.id === "builtin:builder")!;
     expect(es.name).toBe("Constructora");
+    const nl = builtinTemplates("nl").find((t) => t.id === "builtin:builder")!;
     expect(en.name).toBe("Builder");
+    expect(nl.name).toBe("Bouwteam");
     expect(es.definition!.agents[0].prompt).toBe(en.definition!.agents[0].prompt);
+    expect(nl.definition!.agents[0].prompt).toBe(en.definition!.agents[0].prompt);
   });
 
   it("marks exactly one manager in each non-blank template", () => {

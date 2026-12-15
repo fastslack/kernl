@@ -32,6 +32,9 @@
   $: waterIntake = l?.waterIntake;
   $: moods = (l?.moodLog ?? []) as any[];
 
+  // Weekday names follow Dutch when the shell is in Dutch; every other locale keeps en-US.
+  const dayLocale = (ctx.locale || '').toLowerCase().startsWith('nl') ? 'nl-NL' : 'en-US';
+
   function timeStr(iso: string) {
     if (!iso) return '?';
     try { return new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }); }
@@ -120,7 +123,7 @@
       <Panel title="7-Day Forecast" dotColor="var(--gold)">
         {#each weather.daily as d}
           <div style="display:flex;align-items:center;gap:8px;font-size:13px;padding:3px 0">
-            <span style="width:36px;color:var(--text-2);font-weight:500">{new Date(d.date + 'T12:00:00').toLocaleDateString('en-US', {weekday:'short'})}</span>
+            <span style="width:36px;color:var(--text-2);font-weight:500">{new Date(d.date + 'T12:00:00').toLocaleDateString(dayLocale, {weekday:'short'})}</span>
             <span style="width:24px;text-align:center">{weatherEmoji(d.weatherCode)}</span>
             <span style="width:70px;font-family:var(--font-mono);font-size:12px">{Math.round(d.tempMin)}°/{Math.round(d.tempMax)}°</span>
             <span style="width:36px;text-align:right;font-size:11px;color:{d.precipitationProbabilityMax > 40 ? 'var(--blue)' : 'var(--text-3)'}">{d.precipitationProbabilityMax}%</span>

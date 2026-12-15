@@ -47,7 +47,7 @@
 
   $: isLocal = provider.group === 'local';
   $: isCli = provider.kind === 'claude-code';
-  $: steps = $locale === 'es' ? provider.steps.es : provider.steps.en;
+  $: steps = $locale === 'es' ? provider.steps.es : $locale === 'nl' ? provider.steps.nl ?? provider.steps.en : provider.steps.en;
   $: keyWarn = apiKey.trim().length >= 6 && keyLooksWrong(provider, apiKey);
   $: options = modelOptions(provider, liveModels);
   /** Claude Code's model can only be chosen once its session works: saving probes it first. */

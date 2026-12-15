@@ -32,6 +32,8 @@ describe("panel flow", () => {
     const now = new Date(2026, 0, 2, 12);
     expect(dayOf(new Date(2026, 0, 2, 1).toISOString(), now, false)).toBe("Hoy");
     expect(dayOf(new Date(2026, 0, 1, 23).toISOString(), now, true)).toBe("Yesterday");
+    expect(dayOf(new Date(2026, 0, 2, 1).toISOString(), now, false, true)).toBe("Vandaag");
+    expect(dayOf(new Date(2026, 0, 1, 23).toISOString(), now, false, true)).toBe("Gisteren");
     expect(dayOf("nope", now, false)).toBe("");
   });
 });

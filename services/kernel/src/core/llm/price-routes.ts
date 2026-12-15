@@ -20,12 +20,13 @@ import { storeLiteLlmToolSupport } from "./model-caps.js";
 import { verifyAll, type VerifyReport } from "./tool-verifier.js";
 import { getChatProviders } from "./readiness.js";
 import { createChainLlmClient } from "./client.js";
+import { isKernelLanguage, type KernelLanguage } from "../../sdk/lang.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_TRANSLATE_CHARS = 8000;
 /** How many priced links the cheapest client carries (primary + fallbacks). */
 const CHEAPEST_LINKS = 4;
-const LANGS: Record<string, string> = { es: "Spanish (Rioplatense, neutral register)", en: "English" };
+const LANGS: Record<KernelLanguage, string> = { es: "Spanish (Rioplatense, neutral register)", en: "English", nl: "Dutch" };
 
 export function registerPriceRoutes(
   server: KernelHttpServer,
@@ -115,7 +116,7 @@ export function registerPriceRoutes(
     const text = typeof body?.text === "string" ? body.text.trim() : "";
     if (!text) throw new HttpError(400, "text required");
     if (text.length > MAX_TRANSLATE_CHARS) throw new HttpError(413, `text longer than ${MAX_TRANSLATE_CHARS} characters`);
-    const to = typeof body?.to === "string" && body.to in LANGS ? body.to : "es";
+    const to = isKernelLanguage(body?.to) ? body.to : "es";
 
     const key = createHash("sha256").update(`${to}\n${text}`).digest("hex");
     const hit = deps.db.prepare("SELECT text, provider, model FROM llm_translations WHERE key = ?").get(key) as

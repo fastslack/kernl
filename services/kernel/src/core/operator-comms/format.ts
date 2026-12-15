@@ -48,7 +48,28 @@ const STRINGS = {
     badChoice: "That option is not valid for this question.",
     invalidButton: "Invalid button.",
   },
-};
+  nl: {
+    someone: "Een agent",
+    asks: "Heeft je nodig",
+    remind: "Herinnering",
+    owedTag: (opt: string) => `Jij bent aan zet (je koos: ${opt})`,
+    take: "Ik pak het op",
+    done: "Klaar",
+    dismiss: "Negeren",
+    dismissed: "GENEGEERD",
+    resolved: (what: string) => `✓ Opgelost: ${what}`,
+    yourTurn: (opt: string) => `Jij bent aan zet — je koos: ${opt}`,
+    codeReply: (code: number) => `Antwoord met "Q${code} <nummer>"`,
+    orLink: (link: string) => `of open ${link}`,
+    orDashboard: "of in het dashboard: Kantoor → Vragen.",
+    link: (link: string) => `Open ${link}`,
+    dashboard: "Antwoord in het dashboard: Kantoor → Vragen.",
+    notOpen: "Deze vraag staat niet meer open.",
+    superseded: (detail: string) => `Deze vraag is achterhaald (${detail}): het antwoord is niet toegepast.`,
+    badChoice: "Die optie is niet geldig voor deze vraag.",
+    invalidButton: "Ongeldige knop.",
+  },
+} satisfies Record<KernelLanguage, unknown>;
 
 export type OperatorStrings = (typeof STRINGS)["es"];
 

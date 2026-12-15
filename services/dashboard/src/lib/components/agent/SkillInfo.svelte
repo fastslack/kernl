@@ -46,7 +46,7 @@
 
 <script lang="ts">
   import { tick } from 'svelte';
-  import { t } from '$lib/i18n/index.js';
+  import { t, locale } from '$lib/i18n/index.js';
   import { refreshPrices } from '$lib/model-prices.js';
 
   export let slug: string;
@@ -98,7 +98,7 @@
       const r = await fetch('/api/llm/translate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: source, to: 'es' }),
+        body: JSON.stringify({ text: source, to: $locale === 'nl' ? 'nl' : 'es' }),
       });
       const b = await r.json().catch(() => ({}));
       if (!r.ok) {
@@ -201,7 +201,7 @@
     {#if loading}
       <p class="si-muted">{$t('agent.skills.info_loading')}</p>
     {:else if data?.description}
-      <p class="si-desc" lang={showTranslated && translated ? 'es' : undefined}>
+      <p class="si-desc" lang={showTranslated && translated ? ($locale === 'nl' ? 'nl' : 'es') : undefined}>
         {showTranslated && translated ? translated.text : data.description}
       </p>
       <div class="si-tr">

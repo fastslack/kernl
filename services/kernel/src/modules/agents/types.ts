@@ -87,12 +87,12 @@ export interface Agent {
   // Flagged for human review (consolidation, deprecation, etc.). Renders an
   // orange REVISION pill in the dashboard, orthogonal to the active flag.
   under_revision?: number;  // 0/1, default 0
-  // i18n: JSON { "es": "...", "en": "..." }. Empty = use the original field as fallback.
+  // i18n: JSON { "es": "...", "en": "...", "nl": "..." }. Empty = use the original field as fallback.
   system_prompt_i18n?: string;
   goal_template_i18n?: string;
   description_i18n?: string;
   // Per-agent language override. "" = inherit from KernelConfig.language.
-  // Valid values: "es" | "en" (anything else is silently ignored).
+  // Valid values: "es" | "en" | "nl" (anything else is silently ignored).
   language_override?: string;
   /**
    * Procedural skills attached to this agent — JSON array of slugs from

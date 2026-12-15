@@ -87,6 +87,18 @@ export function officeHomeGuidance(
       `Use your native file tools (Read/Write/Edit) on these paths.`
     );
   }
+  if (lang === "nl") {
+    return (
+      `## Thuisbasis van het kantoor\n` +
+      `Je werkt in de repo van het kantoor **${flow.name}** op \`${homePath}\`. ` +
+      `Dit is de gedeelde thuisbasis van alle agents in dit kantoor.\n` +
+      `- Lees \`CHARTER.md\` voor de missie van het kantoor.\n` +
+      `- Leg blijvende kennis vast in \`MEMORY.md\`.\n` +
+      `- Leg belangrijke beslissingen vast als markdownbestanden onder \`decisions/\`.\n` +
+      `- Bewaar werkdocumenten onder \`docs/\`.\n` +
+      `Gebruik je eigen bestandstools (Read/Write/Edit) op deze paden.`
+    );
+  }
   return (
     `## Office repo\n` +
     `You are working inside the **${flow.name}** office repo at \`${homePath}\`. ` +

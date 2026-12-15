@@ -14,6 +14,7 @@ import { parseLetterSchemas } from "./letter-schemas.js";
 import { createQuestionInvestigator, type QuestionInvestigator } from "./question-investigator.js";
 import type { EventBus } from "../../core/event-bus.js";
 import type { KernelLanguage } from "../../core/config.js";
+import { isKernelLanguage } from "../../sdk/lang.js";
 import { log } from "../../core/logger.js";
 import { getAttachmentService } from "../attachments/index.js";
 import { bindAttachmentIdsArg } from "../attachments/bind-arg.js";
@@ -166,7 +167,7 @@ export function registerAgentRoutes(
 
       // Per-request language override (operator setting on the form) — falls
       // back to the kernel-wide default the route was registered with.
-      const reqLang: KernelLanguage = body.language === "es" || body.language === "en" ? body.language : designerLang;
+      const reqLang: KernelLanguage = isKernelLanguage(body.language) ? body.language : designerLang;
 
       const flowHint = body.flow_name
         ? promptAgentDesignerFlowHint(reqLang, body.flow_name)

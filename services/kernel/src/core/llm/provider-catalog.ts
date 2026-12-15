@@ -14,7 +14,7 @@
 export type ProviderGroup = "free" | "local" | "paid" | "subscription";
 export type ProviderKind = "openai-compatible" | "anthropic" | "claude-code" | "lmstudio";
 
-export interface Localized { es: string; en: string }
+export interface Localized { es: string; en: string; nl: string }
 
 export interface ModelQuirks {
   /** Merged into the chat/completions request body. */
@@ -49,7 +49,7 @@ export interface ProviderCatalogEntry {
   blurb: Localized;
   tag: Localized;
   pricing: Localized;
-  steps: { es: string[]; en: string[] };
+  steps: { es: string[]; en: string[]; nl: string[] };
   models: { recommended?: string; fast?: string; candidates?: string[] };
   quirks?: Record<string, ModelQuirks>;
   /** How many tools a request may carry before quality or the API gives out. */
@@ -74,15 +74,18 @@ export const PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     blurb: {
       es: "Modelos abiertos grandes, gratis y sin tarjeta. Ideal para arrancar.",
       en: "Large open models, free and without a card. The easiest way to start.",
+      nl: "Grote open modellen, gratis en zonder creditcard. De makkelijkste manier om te beginnen.",
     },
-    tag: { es: "recomendado · sin tarjeta", en: "recommended · no card" },
+    tag: { es: "recomendado · sin tarjeta", en: "recommended · no card", nl: "aanbevolen · geen creditcard" },
     pricing: {
       es: "Gratis para prototipos. NVIDIA no publica los límites de uso.",
       en: "Free for prototyping. NVIDIA does not publish the usage limits.",
+      nl: "Gratis voor prototypes. NVIDIA publiceert de gebruikslimieten niet.",
     },
     steps: {
       es: ["Creá tu cuenta gratis en build.nvidia.com", "Abrí cualquier modelo y tocá “Get API Key”", "Copiá la key (empieza con nvapi-) y pegala acá"],
       en: ["Create your free account at build.nvidia.com", "Open any model and click “Get API Key”", "Copy the key (it starts with nvapi-) and paste it here"],
+      nl: ["Maak je gratis account aan op build.nvidia.com", "Open een willekeurig model en klik op “Get API Key”", "Kopieer de key (begint met nvapi-) en plak hem hier"],
     },
     models: {
       // nemotron-3-super stopped being served (404 for every account since 30/10) though the catalogue lists it.
@@ -110,15 +113,18 @@ export const PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     blurb: {
       es: "Modelos rápidos de Google con un plan gratis sin tarjeta.",
       en: "Fast Google models with a free plan and no card.",
+      nl: "Snelle modellen van Google met een gratis abonnement, zonder creditcard.",
     },
-    tag: { es: "gratis · usa tus datos", en: "free · uses your data" },
+    tag: { es: "gratis · usa tus datos", en: "free · uses your data", nl: "gratis · gebruikt je data" },
     pricing: {
       es: "Gratis con límites diarios. En el plan gratis Google usa el contenido para mejorar sus productos.",
       en: "Free with daily limits. On the free plan Google uses the content to improve its products.",
+      nl: "Gratis met daglimieten. In het gratis abonnement gebruikt Google de inhoud om zijn producten te verbeteren.",
     },
     steps: {
       es: ["Entrá a Google AI Studio con tu cuenta de Google", "Tocá “Create API key”", "Copiá la key y pegala acá"],
       en: ["Open Google AI Studio with your Google account", "Click “Create API key”", "Copy the key and paste it here"],
+      nl: ["Open Google AI Studio met je Google-account", "Klik op “Create API key”", "Kopieer de key en plak hem hier"],
     },
     models: { recommended: "gemini-3.8-flash", fast: "gemini-3.5-flash-lite" },
     toolCap: 64,
@@ -133,15 +139,18 @@ export const PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     blurb: {
       es: "Respuestas ultrarrápidas con un plan gratis sin tarjeta.",
       en: "Very fast answers with a free plan and no card.",
+      nl: "Zeer snelle antwoorden met een gratis abonnement, zonder creditcard.",
     },
-    tag: { es: "gratis · límites chicos", en: "free · small limits" },
+    tag: { es: "gratis · límites chicos", en: "free · small limits", nl: "gratis · lage limieten" },
     pricing: {
       es: "Gratis con 8.000 tokens por minuto: puede quedarse corto para agentes con muchas herramientas.",
       en: "Free with 8,000 tokens per minute: agents with many tools can exceed it.",
+      nl: "Gratis met 8.000 tokens per minuut: agents met veel tools kunnen daaroverheen gaan.",
     },
     steps: {
       es: ["Creá tu cuenta en console.groq.com", "Abrí API Keys y tocá “Create API Key”", "Copiá la key (empieza con gsk_) y pegala acá"],
       en: ["Create your account at console.groq.com", "Open API Keys and click “Create API Key”", "Copy the key (it starts with gsk_) and paste it here"],
+      nl: ["Maak je account aan op console.groq.com", "Open API Keys en klik op “Create API Key”", "Kopieer de key (begint met gsk_) en plak hem hier"],
     },
     models: { recommended: "openai/gpt-oss-120b", fast: "openai/gpt-oss-20b" },
     toolCap: 64,
@@ -156,15 +165,18 @@ export const PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     blurb: {
       es: "Una sola key para cientos de modelos, algunos gratis.",
       en: "One key for hundreds of models, some of them free.",
+      nl: "Eén key voor honderden modellen, waarvan sommige gratis.",
     },
-    tag: { es: "gratis · 50 pedidos/día", en: "free · 50 requests/day" },
+    tag: { es: "gratis · 50 pedidos/día", en: "free · 50 requests/day", nl: "gratis · 50 verzoeken/dag" },
     pricing: {
       es: "Los modelos “free” son gratis: 20 por minuto y 50 por día (1.000 por día si compraste USD 10 alguna vez).",
       en: "“free” models cost nothing: 20 per minute and 50 per day (1,000 per day once you bought USD 10).",
+      nl: "“free”-modellen kosten niets: 20 per minuut en 50 per dag (1.000 per dag zodra je ooit USD 10 hebt gekocht).",
     },
     steps: {
       es: ["Creá tu cuenta en openrouter.ai", "Abrí Settings → Keys y tocá “Create Key”", "Copiá la key (empieza con sk-or-) y pegala acá"],
       en: ["Create your account at openrouter.ai", "Open Settings → Keys and click “Create Key”", "Copy the key (it starts with sk-or-) and paste it here"],
+      nl: ["Maak je account aan op openrouter.ai", "Open Settings → Keys en klik op “Create Key”", "Kopieer de key (begint met sk-or-) en plak hem hier"],
     },
     models: { recommended: "nvidia/nemotron-3-super-120b-a12b:free" },
     toolCap: 64,
@@ -179,15 +191,18 @@ export const PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     blurb: {
       es: "Inferencia muy rápida de modelos abiertos, con un plan de prueba gratis.",
       en: "Very fast inference of open models, with a free trial plan.",
+      nl: "Zeer snelle inferentie van open modellen, met een gratis proefabonnement.",
     },
-    tag: { es: "gratis · límites chicos", en: "free · small limits" },
+    tag: { es: "gratis · límites chicos", en: "free · small limits", nl: "gratis · lage limieten" },
     pricing: {
       es: "Plan de prueba gratis: 5 pedidos por minuto y 1 millón de tokens por día por modelo.",
       en: "Free trial: 5 requests per minute and 1 million tokens per day per model.",
+      nl: "Gratis proefabonnement: 5 verzoeken per minuut en 1 miljoen tokens per dag per model.",
     },
     steps: {
       es: ["Creá tu cuenta en cloud.cerebras.ai", "Abrí API Keys en la barra de la izquierda y creá una", "Copiá la key y pegala acá"],
       en: ["Create your account at cloud.cerebras.ai", "Open API Keys in the left bar and create one", "Copy the key and paste it here"],
+      nl: ["Maak je account aan op cloud.cerebras.ai", "Open API Keys in de linkerbalk en maak er een aan", "Kopieer de key en plak hem hier"],
     },
     models: { recommended: "qwen-3.8-27b", fast: "gpt-oss-120b" },
     toolCap: 64,
@@ -202,15 +217,18 @@ export const PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     blurb: {
       es: "Los modelos de Mistral, con acceso gratis a la API sin tarjeta.",
       en: "Mistral's models, with free API access and no card.",
+      nl: "De modellen van Mistral, met gratis API-toegang zonder creditcard.",
     },
-    tag: { es: "gratis · sin tarjeta", en: "free · no card" },
+    tag: { es: "gratis · sin tarjeta", en: "free · no card", nl: "gratis · geen creditcard" },
     pricing: {
       es: "Modo gratis sin tarjeta, con límites de uso. Mistral puede usar lo que mandás en el modo gratis para entrenar sus modelos.",
       en: "Free mode with no card, with usage limits. Mistral may use what you send on the free mode to train its models.",
+      nl: "Gratis modus zonder creditcard, met gebruikslimieten. Mistral mag wat je in de gratis modus verstuurt gebruiken om zijn modellen te trainen.",
     },
     steps: {
       es: ["Creá tu cuenta en console.mistral.ai", "Abrí API Keys y tocá “Create new key”", "Copiá la key (se muestra una sola vez) y pegala acá"],
       en: ["Create your account at console.mistral.ai", "Open API Keys and click “Create new key”", "Copy the key (it is shown only once) and paste it here"],
+      nl: ["Maak je account aan op console.mistral.ai", "Open API Keys en klik op “Create new key”", "Kopieer de key (wordt maar één keer getoond) en plak hem hier"],
     },
     models: { recommended: "mistral-medium-latest", fast: "mistral-small-latest" },
     toolCap: 64,
@@ -224,12 +242,14 @@ export const PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     blurb: {
       es: "Modelos en tu propia computadora: privados y sin costo.",
       en: "Models on your own computer: private and free.",
+      nl: "Modellen op je eigen computer: privé en gratis.",
     },
-    tag: { es: "local · privado", en: "local · private" },
-    pricing: { es: "Gratis. Usa la potencia de tu máquina.", en: "Free. Runs on your machine." },
+    tag: { es: "local · privado", en: "local · private", nl: "lokaal · privé" },
+    pricing: { es: "Gratis. Usa la potencia de tu máquina.", en: "Free. Runs on your machine.", nl: "Gratis. Draait op je eigen machine." },
     steps: {
       es: ["Instalá Ollama desde ollama.com", "Descargá un modelo: ollama pull qwen3", "Dejalo corriendo y tocá Detectar"],
       en: ["Install Ollama from ollama.com", "Download a model: ollama pull qwen3", "Leave it running and click Detect"],
+      nl: ["Installeer Ollama via ollama.com", "Download een model: ollama pull qwen3", "Laat het draaien en klik op Detecteren"],
     },
     models: {},
     toolCap: 16,
@@ -244,12 +264,14 @@ export const PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     blurb: {
       es: "Corré modelos en tu PC con una aplicación gráfica.",
       en: "Run models on your PC with a desktop app.",
+      nl: "Draai modellen op je pc met een desktop-app.",
     },
-    tag: { es: "local · con interfaz", en: "local · desktop app" },
-    pricing: { es: "Gratis. Usa la potencia de tu máquina.", en: "Free. Runs on your machine." },
+    tag: { es: "local · con interfaz", en: "local · desktop app", nl: "lokaal · desktop-app" },
+    pricing: { es: "Gratis. Usa la potencia de tu máquina.", en: "Free. Runs on your machine.", nl: "Gratis. Draait op je eigen machine." },
     steps: {
       es: ["Instalá LM Studio desde lmstudio.ai", "Descargá y cargá un modelo", "En Developer activá “Start server” y tocá Detectar"],
       en: ["Install LM Studio from lmstudio.ai", "Download and load a model", "In Developer turn on “Start server” and click Detect"],
+      nl: ["Installeer LM Studio via lmstudio.ai", "Download en laad een model", "Zet in Developer “Start server” aan en klik op Detecteren"],
     },
     models: {},
     toolCap: 16,
@@ -263,12 +285,14 @@ export const PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     blurb: {
       es: "Cualquier servidor que hable la API de OpenAI: llama.cpp, vLLM, Jan, LocalAI o un proxy.",
       en: "Any server that speaks the OpenAI API: llama.cpp, vLLM, Jan, LocalAI or a proxy.",
+      nl: "Elke server die de OpenAI-API spreekt: llama.cpp, vLLM, Jan, LocalAI of een proxy.",
     },
-    tag: { es: "local · tu servidor", en: "local · your server" },
-    pricing: { es: "Gratis si corre en tu máquina o en tu red.", en: "Free when it runs on your machine or network." },
+    tag: { es: "local · tu servidor", en: "local · your server", nl: "lokaal · je eigen server" },
+    pricing: { es: "Gratis si corre en tu máquina o en tu red.", en: "Free when it runs on your machine or network.", nl: "Gratis als hij op je eigen machine of netwerk draait." },
     steps: {
       es: ["Arrancá tu servidor con su API compatible con OpenAI", "Escribí su dirección (termina en /v1) y la key si te la pide", "Tocá Detectar o Conectar"],
       en: ["Start your server with its OpenAI-compatible API", "Write its address (it ends in /v1) and the key if it asks for one", "Click Detect or Connect"],
+      nl: ["Start je server met zijn OpenAI-compatibele API", "Vul het adres in (eindigt op /v1) en de key als de server erom vraagt", "Klik op Detecteren of Verbinden"],
     },
     models: {},
     toolCap: 16,
@@ -282,12 +306,14 @@ export const PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     blurb: {
       es: "La mejor calidad para agentes y código, pagando por uso.",
       en: "Top quality for agents and code, pay as you go.",
+      nl: "Topkwaliteit voor agents en code, betalen naar gebruik.",
     },
-    tag: { es: "pago por uso", en: "pay as you go" },
-    pricing: { es: "Pagás por uso con crédito precargado.", en: "Pay per use with prepaid credit." },
+    tag: { es: "pago por uso", en: "pay as you go", nl: "betalen naar gebruik" },
+    pricing: { es: "Pagás por uso con crédito precargado.", en: "Pay per use with prepaid credit.", nl: "Je betaalt naar gebruik met vooraf gekocht tegoed." },
     steps: {
       es: ["Entrá a platform.claude.com y cargá crédito", "Abrí Settings → API keys y tocá “Create key”", "Copiá la key (empieza con sk-ant-) y pegala acá"],
       en: ["Open platform.claude.com and add credit", "Open Settings → API keys and click “Create key”", "Copy the key (it starts with sk-ant-) and paste it here"],
+      nl: ["Open platform.claude.com en koop tegoed", "Open Settings → API keys en klik op “Create key”", "Kopieer de key (begint met sk-ant-) en plak hem hier"],
     },
     models: { recommended: "claude-sonnet-5", fast: "claude-haiku-4-5" },
     toolCap: 128,
@@ -302,12 +328,14 @@ export const PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     blurb: {
       es: "El ecosistema más estándar, pagando por uso.",
       en: "The most standard ecosystem, pay as you go.",
+      nl: "Het meest gangbare ecosysteem, betalen naar gebruik.",
     },
-    tag: { es: "pago por uso", en: "pay as you go" },
-    pricing: { es: "Pagás por uso.", en: "Pay per use." },
+    tag: { es: "pago por uso", en: "pay as you go", nl: "betalen naar gebruik" },
+    pricing: { es: "Pagás por uso.", en: "Pay per use.", nl: "Je betaalt naar gebruik." },
     steps: {
       es: ["Entrá a platform.openai.com", "Abrí API keys y tocá “Create new secret key”", "Copiá la key (empieza con sk-) y pegala acá"],
       en: ["Open platform.openai.com", "Open API keys and click “Create new secret key”", "Copy the key (it starts with sk-) and paste it here"],
+      nl: ["Open platform.openai.com", "Open API keys en klik op “Create new secret key”", "Kopieer de key (begint met sk-) en plak hem hier"],
     },
     models: { recommended: "gpt-5.6-terra", fast: "gpt-5.6-luna" },
     toolCap: 128,
@@ -322,12 +350,14 @@ export const PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     blurb: {
       es: "Modelos muy capaces a precio bajísimo, con saldo precargado.",
       en: "Very capable models at a very low price, with prepaid balance.",
+      nl: "Zeer capabele modellen voor een heel lage prijs, met vooraf gekocht tegoed.",
     },
-    tag: { es: "pago por uso · barato", en: "pay as you go · cheap" },
-    pricing: { es: "Precargás saldo; muy barato y a mitad de precio fuera de hora pico.", en: "Prepaid balance; very cheap, half price off-peak." },
+    tag: { es: "pago por uso · barato", en: "pay as you go · cheap", nl: "betalen naar gebruik · goedkoop" },
+    pricing: { es: "Precargás saldo; muy barato y a mitad de precio fuera de hora pico.", en: "Prepaid balance; very cheap, half price off-peak.", nl: "Vooraf gekocht tegoed; heel goedkoop, halve prijs buiten de piekuren." },
     steps: {
       es: ["Entrá a platform.deepseek.com y cargá saldo", "Abrí API keys y creá una", "Copiá la key y pegala acá"],
       en: ["Open platform.deepseek.com and add balance", "Open API keys and create one", "Copy the key and paste it here"],
+      nl: ["Open platform.deepseek.com en koop tegoed", "Open API keys en maak er een aan", "Kopieer de key en plak hem hier"],
     },
     models: { recommended: "deepseek-v4-pro", fast: "deepseek-flash" },
     toolCap: 64,
@@ -342,12 +372,14 @@ export const PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     blurb: {
       es: "Los modelos Grok de xAI, con crédito precargado.",
       en: "xAI's Grok models, with prepaid credit.",
+      nl: "De Grok-modellen van xAI, met vooraf gekocht tegoed.",
     },
-    tag: { es: "pago por uso", en: "pay as you go" },
-    pricing: { es: "Tenés que precargar crédito antes de usarla.", en: "You must add credit before using it." },
+    tag: { es: "pago por uso", en: "pay as you go", nl: "betalen naar gebruik" },
+    pricing: { es: "Tenés que precargar crédito antes de usarla.", en: "You must add credit before using it.", nl: "Je moet tegoed kopen voordat je hem kunt gebruiken." },
     steps: {
       es: ["Entrá a console.x.ai y cargá crédito", "Abrí API Keys y creá una", "Copiá la key (empieza con xai-) y pegala acá"],
       en: ["Open console.x.ai and add credit", "Open API Keys and create one", "Copy the key (it starts with xai-) and paste it here"],
+      nl: ["Open console.x.ai en koop tegoed", "Open API Keys en maak er een aan", "Kopieer de key (begint met xai-) en plak hem hier"],
     },
     models: { recommended: "grok-4.6", fast: "grok-4.3" },
     toolCap: 64,
@@ -358,20 +390,22 @@ export const PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     slug: "minimax", aliases: [], name: "MiniMax", group: "paid",
     kind: "openai-compatible", baseUrl: "https://api.minimax.io/v1",
     regions: [
-      { id: "global", label: { es: "Global", en: "Global" }, baseUrl: "https://api.minimax.io/v1" },
-      { id: "china", label: { es: "China", en: "China" }, baseUrl: "https://api.minimax.cn/v1" },
+      { id: "global", label: { es: "Global", en: "Global", nl: "Wereldwijd" }, baseUrl: "https://api.minimax.io/v1" },
+      { id: "china", label: { es: "China", en: "China", nl: "China" }, baseUrl: "https://api.minimax.cn/v1" },
     ],
     needsKey: true, keyUrl: "https://platform.minimax.io/user-center/basic-information/interface-key",
     logo: "/api/extensions/brand/minimax.svg",
     blurb: {
       es: "Modelos agénticos baratos con contexto muy largo.",
       en: "Cheap agentic models with a very long context.",
+      nl: "Goedkope agentische modellen met een zeer lange context.",
     },
-    tag: { es: "pago por uso · barato", en: "pay as you go · cheap" },
-    pricing: { es: "Pagás por uso.", en: "Pay per use." },
+    tag: { es: "pago por uso · barato", en: "pay as you go · cheap", nl: "betalen naar gebruik · goedkoop" },
+    pricing: { es: "Pagás por uso.", en: "Pay per use.", nl: "Je betaalt naar gebruik." },
     steps: {
       es: ["Entrá a platform.minimax.io", "Abrí User Center → Interface key y creá una", "Copiá la key y pegala acá"],
       en: ["Open platform.minimax.io", "Open User Center → Interface key and create one", "Copy the key and paste it here"],
+      nl: ["Open platform.minimax.io", "Open User Center → Interface key en maak er een aan", "Kopieer de key en plak hem hier"],
     },
     models: { recommended: "MiniMax-M3", fast: "MiniMax-M2.7" },
     toolCap: 64,
@@ -386,12 +420,14 @@ export const PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     blurb: {
       es: "Cientos de modelos abiertos (GLM, Kimi, gpt-oss) con una sola key.",
       en: "Hundreds of open models (GLM, Kimi, gpt-oss) with one key.",
+      nl: "Honderden open modellen (GLM, Kimi, gpt-oss) met één key.",
     },
-    tag: { es: "pago por uso", en: "pay as you go" },
-    pricing: { es: "Precargás saldo; la primera compra mínima es de USD 15.", en: "Prepaid credit; the first purchase is at least USD 15." },
+    tag: { es: "pago por uso", en: "pay as you go", nl: "betalen naar gebruik" },
+    pricing: { es: "Precargás saldo; la primera compra mínima es de USD 15.", en: "Prepaid credit; the first purchase is at least USD 15.", nl: "Vooraf gekocht tegoed; de eerste aankoop is minimaal USD 15." },
     steps: {
       es: ["Creá tu cuenta en together.ai y cargá saldo", "Abrí Settings → API Keys y tocá “Create key”", "Copiá la key (se muestra una sola vez) y pegala acá"],
       en: ["Create your account at together.ai and add credit", "Open Settings → API Keys and click “Create key”", "Copy the key (it is shown only once) and paste it here"],
+      nl: ["Maak je account aan op together.ai en koop tegoed", "Open Settings → API Keys en klik op “Create key”", "Kopieer de key (wordt maar één keer getoond) en plak hem hier"],
     },
     models: { recommended: "zai-org/GLM-5.3", fast: "openai/gpt-oss-120b", candidates: ["zai-org/GLM-5.3-Flash", "moonshotai/Kimi-K3"] },
     toolCap: 64,
@@ -406,15 +442,18 @@ export const PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     blurb: {
       es: "Modelos abiertos rápidos y baratos, con créditos de prueba.",
       en: "Fast, cheap open models, with trial credits.",
+      nl: "Snelle, goedkope open modellen, met proeftegoed.",
     },
-    tag: { es: "pago por uso", en: "pay as you go" },
+    tag: { es: "pago por uso", en: "pay as you go", nl: "betalen naar gebruik" },
     pricing: {
       es: "Pagás por uso. Sin medio de pago tenés créditos de prueba y 10 pedidos por minuto.",
       en: "Pay per use. Without a payment method you get trial credits and 10 requests per minute.",
+      nl: "Je betaalt naar gebruik. Zonder betaalmethode krijg je proeftegoed en 10 verzoeken per minuut.",
     },
     steps: {
       es: ["Creá tu cuenta en fireworks.ai", "Abrí Settings → API Keys y tocá “Create API key”", "Copiá la key y pegala acá"],
       en: ["Create your account at fireworks.ai", "Open Settings → API Keys and click “Create API key”", "Copy the key and paste it here"],
+      nl: ["Maak je account aan op fireworks.ai", "Open Settings → API Keys en klik op “Create API key”", "Kopieer de key en plak hem hier"],
     },
     models: {
       recommended: "accounts/fireworks/models/glm-5p3",
@@ -429,23 +468,26 @@ export const PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     slug: "moonshot", aliases: ["kimi"], name: "Moonshot (Kimi)", group: "paid",
     kind: "openai-compatible", baseUrl: "https://api.moonshot.ai/v1",
     regions: [
-      { id: "global", label: { es: "Internacional", en: "International" }, baseUrl: "https://api.moonshot.ai/v1" },
-      { id: "china", label: { es: "China", en: "China" }, baseUrl: "https://api.moonshot.cn/v1" },
+      { id: "global", label: { es: "Internacional", en: "International", nl: "Internationaal" }, baseUrl: "https://api.moonshot.ai/v1" },
+      { id: "china", label: { es: "China", en: "China", nl: "China" }, baseUrl: "https://api.moonshot.cn/v1" },
     ],
     needsKey: true, keyUrl: "https://platform.kimi.ai/console/api-keys",
     logo: "/api/extensions/brand/moonshot.svg",
     blurb: {
       es: "Los modelos Kimi, fuertes en agentes y código, con contexto largo.",
       en: "Kimi models, strong at agents and code, with a long context.",
+      nl: "De Kimi-modellen, sterk in agents en code, met een lange context.",
     },
-    tag: { es: "pago por uso", en: "pay as you go" },
+    tag: { es: "pago por uso", en: "pay as you go", nl: "betalen naar gebruik" },
     pricing: {
       es: "Precargás saldo desde USD 1. Con la primera recarga tenés 3 pedidos por minuto.",
       en: "Prepaid credit from USD 1. The first top-up allows 3 requests per minute.",
+      nl: "Vooraf gekocht tegoed vanaf USD 1. Na de eerste opwaardering kun je 3 verzoeken per minuut doen.",
     },
     steps: {
       es: ["Entrá a platform.kimi.ai y cargá saldo", "Abrí API Keys y creá una", "Copiá la key y pegala acá"],
       en: ["Open platform.kimi.ai and add credit", "Open API Keys and create one", "Copy the key and paste it here"],
+      nl: ["Open platform.kimi.ai en koop tegoed", "Open API Keys en maak er een aan", "Kopieer de key en plak hem hier"],
     },
     // K3 always reasons and its reasoning must be sent back in a tool loop,
     // which this adapter does not do yet: K2.6 is the safer default.
@@ -460,23 +502,26 @@ export const PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     slug: "qwen", aliases: ["dashscope", "alibaba"], name: "Qwen (Alibaba Cloud)", group: "paid",
     kind: "openai-compatible", baseUrl: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
     regions: [
-      { id: "singapore", label: { es: "Internacional (Singapur)", en: "International (Singapore)" }, baseUrl: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1" },
-      { id: "china", label: { es: "China (Pekín)", en: "China (Beijing)" }, baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1" },
+      { id: "singapore", label: { es: "Internacional (Singapur)", en: "International (Singapore)", nl: "Internationaal (Singapore)" }, baseUrl: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1" },
+      { id: "china", label: { es: "China (Pekín)", en: "China (Beijing)", nl: "China (Peking)" }, baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1" },
     ],
     needsKey: true, keyUrl: "https://modelstudio.console.alibabacloud.com/ap-southeast-1/settings/api-key", keyHint: "^sk-",
     logo: "/api/extensions/brand/qwen.svg",
     blurb: {
       es: "Los modelos Qwen de Alibaba Cloud, con una cuota gratis para empezar.",
       en: "Alibaba Cloud's Qwen models, with a free quota to start.",
+      nl: "De Qwen-modellen van Alibaba Cloud, met een gratis quotum om te beginnen.",
     },
-    tag: { es: "pago por uso · cuota gratis", en: "pay as you go · free quota" },
+    tag: { es: "pago por uso · cuota gratis", en: "pay as you go · free quota", nl: "betalen naar gebruik · gratis quotum" },
     pricing: {
       es: "En la región Singapur, 1 millón de tokens gratis por modelo durante 90 días. Después pagás por uso.",
       en: "In the Singapore region, 1 million free tokens per model for 90 days. Then pay per use.",
+      nl: "In de regio Singapore 1 miljoen gratis tokens per model gedurende 90 dagen. Daarna betaal je naar gebruik.",
     },
     steps: {
       es: ["Entrá a Alibaba Cloud Model Studio y elegí la región arriba a la derecha", "Abrí API Key y tocá “Create API Key”", "Copiá la key (empieza con sk-) y pegala acá, con la misma región"],
       en: ["Open Alibaba Cloud Model Studio and pick the region at the top right", "Open API Key and click “Create API Key”", "Copy the key (it starts with sk-) and paste it here, with the same region"],
+      nl: ["Open Alibaba Cloud Model Studio en kies rechtsboven de regio", "Open API Key en klik op “Create API Key”", "Kopieer de key (begint met sk-) en plak hem hier, met dezelfde regio"],
     },
     models: { recommended: "qwen3.8-max", fast: "qwen3.8-flash", candidates: ["qwen3.7-plus"] },
     toolCap: 64,
@@ -487,23 +532,26 @@ export const PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     slug: "zai", aliases: ["glm", "zhipu"], name: "Z.ai (GLM)", group: "paid",
     kind: "openai-compatible", baseUrl: "https://api.z.ai/api/paas/v4",
     regions: [
-      { id: "global", label: { es: "Internacional", en: "International" }, baseUrl: "https://api.z.ai/api/paas/v4" },
-      { id: "china", label: { es: "China", en: "China" }, baseUrl: "https://open.bigmodel.cn/api/paas/v4" },
+      { id: "global", label: { es: "Internacional", en: "International", nl: "Internationaal" }, baseUrl: "https://api.z.ai/api/paas/v4" },
+      { id: "china", label: { es: "China", en: "China", nl: "China" }, baseUrl: "https://open.bigmodel.cn/api/paas/v4" },
     ],
     needsKey: true, keyUrl: "https://z.ai/manage-apikey/apikey-list",
     logo: "/api/extensions/brand/zai.svg",
     blurb: {
       es: "Los modelos GLM de Z.ai, buenos para agentes, y algunos Flash gratis.",
       en: "Z.ai's GLM models, good at agents, and some free Flash ones.",
+      nl: "De GLM-modellen van Z.ai, goed in agents, en enkele gratis Flash-modellen.",
     },
-    tag: { es: "pago por uso · Flash gratis", en: "pay as you go · free Flash" },
+    tag: { es: "pago por uso · Flash gratis", en: "pay as you go · free Flash", nl: "betalen naar gebruik · Flash gratis" },
     pricing: {
       es: "Pagás por uso. Los modelos GLM-4.7-Flash y GLM-4.5-Flash son gratis.",
       en: "Pay per use. GLM-4.7-Flash and GLM-4.5-Flash are free.",
+      nl: "Je betaalt naar gebruik. GLM-4.7-Flash en GLM-4.5-Flash zijn gratis.",
     },
     steps: {
       es: ["Creá tu cuenta en z.ai", "Abrí la página de API keys y creá una", "Copiá la key y pegala acá"],
       en: ["Create your account at z.ai", "Open the API keys page and create one", "Copy the key and paste it here"],
+      nl: ["Maak je account aan op z.ai", "Open de pagina met API keys en maak er een aan", "Kopieer de key en plak hem hier"],
     },
     models: { recommended: "glm-5.3", fast: "glm-5.3-flash", candidates: ["glm-4.7-flash"] },
     toolCap: 64,
@@ -519,15 +567,18 @@ export const PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     blurb: {
       es: "Los modelos MiMo de Xiaomi, baratos, con contexto de un millón de tokens.",
       en: "Xiaomi's MiMo models, cheap, with a one-million-token context.",
+      nl: "De MiMo-modellen van Xiaomi, goedkoop, met een context van een miljoen tokens.",
     },
-    tag: { es: "pago por uso · barato", en: "pay as you go · cheap" },
+    tag: { es: "pago por uso · barato", en: "pay as you go · cheap", nl: "betalen naar gebruik · goedkoop" },
     pricing: {
       es: "Pagás por uso, con precios bajos. Las keys del Token Plan (tp-…) no sirven acá.",
       en: "Pay per use, at low prices. Token Plan keys (tp-…) don't work here.",
+      nl: "Je betaalt naar gebruik, tegen lage prijzen. Keys van het Token Plan (tp-…) werken hier niet.",
     },
     steps: {
       es: ["Creá tu cuenta en platform.xiaomimimo.com y cargá saldo", "Abrí API Keys y creá una", "Copiá la key (empieza con sk-) y pegala acá"],
       en: ["Create your account at platform.xiaomimimo.com and add credit", "Open API Keys and create one", "Copy the key (it starts with sk-) and paste it here"],
+      nl: ["Maak je account aan op platform.xiaomimimo.com en koop tegoed", "Open API Keys en maak er een aan", "Kopieer de key (begint met sk-) en plak hem hier"],
     },
     models: { recommended: "mimo-v2.6-pro", fast: "mimo-v2.6-flash" },
     // In thinking mode MiMo wants its reasoning sent back in a tool loop,
@@ -547,12 +598,14 @@ export const PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     blurb: {
       es: "Usá tu suscripción Claude Pro o Max a través de la aplicación oficial.",
       en: "Use your Claude Pro or Max subscription through the official app.",
+      nl: "Gebruik je Claude Pro- of Max-abonnement via de officiële app.",
     },
-    tag: { es: "con tu suscripción", en: "with your subscription" },
-    pricing: { es: "Incluido en tu suscripción Pro o Max.", en: "Included in your Pro or Max subscription." },
+    tag: { es: "con tu suscripción", en: "with your subscription", nl: "met je abonnement" },
+    pricing: { es: "Incluido en tu suscripción Pro o Max.", en: "Included in your Pro or Max subscription.", nl: "Inbegrepen in je Pro- of Max-abonnement." },
     steps: {
       es: ["Necesitás una suscripción Claude Pro o Max", "Iniciá sesión con tu cuenta de Claude, abajo", "Si no se conecta solo, tocá Detectar"],
       en: ["You need a Claude Pro or Max subscription", "Sign in with your Claude account, below", "If it doesn't connect on its own, click Detect"],
+      nl: ["Je hebt een Claude Pro- of Max-abonnement nodig", "Log hieronder in met je Claude-account", "Klik op Detecteren als er niet vanzelf verbinding wordt gemaakt"],
     },
     models: { recommended: "sonnet" },
     toolCap: 64,

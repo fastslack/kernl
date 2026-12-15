@@ -1936,7 +1936,7 @@ export function registerCinemaMediaRoutes(
           fallbacks: chain.fallbacks,
         },
       },
-      languages: ["en", "es", "pt", "fr", "de", "it", "ja", "zh", "ru", "ko", "ar"]
+      languages: ["en", "es", "pt", "fr", "de", "it", "ja", "zh", "ru", "ko", "ar", "nl"]
         .map(iso => ({ iso, name: langName(iso) })),
     };
   });
