@@ -28,7 +28,9 @@ export default defineConfig({
 		proxy: {
 			'/api': API_TARGET,
 			'/ext-assets': API_TARGET,
-			'/mcp': API_TARGET,
+			// The kernel's MCP endpoint only: a plain '/mcp' prefix also swallowed the
+			// dashboard's own /mcp-bridge page, which then loaded as the API's answer.
+			'^/mcp(/|\\?|$)': API_TARGET,
 			// WebSocket via mtwRequest (Rust)
 			'/mtw': { target: KERNEL_TARGET, ws: true, rewrite: (path) => path.replace(/^\/mtw/, '/ws') }
 		}
