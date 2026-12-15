@@ -280,7 +280,7 @@ RUN chmod 0755 /app/docker-entrypoint.sh
 RUN mkdir -p /app/data && chown -R bun:bun /app/data
 
 # Belt-and-suspenders for onnxruntime-node: even with --external, some
-# bundled code paths reference `../bin/napi-v3/...` relative to the entry
+# bundled code paths reference `../bin/napi-v6/...` relative to the entry
 # point (/app/dist/...), which would resolve to /app/bin/... (does not
 # exist). Symlink so both routes find the same .node binary in
 # node_modules. This makes NLLB/Whisper translation actually load.

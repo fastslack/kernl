@@ -631,7 +631,7 @@ fi
 
 # Prune onnxruntime: keep only the target platform's CPU bin (drop GPU
 # providers — CUDA/TensorRT — that pull massive driver dependencies).
-ORT_BIN="$SRC_TREE/node_modules/onnxruntime-node/bin/napi-v3"
+ORT_BIN="$SRC_TREE/node_modules/onnxruntime-node/bin/napi-v6"
 if [ -d "$ORT_BIN" ]; then
   case "$NPM_PLATFORM" in
     linux)  KEEP_OS="linux" ;;
