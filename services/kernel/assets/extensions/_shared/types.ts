@@ -17,7 +17,7 @@ export interface ExtPageContext {
   basePath: string;
   /** Current kernel auth token (null when auth is disabled). */
   authToken: string | null;
-  /** Active dashboard locale, e.g. "es" | "en". */
+  /** Active dashboard locale, e.g. "es" | "en" | "nl". */
   locale: string;
   /** Authenticated JSON fetch against the kernel API ("/api/..."). Throws on !ok. */
   fetchJson(path: string, init?: RequestInit): Promise<any>;

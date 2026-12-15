@@ -38,6 +38,7 @@ export const MIN_VOICED_FRAMES = 5;
 const DEFAULT_PROMPTS: Record<string, string> = {
   es: "Conversación con el Chief, el asistente de Kernl. ¿Qué tenés para hoy? Armame la agenda.",
   en: "A conversation with the Chief, Kernl's assistant. What's on for today? Set up my agenda.",
+  nl: "Een gesprek met de Chief, de assistent van Kernl. Wat staat er vandaag op het programma? Zet mijn agenda in elkaar.",
 };
 
 const AUTO_ORDER: SttEngine[] = ["whispercpp", "groq", "openai"];

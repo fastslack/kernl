@@ -24,6 +24,7 @@
 
   export let pipe: Pipeline;
   export let en = false;
+  export let nl = false;
   export let toneOf: (l: Lane) => string;
   export let titleOf: (r: Record<string, unknown>) => { key: string; text: string; full: string };
   const dispatch = createEventDispatcher<{ open: string }>();
@@ -201,10 +202,10 @@
   function labelHtml(l: Lane) {
     const name = esc(human(l.column));
     if (!l.total) return `<span>${name}</span>`;
-    const live = l.live ? `<em>● ${l.live} ${en ? 'working' : 'trabajando'}</em>` : '';
+    const live = l.live ? `<em>● ${l.live} ${nl ? 'aan het werk' : en ? 'working' : 'trabajando'}</em>` : '';
     // Where work waits on someone, how long the oldest has: the number to act on.
     const from = l.phase === 'stuck' && !l.live ? oldest(l) : 0;
-    const wait = from ? `<em class="wait">${en ? 'waiting' : 'espera'} ${span(Date.now() - from)}</em>` : '';
+    const wait = from ? `<em class="wait">${nl ? 'wacht' : en ? 'waiting' : 'espera'} ${span(Date.now() - from)}</em>` : '';
     return `<b>${l.total}</b><span>${name}</span>${live}${wait}`;
   }
 
@@ -846,22 +847,22 @@
 
   const when = (at: string) => {
     const d = new Date(at);
-    return Number.isNaN(d.getTime()) ? '' : d.toLocaleString(en ? 'en' : 'es', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    return Number.isNaN(d.getTime()) ? '' : d.toLocaleString(nl ? 'nl' : en ? 'en' : 'es', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
   };
   function ago(at: string, _t: number) {
     const s = Math.max(0, (Date.now() - Date.parse(at)) / 1000);
-    if (s < 10) return en ? 'now' : 'ahora';
-    if (s < 60) return en ? `${Math.round(s)} s ago` : `hace ${Math.round(s)} s`;
-    if (s < 3600) return en ? `${Math.round(s / 60)} min ago` : `hace ${Math.round(s / 60)} min`;
+    if (s < 10) return nl ? 'nu' : en ? 'now' : 'ahora';
+    if (s < 60) return nl ? `${Math.round(s)} s geleden` : en ? `${Math.round(s)} s ago` : `hace ${Math.round(s)} s`;
+    if (s < 3600) return nl ? `${Math.round(s / 60)} min geleden` : en ? `${Math.round(s / 60)} min ago` : `hace ${Math.round(s / 60)} min`;
     return when(at);
   }
   const kindText = (k: EdgeKind | 'new') => ({
-    next: en ? 'on to the next stage' : 'avanzó a la etapa siguiente',
-    skip: en ? 'jumped over stages' : 'saltó etapas',
-    back: en ? 'went back (rework)' : 'volvió atrás (rework)',
-    stop: en ? 'stopped: waits on someone' : 'se detuvo: espera a alguien',
-    resume: en ? 'back into the flow' : 'volvió al flujo',
-    new: en ? 'new on the board' : 'nuevo en el tablero',
+    next: nl ? 'door naar de volgende fase' : en ? 'on to the next stage' : 'avanzó a la etapa siguiente',
+    skip: nl ? 'fasen overgeslagen' : en ? 'jumped over stages' : 'saltó etapas',
+    back: nl ? 'teruggegaan (rework)' : en ? 'went back (rework)' : 'volvió atrás (rework)',
+    stop: nl ? 'gestopt: wacht op iemand' : en ? 'stopped: waits on someone' : 'se detuvo: espera a alguien',
+    resume: nl ? 'terug in de flow' : en ? 'back into the flow' : 'volvió al flujo',
+    new: nl ? 'nieuw op het bord' : en ? 'new on the board' : 'nuevo en el tablero',
   })[k];
   const toneOfKind = (k: EdgeKind | 'new') => (k === 'new' ? GOLD : EDGE_TONE[k]);
 
@@ -969,48 +970,48 @@
 <div class="p3">
 <div class="p3-view" bind:this={host} on:contextmenu|preventDefault on:pointermove={onMove} on:pointerleave={() => { tip = null; edgeTip = null; hoverStage = ''; }} on:pointerdown={(e) => (downAt = { x: e.clientX, y: e.clientY })} on:pointerup={onUp}>
   <div class="p3-legend" aria-hidden="true">
-    <span><i style="--c:{LIVE}"></i>{en ? 'worked now' : 'trabajando ahora'}</span>
-    <span><i style="--c:{CHK}"></i>{en ? 'checks' : 'chequeos'}</span>
+    <span><i style="--c:{LIVE}"></i>{nl ? 'nu in behandeling' : en ? 'worked now' : 'trabajando ahora'}</span>
+    <span><i style="--c:{CHK}"></i>{nl ? 'checks' : en ? 'checks' : 'chequeos'}</span>
     {#if edges.length}
       <span class="p3-sep"></span>
-      <span><b style="--c:{EDGE_TONE.next}"></b>{en ? 'forward' : 'avanza'}</span>
-      <span><b style="--c:{EDGE_TONE.back}"></b>{en ? 'back' : 'vuelve atrás'}</span>
-      <span><b style="--c:{EDGE_TONE.skip}"></b>{en ? 'skips' : 'salta'}</span>
-      <span><b style="--c:{EDGE_TONE.stop}"></b>{en ? 'stops' : 'se detiene'}</span>
-      <span><b style="--c:{EDGE_TONE.resume}"></b>{en ? 'unblocked' : 'se destraba'}</span>
+      <span><b style="--c:{EDGE_TONE.next}"></b>{nl ? 'vooruit' : en ? 'forward' : 'avanza'}</span>
+      <span><b style="--c:{EDGE_TONE.back}"></b>{nl ? 'terug' : en ? 'back' : 'vuelve atrás'}</span>
+      <span><b style="--c:{EDGE_TONE.skip}"></b>{nl ? 'slaat over' : en ? 'skips' : 'salta'}</span>
+      <span><b style="--c:{EDGE_TONE.stop}"></b>{nl ? 'stopt' : en ? 'stops' : 'se detiene'}</span>
+      <span><b style="--c:{EDGE_TONE.resume}"></b>{nl ? 'gedeblokkeerd' : en ? 'unblocked' : 'se destraba'}</span>
       <span class="p3-sep"></span>
-      <span class="p3-note">{en ? 'arc: a step taken · ball: a move happening' : 'arco: paso registrado · bolita: movimiento real'}</span>
+      <span class="p3-note">{nl ? 'boog: gezette stap · bal: lopende verplaatsing' : en ? 'arc: a step taken · ball: a move happening' : 'arco: paso registrado · bolita: movimiento real'}</span>
     {/if}
   </div>
   <div class="p3-ctl" on:pointerdown|stopPropagation on:pointerup|stopPropagation>
-    <button on:click={() => zoomBy(0.8)} title={en ? 'Zoom in' : 'Acercar'} aria-label={en ? 'Zoom in' : 'Acercar'}>+</button>
-    <button on:click={() => zoomBy(1.25)} title={en ? 'Zoom out' : 'Alejar'} aria-label={en ? 'Zoom out' : 'Alejar'}>−</button>
-    <button on:click={reframe} title={en ? 'Frame it all again' : 'Volver a encuadrar'} aria-label={en ? 'Frame it all again' : 'Volver a encuadrar'}>⤢</button>
+    <button on:click={() => zoomBy(0.8)} title={nl ? 'Inzoomen' : en ? 'Zoom in' : 'Acercar'} aria-label={nl ? 'Inzoomen' : en ? 'Zoom in' : 'Acercar'}>+</button>
+    <button on:click={() => zoomBy(1.25)} title={nl ? 'Uitzoomen' : en ? 'Zoom out' : 'Alejar'} aria-label={nl ? 'Uitzoomen' : en ? 'Zoom out' : 'Alejar'}>−</button>
+    <button on:click={reframe} title={nl ? 'Alles opnieuw in beeld' : en ? 'Frame it all again' : 'Volver a encuadrar'} aria-label={nl ? 'Alles opnieuw in beeld' : en ? 'Frame it all again' : 'Volver a encuadrar'}>⤢</button>
   </div>
 
   {#if edges.length && !focus && (allFlow || hiddenRoads > 0)}
     <button class="p3-all" class:on={allFlow} on:pointerdown|stopPropagation on:pointerup|stopPropagation
             on:click={() => { allFlow = !allFlow; edgeSig = ''; build(pipe); }}>
-      {allFlow ? (en ? 'Main roads only' : 'Solo lo principal') : (en ? `All the flow (+${hiddenRoads})` : `Todo el flujo (+${hiddenRoads})`)}
+      {allFlow ? (nl ? 'Alleen hoofdroutes' : en ? 'Main roads only' : 'Solo lo principal') : (nl ? `De hele flow (+${hiddenRoads})` : en ? `All the flow (+${hiddenRoads})` : `Todo el flujo (+${hiddenRoads})`)}
     </button>
   {/if}
-  <div class="p3-hint" aria-hidden="true">{en ? 'click a stage: go to it · wheel: zoom · drag: turn · right drag: move' : 'clic en una etapa: ir a ella · rueda: zoom · arrastrar: girar · botón derecho: mover'}</div>
+  <div class="p3-hint" aria-hidden="true">{nl ? 'klik op een fase: ga ernaartoe · wiel: zoomen · slepen: draaien · rechts slepen: verplaatsen' : en ? 'click a stage: go to it · wheel: zoom · drag: turn · right drag: move' : 'clic en una etapa: ir a ella · rueda: zoom · arrastrar: girar · botón derecho: mover'}</div>
   {#if edgeTip}
     {@const e = edgeTip.e}
     <div class="p3-tip" style="left:{edgeTip.x}px; top:{edgeTip.y}px; --c:{EDGE_TONE[e.kind]}">
       <b class="p3-edge">{human(e.from)} → {human(e.to)}</b>
-      <div><strong>{e.n}</strong> {e.n === 1 ? (en ? 'time' : 'vez') : (en ? 'times' : 'veces')} · {kindText(e.kind)}</div>
+      <div><strong>{e.n}</strong> {e.n === 1 ? (nl ? 'keer' : en ? 'time' : 'vez') : (nl ? 'keer' : en ? 'times' : 'veces')} · {kindText(e.kind)}</div>
       {#if e.keys.length}<div class="p3-keys">{e.keys.join(' · ')}{e.n > e.keys.length ? ' …' : ''}</div>{/if}
-      {#if e.last}<div class="p3-keys">{en ? 'last' : 'última'}: {when(e.last)}</div>{/if}
+      {#if e.last}<div class="p3-keys">{nl ? 'laatste' : en ? 'last' : 'última'}: {when(e.last)}</div>{/if}
     </div>
   {/if}
   {#if focusLane && !picked}
     <div class="p3-card p3-stage" style="--c:{toneOf(focusLane)}" on:pointerdown|stopPropagation on:pointerup|stopPropagation on:wheel|stopPropagation>
       <div class="p3-card-h"><strong>{focusLane.total}</strong><b>{human(focusLane.column)}</b>
-        <button class="p3-x" on:click={leaveStage} aria-label={en ? 'Back to the whole flow' : 'Volver a todo el flujo'}>×</button></div>
+        <button class="p3-x" on:click={leaveStage} aria-label={nl ? 'Terug naar de hele flow' : en ? 'Back to the whole flow' : 'Volver a todo el flujo'}>×</button></div>
       <div class="p3-sum">
-        <span>{en ? 'came in' : 'entraron'} <b>{focusSum.in}</b></span><span>{en ? 'went out' : 'salieron'} <b>{focusSum.out}</b></span>
-        {#if focusSum.back}<span class="back">↩ {en ? 'sent back' : 'devueltos'} <b>{focusSum.back}</b></span>{/if}
+        <span>{nl ? 'binnengekomen' : en ? 'came in' : 'entraron'} <b>{focusSum.in}</b></span><span>{nl ? 'vertrokken' : en ? 'went out' : 'salieron'} <b>{focusSum.out}</b></span>
+        {#if focusSum.back}<span class="back">↩ {nl ? 'teruggestuurd' : en ? 'sent back' : 'devueltos'} <b>{focusSum.back}</b></span>{/if}
       </div>
       {#if focusRows.length}
         <ul class="p3-list">
@@ -1022,16 +1023,16 @@
             </button></li>
           {/each}
         </ul>
-        {#if focusLane.total > focusRows.length}<div class="p3-keys">+{focusLane.total - focusRows.length} {en ? 'more not loaded here' : 'más sin cargar acá'}</div>{/if}
+        {#if focusLane.total > focusRows.length}<div class="p3-keys">+{focusLane.total - focusRows.length} {nl ? 'meer hier niet geladen' : en ? 'more not loaded here' : 'más sin cargar acá'}</div>{/if}
       {:else}
-        <div class="p3-keys">{en ? 'No cards here now.' : 'No hay tarjetas acá ahora.'}</div>
+        <div class="p3-keys">{nl ? 'Hier staan nu geen kaarten.' : en ? 'No cards here now.' : 'No hay tarjetas acá ahora.'}</div>
       {/if}
     </div>
   {/if}
   {#if picked}
     <div class="p3-card" on:pointerdown|stopPropagation on:pointerup|stopPropagation>
       <div class="p3-card-h"><b>{picked.key}</b><em>{human(picked.stage)}</em>
-        <button class="p3-x" on:click={closeCard} aria-label={en ? 'Close' : 'Cerrar'}>×</button></div>
+        <button class="p3-x" on:click={closeCard} aria-label={nl ? 'Sluiten' : en ? 'Close' : 'Cerrar'}>×</button></div>
       <div class="p3-card-t">{picked.text}</div>
       {#if picked.who}<div class="p3-whoc">● {picked.who}</div>{/if}
       {#if picked.steps.length > 1}
@@ -1041,9 +1042,9 @@
           {/each}
         </ol>
       {:else}
-        <div class="p3-keys">{en ? 'No route recorded yet.' : 'Todavía sin recorrido registrado.'}</div>
+        <div class="p3-keys">{nl ? 'Nog geen route vastgelegd.' : en ? 'No route recorded yet.' : 'Todavía sin recorrido registrado.'}</div>
       {/if}
-      <button class="p3-open" on:click={() => picked && dispatch('open', pickedKey)}>{en ? 'Open detail' : 'Abrir detalle'}</button>
+      <button class="p3-open" on:click={() => picked && dispatch('open', pickedKey)}>{nl ? 'Details openen' : en ? 'Open detail' : 'Abrir detalle'}</button>
     </div>
   {/if}
   {#if tip}
@@ -1056,12 +1057,12 @@
 </div>
 
 <div class="p3-feed">
-  <div class="p3-feed-h"><span class:on={feed.some((e) => !e.replay && Date.now() - Date.parse(e.at) < 20_000)}></span>{en ? 'Movements' : 'Movimientos'}</div>
+  <div class="p3-feed-h"><span class:on={feed.some((e) => !e.replay && Date.now() - Date.parse(e.at) < 20_000)}></span>{nl ? 'Verplaatsingen' : en ? 'Movements' : 'Movimientos'}</div>
   {#if feed.length}
     <ol>
       {#each feed as ev (ev.id)}
         <li class:replay={ev.replay} style="--c:{toneOfKind(ev.kind)}">
-          <button on:click={() => { cameFrom = ''; pickToken(ev.key); }} title="{ev.key} · {kindText(ev.kind)}{ev.replay ? (en ? ' · replay of a recorded step' : ' · repetición de un paso registrado') : ''}">
+          <button on:click={() => { cameFrom = ''; pickToken(ev.key); }} title="{ev.key} · {kindText(ev.kind)}{ev.replay ? (nl ? ' · herhaling van een vastgelegde stap' : en ? ' · replay of a recorded step' : ' · repetición de un paso registrado') : ''}">
             <span class="k"><b>{short(ev.key)}</b><time>{ev.replay ? '↺ ' + when(ev.at) : ago(ev.at, tick)}</time></span>
             <span class="s">{#if ev.from}{human(ev.from)} <i>→</i> {/if}{human(ev.to)}</span>
           </button>
@@ -1069,7 +1070,7 @@
       {/each}
     </ol>
   {:else}
-    <p>{en ? 'Nothing has moved yet.' : 'Nada se movió todavía.'}</p>
+    <p>{nl ? 'Er is nog niets verplaatst.' : en ? 'Nothing has moved yet.' : 'Nada se movió todavía.'}</p>
   {/if}
 </div>
 </div>

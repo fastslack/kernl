@@ -170,11 +170,17 @@
 
   // ── Directory look (the Oficinas pattern) ──
   const es = (ctx.locale || 'es').startsWith('es');
+  const nl = (ctx.locale || 'es').startsWith('nl');
   const L = es
     ? { eyebrow: 'Social · contactos', title: '¿Con quién querés hablar?', all: 'contactos', search: 'Buscar por nombre, email o empresa',
         shown: (n: number) => `${n} ${n === 1 ? 'contacto' : 'contactos'}`, add: 'Contacto', clear: 'Ver todos', close: 'Cerrar',
         rel: { personal: 'personales', professional: 'profesionales', family: 'familia', acquaintance: 'conocidos' } as Record<string, string>,
         never: 'sin trato', loading: 'Cargando…', none: 'No hay contactos con ese filtro.' }
+    : nl
+    ? { eyebrow: 'Social · contacten', title: 'Met wie wil je praten?', all: 'contacten', search: 'Zoek op naam, e-mail of bedrijf',
+        shown: (n: number) => `${n} ${n === 1 ? 'contact' : 'contacten'}`, add: 'Contact', clear: 'Alles tonen', close: 'Sluiten',
+        rel: { personal: 'persoonlijk', professional: 'zakelijk', family: 'familie', acquaintance: 'kennissen' } as Record<string, string>,
+        never: 'nog geen contact', loading: 'Laden…', none: 'Geen contacten gevonden.' }
     : { eyebrow: 'Social · contacts', title: 'Who do you want to talk to?', all: 'contacts', search: 'Search name, email or company',
         shown: (n: number) => `${n} ${n === 1 ? 'contact' : 'contacts'}`, add: 'Contact', clear: 'Show all', close: 'Close',
         rel: { personal: 'personal', professional: 'professional', family: 'family', acquaintance: 'acquaintances' } as Record<string, string>,

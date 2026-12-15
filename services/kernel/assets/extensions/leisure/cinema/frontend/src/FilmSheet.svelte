@@ -59,6 +59,7 @@
     { code: 'fr', label: 'français' },
     { code: 'de', label: 'deutsch' },
     { code: 'it', label: 'italiano' },
+    { code: 'nl', label: 'nederlands' },
   ];
   let descTarget = 'es';
 

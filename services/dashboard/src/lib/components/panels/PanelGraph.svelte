@@ -34,6 +34,7 @@
   let raf = 0;
 
   $: en = $locale.startsWith('en');
+  $: nl = $locale.startsWith('nl');
   $: full = readGraph(data);
   $: shown = only ? onlyDependencies(full) : full;
   $: rebuild(shown);
@@ -180,11 +181,15 @@
   $: fieldKeys = view.fields?.length ? view.fields.map((f) => f.key) : DEFAULT_FIELDS;
   $: labelOf = (k: string) => {
     const f = view.fields?.find((x) => x.key === k);
-    return (f?.label ? textOf(f.label, $locale) : '') || (!en && FIELD_ES[k]) || humanize(k);
+    return (f?.label ? textOf(f.label, $locale) : '') || (nl ? FIELD_NL[k] : !en && FIELD_ES[k]) || humanize(k);
   };
   const FIELD_ES: Record<string, string> = {
     state: 'Estado', hold_reason: 'Retenido por', hold_until: 'Retenido hasta', waits_on: 'Espera a', blocks: 'Lo esperan',
     agent: 'Agente', waiting: 'En este estado hace', prio: 'Prioridad', repo: 'Repo', parent: 'Issue',
+  };
+  const FIELD_NL: Record<string, string> = {
+    state: 'Status', hold_reason: 'Reden van vasthouden', hold_until: 'Vastgehouden tot', waits_on: 'Wacht op', blocks: 'Wachten hierop',
+    agent: 'Agent', waiting: 'Tijd in deze status', prio: 'Prioriteit', repo: 'Repo', parent: 'Issue',
   };
   $: rows = picked ? fieldKeys.filter((k) => present(picked?.row[k])).map((k) => {
     const v = picked?.row[k];
@@ -203,24 +208,24 @@
         <span class="pg-chip" style="--c:{colorOf(g.id)}"><i></i>{g.label}<b>{g.n}</b></span>
       {/each}
       <span class="pg-sep"></span>
-      <span class="pg-key"><svg width="22" height="8" aria-hidden="true"><line x1="1" y1="4" x2="21" y2="4" stroke="var(--text-3)" stroke-width="1.2" /></svg>{en ? 'part' : 'parte'}</span>
-      <span class="pg-key"><svg width="22" height="8" aria-hidden="true"><line x1="1" y1="4" x2="16" y2="4" stroke={EDGE.arrow} stroke-width="1.6" /><path d="M15 1 L21 4 L15 7 Z" fill={EDGE.arrow} /></svg>{en ? 'depends on' : 'depende de'}</span>
-      <span class="pg-key"><svg width="22" height="8" aria-hidden="true"><line x1="1" y1="4" x2="16" y2="4" stroke={EDGE.dashed} stroke-width="1.6" stroke-dasharray="4 3" /><path d="M15 1 L21 4 L15 7 Z" fill={EDGE.dashed} /></svg>{en ? 'waits on' : 'espera a'}</span>
-      <span class="pg-key"><svg width="12" height="12" aria-hidden="true"><circle cx="6" cy="6" r="4.5" fill="none" stroke={HOLD} stroke-width="1.6" /></svg>{en ? 'held' : 'retenido'}</span>
+      <span class="pg-key"><svg width="22" height="8" aria-hidden="true"><line x1="1" y1="4" x2="21" y2="4" stroke="var(--text-3)" stroke-width="1.2" /></svg>{nl ? 'onderdeel' : en ? 'part' : 'parte'}</span>
+      <span class="pg-key"><svg width="22" height="8" aria-hidden="true"><line x1="1" y1="4" x2="16" y2="4" stroke={EDGE.arrow} stroke-width="1.6" /><path d="M15 1 L21 4 L15 7 Z" fill={EDGE.arrow} /></svg>{nl ? 'hangt af van' : en ? 'depends on' : 'depende de'}</span>
+      <span class="pg-key"><svg width="22" height="8" aria-hidden="true"><line x1="1" y1="4" x2="16" y2="4" stroke={EDGE.dashed} stroke-width="1.6" stroke-dasharray="4 3" /><path d="M15 1 L21 4 L15 7 Z" fill={EDGE.dashed} /></svg>{nl ? 'wacht op' : en ? 'waits on' : 'espera a'}</span>
+      <span class="pg-key"><svg width="12" height="12" aria-hidden="true"><circle cx="6" cy="6" r="4.5" fill="none" stroke={HOLD} stroke-width="1.6" /></svg>{nl ? 'vastgehouden' : en ? 'held' : 'retenido'}</span>
     </div>
     <div class="pg-tools">
       <label class="pg-toggle" class:on={only}>
         <input type="checkbox" bind:checked={only} />
-        <span>{en ? 'Only with dependencies' : 'Solo con dependencias'}</span><b>{deps}</b>
+        <span>{nl ? 'Alleen met afhankelijkheden' : en ? 'Only with dependencies' : 'Solo con dependencias'}</span><b>{deps}</b>
       </label>
-      <button class="pg-btn" on:click={refit} title={en ? 'Fit to view' : 'Encuadrar'}><Icon name="fit" size={13} />{en ? 'Fit' : 'Encuadrar'}</button>
+      <button class="pg-btn" on:click={refit} title={nl ? 'Passend maken' : en ? 'Fit to view' : 'Encuadrar'}><Icon name="fit" size={13} />{nl ? 'Passend' : en ? 'Fit' : 'Encuadrar'}</button>
     </div>
   </div>
 
   <div class="pg-main" class:has-side={!!picked}>
     <div class="pg-stage" bind:clientWidth={stageW}>
       {#if !shown.nodes.length}
-        <div class="pg-empty"><Icon name="branch" size={22} /><span>{only ? (en ? 'Nothing waits on anything.' : 'Nada espera a nada.') : (en ? 'No nodes yet.' : 'Todavía no hay nodos.')}</span></div>
+        <div class="pg-empty"><Icon name="branch" size={22} /><span>{only ? (nl ? 'Niets wacht op iets.' : en ? 'Nothing waits on anything.' : 'Nada espera a nada.') : (nl ? 'Nog geen knooppunten.' : en ? 'No nodes yet.' : 'Todavía no hay nodos.')}</span></div>
       {/if}
       <!-- svelte-ignore a11y-no-static-element-interactions -->
       <svg bind:this={svgEl} class="pg-svg" class:grabbing={!!pan?.moved || !!drag?.moved}
@@ -264,7 +269,7 @@
           {/each}
         </g>
       </svg>
-      <p class="pg-hint">{en ? 'Drag a node to place it · double click lets it go · wheel to zoom' : 'Arrastrá un nodo para ubicarlo · doble click lo suelta · rueda para hacer zoom'}</p>
+      <p class="pg-hint">{nl ? 'Sleep een knooppunt om het te plaatsen · dubbelklik laat het los · wiel om te zoomen' : en ? 'Drag a node to place it · double click lets it go · wheel to zoom' : 'Arrastrá un nodo para ubicarlo · doble click lo suelta · rueda para hacer zoom'}</p>
     </div>
 
     {#if picked}
@@ -272,13 +277,13 @@
         <header>
           <span class="pg-side-dot" class:ring={picked.ring}></span>
           <strong>{picked.key}</strong>
-          <button class="pg-x" on:click={() => (sel = null)} aria-label={en ? 'Close' : 'Cerrar'}><Icon name="x" size={13} /></button>
+          <button class="pg-x" on:click={() => (sel = null)} aria-label={nl ? 'Sluiten' : en ? 'Close' : 'Cerrar'}><Icon name="x" size={13} /></button>
         </header>
         {#if picked.title}<p class="pg-title">{picked.title}</p>{/if}
         <div class="pg-tags">
           {#if picked.group}<span class="pg-tag" style="--t:{colorOf(picked.group)}">{groupCounts.find((g) => g.id === picked?.group)?.label ?? picked.group}</span>{/if}
-          {#if picked.ring}<span class="pg-tag" style="--t:{HOLD}">{en ? 'Held' : 'Retenido'}</span>{/if}
-          {#if picked.big}<span class="pg-tag muted">issue</span>{:else}<span class="pg-tag muted">{en ? 'part' : 'parte'}</span>{/if}
+          {#if picked.ring}<span class="pg-tag" style="--t:{HOLD}">{nl ? 'Vastgehouden' : en ? 'Held' : 'Retenido'}</span>{/if}
+          {#if picked.big}<span class="pg-tag muted">issue</span>{:else}<span class="pg-tag muted">{nl ? 'onderdeel' : en ? 'part' : 'parte'}</span>{/if}
         </div>
         <dl>
           {#each rows as r (r.k)}
@@ -299,8 +304,8 @@
           {/each}
         </dl>
         <div class="pg-acts">
-          {#if view.detail}<button class="pg-btn primary" on:click={() => picked && dispatch('open', picked.key)}><Icon name="eye" size={13} />{en ? 'Open detail' : 'Ver detalle'}</button>{/if}
-          {#if pickedUrl}<a class="pg-btn" href={pickedUrl} target="_blank" rel="noopener noreferrer"><Icon name="globe" size={13} />{en ? 'Open issue' : 'Abrir issue'}</a>{/if}
+          {#if view.detail}<button class="pg-btn primary" on:click={() => picked && dispatch('open', picked.key)}><Icon name="eye" size={13} />{nl ? 'Details openen' : en ? 'Open detail' : 'Ver detalle'}</button>{/if}
+          {#if pickedUrl}<a class="pg-btn" href={pickedUrl} target="_blank" rel="noopener noreferrer"><Icon name="globe" size={13} />{nl ? 'Issue openen' : en ? 'Open issue' : 'Abrir issue'}</a>{/if}
         </div>
       </aside>
     {/if}

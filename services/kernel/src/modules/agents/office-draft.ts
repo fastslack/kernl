@@ -7,6 +7,7 @@
  * bootstrapped kernel; the route passes `llm().chatJson`.
  */
 import type { KernelLanguage } from "../../core/config.js";
+import { byLang } from "../../sdk/lang.js";
 import { FLOW_KINDS, type FlowKind } from "./types.js";
 import type { LlmChatOptions } from "../../core/llm/client.js";
 import { officeDefinitionFromJson, type OfficeDefinition } from "./office-kit.js";
@@ -48,7 +49,7 @@ export class DraftError extends Error {
 }
 
 export function draftSystemPrompt(language: KernelLanguage): string {
-  const human = language === "es" ? "Spanish" : "English";
+  const human = byLang(language, { es: "Spanish", en: "English", nl: "Dutch" });
   return [
     'You design a team of AI agents (an "office") for Kernl from the operator\'s description.',
     "Reply with ONE JSON object and nothing else, shaped like:",

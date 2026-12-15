@@ -4,6 +4,8 @@
  * that asks for more than that gets a refusal instead of a sent mail.
  */
 
+import { byLang, type KernelLanguage } from "@kernl/extension-sdk";
+
 export const MISSING_VOCAB = ["presupuesto", "plazo", "alcance", "stack", "modalidad", "contacto"] as const;
 export type MissingField = typeof MISSING_VOCAB[number];
 
@@ -58,7 +60,7 @@ export function checkAutoSend(i: AutoSendCheckInput): { ok: true } | { ok: false
   return { ok: true };
 }
 
-const Q: Record<"es" | "en", Record<MissingField, string>> = {
+const Q: Record<KernelLanguage, Record<MissingField, string>> = {
   es: {
     presupuesto: "¿Qué presupuesto tienen previsto?",
     plazo: "¿Qué plazo tienen en mente para el proyecto?",
@@ -75,21 +77,49 @@ const Q: Record<"es" | "en", Record<MissingField, string>> = {
     modalidad: "Is it a fixed-scope project or hourly, remote or on-site?",
     contacto: "Who would I coordinate with day to day?",
   },
+  nl: {
+    presupuesto: "Welk budget hebben jullie in gedachten?",
+    plazo: "Wanneer moet het klaar zijn?",
+    alcance: "Wat moet het werk omvatten, en wat valt erbuiten?",
+    stack: "Om welke technologieën of bestaande systemen gaat het?",
+    modalidad: "Is het een project met een vaste scope of op uurbasis, op afstand of op locatie?",
+    contacto: "Met wie stem ik de dagelijkse gang van zaken af?",
+  },
 };
 
-export function missingInfoBody(lang: "es" | "en", missing: MissingField[], senderFirstName: string): string {
+export function missingInfoBody(lang: KernelLanguage, missing: MissingField[], senderFirstName: string): string {
   const name = (senderFirstName ?? "").trim();
   const hi = name
-    ? (lang === "es" ? `Hola ${name}, gracias por escribir.` : `Hi ${name}, thanks for reaching out.`)
-    : (lang === "es" ? "Hola, gracias por escribir." : "Hi, thanks for reaching out.");
-  const lead = lang === "es" ? "Para prepararte una propuesta necesito un par de datos:" : "To put a proposal together I need a couple of details:";
-  const bye = lang === "es" ? "Con eso te respondo con la propuesta." : "With that I'll get back to you with a proposal.";
+    ? byLang(lang, {
+        es: `Hola ${name}, gracias por escribir.`,
+        en: `Hi ${name}, thanks for reaching out.`,
+        nl: `Hallo ${name}, bedankt voor je bericht.`,
+      })
+    : byLang(lang, {
+        es: "Hola, gracias por escribir.",
+        en: "Hi, thanks for reaching out.",
+        nl: "Hallo, bedankt voor je bericht.",
+      });
+  const lead = byLang(lang, {
+    es: "Para prepararte una propuesta necesito un par de datos:",
+    en: "To put a proposal together I need a couple of details:",
+    nl: "Om een voorstel te kunnen maken heb ik nog een paar gegevens nodig:",
+  });
+  const bye = byLang(lang, {
+    es: "Con eso te respondo con la propuesta.",
+    en: "With that I'll get back to you with a proposal.",
+    nl: "Daarmee kom ik bij je terug met een voorstel.",
+  });
   return [hi, "", lead, ...missing.map((m) => `- ${Q[lang][m]}`), "", bye].join("\n");
 }
 
 const ES_HINTS = /[ñ¿¡]|\b(hola|gracias|presupuesto|proyecto|necesit|podr[ií]as|saludos|buen[oa]s)\b/i;
-export function detectLang(text: string): "es" | "en" {
-  return ES_HINTS.test(text) ? "es" : "en";
+// Words that are common in a Dutch mail and are not English words. Checked
+// after the Spanish hints, so what was detected as Spanish stays Spanish.
+const NL_HINTS = /\b(hallo|goede(?:morgen|middag|navond)|beste|geachte|bedankt|alvast|graag|offerte|groet(?:en|jes)?|vriendelijke|een|het|niet|voor|wij|onze|kunnen|zouden)\b/i;
+export function detectLang(text: string): KernelLanguage {
+  if (ES_HINTS.test(text)) return "es";
+  return NL_HINTS.test(text) ? "nl" : "en";
 }
 
 /**

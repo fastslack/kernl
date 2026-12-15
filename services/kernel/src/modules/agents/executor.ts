@@ -1335,6 +1335,13 @@ export class AgentExecutor {
             (targetGoalTemplate
               ? `Tu tarea: ${resolveGoal(targetGoalTemplate, { previous: sourceResult })}`
               : "Continuá con tu tarea asignada basándote en el contexto anterior.");
+        } else if (chainLang === "nl") {
+          targetGoal =
+            `Doorgegeven door agent "${sourceAgent.name}".\n\n` +
+            `Vorig resultaat:\n${sourceResult.result}\n\n` +
+            (targetGoalTemplate
+              ? `Jouw taak: ${resolveGoal(targetGoalTemplate, { previous: sourceResult })}`
+              : "Ga verder met je toegewezen taak op basis van de bovenstaande context.");
         } else {
           targetGoal =
             `Chained from agent "${sourceAgent.name}".\n\n` +
@@ -1347,7 +1354,9 @@ export class AgentExecutor {
         targetGoal = resolveGoal(targetGoalTemplate, {}) || (
           chainLang === "es"
             ? `Encadenado desde "${sourceAgent.name}"`
-            : `Chained from "${sourceAgent.name}"`
+            : chainLang === "nl"
+              ? `Doorgegeven door "${sourceAgent.name}"`
+              : `Chained from "${sourceAgent.name}"`
         );
       }
 

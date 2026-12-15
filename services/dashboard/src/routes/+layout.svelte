@@ -144,7 +144,9 @@
     if (out !== key) return out;
     // A module may still hand a { locale: text } map; never print "[object Object]".
     if (fallback && typeof fallback === 'object') {
-      return fallback[get(locale)] ?? fallback.es ?? fallback.en ?? Object.values(fallback)[0] ?? key;
+      const loc = get(locale);
+      // Dutch falls back to English; every other locale keeps the Spanish-first order.
+      return fallback[loc] ?? (loc === 'nl' ? fallback.en : undefined) ?? fallback.es ?? fallback.en ?? Object.values(fallback)[0] ?? key;
     }
     return fallback;
   }

@@ -1,6 +1,6 @@
 // src/lib/panels/types.ts
 /** The panels.v1 shapes the dashboard renders (the kernel owns validation). */
-export type Text = string | { es?: string; en?: string };
+export type Text = string | { es?: string; en?: string; nl?: string };
 export interface LiteSchema {
   type?: 'object' | 'array' | 'string' | 'number' | 'integer' | 'boolean';
   properties?: Record<string, LiteSchema>;

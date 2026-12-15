@@ -6,12 +6,14 @@
  *   import { tr } from "../../core/i18n/messages.js";
  *   tr("errors.agents.name_required", {}, config.language);
  *
- * Claves nuevas: agregalas a AMBOS diccionarios `es` y `en`. Si falta la
- * key in one language, the helper falls back to the other; if it's missing in both
+ * Claves nuevas: agregalas a TODOS los diccionarios (`es`, `en`, `nl`). If a
+ * key is missing in the requested language, the helper falls back to English,
+ * then Spanish; if it's missing everywhere
  * devuelve la clave cruda (ayuda a detectar huecos en desarrollo).
  */
 
 import type { KernelLanguage } from "../config.js";
+import { KERNEL_LANGUAGES } from "../../sdk/lang.js";
 
 type Messages = Record<string, string>;
 
@@ -73,29 +75,56 @@ const EN: Messages = {
   "status.cancelled": "cancelled",
 };
 
-const DICTIONARIES: Record<KernelLanguage, Messages> = { es: ES, en: EN };
+const NL: Messages = {
+  "errors.not_found": "Niet gevonden",
+  "errors.unauthorized": "Niet geautoriseerd",
+  "errors.invalid_input": "Ongeldige invoer",
+  "errors.db_unavailable": "Database niet beschikbaar",
+  "errors.llm_provider_missing": "Geen LLM-provider beschikbaar",
+
+  "errors.agents.name_required": "Naam is verplicht",
+  "errors.agents.not_found": "Agent niet gevonden",
+  "errors.agents.create_failed": "Agent aanmaken mislukt",
+  "errors.agents.update_failed": "Agent bijwerken mislukt",
+  "errors.agents.delete_failed": "Agent verwijderen mislukt",
+
+  "notify.tasks.overdue": "Verlopen taken",
+  "notify.billing.alert": "Factureringsmelding",
+  "notify.vehicle.maintenance": "Voertuigonderhoud",
+  "notify.security.critical": "Kritieke beveiligingsmelding",
+  "notify.agents.run_failed": "Run van agent mislukt",
+  "notify.agents.run_completed": "Run van agent voltooid",
+
+  "status.pending": "in afwachting",
+  "status.running": "wordt uitgevoerd",
+  "status.completed": "voltooid",
+  "status.failed": "mislukt",
+  "status.cancelled": "geannuleerd",
+};
+
+const DICTIONARIES: Record<KernelLanguage, Messages> = { es: ES, en: EN, nl: NL };
 
 /**
  * Test-only — snapshot of each language's keys. Used from the demo / lint
- * to guarantee ES↔EN parity and catch drift when someone
+ * to guarantee parity across languages and catch drift when someone
  * agrega una clave en un solo dict.
  */
 export function _listKeysForTests(): Record<KernelLanguage, string[]> {
-  return { es: Object.keys(ES).sort(), en: Object.keys(EN).sort() };
+  const out = {} as Record<KernelLanguage, string[]>;
+  for (const lang of KERNEL_LANGUAGES) out[lang] = Object.keys(DICTIONARIES[lang]).sort();
+  return out;
 }
 
 /**
  * Translate a key into the requested language. Interpolates `{var}` when params are given.
- * Fallback order: requested language → the other language → raw key.
+ * Fallback order: requested language → English → Spanish → raw key.
  */
 export function tr(
   key: string,
   params: Record<string, string | number> = {},
   lang: KernelLanguage = "es",
 ): string {
-  const primary = DICTIONARIES[lang]?.[key];
-  const fallback = lang === "es" ? DICTIONARIES.en[key] : DICTIONARIES.es[key];
-  let text = primary ?? fallback ?? key;
+  let text = DICTIONARIES[lang]?.[key] ?? DICTIONARIES.en[key] ?? DICTIONARIES.es[key] ?? key;
   for (const [k, v] of Object.entries(params)) {
     text = text.replace(`{${k}}`, String(v));
   }

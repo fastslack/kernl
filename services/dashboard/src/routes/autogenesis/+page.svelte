@@ -112,8 +112,32 @@
       errLoad: 'Could not load', errDetail: 'Could not load the agent', errDiff: 'Could not compare', errRestore: 'Restore failed', errActivate: 'Activate failed',
       errReflect: 'Reflection failed', errAccept: 'Accept failed', errReject: 'Reject failed', noOffice: 'no office',
     },
+    nl: {
+      eyebrow: 'De evolutie in één oogopslag', question: 'Wiens instructies worden beter?',
+      title: 'Evoluties', sub: 'Hoe de instructies van elke agent beter worden: versies, vergelijkingen en verbetercycli',
+      kAgents: 'agents die kunnen evolueren', kFailing: 'met mislukte runs', kVersions: 'versies van {a}', kPending: 'voorstellen om te beoordelen', kAccepted: 'geaccepteerde verbeteringen',
+      agents: 'Agents', filter: 'Zoek agent of kantoor…', sortFail: 'Meeste fouten', sortName: 'Naam', sortOffice: 'Kantoor', noMatch: 'Geen agent komt overeen.',
+      noRuns: 'geen runs', okFail: '{ok} goed · {f} mislukt', loadingAgents: 'Agents laden…',
+      pick: 'Kies een agent uit de lijst.', provider: 'Provider', model: 'Model', office: 'Kantoor', version: 'Actieve versie', see3d: 'Openen in 3D',
+      reflect: 'Reflectiecyclus', reflecting: 'Reflecteren…',
+      reflectHint: 'Voert een volledige cyclus uit (reflecteren → kiezen → verbeteren → evalueren) als proefrun: hij stelt voor, maar activeert nooit zelf iets.',
+      lineage: 'Herkomst van instructies', lineageSub: 'elke wijziging wordt als versie bewaard', loading: 'Laden…',
+      noVersions: 'Voor deze agent is geen instructiegeschiedenis opgeslagen. Als je de prompt bewerkt of een verbetercyclus accepteert, wordt een versie opgeslagen; vanaf daar kun je vergelijken en terugdraaien.',
+      src: { reflection: 'reflectie', restore: 'hersteld', initial: 'initieel', manual: 'handmatig' } as Record<string, string>,
+      asRight: 'Vergelijken als nieuwe versie (rechts)', asLeft: 'Vergelijken als oude versie (links)', activate: 'activeren', restore: 'herstellen', active: 'actief',
+      restoreTitle: 'De instructies van de agent herstellen naar versie {v}?', restoreBody: 'Er wordt niets overschreven: er wordt een nieuwe versie gemaakt op basis van deze, en de huidige blijft in de geschiedenis staan.', restoreOk: 'Herstellen',
+      restoreHint: 'Maakt een nieuwe versie met de inhoud van v{v}',
+      diff: 'Vergelijking v{a} → v{b}', comparing: 'Vergelijken…', noDiff: 'Beide versies zijn gelijk.', diffHint: 'Kies twee versies met ◀ en ▶ om ze te vergelijken.',
+      cycles: 'Verbetercycli', cyclesSub: 'voorstellen van de agent voor zijn eigen instructies',
+      noCycles: 'Voor deze agent is nog geen verbetercyclus uitgevoerd. Een cyclus leest de mislukte runs, stelt betere instructies voor en evalueert ze tegen de huidige; er wordt niets geactiveerd zonder jouw OK. Klik op "Reflectiecyclus" om er een te proberen: de agent heeft recente fouten nodig om van te leren.',
+      st: { accepted: 'geaccepteerd', rejected: 'afgewezen', failed: 'mislukt', rolled_back: 'teruggedraaid', proposed: 'voorgesteld' } as Record<string, string>,
+      hypothesis: 'Hypothese', judge: 'Beoordelaar', error: 'Fout', seeProposal: 'Voorstel bekijken ({n} tekens)', accept: 'Accepteren en v{v} activeren', reject: 'Afwijzen',
+      base: 'huidig', cand: 'voorgesteld', notStarted: 'Er is geen verbetercyclus gestart', notEnough: 'Er zijn nog niet genoeg fouten om van te leren.',
+      errLoad: 'Laden mislukt', errDetail: 'Agent laden mislukt', errDiff: 'Vergelijken mislukt', errRestore: 'Herstellen mislukt', errActivate: 'Activeren mislukt',
+      errReflect: 'Reflectie mislukt', errAccept: 'Accepteren mislukt', errReject: 'Afwijzen mislukt', noOffice: 'geen kantoor',
+    },
   };
-  $: tx = $locale === 'es' ? L.es : L.en;
+  $: tx = $locale === 'es' ? L.es : $locale === 'nl' ? L.nl : L.en;
   const fill = (s: string, p: Record<string, unknown>) => s.replace(/\{(\w+)\}/g, (_, k) => String(p[k] ?? ''));
   const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 

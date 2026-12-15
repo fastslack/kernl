@@ -210,7 +210,7 @@
   // ── An office (as the Oficinas directory opens it) ──
   let templates: OfficeTemplatesResponse | null = null;
   let envAvailable: boolean | null = null;
-  async function loadTemplates() { try { templates = await fetchOfficeTemplates($locale === 'es' ? 'es' : 'en'); } catch { templates = null; } }
+  async function loadTemplates() { try { templates = await fetchOfficeTemplates($locale === 'es' || $locale === 'nl' ? $locale : 'en'); } catch { templates = null; } }
   async function loadLicense() { try { envAvailable = environmentLicensed(await fetchLicenseFeatures()); } catch { envAvailable = null; } }
   $: activeFlows = flows.filter((f) => f.active === 1);
   $: railModel = buildRailModel({ agents: agents as any, flows: flows as any, ranks: ranks as any, runningIds: runningAgentIds, lastRunStatus: latestRunStatus(runs) });

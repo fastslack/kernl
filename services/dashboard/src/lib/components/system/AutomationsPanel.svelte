@@ -9,6 +9,7 @@
   import Panel from '$shared/components/Panel.svelte';
   import Empty from '$shared/components/Empty.svelte';
   import DayModal from '$shared/components/DayModal.svelte';
+  import { locale } from '$lib/i18n';
   import { TL_COLORS, TL_MONTHS, FREQ_COLORS, FREQ_ORDER } from '$lib/constants.js';
   import { freqLabel, freqDisplay } from '$shared/utils';
 
@@ -210,7 +211,7 @@
   </div>
 {/if}
 
-<DayModal open={modalOpen} date={selectedDay} events={selectedEvents} onClose={() => modalOpen = false} />
+<DayModal open={modalOpen} date={selectedDay} events={selectedEvents} locale={$locale} onClose={() => modalOpen = false} />
 
 <style>
   .tl-hint {

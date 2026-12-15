@@ -8,7 +8,7 @@ import type { LiteSchema } from "./jsonschema-lite.js";
 import type { Template } from "./template.js";
 
 const ID = z.string().regex(/^[a-z][a-z0-9_.-]{0,47}$/, "ids are lowercase letters, digits, . _ -");
-const Text = z.union([z.string().min(1).max(160), z.object({ es: z.string().max(160).optional(), en: z.string().max(160).optional() })
+const Text = z.union([z.string().min(1).max(160), z.object({ es: z.string().max(160).optional(), en: z.string().max(160).optional(), nl: z.string().max(160).optional() })
   .refine((o) => Boolean(o.es || o.en), "needs es or en")]);
 const Tpl = z.union([z.string().max(4000), z.object({ by: z.string().min(1), cases: z.record(z.string().max(4000)) })]);
 const Lite: z.ZodType<LiteSchema> = z.lazy(() => z.object({

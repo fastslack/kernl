@@ -18,6 +18,7 @@ import type { AgentExecutor } from "../agents/executor.js";
 import type { ConfigService } from "./service.js";
 import { getProviderConfig } from "../../core/llm/credentials.js";
 import { aiConfigOperations, maskKey, writeEnvFile } from "./ai-operations.js";
+import { KERNEL_LANGUAGES, isKernelLanguage } from "../../sdk/lang.js";
 
 export function registerAiConfigRoutes(
   server: KernelHttpServer,
@@ -94,8 +95,8 @@ export function registerAiConfigRoutes(
   // ── POST /api/config/language — change the system language ────────────────
   server.route<{ language?: string }>("POST", "/api/config/language", ({ body }) => {
     const raw = (body.language ?? "").trim();
-    if (raw !== "es" && raw !== "en") {
-      throw new HttpError(400, "language must be 'es' or 'en'");
+    if (!isKernelLanguage(raw)) {
+      throw new HttpError(400, `language must be one of: ${KERNEL_LANGUAGES.join(", ")}`);
     }
     process.env["KERNEL_DEFAULT_LANGUAGE"] = raw; // env mirror
     config.language = raw;

@@ -22,7 +22,7 @@ import {
   localDateTime,
   kernelTimezone,
 } from "@kernl/extension-sdk";
-import { type AgendaItem, AGENDA_LANGUAGE_KEY, DEFAULT_AGENDA_LANGUAGE, agendaPromptRules, parseAgendaItems } from "./agenda-extract.js";
+import { type AgendaItem, AGENDA_LANGUAGE_KEY, DEFAULT_AGENDA_LANGUAGE, DEFAULT_AGENDA_LANGUAGE_NL, agendaPromptRules, parseAgendaItems } from "./agenda-extract.js";
 import { mailLlmChat } from "./mail-llm.js";
 import { translateAgendaTitles } from "./agenda-translate.js";
 import { COMM_SOURCE, GMAIL_SOURCE } from "./email-service.js";
@@ -158,11 +158,12 @@ export class EmailTriageService {
 
   /** The language agenda titles go in (comms.agenda.language), Spanish when unset. */
   private agendaLanguage(): string {
+    const fallback = this.config?.language === "nl" ? DEFAULT_AGENDA_LANGUAGE_NL : DEFAULT_AGENDA_LANGUAGE;
     try {
       const row = this.db.prepare("SELECT value FROM app_settings WHERE key = ?").get(AGENDA_LANGUAGE_KEY) as { value: string } | undefined;
-      return row?.value?.trim() || DEFAULT_AGENDA_LANGUAGE;
+      return row?.value?.trim() || fallback;
     } catch {
-      return DEFAULT_AGENDA_LANGUAGE;
+      return fallback;
     }
   }
 

@@ -296,3 +296,148 @@ export const es: Dict = {
   "err.generic": "No se pudo guardar. Revisá tu conexión y probá de nuevo.",
   "err.prefix": "No se pudo guardar: {msg}",
 };
+
+export const nl: Dict = {
+  // Header
+  "title": "Welzijn",
+  "sub": "Je dashboard voor gezondheid en fitheid",
+  "sub.date": "Weergave van {date}",
+  "loading": "Je welzijnsoverzicht laden…",
+
+  // Quick actions
+  "qa.metric": "Meting vastleggen",
+  "qa.workout": "Training vastleggen",
+  "qa.meal": "Maaltijd vastleggen",
+  "qa.water": "Water vastleggen",
+
+  // KPIs
+  "kpi.weight": "Gewicht",
+  "kpi.steps": "Stappen",
+  "kpi.medications": "Medicijnen",
+  "kpi.workouts": "Trainingen",
+  "kpi.streak": "Reeks",
+  "kpi.calories": "Calorieën",
+  "kpi.sub.today": "vandaag",
+  "kpi.sub.active": "actief",
+  "kpi.sub.week": "deze week",
+  "kpi.sub.days": "dagen",
+  "kpi.sub.days.one": "dag",
+  "kpi.sub.none": "nog niet vastgelegd",
+
+  // Cards
+  "card.health": "Gezondheid",
+  "card.training": "Training",
+  "card.nutrition": "Voeding",
+  "card.view.health": "Gezondheid bekijken",
+  "card.view.training": "Training bekijken",
+  "card.view.nutrition": "Voeding bekijken",
+
+  // Empty states — with data
+  "empty.health.title": "Nog geen metingen",
+  "empty.health.hint": "Houd gewicht, bloeddruk, slaap of stappen bij en ze verschijnen hier.",
+  "empty.health.cta": "Leg je eerste meting vast",
+  "empty.training.title": "Nog geen trainingen",
+  "empty.training.hint": "Leg een loopje, een rit of een sessie vast en je reeks begint te tellen.",
+  "empty.training.cta": "Leg je eerste training vast",
+  "empty.nutrition.title": "Vandaag nog niets gegeten",
+  "empty.nutrition.hint": "Leg een maaltijd vast om de calorieën en macro's van de dag te zien.",
+  "empty.nutrition.cta": "Leg je eerste maaltijd vast",
+
+  // Empty states — module off
+  "off.health.title": "De module Gezondheid staat uit",
+  "off.health.hint": "Schakel de extensie Gezondheid in om metingen, medicijnen en afspraken bij te houden.",
+  "off.training.title": "De module Training staat uit",
+  "off.training.hint": "Schakel de extensie Training in om trainingen vast te leggen en je reeks bij te houden.",
+  "off.nutrition.title": "De module Voeding staat uit",
+  "off.nutrition.hint": "Schakel de extensie Voeding in om maaltijden, macro's en water vast te leggen.",
+  "off.cta": "Extensies openen",
+
+  // Nutrition card
+  "nutr.kcal": "kcal vandaag",
+  "nutr.protein": "Eiwitten",
+  "nutr.carbs": "Koolhydraten",
+  "nutr.fat": "Vetten",
+  "nutr.water": "Water",
+
+  // Modal — shared
+  "modal.cancel": "Annuleren",
+  "modal.saving": "Opslaan…",
+  "modal.close": "Dialoogvenster sluiten",
+  "modal.required": "Dit veld is verplicht.",
+  "modal.number": "Voer een getal in.",
+
+  // Modal — metric
+  "m.metric.title": "Meting vastleggen",
+  "m.metric.sub": "Leg een lichaamsmeting of vitale waarde vast.",
+  "m.metric.type": "Type",
+  "m.metric.value": "Waarde",
+  "m.metric.unit": "Eenheid",
+  "m.metric.date": "Datum",
+  "m.metric.save": "Meting opslaan",
+  "m.metric.ok": "{type} vastgelegd · {value} {unit}",
+
+  // Metric types
+  "mt.weight": "Gewicht",
+  "mt.steps": "Stappen",
+  "mt.blood_pressure": "Bloeddruk",
+  "mt.heart_rate": "Hartslag",
+  "mt.sleep_hours": "Slaap",
+  "mt.body_fat": "Lichaamsvet",
+  "mt.glucose": "Glucose",
+  "mt.temperature": "Temperatuur",
+
+  // Modal — workout
+  "m.workout.title": "Training vastleggen",
+  "m.workout.sub": "Leg een cardiosessie vast die je al hebt afgerond.",
+  "m.workout.activity": "Activiteit",
+  "m.workout.duration": "Duur (minuten)",
+  "m.workout.distance": "Afstand (km)",
+  "m.workout.calories": "Verbrande calorieën",
+  "m.workout.date": "Datum",
+  "m.workout.save": "Training opslaan",
+  "m.workout.ok": "{activity} vastgelegd · {duration} min",
+  "m.workout.optional": "optioneel",
+
+  // Activities
+  "act.running": "Hardlopen",
+  "act.cycling": "Fietsen",
+  "act.walking": "Wandelen",
+  "act.swimming": "Zwemmen",
+  "act.rowing": "Roeien",
+  "act.elliptical": "Crosstrainer",
+  "act.hiking": "Hiken",
+  "act.other": "Overig",
+
+  // Modal — meal
+  "m.meal.title": "Maaltijd vastleggen",
+  "m.meal.sub": "Voeg wat je hebt gegeten toe aan het totaal van vandaag.",
+  "m.meal.food": "Voedingsmiddel",
+  "m.meal.type": "Maaltijd",
+  "m.meal.qty": "Hoeveelheid (g)",
+  "m.meal.calories": "Calorieën",
+  "m.meal.protein": "Eiwitten (g)",
+  "m.meal.carbs": "Koolhydraten (g)",
+  "m.meal.fat": "Vetten (g)",
+  "m.meal.save": "Maaltijd opslaan",
+  "m.meal.ok": "{food} vastgelegd · {calories} kcal",
+  "m.meal.placeholder": "Gegrilde kip, havermout…",
+
+  // Meal types
+  "meal.breakfast": "Ontbijt",
+  "meal.lunch": "Lunch",
+  "meal.dinner": "Avondeten",
+  "meal.snack": "Tussendoortje",
+  "meal.other": "Overig",
+
+  // Modal — water
+  "m.water.title": "Water vastleggen",
+  "m.water.sub": "Tik op een hoeveelheid of voer je eigen in.",
+  "m.water.amount": "Hoeveelheid",
+  "m.water.custom": "Eigen hoeveelheid (ml)",
+  "m.water.save": "Water opslaan",
+  "m.water.ok": "{amount} ml water vastgelegd",
+
+  // Errors
+  "err.generic": "Opslaan is mislukt. Controleer je verbinding en probeer het opnieuw.",
+  "err.prefix": "Opslaan is mislukt: {msg}",
+};

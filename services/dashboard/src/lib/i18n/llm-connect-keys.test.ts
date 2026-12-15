@@ -1,16 +1,19 @@
 import { describe, it, expect } from "bun:test";
 import enDict from "./llm-connect.en.js";
 import esDict from "./llm-connect.es.js";
+import nlDict from "./llm-connect.nl.js";
 import { errorView } from "../llm-connect.js";
 
 // Looked up by computed keys below; the dictionaries' own types only admit known keys.
 const en: Record<string, string> = enDict;
 const es: Record<string, string> = esDict;
+const nl: Record<string, string> = nlDict;
 
 describe("llm-connect strings", () => {
-  it("en and es define the same keys, none empty", () => {
+  it("en, es and nl define the same keys, none empty", () => {
     expect(Object.keys(es).sort()).toEqual(Object.keys(en).sort());
-    const empty = [...Object.entries(en), ...Object.entries(es)].filter(([, v]) => v.trim() === "").map(([k]) => k);
+    expect(Object.keys(nl).sort()).toEqual(Object.keys(en).sort());
+    const empty = [...Object.entries(en), ...Object.entries(es), ...Object.entries(nl)].filter(([, v]) => v.trim() === "").map(([k]) => k);
     expect(empty).toEqual([]);
   });
 

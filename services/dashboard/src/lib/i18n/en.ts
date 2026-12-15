@@ -753,6 +753,8 @@ const en = {
   "setup.lang_es_desc": "Fully translated Spanish UI. Agents answer in Spanish.",
   "setup.lang_en": "English",
   "setup.lang_en_desc": "Full English UI. Agents answer in English. This is the default.",
+  "setup.lang_nl": "Nederlands",
+  "setup.lang_nl_desc": "Full Dutch UI. Agents answer in Dutch.",
   "setup.llm_load_error": "Could not load the provider list — is the kernel running?",
   "office.env.title": "Office environment",
   "office.env.what": "A container the agents in this office share, so they can run commands and serve a dev stack. Nothing runs until you start it.",

@@ -1,26 +1,30 @@
 import { describe, it, expect } from 'bun:test';
 import enDict from './en.js';
 import esDict from './es.js';
+import nlDict from './nl.js';
 
 // Looked up by computed keys below; the dictionaries' own types only admit known keys.
 const en: Record<string, string> = enDict;
 const es: Record<string, string> = esDict;
+const nl: Record<string, string> = nlDict;
 
-/** Namespaces whose keys must exist in both languages. Later plans append their prefixes here. */
+/** Namespaces whose keys must exist in every language. Later plans append their prefixes here. */
 const PREFIXES = ['office.', 'meeting.'];
 
 const keysFor = (dict: Record<string, string>, prefix: string) => Object.keys(dict).filter((k) => k.startsWith(prefix)).sort();
 
 for (const prefix of PREFIXES) {
 	describe(`${prefix}* translations`, () => {
-		it('es and en define exactly the same keys', () => {
+		it('es, nl and en define exactly the same keys', () => {
 			expect(keysFor(es, prefix)).toEqual(keysFor(en, prefix));
+			expect(keysFor(nl, prefix)).toEqual(keysFor(en, prefix));
 		});
 
 		it('no string is empty', () => {
 			for (const key of keysFor(en, prefix)) {
 				expect(en[key].trim()).not.toBe('');
 				expect(es[key].trim()).not.toBe('');
+				expect(nl[key].trim()).not.toBe('');
 			}
 		});
 

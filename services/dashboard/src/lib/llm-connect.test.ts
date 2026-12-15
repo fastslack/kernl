@@ -65,6 +65,8 @@ describe("llm-connect helpers", () => {
   it("pick and hostOf", () => {
     expect(pick({ es: "hola", en: "hi" }, "es")).toBe("hola");
     expect(pick({ es: "hola", en: "hi" }, "fr")).toBe("hi");
+    expect(pick({ es: "hola", en: "hi", nl: "hoi" }, "nl")).toBe("hoi");
+    expect(pick({ es: "hola", en: "hi" }, "nl")).toBe("hi");
     expect(hostOf("https://build.nvidia.com/settings")).toBe("build.nvidia.com");
     expect(hostOf("not a url")).toBe("");
   });

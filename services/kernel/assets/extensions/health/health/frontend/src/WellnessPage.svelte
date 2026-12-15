@@ -28,14 +28,14 @@
   import { createI18n } from '$shared/i18n';
   import type { ExtPageContext } from '$shared/types';
   import WellnessLogModal from './WellnessLogModal.svelte';
-  import { en, es } from './wellness-i18n';
+  import { en, es, nl } from './wellness-i18n';
 
   export let ctx: ExtPageContext;
 
   const { t, locale, destroy: destroyI18n } = createI18n({
     initial: ctx.locale,
     events: ctx.events,
-    dicts: { en, es },
+    dicts: { en, es, nl },
   });
   onDestroy(destroyI18n);
 

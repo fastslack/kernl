@@ -22,6 +22,7 @@
  */
 import type { SqliteDb } from "../../../core/db/sqlite.js";
 import { isoNow } from "../../../core/helpers.js";
+import { byLang, type KernelLanguage } from "../../../sdk/lang.js";
 import type { AgentQuestion } from "../service.js";
 
 export type PolicyMode = "off" | "suggest" | "auto";
@@ -271,25 +272,33 @@ export class DecisionService {
   }
 
   /** One or two lines for the operator: the suggestion, and the last decision on the same subject. */
-  hint(q: AgentQuestion, lang: "es" | "en" = "es"): string | null {
+  hint(q: AgentQuestion, lang: KernelLanguage = "es"): string | null {
     const lines: string[] = [];
     const s = this.suggestionFor(q.id);
     if (s && s.mode !== "off") {
       const pct = (x: number) => `${Math.round(x * 100)}%`;
-      const measured = s.precision === null ? "" : lang === "es"
-        ? `, acertó ${pct(s.precision)} de ${s.measured}`
-        : `, right ${pct(s.precision)} of ${s.measured}`;
-      lines.push(lang === "es"
-        ? `💡 Lo habitual: «${s.label}» (${pct(s.share)} de ${s.samples} casos${measured})`
-        : `💡 Usually: "${s.label}" (${pct(s.share)} of ${s.samples} cases${measured})`);
+      const measured = s.precision === null ? "" : byLang(lang, {
+        es: `, acertó ${pct(s.precision)} de ${s.measured}`,
+        en: `, right ${pct(s.precision)} of ${s.measured}`,
+        nl: `, klopte in ${pct(s.precision)} van ${s.measured}`,
+      });
+      lines.push(byLang(lang, {
+        es: `💡 Lo habitual: «${s.label}» (${pct(s.share)} de ${s.samples} casos${measured})`,
+        en: `💡 Usually: "${s.label}" (${pct(s.share)} of ${s.samples} cases${measured})`,
+        nl: `💡 Gebruikelijk: "${s.label}" (${pct(s.share)} van ${s.samples} gevallen${measured})`,
+      }));
     }
     const p = this.previousOnSubject(q);
     if (p) {
       const day = p.at.slice(0, 16).replace("T", " ");
       const env = p.env_changes.length
-        ? (lang === "es" ? ` — desde entonces: ` : ` — since then: `) + p.env_changes.map((c) => `${c.key} ${c.change === "opened" ? (lang === "es" ? "se abrió" : "opened") : (lang === "es" ? "se cerró" : "closed")}`).join(", ")
+        ? byLang(lang, { es: ` — desde entonces: `, en: ` — since then: `, nl: ` — sindsdien: ` }) + p.env_changes.map((c) => `${c.key} ${c.change === "opened" ? byLang(lang, { es: "se abrió", en: "opened", nl: "geopend" }) : byLang(lang, { es: "se cerró", en: "closed", nl: "gesloten" })}`).join(", ")
         : "";
-      lines.push(lang === "es" ? `↩︎ La última vez (${day}): «${p.label}»${env}` : `↩︎ Last time (${day}): "${p.label}"${env}`);
+      lines.push(byLang(lang, {
+        es: `↩︎ La última vez (${day}): «${p.label}»${env}`,
+        en: `↩︎ Last time (${day}): "${p.label}"${env}`,
+        nl: `↩︎ Vorige keer (${day}): "${p.label}"${env}`,
+      }));
     }
     return lines.length ? lines.join("\n") : null;
   }

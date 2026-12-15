@@ -76,6 +76,13 @@ describe('humanEvery', () => {
 		expect(humanEvery('15m', 'en')).toBe('every 15 minutes');
 	});
 
+	it('speaks Dutch', () => {
+		expect(humanEvery('1h', 'nl')).toBe('elk uur');
+		expect(humanEvery('2h', 'nl')).toBe('elke 2 uur');
+		expect(humanEvery('1d', 'nl')).toBe('elke dag');
+		expect(humanEvery('45m', 'nl')).toBe('elke 45 minuten');
+	});
+
 	it('returns the raw value when it does not parse', () => {
 		expect(humanEvery('nope', 'es')).toBe('nope');
 	});

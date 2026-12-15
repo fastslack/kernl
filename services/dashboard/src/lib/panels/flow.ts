@@ -58,12 +58,12 @@ export function filterItems(items: FlowItem[], kinds: Set<string>, query: string
 }
 
 /** The day a row falls on, as the operator says it: today, yesterday, or the date. */
-export function dayOf(iso: string, now: Date, en: boolean): string {
+export function dayOf(iso: string, now: Date, en: boolean, nl = false): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
   const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
   const diff = Math.round((day(now) - day(d)) / 86_400_000);
-  if (diff === 0) return en ? 'Today' : 'Hoy';
-  if (diff === 1) return en ? 'Yesterday' : 'Ayer';
-  return d.toLocaleDateString(en ? 'en' : 'es', { weekday: 'long', day: 'numeric', month: 'long' });
+  if (diff === 0) return nl ? 'Vandaag' : en ? 'Today' : 'Hoy';
+  if (diff === 1) return nl ? 'Gisteren' : en ? 'Yesterday' : 'Ayer';
+  return d.toLocaleDateString(nl ? 'nl' : en ? 'en' : 'es', { weekday: 'long', day: 'numeric', month: 'long' });
 }

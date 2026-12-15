@@ -4,6 +4,7 @@ import type { SqliteDb } from "../../core/db/sqlite.js";
 import type { GraphDriver } from "../../core/db-drivers/graph-driver.js";
 import type { EventBus } from "../../core/event-bus.js";
 import type { KernelConfig, KernelLanguage } from "../../core/config.js";
+import { byLang } from "../../sdk/lang.js";
 import type { ToolDefinition, ToolResult } from "../../core/types.js";
 import { newId, isoNow } from "../../core/helpers.js";
 import { log } from "../../core/logger.js";
@@ -1589,7 +1590,7 @@ export class ChatService {
     // say once what that means, unless the configured prompt already does.
     if (!dynamicSystemPrompt.includes(EXTERNAL_CONTENT_NOTICE)) systemParts.push(EXTERNAL_CONTENT_NOTICE);
     if (opts.episodeInstructions && opts.episodeInstructions.trim()) {
-      const header = lang === "es" ? "## Instrucciones del episodio" : "## Episode instructions";
+      const header = byLang(lang, { es: "## Instrucciones del episodio", en: "## Episode instructions", nl: "## Instructies voor de episode" });
       systemParts.push(`${header}\n${opts.episodeInstructions.trim()}`);
     }
     return systemParts.join("\n\n");

@@ -10,7 +10,7 @@ import type { ClaudeAccount, ConnectionLine } from "./claude-accounts.js";
 
 export type ErrorCode = "auth" | "quota" | "model" | "timeout" | "no_tools" | "unreachable" | "no_session" | "network" | "unknown";
 export type Group = "free" | "local" | "paid" | "subscription";
-export interface Localized { es: string; en: string }
+export interface Localized { es: string; en: string; nl?: string }
 
 export interface CatalogProvider {
   slug: string;
@@ -27,7 +27,7 @@ export interface CatalogProvider {
   blurb: Localized;
   tag: Localized;
   pricing: Localized;
-  steps: { es: string[]; en: string[] };
+  steps: { es: string[]; en: string[]; nl?: string[] };
   models: { recommended?: string; fast?: string; candidates?: string[] };
   baseUrlEditable: boolean;
   regions: Array<{ id: string; label: Localized; baseUrl: string }>;
@@ -78,7 +78,9 @@ export function groupProviders(list: CatalogProvider[]): Array<{ group: Group; p
 }
 
 export function pick(l: Localized, locale: string): string {
-  return locale === "es" ? l.es : l.en;
+  if (locale === "es") return l.es;
+  if (locale === "nl") return l.nl ?? l.en;
+  return l.en;
 }
 
 /** A soft warning only: several providers' key formats are not documented. */

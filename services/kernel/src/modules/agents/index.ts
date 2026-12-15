@@ -6,6 +6,7 @@ import type {
   ToolDefinition,
 } from "../../core/types.js";
 import { runMigrations } from "../../core/db/migrations.js";
+import { byLang, isKernelLanguage } from "../../sdk/lang.js";
 import { agentsMigrations } from "./migrations.js";
 import { AgentService } from "./service.js";
 import { agentAllowedTools } from "./agent-fields.js";
@@ -215,15 +216,20 @@ export function createAgentsModule(): AgentsModule {
       // agents silently stop learning. Tell the user on their channels.
       evalFailingHandler = (payload: unknown) => {
         const p = (payload ?? {}) as { streak?: number; last_error?: string };
-        const es = ctx.config.language !== "en";
+        // Anything that is not a known language keeps reading in Spanish, as before.
+        const lang = isKernelLanguage(ctx.config.language) ? ctx.config.language : "es";
         ctx.notifier
           .send({
-            title: es
-              ? "Kernl: la autoevaluación de agentes está fallando"
-              : "Kernl: agent self-evaluation is failing",
-            body: es
-              ? `${p.streak ?? "Varios"} intentos seguidos fallaron, así que los agentes no están aprendiendo. Último error: ${p.last_error ?? "desconocido"}. Revisá el proveedor de AGENTS_EVAL_PROVIDER.`
-              : `${p.streak ?? "Several"} attempts in a row failed, so agents are not learning. Last error: ${p.last_error ?? "unknown"}. Check the AGENTS_EVAL_PROVIDER provider.`,
+            title: byLang(lang, {
+              es: "Kernl: la autoevaluación de agentes está fallando",
+              en: "Kernl: agent self-evaluation is failing",
+              nl: "Kernl: de zelfevaluatie van agents mislukt",
+            }),
+            body: byLang(lang, {
+              es: `${p.streak ?? "Varios"} intentos seguidos fallaron, así que los agentes no están aprendiendo. Último error: ${p.last_error ?? "desconocido"}. Revisá el proveedor de AGENTS_EVAL_PROVIDER.`,
+              en: `${p.streak ?? "Several"} attempts in a row failed, so agents are not learning. Last error: ${p.last_error ?? "unknown"}. Check the AGENTS_EVAL_PROVIDER provider.`,
+              nl: `${p.streak ?? "Meerdere"} pogingen achter elkaar zijn mislukt, dus de agents leren niet. Laatste fout: ${p.last_error ?? "onbekend"}. Controleer de provider van AGENTS_EVAL_PROVIDER.`,
+            }),
             priority: "high",
             source: "agents",
           })

@@ -42,8 +42,20 @@
       as: { working: 'working', review: 'under review', paused: 'paused', idle: 'idle', off: 'off', error: 'failing', warn: 'last run failed' } as Record<string, string>,
       st: { completed: 'done', failed: 'failed', running: 'working', pending: 'queued', cancelled: 'cancelled' } as Record<string, string>,
     },
+    nl: {
+      eyebrow: 'Je agents in één oogopslag', question: 'Wie is er nu aan het werk?',
+      title: 'Agents', sub: '{n} agents · {a} actief · {w} nu aan het werk', flow: 'Bekijk in 3D', create: 'Nieuwe agent',
+      kTotal: 'agents', kActive: 'actief', kToday: 'runs vandaag', kDone: 'voltooid', kFailed: 'mislukt', kTokens: 'tokens',
+      list: 'Agents', search: 'Zoek agent of beschrijving…', all: 'Alle', working: 'Aan het werk', failing: 'Met fouten', paused: 'Gepauzeerd',
+      offices: 'Kantoren', allOffices: 'Alle kantoren', custom: 'Geen kantoor', none: 'Geen agent komt overeen.', noneSub: 'Probeer een ander filter.', empty: 'Nog geen agents.', emptySub: 'Maak de eerste aan met "Nieuwe agent".',
+      last: 'laatste', never: 'nooit gedraaid', ok: 'geslaagd', run: 'Uitvoeren', stop: 'Stoppen', open3d: 'Openen in 3D', open: 'Openen', del: 'Verwijderen', keep: 'Behouden (review wissen)', reject: 'Uitschakelen (afwijzen)',
+      inARow: '{n} fouten op rij', autoPaused: 'automatisch gepauzeerd', revision: 'in review',
+      recent: 'Recente runs', top: 'Drukste agents', byStatus: 'Per status', byTrigger: 'Per trigger', runs: 'runs', noRuns: 'Nog geen runs.', noData: 'Geen gegevens.',
+      as: { working: 'aan het werk', review: 'in review', paused: 'gepauzeerd', idle: 'inactief', off: 'uit', error: 'met fouten', warn: 'laatste run mislukt' } as Record<string, string>,
+      st: { completed: 'klaar', failed: 'mislukt', running: 'aan het werk', pending: 'in de wachtrij', cancelled: 'geannuleerd' } as Record<string, string>,
+    },
   };
-  $: tx = $locale === 'es' ? L.es : L.en;
+  $: tx = $locale === 'es' ? L.es : $locale === 'nl' ? L.nl : L.en;
   const fill = (s: string, p: Record<string, unknown>) => s.replace(/\{(\w+)\}/g, (_, k) => String(p[k] ?? ''));
 
   // Per-agent success rate: the graph endpoint already computes it; the list store does not carry it.

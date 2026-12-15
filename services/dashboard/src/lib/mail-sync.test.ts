@@ -2,6 +2,7 @@ import { describe, it, expect } from "bun:test";
 import { bannerFor, isAuthError, summarize, nextPollMs, type AccountSync, type FetchStatus } from "./mail-sync.js";
 import enDict from "./i18n/mail-sync.en.js";
 import esDict from "./i18n/mail-sync.es.js";
+import nlDict from "./i18n/mail-sync.nl.js";
 
 const T = "2026-10-02T12:00:00.000Z";
 const imap = (stored: number, fetch: FetchStatus | null, id = "i1"): AccountSync =>
@@ -80,10 +81,12 @@ describe("summarize / nextPollMs", () => {
 describe("mail-sync strings", () => {
   const en: Record<string, string> = enDict;
   const es: Record<string, string> = esDict;
+  const nl: Record<string, string> = nlDict;
 
-  it("en and es define the same keys, none empty", () => {
+  it("en, es and nl define the same keys, none empty", () => {
     expect(Object.keys(es).sort()).toEqual(Object.keys(en).sort());
-    expect([...Object.values(en), ...Object.values(es)].filter((v) => v.trim() === "")).toEqual([]);
+    expect(Object.keys(nl).sort()).toEqual(Object.keys(en).sort());
+    expect([...Object.values(en), ...Object.values(es), ...Object.values(nl)].filter((v) => v.trim() === "")).toEqual([]);
   });
 
   it("every banner kind has a title", () => {
@@ -91,8 +94,9 @@ describe("mail-sync strings", () => {
     expect(en["mailsync.gmail.title"]).toBeDefined();
   });
 
-  it("es keeps every placeholder en uses", () => {
+  it("es and nl keep every placeholder en uses", () => {
     const ph = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort();
     for (const k of Object.keys(en)) expect(ph(es[k])).toEqual(ph(en[k]));
+    for (const k of Object.keys(en)) expect(ph(nl[k])).toEqual(ph(en[k]));
   });
 });

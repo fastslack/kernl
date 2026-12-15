@@ -10,6 +10,7 @@
   import { onMount, onDestroy, tick } from 'svelte';
   import { apiFetchRaw, readApiError, fetchAllTasks, updateTaskStatus, updateTaskField, deleteTask, dismissReminder, snoozeReminder } from '$lib/api.js';
   import { data } from '$lib/stores.js';
+  import { locale } from '$lib/i18n/index.js';
   import { confirm as confirmDialog } from '$shared/feedback';
   import Skeleton from '$shared/components/Skeleton.svelte';
   import HandoffForm from '$lib/outbox/HandoffForm.svelte';
@@ -123,7 +124,7 @@
 
   const flowName = (id: string) => flows.find((f) => f.id === id)?.name ?? '';
   const projectName = (id: string | null | undefined) => (id ? projects.find((p) => p.id === id)?.name ?? '' : '');
-  const fmt = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); };
+  const fmt = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleString($locale === 'nl' ? 'nl-NL' : 'es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); };
 
   /** The kind a row counts under: a failed send is its own. */
   const kindOf = (i: InboxItem): Kind => (i.kind === 'approve' && i.raw.status === 'failed' ? 'failed' : i.kind);

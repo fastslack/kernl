@@ -1,4 +1,6 @@
 /** How a draft reads on screen: its channel, its text, its title, and the one-line glance a row and a detail share. */
+import { get } from 'svelte/store';
+import { locale } from '../i18n/index.js';
 import { requesterOf, cleanTitle, intentOf } from './review.js';
 
 export type OutboxStatus = 'draft' | 'approved' | 'sending' | 'sent' | 'rejected' | 'failed';
@@ -62,7 +64,7 @@ export function ago(iso: string): string {
   return m < 1 ? 'recién' : `hace ${span(m)}`;
 }
 export const fmtDate = (iso: string) =>
-  new Date(iso).toLocaleString('es-AR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  new Date(iso).toLocaleString(get(locale) === 'nl' ? 'nl-NL' : 'es-AR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 export const initials = (s: string) => s.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '·';
 

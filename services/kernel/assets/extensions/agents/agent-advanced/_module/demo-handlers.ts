@@ -19,7 +19,7 @@
  * flows, or missing slugs are logged and the handler returns gracefully.
  */
 
-import { type EventBus, log } from "@kernl/extension-sdk";
+import { type EventBus, type KernelLanguage, log } from "@kernl/extension-sdk";
 import type { AgentService } from "../../../../../src/modules/agents/service.js";
 import type { Agent } from "../../../../../src/modules/agents/types.js";
 import type { BuiltinHandler } from "../../../../../src/modules/agents/builtin-handlers.js";
@@ -402,7 +402,7 @@ export function createDemoHandlers(deps: {
   events: EventBus;
   meetingExecutor: MeetingExecutor;
   /** System language, read fresh on each run. Optional so older callers compile. */
-  getLanguage?: () => "es" | "en";
+  getLanguage?: () => KernelLanguage;
 }): Map<string, BuiltinHandler> {
   const map = new Map<string, BuiltinHandler>();
   map.set("demo:newsroom:editor-roundup", newsroomEditorRoundup(deps));

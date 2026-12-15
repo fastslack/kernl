@@ -54,7 +54,7 @@ export type QuestionStatus = "triage" | "pending" | "owed" | "answered" | "dismi
 export type QuestionOption = { label: string; value?: string; url?: string; task?: boolean };
 
 /** The operator's own "I'll take it" button, in every language the panel speaks. */
-const TAKE_LABELS = new Set(["lo veo yo", "i'll handle it"]);
+const TAKE_LABELS = new Set(["lo veo yo", "i'll handle it", "ik pak het op"]);
 
 /**
  * An option an asker named like the operator's "I'll take it" is that: the operator takes the question on and the
