@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **The built-in graph runs on Relate 1.6.0.** Full-text search is faster,
+  graphs with embeddings take less space on disk and in memory, and its
+  errors name what went wrong instead of "internal error". The graph is
+  converted the first time this version opens it, and earlier versions of
+  Kernl cannot open it afterwards: copy `data/graph` before upgrading if you
+  may want to go back.
+
 ## [0.6.0] - 2026-12-01
 
 ### Upgrading from 0.5.2
