@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { dateLocale } from '$lib/i18n/index.js';
+	import { t, dateLocale, type Translate } from '$lib/i18n/index.js';
+	import { rich } from '$lib/outbox/view.js';
 	import type { Writable } from 'svelte/store';
 	import type { CommanderTab, PaneId, PaneState } from '$lib/commander-stores.js';
 	import {
@@ -87,15 +88,15 @@
 	 * identical `2025-06-06 14:38` stamps is 16 characters of noise; "6 Jun" and
 	 * "2h ago" are scannable. The full ISO stamp stays in the row's title.
 	 */
-	function fmtMtime(iso: string): string {
+	function fmtMtime(iso: string, tr: Translate): string {
 		const then = new Date(iso);
 		if (Number.isNaN(then.getTime())) return iso.slice(0, 16).replace('T', ' ');
 		const diffMs = Date.now() - then.getTime();
 		const mins = Math.round(diffMs / 60000);
-		if (mins < 1) return 'just now';
-		if (mins < 60) return `${mins}m ago`;
+		if (mins < 1) return tr('commander.mtime.now');
+		if (mins < 60) return tr('commander.mtime.min', { n: mins });
 		const hours = Math.round(mins / 60);
-		if (hours < 24) return `${hours}h ago`;
+		if (hours < 24) return tr('commander.mtime.hour', { n: hours });
 		const sameYear = then.getFullYear() === new Date().getFullYear();
 		return then.toLocaleDateString($dateLocale, {
 			day: '2-digit',
@@ -131,13 +132,15 @@
 		return '·';
 	}
 
-	function entryKindLabel(e: FsEntry): string {
-		if (e.kind === 'dir') return 'Folder';
-		if (e.kind === 'symlink') return `Symlink${e.target ? ` to ${e.target}` : ''}`;
+	function entryKindLabel(e: FsEntry, tr: Translate): string {
+		if (e.kind === 'dir') return tr('commander.kind.folder');
+		if (e.kind === 'symlink') {
+			return e.target ? tr('commander.kind.symlink_to', { target: e.target }) : tr('commander.kind.symlink');
+		}
 		const cls = entryClass(e);
-		if (cls === 'archive') return 'Archive';
-		if (cls === 'exec') return 'Executable';
-		return 'File';
+		if (cls === 'archive') return tr('commander.kind.archive');
+		if (cls === 'exec') return tr('commander.kind.exec');
+		return tr('commander.kind.file');
 	}
 
 	/**
@@ -223,17 +226,17 @@
 	function onRowClick(e: MouseEvent, entry: FsEntry): void {
 		onActivate();
 		if (!tab) return;
-		const t = tab;
+		const cur = tab;
 		if (e.shiftKey) {
 			const names = entries.map((x) => x.name);
-			const a = names.indexOf(t.cursor ?? names[0]);
+			const a = names.indexOf(cur.cursor ?? names[0]);
 			const b = names.indexOf(entry.name);
 			const [from, to] = a < b ? [a, b] : [b, a];
-			const newSel = new Set(t.selection);
+			const newSel = new Set(cur.selection);
 			for (let i = from; i <= to; i++) newSel.add(names[i]);
 			updateActiveTab(store, (x) => ({ ...x, selection: newSel, cursor: entry.name }));
 		} else if (e.ctrlKey || e.metaKey) {
-			const newSel = new Set(t.selection);
+			const newSel = new Set(cur.selection);
 			if (newSel.has(entry.name)) newSel.delete(entry.name);
 			else newSel.add(entry.name);
 			updateActiveTab(store, (x) => ({ ...x, selection: newSel, cursor: entry.name }));
@@ -307,6 +310,9 @@
 
 	/** Rows drawn while a listing is in flight — steadier than a spinner. */
 	const SKELETON_ROWS = 14;
+
+	/** Env var named in the Places help text; set in bold-code, never translated. */
+	const ROOTS_ENV = 'FS_COMMANDER_ALLOWED_ROOTS';
 </script>
 
 <svelte:window
@@ -320,38 +326,38 @@
 	on:click={onActivate}
 	on:focusin={onActivate}
 	role="presentation"
-	aria-label={`${paneId} pane`}
+	aria-label={$t(`commander.pane.aria.${paneId}`)}
 >
 	<!-- Tabs -->
-	<div class="cmd-tabs" role="tablist" aria-label={`${paneId} pane tabs`}>
-		{#each $store.tabs as t (t.id)}
-			<div class="cmd-tab-wrap" class:active={t.id === $store.activeTabId}>
+	<div class="cmd-tabs" role="tablist" aria-label={$t(`commander.pane.tabs_aria.${paneId}`)}>
+		{#each $store.tabs as tb (tb.id)}
+			<div class="cmd-tab-wrap" class:active={tb.id === $store.activeTabId}>
 				<button
 					class="cmd-tab"
 					role="tab"
-					aria-selected={t.id === $store.activeTabId}
+					aria-selected={tb.id === $store.activeTabId}
 					on:click|stopPropagation={() => {
 						onActivate();
-						setActiveTab(store, t.id);
+						setActiveTab(store, tb.id);
 					}}
-					title={`${t.providerId}:${t.path}`}
+					title={`${tb.providerId}:${tb.path}`}
 				>
-					{t.title || '/'}
+					{tb.title || '/'}
 				</button>
 				{#if $store.tabs.length > 1}
 					<button
 						class="cmd-tab-close"
-						aria-label={`Close tab ${t.title || '/'}`}
-						title="Close tab (Ctrl+W)"
-						on:click|stopPropagation={() => closeTab(store, t.id)}>×</button
+						aria-label={$t('commander.tab.close_aria', { title: tb.title || '/' })}
+						title={$t('commander.tab.close_title')}
+						on:click|stopPropagation={() => closeTab(store, tb.id)}>×</button
 					>
 				{/if}
 			</div>
 		{/each}
 		<button
 			class="cmd-tab-new"
-			aria-label="New tab"
-			title="New tab (Ctrl+T)"
+			aria-label={$t('commander.ops.new_tab')}
+			title={$t('commander.tab.new_title')}
 			on:click|stopPropagation={() => {
 				onActivate();
 				if (tab) createTab(store, tab.providerId, tab.path);
@@ -370,7 +376,7 @@
 				class:open={placesOpen}
 				aria-haspopup="menu"
 				aria-expanded={placesOpen}
-				title={`Provider: ${tab?.providerId ?? 'none'} — click for mounted locations`}
+				title={tab?.providerId ? $t('commander.provider.title', { id: tab.providerId }) : $t('commander.provider.title_none')}
 				on:click|stopPropagation={togglePlaces}
 			>
 				{tab?.providerId ?? '—'}
@@ -381,9 +387,9 @@
 				<!-- Stated up front, not discovered from an EROFS after the fact. -->
 				<span
 					class="ro-badge"
-					title="This location is mounted read-only — create, rename, delete and paste are unavailable here"
+					title={$t('commander.ro.title')}
 				>
-					<span aria-hidden="true">⊘</span> Read only
+					<span aria-hidden="true">⊘</span> {$t('commander.ro.badge')}
 				</span>
 			{/if}
 
@@ -394,15 +400,14 @@
 					style={`left:${menuX}px; top:${menuY}px`}
 					role="menu"
 					tabindex="-1"
-					aria-label="Mounted locations"
+					aria-label={$t('commander.places.head')}
 					on:click|stopPropagation
 					on:keydown={onPlacesKeydown}
 				>
-					<p class="places-head">Mounted locations</p>
+					<p class="places-head">{$t('commander.places.head')}</p>
 					{#if roots.length === 0}
 						<p class="places-empty">
-							No roots reported. Set <code>FS_COMMANDER_ALLOWED_ROOTS</code> and mount the path into
-							the kernel container.
+							{#each rich($t('commander.places.empty'), { env: ROOTS_ENV }) as p}{#if p.b}<code>{p.s}</code>{:else}{p.s}{/if}{/each}
 						</p>
 					{:else}
 						{#each roots as r (r.path)}
@@ -410,20 +415,20 @@
 								class="places-item"
 								class:current={tab ? isUnder(tab.path, r.path) : false}
 								role="menuitem"
-								title={`${r.path}${r.writable ? '' : ' — mounted read-only'}`}
+								title={r.writable ? r.path : $t('commander.places.item_ro_title', { path: r.path })}
 								on:click|stopPropagation={() => jumpTo(r.path)}
 							>
 								<span class="places-glyph" aria-hidden="true">{r.writable ? '▪' : '⊘'}</span>
 								<span class="places-label">{rootLabel(r.path)}</span>
 								{#if !r.writable}
-									<span class="places-ro">read only</span>
+									<span class="places-ro">{$t('commander.places.ro')}</span>
 								{/if}
 								<span class="places-path">{r.path}</span>
 							</button>
 						{/each}
 					{/if}
 					<p class="places-foot">
-						Locations come from <code>FS_COMMANDER_ALLOWED_ROOTS</code> and the kernel's mounts.
+						{#each rich($t('commander.places.foot'), { env: ROOTS_ENV }) as p}{#if p.b}<code>{p.s}</code>{:else}{p.s}{/if}{/each}
 					</p>
 				</div>
 			{/if}
@@ -434,14 +439,14 @@
 				class="path-input"
 				bind:this={pathInput}
 				bind:value={pathDraft}
-				aria-label="Edit path"
+				aria-label={$t('commander.path.edit')}
 				spellcheck="false"
 				on:keydown={onPathKeydown}
 				on:blur={() => (editingPath = false)}
 				on:click|stopPropagation
 			/>
 		{:else}
-			<nav class="crumb" aria-label="Path">
+			<nav class="crumb" aria-label={$t('commander.path.aria')}>
 				{#if tab}
 					{@const segs = crumbs(tab.path)}
 					{#each segs as c, i (c.path)}
@@ -453,15 +458,15 @@
 								on:click|stopPropagation={() => goTo(c.path)}>{c.label}</button
 							>
 						{:else}
-							<span class="crumb-seg out-of-scope" title="Outside the allowed roots">{c.label}</span>
+							<span class="crumb-seg out-of-scope" title={$t('commander.path.out_of_scope')}>{c.label}</span>
 						{/if}
 					{/each}
 				{/if}
 			</nav>
 			<button
 				class="path-edit"
-				title="Edit path (Ctrl+L)"
-				aria-label="Edit path"
+				title={$t('commander.path.edit_title')}
+				aria-label={$t('commander.path.edit')}
 				on:click|stopPropagation={beginPathEdit}>✎</button
 			>
 		{/if}
@@ -471,8 +476,8 @@
 				<span class="filter-icon" aria-hidden="true">⌕</span>
 				<input
 					class="filter"
-					placeholder="Filter"
-					aria-label="Filter entries by name"
+					placeholder={$t('commander.filter.placeholder')}
+					aria-label={$t('commander.filter.aria')}
 					value={tab?.filter ?? ''}
 					on:input={onFilterInput}
 					on:click|stopPropagation
@@ -480,7 +485,7 @@
 				{#if tab?.filter}
 					<button
 						class="filter-clear"
-						aria-label="Clear filter"
+						aria-label={$t('commander.filter.clear')}
 						on:click|stopPropagation={clearFilter}>×</button
 					>
 				{/if}
@@ -497,7 +502,7 @@
 			aria-sort={ariaSort('name')}
 			on:click|stopPropagation={() => onSortClick('name')}
 		>
-			Name
+			{$t('commander.col.name')}
 			<span class="caret" aria-hidden="true"
 				>{tab?.sortBy === 'name' ? (tab.sortDir === 'asc' ? '▲' : '▼') : ''}</span
 			>
@@ -511,7 +516,7 @@
 			<span class="caret" aria-hidden="true"
 				>{tab?.sortBy === 'size' ? (tab.sortDir === 'asc' ? '▲' : '▼') : ''}</span
 			>
-			Size
+			{$t('commander.col.size')}
 		</button>
 		<button
 			class="col-btn mtime"
@@ -522,7 +527,7 @@
 			<span class="caret" aria-hidden="true"
 				>{tab?.sortBy === 'mtime' ? (tab.sortDir === 'asc' ? '▲' : '▼') : ''}</span
 			>
-			Modified
+			{$t('commander.col.modified')}
 		</button>
 	</div>
 
@@ -532,7 +537,7 @@
 		<div class="cmd-notice" role="status">
 			<span class="notice-glyph" aria-hidden="true">⚠</span>
 			<span class="notice-text">{tab.notice}</span>
-			<button class="notice-close" aria-label="Dismiss message" on:click|stopPropagation={onDismissNotice}
+			<button class="notice-close" aria-label={$t('commander.notice.dismiss')} on:click|stopPropagation={onDismissNotice}
 				>×</button
 			>
 		</div>
@@ -544,13 +549,13 @@
 		bind:this={listEl}
 		role="listbox"
 		tabindex="0"
-		aria-label={`Entries in ${tab?.path ?? '/'}`}
+		aria-label={$t('commander.list.aria', { path: tab?.path ?? '/' })}
 		aria-activedescendant={cursorId}
 		aria-multiselectable="true"
 		on:focus={onActivate}
 	>
 		{#if tab?.loading}
-			<div class="cmd-skeleton" aria-busy="true" aria-label="Loading directory">
+			<div class="cmd-skeleton" aria-busy="true" aria-label={$t('commander.list.loading')}>
 				{#each Array(SKELETON_ROWS) as _, i}
 					<div class="sk-row" style={`--sk-delay:${i * 40}ms`}>
 						<span class="sk-bar icon"></span>
@@ -568,17 +573,17 @@
 					<code>{tab.error.path ?? tab.path}</code>
 				</p>
 				<div class="state-actions">
-					<button class="state-btn primary" on:click|stopPropagation={onRetry}>Retry</button>
+					<button class="state-btn primary" on:click|stopPropagation={onRetry}>{$t('action.retry')}</button>
 					{#if !atRoot}
 						<button class="state-btn" on:click|stopPropagation={() => goTo(parentPath)}>
-							Go up
+							{$t('commander.state.up')}
 						</button>
 					{/if}
-					<button class="state-btn" on:click|stopPropagation={onHome}>Go to home</button>
+					<button class="state-btn" on:click|stopPropagation={onHome}>{$t('commander.state.home')}</button>
 				</div>
 				{#if tab.error.detail}
 					<details class="state-detail">
-						<summary>Technical detail</summary>
+						<summary>{$t('commander.state.detail')}</summary>
 						<pre>{tab.error.status ? `HTTP ${tab.error.status} — ` : ''}{tab.error.detail}</pre>
 					</details>
 				{/if}
@@ -586,26 +591,25 @@
 		{:else if entries.length === 0 && tab?.filter}
 			<div class="cmd-state">
 				<span class="state-glyph" aria-hidden="true">⌕</span>
-				<h3 class="state-title">Nothing matches “{tab.filter}”</h3>
+				<h3 class="state-title">{$t('commander.state.no_match', { filter: tab.filter })}</h3>
 				<p class="state-body">
-					{tab.entries.length}
-					{tab.entries.length === 1 ? 'entry is' : 'entries are'} hidden by the filter.
+					{$t(`commander.state.hidden.${tab.entries.length === 1 ? 'one' : 'other'}`, { n: tab.entries.length })}
 				</p>
 				<div class="state-actions">
 					<button class="state-btn primary" on:click|stopPropagation={clearFilter}>
-						Clear filter
+						{$t('commander.filter.clear')}
 					</button>
 				</div>
 			</div>
 		{:else if entries.length === 0}
 			<div class="cmd-state">
 				<span class="state-glyph" aria-hidden="true">∅</span>
-				<h3 class="state-title">This folder is empty</h3>
-				<p class="state-body">Press <kbd>F7</kbd> to create a directory here.</p>
+				<h3 class="state-title">{$t('commander.state.empty')}</h3>
+				<p class="state-body">{#each rich($t('commander.state.empty_hint'), { key: 'F7' }) as p}{#if p.b}<kbd>{p.s}</kbd>{:else}{p.s}{/if}{/each}</p>
 				{#if !atRoot}
 					<div class="state-actions">
 						<button class="state-btn" on:click|stopPropagation={() => goTo(parentPath)}>
-							Go up
+							{$t('commander.state.up')}
 						</button>
 					</div>
 				{/if}
@@ -619,14 +623,14 @@
 					role="option"
 					aria-selected="false"
 					tabindex="-1"
-					title={`Go up to ${parentPath}`}
+					title={$t('commander.row.up_title', { path: parentPath })}
 					on:click|stopPropagation={() => goTo(parentPath)}
 					on:keydown={(ev) => ev.key === 'Enter' && goTo(parentPath)}
 				>
 					<span class="icon" aria-hidden="true">↰</span>
 					<span class="name">..</span>
 					<span class="size"></span>
-					<span class="mtime">up</span>
+					<span class="mtime">{$t('commander.row.up')}</span>
 				</div>
 			{/if}
 			{#each entries as e (e.name)}
@@ -646,7 +650,7 @@
 					role="option"
 					aria-selected={tab?.selection.has(e.name) ?? false}
 					tabindex="-1"
-					title={`${entryKindLabel(e)} — ${e.name}\n${e.mtime}${
+					title={`${entryKindLabel(e, $t)} — ${e.name}\n${e.mtime}${
 						e.kind === 'dir' ? '' : ` — ${fmtBytes(e.size)}`
 					}`}
 					on:click={(ev) => onRowClick(ev, e)}
@@ -655,7 +659,7 @@
 					<span class="icon" aria-hidden="true">{entryIcon(e)}</span>
 					<span class="name">{e.name}{e.kind === 'dir' ? '/' : ''}</span>
 					<span class="size">{e.kind === 'dir' ? '—' : fmtBytes(e.size)}</span>
-					<span class="mtime">{fmtMtime(e.mtime)}</span>
+					<span class="mtime">{fmtMtime(e.mtime, $t)}</span>
 				</div>
 			{/each}
 		{/if}
@@ -664,18 +668,18 @@
 	<!-- Per-pane footer: the counts belong next to the list they describe -->
 	<footer class="cmd-pane-foot">
 		<span class="foot-counts">
-			<span class="n dir">{stats.dirs}</span> dirs
+			{#each rich($t(`commander.foot.dirs.${stats.dirs === 1 ? 'one' : 'other'}`), { n: stats.dirs }) as p}{#if p.b}<span class="n dir">{p.s}</span>{:else}{p.s}{/if}{/each}
 			<span class="dot" aria-hidden="true">·</span>
-			<span class="n">{stats.files}</span> files
+			{#each rich($t(`commander.foot.files.${stats.files === 1 ? 'one' : 'other'}`), { n: stats.files }) as p}{#if p.b}<span class="n">{p.s}</span>{:else}{p.s}{/if}{/each}
 		</span>
 		{#if stats.filtered > 0}
-			<span class="foot-filtered">{stats.filtered} hidden</span>
+			<span class="foot-filtered">{$t('commander.foot.hidden', { n: stats.filtered })}</span>
 		{/if}
 		{#if stats.selected > 0}
 			<span class="foot-sel">
-				{stats.selected} selected · {fmtBytes(stats.selectedBytes)}
+				{$t('commander.foot.selected', { n: stats.selected, size: fmtBytes(stats.selectedBytes) })}
 			</span>
 		{/if}
-		<span class="foot-side" aria-hidden="true">{paneId === 'left' ? 'L' : 'R'}</span>
+		<span class="foot-side" aria-hidden="true">{$t(`commander.foot.side.${paneId}`)}</span>
 	</footer>
 </section>

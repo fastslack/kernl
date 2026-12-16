@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { t } from '$lib/i18n/index.js';
 	import type { Bookmark, HistoryRow } from '$lib/fs-api.js';
 	import { bookmarksList, historyList, bookmarkRemove } from '$lib/fs-api.js';
 	import type { PaneId } from '$lib/commander-stores.js';
@@ -47,20 +48,20 @@
 	<div class="bm-dialog">
 		<div class="bm-header">
 			<button class="bm-tab" class:active={tab === 'bookmarks'} on:click={() => (tab = 'bookmarks')}>
-				BOOKMARKS
+				{$t('commander.bm.tab.bookmarks')}
 			</button>
 			<button class="bm-tab" class:active={tab === 'history'} on:click={() => (tab = 'history')}>
-				HISTORY ({pane})
+				{$t(`commander.bm.tab.history.${pane}`)}
 			</button>
-			<button class="bm-close" on:click={onClose} aria-label="Close">×</button>
+			<button class="bm-close" on:click={onClose} aria-label={$t('action.close')}>×</button>
 		</div>
 
 		<div class="bm-body">
 			{#if loading}
-				<div class="bm-muted">Loading…</div>
+				<div class="bm-muted">{$t('commander.loading')}</div>
 			{:else if tab === 'bookmarks'}
 				{#if bookmarks.length === 0}
-					<div class="bm-muted">No bookmarks yet. Use Ctrl+B in the pane to add one.</div>
+					<div class="bm-muted">{$t('commander.bm.empty')}</div>
 				{:else}
 					{#each bookmarks as b (b.id)}
 						<div class="bm-row">
@@ -76,12 +77,12 @@
 									<code>{b.provider_id}</code> · {b.path}
 								</span>
 							</button>
-							<button class="bm-del" on:click={() => remove(b.id)} title="Remove">×</button>
+							<button class="bm-del" on:click={() => remove(b.id)} title={$t('commander.remove')}>×</button>
 						</div>
 					{/each}
 				{/if}
 			{:else if history.length === 0}
-				<div class="bm-muted">No history for this pane yet.</div>
+				<div class="bm-muted">{$t('commander.bm.history_empty')}</div>
 			{:else}
 				{#each history as h (h.id)}
 					<button

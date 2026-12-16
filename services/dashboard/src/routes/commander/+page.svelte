@@ -194,9 +194,9 @@
 		const t0 = activeTab(get(store));
 		if (!t0) return;
 		// push current into backStack before changing
-		updateActiveTab(store, (t) => ({
-			...t,
-			backStack: t.path !== path ? [...t.backStack, t.path].slice(-50) : t.backStack,
+		updateActiveTab(store, (tb) => ({
+			...tb,
+			backStack: tb.path !== path ? [...tb.backStack, tb.path].slice(-50) : tb.backStack,
 			fwdStack: [],
 			loading: true,
 			error: null,
@@ -207,16 +207,16 @@
 		}));
 		try {
 			const listing = await listDir(t0.providerId, path);
-			updateActiveTab(store, (t) => ({
-				...t,
+			updateActiveTab(store, (tb) => ({
+				...tb,
 				entries: listing.entries,
 				cursor: listing.entries[0]?.name ?? null,
 				loading: false
 			}));
 			historyPush(paneId, t0.providerId, path).catch(() => {});
 		} catch (err) {
-			updateActiveTab(store, (t) => ({
-				...t,
+			updateActiveTab(store, (tb) => ({
+				...tb,
 				entries: [],
 				loading: false,
 				error: toPaneError(err, path)
@@ -234,11 +234,11 @@
 	 */
 	async function refresh(paneId: PaneId, loud = false): Promise<void> {
 		const store = getPaneStore(paneId);
-		const t = activeTab(get(store));
-		if (!t) return;
+		const tb = activeTab(get(store));
+		if (!tb) return;
 		if (loud) updateActiveTab(store, (x) => ({ ...x, loading: true }));
 		try {
-			const listing = await listDir(t.providerId, t.path);
+			const listing = await listDir(tb.providerId, tb.path);
 			updateActiveTab(store, (x) => ({
 				...x,
 				entries: listing.entries,
@@ -255,7 +255,7 @@
 				...x,
 				entries: [],
 				loading: false,
-				error: toPaneError(err, t.path)
+				error: toPaneError(err, tb.path)
 			}));
 		}
 	}
@@ -267,9 +267,9 @@
 
 	async function historyBack(paneId: PaneId): Promise<void> {
 		const store = getPaneStore(paneId);
-		const t = activeTab(get(store));
-		if (!t || !t.backStack.length) return;
-		const target = t.backStack[t.backStack.length - 1];
+		const tb = activeTab(get(store));
+		if (!tb || !tb.backStack.length) return;
+		const target = tb.backStack[tb.backStack.length - 1];
 		updateActiveTab(store, (x) => ({
 			...x,
 			backStack: x.backStack.slice(0, -1),
@@ -280,9 +280,9 @@
 
 	async function historyForward(paneId: PaneId): Promise<void> {
 		const store = getPaneStore(paneId);
-		const t = activeTab(get(store));
-		if (!t || !t.fwdStack.length) return;
-		const target = t.fwdStack[t.fwdStack.length - 1];
+		const tb = activeTab(get(store));
+		if (!tb || !tb.fwdStack.length) return;
+		const target = tb.fwdStack[tb.fwdStack.length - 1];
 		updateActiveTab(store, (x) => ({
 			...x,
 			fwdStack: x.fwdStack.slice(0, -1),
@@ -295,17 +295,17 @@
 		const store = getPaneStore(paneId);
 		const t0 = activeTab(get(store));
 		if (!t0) return;
-		updateActiveTab(store, (t) => ({ ...t, loading: true, path, cursor: null, selection: new Set() }));
+		updateActiveTab(store, (tb) => ({ ...tb, loading: true, path, cursor: null, selection: new Set() }));
 		try {
 			const listing = await listDir(t0.providerId, path);
-			updateActiveTab(store, (t) => ({
-				...t,
+			updateActiveTab(store, (tb) => ({
+				...tb,
 				entries: listing.entries,
 				cursor: listing.entries[0]?.name ?? null,
 				loading: false
 			}));
 		} catch (err) {
-			updateActiveTab(store, (t) => ({ ...t, loading: false, error: toPaneError(err, path) }));
+			updateActiveTab(store, (tb) => ({ ...tb, loading: false, error: toPaneError(err, path) }));
 		}
 	}
 
@@ -351,10 +351,10 @@
 	$: activeWritable = activeT ? isWritable(activeT.path, rootsFor(activeT.providerId)) : true;
 	$: passiveWritable = passiveT ? isWritable(passiveT.path, rootsFor(passiveT.providerId)) : true;
 
-	function selectedPaths(t: CommanderTab | null): string[] {
-		if (!t) return [];
-		if (t.selection.size === 0 && t.cursor) return [joinPath(t.path, t.cursor)];
-		return [...t.selection].map((name) => joinPath(t.path, name));
+	function selectedPaths(tb: CommanderTab | null): string[] {
+		if (!tb) return [];
+		if (tb.selection.size === 0 && tb.cursor) return [joinPath(tb.path, tb.cursor)];
+		return [...tb.selection].map((name) => joinPath(tb.path, name));
 	}
 
 	// ── Keyboard router ─────────────────────────────────────────────
@@ -362,11 +362,11 @@
 
 	function moveCursor(delta: number, shift = false): void {
 		const store = getPaneStore(activeSide);
-		const t = activeTab(get(store));
-		if (!t) return;
-		const entries = visibleEntries(t);
+		const tb = activeTab(get(store));
+		if (!tb) return;
+		const entries = visibleEntries(tb);
 		if (entries.length === 0) return;
-		const i = entries.findIndex((e) => e.name === t.cursor);
+		const i = entries.findIndex((e) => e.name === tb.cursor);
 		const next = entries[Math.max(0, Math.min(entries.length - 1, i + delta))];
 		if (!next) return;
 		updateActiveTab(store, (x) => {
@@ -378,8 +378,8 @@
 
 	function toggleSelection(): void {
 		const store = getPaneStore(activeSide);
-		const t = activeTab(get(store));
-		if (!t || !t.cursor) return;
+		const tb = activeTab(get(store));
+		if (!tb || !tb.cursor) return;
 		updateActiveTab(store, (x) => {
 			const sel = new Set(x.selection);
 			if (sel.has(x.cursor!)) sel.delete(x.cursor!);
@@ -391,9 +391,9 @@
 
 	function selectAll(): void {
 		const store = getPaneStore(activeSide);
-		const t = activeTab(get(store));
-		if (!t) return;
-		const all = new Set(visibleEntries(t).map((e) => e.name));
+		const tb = activeTab(get(store));
+		if (!tb) return;
+		const all = new Set(visibleEntries(tb).map((e) => e.name));
 		updateActiveTab(store, (x) => ({ ...x, selection: all }));
 	}
 
@@ -404,10 +404,10 @@
 
 	function invertSelection(): void {
 		const store = getPaneStore(activeSide);
-		const t = activeTab(get(store));
-		if (!t) return;
+		const tb = activeTab(get(store));
+		if (!tb) return;
 		updateActiveTab(store, (x) => {
-			const sel = new Set(visibleEntries(t).map((e) => e.name).filter((n) => !x.selection.has(n)));
+			const sel = new Set(visibleEntries(tb).map((e) => e.name).filter((n) => !x.selection.has(n)));
 			return { ...x, selection: sel };
 		});
 	}
@@ -599,14 +599,14 @@
 	}
 
 	async function confirmDelete(paths: string[], recursive: boolean): Promise<void> {
-		const what = `${paths.length} ${paths.length === 1 ? 'item' : 'items'}${recursive ? ' (folders included, with everything inside them)' : ''}`;
+		const plural = paths.length === 1 ? 'one' : 'other';
 		const ok = await withDialog(() =>
 			confirmDialog({
-				title: 'Delete selection?',
-				body: `${what} will be deleted for good. This cannot be undone.`,
-				confirmLabel: 'Delete',
+				title: $t('commander.delete.title'),
+				body: $t(`commander.delete.${recursive ? 'body_recursive' : 'body'}.${plural}`, { n: paths.length }),
+				confirmLabel: $t('action.delete'),
 				danger: true,
-				...(paths.length > 10 || recursive ? { typeToConfirm: 'YES' } : {})
+				...(paths.length > 10 || recursive ? { typeToConfirm: $t('commander.delete.type_word') } : {})
 			})
 		);
 		if (ok) await doDelete(paths, recursive);
@@ -617,13 +617,12 @@
 		items: Array<{ from: string; to: string }>,
 		dst: PaneId
 	): Promise<void> {
-		const label = kind === 'copy' ? 'Copy' : 'Move';
 		const dstPath = dst === 'left' ? leftTab?.path : rightTab?.path;
 		const ok = await withDialog(() =>
 			confirmDialog({
-				title: `${label} ${items.length} ${items.length === 1 ? 'item' : 'items'}?`,
-				body: `To the ${dst} pane (${dstPath ?? ''}).`,
-				confirmLabel: label
+				title: $t(`commander.transfer.${kind}.title.${items.length === 1 ? 'one' : 'other'}`, { n: items.length }),
+				body: $t(`commander.transfer.body.${dst}`, { path: dstPath ?? '' }),
+				confirmLabel: $t(`commander.ops.${kind}`)
 			})
 		);
 		if (ok) await doTransfer(kind, items);
@@ -632,10 +631,10 @@
 	async function promptMkdir(): Promise<void> {
 		const name = await withDialog(() =>
 			ask({
-				title: 'Create directory',
-				body: `In ${activeT?.path ?? ''}`,
-				label: 'Name',
-				confirmLabel: 'Create'
+				title: $t('commander.mkdir.title'),
+				body: $t('commander.in_path', { path: activeT?.path ?? '' }),
+				label: $t('commander.mkdir.label'),
+				confirmLabel: $t('action.create')
 			})
 		);
 		if (name !== null) await doMkdir(name);
@@ -644,11 +643,11 @@
 	async function promptBookmark(suggested: string): Promise<void> {
 		const label = await withDialog(() =>
 			ask({
-				title: 'Bookmark path',
-				body: `Bookmark ${activeT?.providerId}:${activeT?.path}`,
-				label: 'Label',
+				title: $t('commander.bookmark.title'),
+				body: $t('commander.bookmark.body', { target: `${activeT?.providerId}:${activeT?.path}` }),
+				label: $t('commander.label'),
 				initial: suggested,
-				confirmLabel: 'Save'
+				confirmLabel: $t('action.save')
 			})
 		);
 		if (label === null || !label.trim() || !activeT) return;
@@ -666,11 +665,11 @@
 	async function promptRename(current: string): Promise<void> {
 		const next = await withDialog(() =>
 			ask({
-				title: 'Rename',
-				body: `In ${activeT?.path ?? ''}`,
-				label: 'New name',
+				title: $t('commander.rename.title'),
+				body: $t('commander.in_path', { path: activeT?.path ?? '' }),
+				label: $t('commander.rename.label'),
 				initial: current,
-				confirmLabel: 'Rename',
+				confirmLabel: $t('commander.ops.rename'),
 				validate: (v) => validateRename(v, current)
 			})
 		);
@@ -683,7 +682,7 @@
 			const res = await remove(activeT.providerId, paths, recursive);
 			refresh(activeSide);
 			if (!res.success && res.errors.length) {
-				setPaneError(activeSide, `Deleted ${res.deleted}/${paths.length}. ${res.errors[0].error}`);
+				setPaneError(activeSide, $t('commander.delete.partial', { done: res.deleted, total: paths.length, error: res.errors[0].error }));
 			}
 		} catch (err) {
 			setPaneError(activeSide, err instanceof Error ? err.message : String(err));
@@ -727,12 +726,12 @@
 	 */
 	function validateRename(name: string, current: string): string | null {
 		const trimmed = name.trim();
-		if (!trimmed) return 'Name cannot be empty';
-		if (trimmed === '.' || trimmed === '..') return 'Reserved name';
-		if (trimmed.includes('/')) return 'A name cannot contain “/” — use F6 to move';
+		if (!trimmed) return $t('commander.rename.err.empty');
+		if (trimmed === '.' || trimmed === '..') return $t('commander.rename.err.reserved');
+		if (trimmed.includes('/')) return $t('commander.rename.err.slash');
 		if (trimmed === current) return null;
 		if (activeT?.entries.some((e) => e.name === trimmed)) {
-			return `“${trimmed}” already exists here`;
+			return $t('commander.rename.err.exists', { name: trimmed });
 		}
 		return null;
 	}
@@ -799,10 +798,10 @@
 				break;
 			case 'find':
 				// phase 5 hook
-				setPaneError(activeSide, `find "${arg}" — indexer integration arrives in phase 5`);
+				setPaneError(activeSide, $t('commander.cmd.find_pending', { query: arg }));
 				break;
 			default:
-				setPaneError(activeSide, `Unknown command: ${verb}`);
+				setPaneError(activeSide, $t('commander.cmd.unknown', { verb }));
 		}
 	}
 
@@ -913,13 +912,13 @@
 		const leftPath = paramPath ?? home;
 		const leftTitle = paramLabel ?? undefined;
 
-		updateActiveTab(leftPane, (t) => ({
-			...t,
+		updateActiveTab(leftPane, (tb) => ({
+			...tb,
 			providerId: paramProvider,
 			path: leftPath,
 			title: leftTitle ?? (basenameHostPath(leftPath) || '/')
 		}));
-		updateActiveTab(rightPane, (t) => ({ ...t, providerId: 'local', path: home }));
+		updateActiveTab(rightPane, (tb) => ({ ...tb, providerId: 'local', path: home }));
 		homePath = home;
 		await navigate('left', leftPath);
 		await navigate('right', home);
@@ -969,16 +968,16 @@
 	<div class="cmd-title-bar">
 		<span class="brand">⧉ Commander</span>
 		<span class="sep" aria-hidden="true">/</span>
-		<span class="subtitle">Dual-pane file manager</span>
+		<span class="subtitle">{$t('commander.title.subtitle')}</span>
 		<div class="title-actions">
-			<button class="title-btn" title="Bookmarks & history (Ctrl+H)" on:click={() => (bookmarksOpen = true)}>
-				Bookmarks
+			<button class="title-btn" title={$t('commander.title.bookmarks_title')} on:click={() => (bookmarksOpen = true)}>
+				{$t('commander.title.bookmarks')}
 			</button>
-			<button class="title-btn" title="Manage remote providers (Ctrl+R)" on:click={() => (remoteManagerOpen = true)}>
-				Remotes
+			<button class="title-btn" title={$t('commander.title.remotes_title')} on:click={() => (remoteManagerOpen = true)}>
+				{$t('commander.ops.remotes')}
 			</button>
-			<button class="title-btn" title="Reload both panes" on:click={() => { refresh('left', true); refresh('right', true); }}>
-				Reload
+			<button class="title-btn" title={$t('commander.title.reload_title')} on:click={() => { refresh('left', true); refresh('right', true); }}>
+				{$t('commander.title.reload')}
 			</button>
 		</div>
 	</div>
@@ -1012,7 +1011,7 @@
 			class:dragging={draggingSplit}
 			role="separator"
 			aria-orientation="vertical"
-			aria-label="Resize panes"
+			aria-label={$t('commander.splitter.aria')}
 			aria-valuenow={Math.round(splitPct)}
 			aria-valuemin={MIN_SPLIT}
 			aria-valuemax={MAX_SPLIT}

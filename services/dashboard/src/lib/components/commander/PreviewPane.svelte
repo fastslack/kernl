@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { t } from '$lib/i18n/index.js';
 	import { basenameHostPath } from '$lib/host-path.js';
 
 	export let providerId: string;
@@ -72,12 +73,12 @@
 			<span class="pv-meta">
 				{#if result}{result.mime} · {fmtBytes(result.size)}{/if}
 			</span>
-			<button class="pv-close" on:click={onClose} aria-label="Close">×</button>
+			<button class="pv-close" on:click={onClose} aria-label={$t('action.close')}>×</button>
 		</div>
 
 		<div class="pv-body">
 			{#if loading}
-				<div class="pv-loading">Loading preview…</div>
+				<div class="pv-loading">{$t('commander.preview.loading')}</div>
 			{:else if error}
 				<div class="pv-error">⚠︎ {error}</div>
 			{:else if !result}
@@ -95,16 +96,16 @@
 			{:else if result.kind === 'text'}
 				<pre class="pv-text">{result.content ?? ''}</pre>
 				{#if result.truncated}
-					<div class="pv-note">Truncated — {fmtBytes(result.size)} total</div>
+					<div class="pv-note">{$t('commander.preview.truncated', { size: fmtBytes(result.size) })}</div>
 				{/if}
 			{:else if result.kind === 'hex' && result.hex}
 				<pre class="pv-hex">{#each result.hex as line (line.offset)}
 <span class="off">{line.offset}</span>  <span class="hx">{line.hex}</span>  <span class="asc">{line.ascii}</span>
 {/each}</pre>
 			{:else if result.kind === 'too-large'}
-				<div class="pv-note">File too large for inline preview ({fmtBytes(result.size)}).</div>
+				<div class="pv-note">{$t('commander.preview.too_large', { size: fmtBytes(result.size) })}</div>
 			{:else}
-				<div class="pv-note">No preview available for this file type.</div>
+				<div class="pv-note">{$t('commander.preview.none')}</div>
 			{/if}
 		</div>
 	</div>

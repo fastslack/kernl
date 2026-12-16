@@ -1,0 +1,43 @@
+import type { NotificationsKey } from "./notifications.en.js";
+
+// Exactly the keys of notifications.en.ts: a missing or extra key is a compile error.
+const nl: Record<NotificationsKey, string> = {
+  "notifications.title": "Meldingen",
+  "notifications.count.unread.one": "{n} ongelezen",
+  "notifications.count.unread.other": "{n} ongelezen",
+  "notifications.count.urgent.one": "{n} urgent",
+  "notifications.count.urgent.other": "{n} urgent",
+  "notifications.search.placeholder": "Meldingen zoeken...",
+  "notifications.action.mark_all_read": "Alles als gelezen markeren",
+  "notifications.action.purge": "Ouder dan 7 d wissen",
+  "notifications.action.purge_confirm": "Wissen bevestigen",
+  "notifications.action.mark_read": "Als gelezen markeren",
+  "notifications.filter.all": "Alle",
+  "notifications.filter.unread": "Ongelezen",
+  "notifications.filter.urgent": "Urgent",
+  "notifications.filter.all_sources": "Alle bronnen",
+  "notifications.kbd.navigate": "navigeren",
+  "notifications.kbd.read": "gelezen",
+  "notifications.kbd.delete": "verwijderen",
+  "notifications.channels.title": "KANALEN",
+  "notifications.channels.status.live": "LIVE",
+  "notifications.channels.status.starting": "OPSTARTEN",
+  "notifications.channels.status.off": "UIT",
+  "notifications.stats.volume": "VOLUME 24 U",
+  "notifications.stats.hour_bar": "{h} u geleden: {n}",
+  "notifications.stats.by_source": "PER BRON",
+  "notifications.empty.no_matches": "Geen resultaten",
+  "notifications.empty.caught_up": "Je bent helemaal bij!",
+  "notifications.empty.none": "Geen meldingen",
+  "notifications.group.now": "Zojuist",
+  "notifications.group.1h": "Afgelopen uur",
+  "notifications.group.today": "Vandaag",
+  "notifications.group.yesterday": "Gisteren",
+  "notifications.group.week": "Deze week",
+  "notifications.group.older": "Ouder",
+  "notifications.priority.high": "hoog",
+  "notifications.priority.normal": "normaal",
+  "notifications.priority.low": "laag",
+};
+
+export default nl;

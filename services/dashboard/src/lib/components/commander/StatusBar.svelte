@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n/index.js';
 	import type { CommanderTab } from '$lib/commander-stores.js';
 
 	export let leftTab: CommanderTab | null;
@@ -15,6 +16,11 @@
 		if (!p) return '—';
 		return p.length <= max ? p : '…' + p.slice(-(max - 1));
 	}
+
+	/** The "active pane" sentence cut at {side} and {key}, so each keeps its own markup in any word order. */
+	$: activeParts = $t('commander.status.active')
+		.split(/(\{side\}|\{key\})/)
+		.filter(Boolean);
 </script>
 
 <!--
@@ -23,20 +29,18 @@
 	direction of the operation made explicit, so a transfer is never a surprise.
 -->
 <div class="cmd-statusbar" aria-live="polite">
-	<span class="sb-label">Transfer</span>
+	<span class="sb-label">{$t('commander.status.label')}</span>
 	{#if targetCount === 0}
-		<span class="sb-idle">Select entries to copy or move</span>
+		<span class="sb-idle">{$t('commander.status.idle')}</span>
 	{:else}
 		<span class="sb-count">{targetCount}</span>
 		<span class="sb-path from" title={source?.path}>{ellipsize(source?.path)}</span>
 		<span class="sb-arrow" aria-hidden="true">→</span>
 		<span class="sb-path to" title={destination?.path}>{ellipsize(destination?.path)}</span>
-		<span class="sb-side">({activeSide === 'left' ? 'left → right' : 'right → left'})</span>
+		<span class="sb-side">{$t(activeSide === 'left' ? 'commander.status.dir.ltr' : 'commander.status.dir.rtl')}</span>
 	{/if}
 	<span class="sb-spacer"></span>
 	<span class="sb-active">
-		Active pane
-		<span class="sb-active-val">{activeSide}</span>
-		<kbd>Tab</kbd> to switch
+		{#each activeParts as part}{#if part === '{side}'}<span class="sb-active-val">{$t(`commander.side.${activeSide}`)}</span>{:else if part === '{key}'}<kbd>Tab</kbd>{:else}{part}{/if}{/each}
 	</span>
 </div>

@@ -29,6 +29,18 @@ import accessNl from "./access.nl.js";
 import inboxEn, { type InboxKey } from "./inbox.en.js";
 import inboxEs from "./inbox.es.js";
 import inboxNl from "./inbox.nl.js";
+import homeEn, { type HomeKey } from "./home.en.js";
+import homeEs from "./home.es.js";
+import homeNl from "./home.nl.js";
+import notificationsEn, { type NotificationsKey } from "./notifications.en.js";
+import notificationsEs from "./notifications.es.js";
+import notificationsNl from "./notifications.nl.js";
+import architectureEn, { type ArchitectureKey } from "./architecture.en.js";
+import architectureEs from "./architecture.es.js";
+import architectureNl from "./architecture.nl.js";
+import commanderEn, { type CommanderKey } from "./commander.en.js";
+import commanderEs from "./commander.es.js";
+import commanderNl from "./commander.nl.js";
 import mailAccEn, { type MailAccountsKey } from "./mail-accounts.en.js";
 import mailAccEs from "./mail-accounts.es.js";
 import mailAccNl from "./mail-accounts.nl.js";
@@ -39,8 +51,8 @@ import projectsNl from "./projects.nl.js";
 export type Locale = "en" | "es" | "nl" | "de" | "fr" | "pt" | "ja" | "zh";
 
 /** Every key `t()` has a string for: the dashboard dictionary plus the feature strings. */
-export type TranslationKey = I18nKey | LlmConnectKey | MailSyncKey | StorageKey | AttachmentsKey | GraphKey | TimeMachineKey | WorkingHudKey | AccessKey | InboxKey | MailAccountsKey | ProjectsKey;
-export type { I18nKey, LlmConnectKey, MailSyncKey, StorageKey, AttachmentsKey, GraphKey, TimeMachineKey, WorkingHudKey, AccessKey, InboxKey, MailAccountsKey, ProjectsKey };
+export type TranslationKey = I18nKey | LlmConnectKey | MailSyncKey | StorageKey | AttachmentsKey | GraphKey | TimeMachineKey | WorkingHudKey | AccessKey | InboxKey | MailAccountsKey | ProjectsKey | HomeKey | NotificationsKey | ArchitectureKey | CommanderKey;
+export type { I18nKey, LlmConnectKey, MailSyncKey, StorageKey, AttachmentsKey, GraphKey, TimeMachineKey, WorkingHudKey, AccessKey, InboxKey, MailAccountsKey, ProjectsKey, HomeKey, NotificationsKey, ArchitectureKey, CommanderKey };
 
 /**
  * What `t()` accepts as a key K. A string literal — or a union of them, such
@@ -56,9 +68,9 @@ export type Translate = <K extends string>(key: KeyArg<K>, params?: Record<strin
 // Feature strings live in their own files so parallel work on en.ts/es.ts
 // does not collide; they are merged here once.
 const translations: Record<string, Record<string, string>> = {
-  en: { ...en, ...llmEn, ...mailSyncEn, ...storageEn, ...attachEn, ...graphEn, ...tmEn, ...workingEn, ...accessEn, ...inboxEn, ...mailAccEn, ...projectsEn },
-  es: { ...es, ...llmEs, ...mailSyncEs, ...storageEs, ...attachEs, ...graphEs, ...tmEs, ...workingEs, ...accessEs, ...inboxEs, ...mailAccEs, ...projectsEs },
-  nl: { ...nl, ...llmNl, ...mailSyncNl, ...storageNl, ...attachNl, ...graphNl, ...tmNl, ...workingNl, ...accessNl, ...inboxNl, ...mailAccNl, ...projectsNl },
+  en: { ...en, ...llmEn, ...mailSyncEn, ...storageEn, ...attachEn, ...graphEn, ...tmEn, ...workingEn, ...accessEn, ...inboxEn, ...mailAccEn, ...projectsEn, ...homeEn, ...notificationsEn, ...architectureEn, ...commanderEn },
+  es: { ...es, ...llmEs, ...mailSyncEs, ...storageEs, ...attachEs, ...graphEs, ...tmEs, ...workingEs, ...accessEs, ...inboxEs, ...mailAccEs, ...projectsEs, ...homeEs, ...notificationsEs, ...architectureEs, ...commanderEs },
+  nl: { ...nl, ...llmNl, ...mailSyncNl, ...storageNl, ...attachNl, ...graphNl, ...tmNl, ...workingNl, ...accessNl, ...inboxNl, ...mailAccNl, ...projectsNl, ...homeNl, ...notificationsNl, ...architectureNl, ...commanderNl },
 };
 
 /** Active locale. Defaults to "en" — same default as the backend

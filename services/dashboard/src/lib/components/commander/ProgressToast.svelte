@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n/index.js';
 	import type { OpProgress } from '$lib/fs-api.js';
 	export let op: OpProgress;
 	export let onCancel: (id: string) => void;
@@ -29,12 +30,12 @@
 
 <div class="cmd-toast {klass}">
 	<div class="head">
-		<span>{op.kind.toUpperCase()}</span>
-		<span>· {op.status}</span>
+		<span>{$t(`commander.op.kind.${op.kind}`)}</span>
+		<span>· {$t(`commander.op.status.${op.status}`)}</span>
 		{#if canCancel}
-			<button class="cancel" on:click={() => onCancel(op.id)} title="Cancel">×</button>
+			<button class="cancel" on:click={() => onCancel(op.id)} title={$t('action.cancel')}>×</button>
 		{:else}
-			<button class="cancel" on:click={() => onDismiss(op.id)} title="Dismiss">×</button>
+			<button class="cancel" on:click={() => onDismiss(op.id)} title={$t('commander.op.dismiss')}>×</button>
 		{/if}
 	</div>
 	{#if op.currentFile}
@@ -45,7 +46,7 @@
 	<div class="bar"><div class="fill" style="width:{pct}%"></div></div>
 	<div class="meta">
 		<span>{pct}%</span>
-		<span>· {op.itemsDone}/{op.itemsTotal} items</span>
+		<span>· {$t('commander.op.items', { done: op.itemsDone, total: op.itemsTotal })}</span>
 		<span>· {fmtBytes(op.bytes)} / {fmtBytes(op.totalBytes)}</span>
 	</div>
 	{#if op.errors.length > 0}
