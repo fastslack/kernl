@@ -16,7 +16,7 @@ export interface StdioSpec {
   env: Record<string, string>;
 }
 
-export type StdioParse = { ok: true; spec: StdioSpec } | { ok: false; error: string };
+export type StdioParse = { ok: true; spec: StdioSpec } | { ok: false; error: string; /** Names the message in the page dictionary: `err.cmd.<code>`. */ code: string };
 
 /** Splits a command line on spaces, keeping quoted stretches whole. */
 export function splitCommandLine(line: string): string[] {
@@ -101,14 +101,14 @@ export function suggestStdioName(command: string, args: string[]): string {
 
 function fromObject(obj: unknown, name: string): StdioParse {
   if (!obj || typeof obj !== "object" || Array.isArray(obj)) {
-    return { ok: false, error: "El JSON no describe un servidor." };
+    return { ok: false, error: "El JSON no describe un servidor.", code: "no_server" };
   }
   const o = obj as Record<string, unknown>;
   if (typeof o.url === "string" && typeof o.command !== "string") {
-    return { ok: false, error: "Ese bloque es de un servidor por URL: usá la pestaña «Por URL»." };
+    return { ok: false, error: "Ese bloque es de un servidor por URL: usá la pestaña «Por URL».", code: "is_url_block" };
   }
   if (typeof o.command !== "string" || !o.command.trim()) {
-    return { ok: false, error: "Al JSON le falta el campo \"command\"." };
+    return { ok: false, error: "Al JSON le falta el campo \"command\".", code: "no_command_field" };
   }
   const args = Array.isArray(o.args) ? o.args.map(String) : [];
   const env: Record<string, string> = {};
@@ -122,7 +122,7 @@ function fromObject(obj: unknown, name: string): StdioParse {
 /** A command line or a client-config JSON block, as pasted from a README. */
 export function parseStdioInput(text: string): StdioParse {
   const src = text.trim();
-  if (!src) return { ok: false, error: "Pegá el comando o el bloque JSON del README." };
+  if (!src) return { ok: false, error: "Pegá el comando o el bloque JSON del README.", code: "empty" };
 
   if (src.startsWith("{") || src.startsWith('"')) {
     let parsed: unknown;
@@ -130,14 +130,14 @@ export function parseStdioInput(text: string): StdioParse {
       // READMEs often show only the inner entry: "name": { "command": … }
       parsed = JSON.parse(src.startsWith("{") ? src : `{${src.replace(/,\s*$/, "")}}`);
     } catch {
-      return { ok: false, error: "El JSON no se pudo leer: revisá comas y llaves." };
+      return { ok: false, error: "El JSON no se pudo leer: revisá comas y llaves.", code: "bad_json" };
     }
     const root = parsed as Record<string, unknown>;
     if (typeof root?.command === "string") return fromObject(root, "");
     const table = (root?.mcpServers ?? root?.servers ?? root) as Record<string, unknown>;
     const entries = table && typeof table === "object" ? Object.entries(table) : [];
     const hit = entries.find(([, v]) => v && typeof v === "object" && !Array.isArray(v));
-    if (!hit) return { ok: false, error: "El JSON no describe un servidor." };
+    if (!hit) return { ok: false, error: "El JSON no describe un servidor.", code: "no_server" };
     const clean = hit[0].replace(/[^A-Za-z0-9_-]+/g, "-").replace(/^[-_]+|[-_]+$/g, "");
     return fromObject(hit[1], clean);
   }
@@ -153,9 +153,9 @@ export function parseStdioInput(text: string): StdioParse {
     tokens.shift();
   }
   const [command, ...args] = tokens;
-  if (!command) return { ok: false, error: "Falta el comando." };
+  if (!command) return { ok: false, error: "Falta el comando.", code: "missing" };
   if (/^https?:\/\//i.test(command)) {
-    return { ok: false, error: "Eso es una URL: usá la pestaña «Por URL»." };
+    return { ok: false, error: "Eso es una URL: usá la pestaña «Por URL».", code: "is_url" };
   }
   return { ok: true, spec: { name: suggestStdioName(command, args), command, args, env } };
 }
