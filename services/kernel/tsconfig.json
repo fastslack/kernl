@@ -25,6 +25,6 @@
       "@kernl/extension-sdk/social": ["./src/sdk/social.ts"]
     }
   },
-  "include": ["src/**/*", "bin/**/*", "tests/**/*"],
+  "include": ["src/**/*", "bin/**/*", "tests/**/*", "packages/*/src/**/*"],
   "exclude": ["node_modules", "dist"]
 }

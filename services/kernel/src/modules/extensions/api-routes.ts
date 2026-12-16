@@ -338,6 +338,14 @@ export function registerExtensionsRoutes(
         watermark?: Record<string, unknown> | string;
         /** Override the source descriptor — defaults to {type:"file", filename}. */
         source?: { type: string; [k: string]: unknown };
+        /**
+         * Upgrade the installed extension instead of installing it, as
+         * POST /item/:id/update does for a bundle already on the server.
+         * `kernl-ext dev` sends a rebuilt bundle this way; `force` lets it
+         * re-apply the same version.
+         */
+        update?: boolean;
+        force?: boolean;
       }>(req, 50 * 1024 * 1024);
 
       if (!body.base64) {
@@ -372,6 +380,14 @@ export function registerExtensionsRoutes(
           type: "file",
           filename: name,
         };
+        if (body.update === true) {
+          const result = await service.update(stagingPath, source, {
+            force: body.force === true,
+            remoteWatermark: watermark,
+          });
+          server.json(res, 200, { success: true, from: result.from, to: result.to, item: result.extension });
+          return;
+        }
         const row = await service.installFromBundle(stagingPath, source, {
           remoteWatermark: watermark,
         });

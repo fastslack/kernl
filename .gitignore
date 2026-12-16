@@ -147,3 +147,6 @@ services/kernel/assets/personal/
 
 # Docs de trabajo internos (planes/specs de sesiones de desarrollo) — no publicar.
 docs/superpowers/
+
+# tests/public-sdk-contract.test.ts works here so installed backends resolve the kernel's node_modules
+services/kernel/.tmp-sdk-contract-*/
