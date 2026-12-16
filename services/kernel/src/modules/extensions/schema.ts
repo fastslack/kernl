@@ -281,6 +281,12 @@ const integritySchema = z.object({
   sha256: z.string().regex(/^[a-f0-9]{64}$/, "SHA256 must be 64 lowercase hex chars"),
   signature: z.string().optional(),
   public_key: z.string().optional(),
+  /**
+   * The author's Ed25519 signature, base64, over
+   * `{"publisher","sha256","slug","v":1,"version"}` (`kernl-ext pack` writes
+   * it). The store checks it at upload; the kernel only carries it.
+   */
+  publisher_signature: z.string().optional(),
 });
 
 // ── Top-level manifest ────────────────────────────────────────────────
