@@ -431,6 +431,34 @@ export function temporalToString(v: unknown): string | null {
   }
 }
 
+/**
+ * Text cut in the middle of an emoji (a `slice()` on a title, a truncated
+ * message) carries half a surrogate pair. Relate 1.7 refuses a parameter like
+ * that and the whole statement fails; earlier clients stored U+FFFD in its
+ * place. Do the same here, so one broken character never costs a write.
+ * Returns its argument untouched when there is nothing to repair.
+ */
+const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+
+export function wellFormedParams<T>(v: T): T {
+  if (typeof v === "string") return v.replace(LONE_SURROGATE, "\uFFFD") as T;
+  if (Array.isArray(v)) {
+    let out: unknown[] | null = null;
+    for (let i = 0; i < v.length; i++) {
+      const x = wellFormedParams(v[i]);
+      if (x !== v[i]) (out ??= v.slice())[i] = x;
+    }
+    return (out ?? v) as T;
+  }
+  if (v === null || typeof v !== "object" || !isPlainObject(v)) return v;
+  let out: Record<string, unknown> | null = null;
+  for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+    const y = wellFormedParams(x);
+    if (y !== x) (out ??= { ...(v as Record<string, unknown>) })[k] = y;
+  }
+  return (out ?? v) as T;
+}
+
 export function adaptValue(v: unknown): unknown {
   if (typeof v === "bigint") return new RelateInteger(Number(v));
   if (typeof v === "number") return Number.isInteger(v) ? new RelateInteger(v) : v;
@@ -858,7 +886,7 @@ export class RelateGraphDriver implements GraphDriver {
       throw new Error("RelateGraphDriver: not ready — call start() first");
     }
     if (this.readers.length > 0 && isReadStatement(cypher)) return this.runOnReader(cypher, params);
-    const p = withRetry(() => writer.queryAsync(cypher, params ?? {}));
+    const p = withRetry(() => writer.queryAsync(cypher, wellFormedParams(params ?? {})));
     this.afterWrite(p);
     try {
       return await tapped(cypher, params, !isReadStatement(cypher), () => p);
@@ -881,7 +909,7 @@ export class RelateGraphDriver implements GraphDriver {
     for (const c of this.readers) if (this.readerLoad.get(c)! < this.readerLoad.get(conn)!) conn = c;
     this.readerLoad.set(conn, this.readerLoad.get(conn)! + 1);
     try {
-      return await tapped(cypher, params, false, () => withRetry(() => conn.queryAsync(cypher, params ?? {})));
+      return await tapped(cypher, params, false, () => withRetry(() => conn.queryAsync(cypher, wellFormedParams(params ?? {}))));
     } catch (err) {
       this.noteCapacity(err);
       throw err;
@@ -910,7 +938,7 @@ export class RelateGraphDriver implements GraphDriver {
       try {
         const out = await fn({
           async run(cypher: string, params?: Record<string, unknown>) {
-            return tapped(cypher, params, !isReadStatement(cypher), () => conn.queryAsync(cypher, params ?? {}));
+            return tapped(cypher, params, !isReadStatement(cypher), () => conn.queryAsync(cypher, wellFormedParams(params ?? {})));
           },
           async close() {},
         });
@@ -956,7 +984,7 @@ export class RelateGraphDriver implements GraphDriver {
     const conn = this.db.connect();
     return fn({
       async run(cypher: string, params?: Record<string, unknown>) {
-        return tapped(cypher, params, !isReadStatement(cypher), () => conn.queryAsync(cypher, params ?? {}));
+        return tapped(cypher, params, !isReadStatement(cypher), () => conn.queryAsync(cypher, wellFormedParams(params ?? {})));
       },
       async close() {
         // Connections hold no resources the client lets us release.

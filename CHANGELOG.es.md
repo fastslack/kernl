@@ -12,9 +12,9 @@ y el proyecto sigue [Versionado Semántico](https://semver.org/spec/v2.0.0.html)
 ### Actualizar desde 0.6.0
 
 - **Tu grafo se copia antes de convertirlo.** El grafo integrado pasa a
-  Relate 1.6.0, que lo convierte la primera vez que lo abre, y Kernl 0.6.0
+  Relate 1.7.0, que lo convierte la primera vez que lo abre, y Kernl 0.6.0
   no puede abrir un grafo convertido. Por eso el primer arranque copia
-  `data/graph` a `data/graph.before-relate-1.6.0`: para volver a la 0.6.0,
+  `data/graph` a `data/graph.before-relate-1.7.0`: para volver a la 0.6.0,
   poné esa copia en su lugar. La copia necesita tanto espacio libre como
   ocupa el grafo, y la próxima actualización de Relate la reemplaza por una
   nueva.
@@ -62,7 +62,7 @@ y el proyecto sigue [Versionado Semántico](https://semver.org/spec/v2.0.0.html)
 
 ### Cambiado
 
-- **El grafo integrado usa Relate 1.6.0.** La búsqueda de texto es más
+- **El grafo integrado usa Relate 1.7.0.** La búsqueda de texto es más
   rápida, los grafos con embeddings ocupan menos en disco y en memoria, y sus
   errores dicen qué falló en lugar de "internal error".
 - **Las oficinas cargan más rápido** y hasta cuatro extensiones
