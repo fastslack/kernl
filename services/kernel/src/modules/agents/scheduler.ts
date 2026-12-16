@@ -1,3 +1,4 @@
+import { saveRunResult } from "./run-result.js";
 import { log } from "../../core/logger.js";
 import { isoNow } from "../../core/helpers.js";
 import { computeNextCronRun } from "./cron-utils.js";
@@ -20,6 +21,7 @@ const RESUME_DELAY_MS = 5_000;
 
 /** Scheduled LLM runs allowed in flight at once. */
 const MAX_SCHEDULED_RUNS = 4;
+const MAX_BUILTIN_RUNS = 4;
 
 export class AgentScheduler {
   private timer: ReturnType<typeof setInterval> | null = null;
@@ -27,6 +29,12 @@ export class AgentScheduler {
   private running = false;
   /** Agents with a scheduled LLM run in flight: runs go out without blocking the tick. */
   private inFlight = new Set<string>();
+  // Handlers of one extension may share cursors and remote rate limits.
+  private builtinGroups = new Set<string>();
+  private builtinAgents = new Set<string>();
+  private waitingForBuiltin = false;
+  private waitingForLlm = false;
+  private drainTimer: ReturnType<typeof setTimeout> | null = null;
   private registryId: string | null = null;
   private cleanupRegistryId: string | null = null;
   private builtinHandlers = new Map<string, BuiltinHandler>();
@@ -123,6 +131,9 @@ export class AgentScheduler {
   }
 
   stop(): void {
+    if (this.drainTimer) clearTimeout(this.drainTimer);
+    this.drainTimer = null;
+    this.waitingForBuiltin = this.waitingForLlm = false;
     if (this.resumeTimer) {
       clearTimeout(this.resumeTimer);
       this.resumeTimer = null;
@@ -160,9 +171,20 @@ export class AgentScheduler {
     }
   }
 
+  /** Re-read due rows when capacity returns. Never retain a stale queue across edits or stop(). */
+  private drainDue(): void {
+    if (!this.timer || this.drainTimer) return;
+    this.drainTimer = setTimeout(() => {
+      this.drainTimer = null;
+      void this.tick();
+    }, 0);
+    this.drainTimer.unref();
+  }
+
   private async tick(): Promise<void> {
     if (this.running) return;
     this.running = true;
+    this.waitingForBuiltin = this.waitingForLlm = false;
 
     try {
       if (this.registryId) this.systemRegistry?.recordRun(this.registryId);
@@ -171,6 +193,10 @@ export class AgentScheduler {
 
       for (const schedule of due) {
         try {
+          if (this.builtinAgents.has(schedule.agent_id)) {
+            this.waitingForBuiltin = true;
+            continue;
+          }
           const agent = this.service.getAgent(schedule.agent_id);
           if (!agent || !agent.active || this.service.isAgentOfficePaused(agent.id)) {
             // Advance next_run_at even if agent is inactive or its office is
@@ -200,6 +226,17 @@ export class AgentScheduler {
             }
           }
 
+          const builtin = agent.builtin_handler && this.builtinHandlers.has(agent.builtin_handler);
+          const group = builtin ? agent.builtin_handler.split(":", 1)[0] : "";
+          if (builtin && (this.builtinGroups.has(group) || this.builtinGroups.size >= MAX_BUILTIN_RUNS)) {
+            this.waitingForBuiltin = true;
+            continue;
+          }
+          if (builtin && this.inFlight.has(agent.id)) {
+            this.waitingForLlm = true;
+            continue;
+          }
+
           // The office may say this slot has nothing to work on (no data yet, a
           // blocker only the operator clears): skip it, it comes back by itself.
           const precheck = this.service.checkScheduledSlot(agent, schedule.project_id ?? null);
@@ -213,9 +250,9 @@ export class AgentScheduler {
             continue;
           }
 
-          // Check if this agent has a builtin handler
-          if (agent.builtin_handler && this.builtinHandlers.has(agent.builtin_handler)) {
-            await this.executeBuiltin(agent, schedule);
+          if (builtin) {
+            void this.runBuiltinSlot(agent, schedule, group);
+            continue;
           } else {
             // An LLM run can take an hour. Awaiting it here held every other due
             // schedule (other offices included) until it finished, so runs go out
@@ -227,7 +264,10 @@ export class AgentScheduler {
               this.service.updateScheduleNextRun(schedule.id, skipTo, isoNow());
               continue;
             }
-            if (this.inFlight.size >= MAX_SCHEDULED_RUNS) continue;
+            if (this.inFlight.size >= MAX_SCHEDULED_RUNS) {
+              this.waitingForLlm = true;
+              continue;
+            }
             // Over its usage limit: the slot stays due and goes out once the limit lifts,
             // instead of failing now and waiting for the next slot.
             if (agent.executor_type === "claude_code" && getClaudeModelLimit(agent.model || "claude-opus-4-6") !== null) continue;
@@ -237,7 +277,10 @@ export class AgentScheduler {
                 const msg = err instanceof Error ? err.message : String(err);
                 log.error(`Agent scheduler: schedule ${schedule.id} (agent "${schedule.agent_name ?? schedule.agent_id}") failed: ${msg}`);
               })
-              .finally(() => this.inFlight.delete(agent.id));
+              .finally(() => {
+                this.inFlight.delete(agent.id);
+                if (this.waitingForLlm) this.drainDue();
+              });
           }
 
           // Advance next_run_at
@@ -260,6 +303,32 @@ export class AgentScheduler {
       log.error("Agent scheduler tick failed", err);
     } finally {
       this.running = false;
+    }
+  }
+
+  /** Pollers keep their completion-based cadence, even when the handler fails. */
+  private async runBuiltinSlot(
+    agent: import("./types.js").Agent,
+    schedule: import("./types.js").AgentSchedule & { agent_name: string },
+    group: string,
+  ): Promise<void> {
+    this.builtinGroups.add(group);
+    this.builtinAgents.add(agent.id);
+    try {
+      try {
+        await this.executeBuiltin(agent, schedule);
+      } catch (err) {
+        log.error(`Agent scheduler: builtin schedule ${schedule.id} failed`, err);
+      }
+      const next = this.computeNextRun(schedule.cron_expression, schedule.interval_ms);
+      this.service.updateScheduleNextRun(schedule.id, next, isoNow());
+      this.events.emit("data.changed", { module: "agents", action: "schedule_run" });
+    } catch (err) {
+      log.error(`Agent scheduler: could not advance ${schedule.id}`, err);
+    } finally {
+      this.builtinAgents.delete(agent.id);
+      this.builtinGroups.delete(group);
+      if (this.waitingForBuiltin) this.drainDue();
     }
   }
 
@@ -371,14 +440,7 @@ export class AgentScheduler {
       events: this.events,
     });
 
-    this.service.updateRun(run.id, {
-      status: result.status,
-      result: result.result,
-      error: result.error,
-      steps_count: result.steps_count,
-      tokens_used: result.tokens_used,
-      completed_at: isoNow(),
-    });
+    saveRunResult(this.service, run.id, result);
 
     this.events.emit("agent.run.completed", {
       run_id: run.id,

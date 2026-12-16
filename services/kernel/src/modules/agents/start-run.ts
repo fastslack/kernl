@@ -4,6 +4,7 @@
  * "Run now", the agent chat and office panels share, so all of them feed the
  * circuit breaker the same way.
  */
+import { saveRunResult } from "./run-result.js";
 import type { EventBus } from "../../core/event-bus.js";
 import type { AgentService } from "./service.js";
 import type { AgentExecutor } from "./executor.js";
@@ -26,10 +27,7 @@ export function startAgentRun(
   });
   service.updateRun(run.id, { status: "running", started_at: now() });
   executor.execute({ agent, goal, run, service, events }).then((result) => {
-    service.updateRun(run.id, {
-      status: result.status, result: result.result, error: result.error,
-      steps_count: result.steps_count, tokens_used: result.tokens_used, completed_at: now(),
-    });
+    saveRunResult(service, run.id, result);
     service.recordRunOutcome(agent.id, { ok: result.status === "completed", error: result.error, run_id: run.id });
   }).catch((err) => {
     service.updateRun(run.id, { status: "failed", error: String(err), completed_at: now() });

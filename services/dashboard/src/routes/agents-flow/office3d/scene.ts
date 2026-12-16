@@ -9,7 +9,7 @@
 import { prepareBloom } from '../../../../../kernel/assets/extensions/_shared/render3d.js';
 import { applyRendererGrading, applySceneGrading, GRADING } from './grading.js';
 import { setTextureAnisotropy } from './textures.js';
-import { applyRealismEnvironment, realismPart } from './realism.js';
+import { applyRealismEnvironment, realismPart, setSoftwareRendering } from './realism.js';
 import type { Vec3 } from './types.js';
 
 /** First renderer config the GPU accepts, most capable first; null when none is usable. */
@@ -35,18 +35,34 @@ export function createRenderer(THREE: any): any | null {
   return renderer;
 }
 
+/** A masked or unknown renderer keeps the hardware defaults. */
+export function isSoftwareRenderer(gl: WebGLRenderingContext | WebGL2RenderingContext): boolean {
+  try {
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    const name = gl.getParameter(info?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER);
+    return /swiftshader|llvmpipe|softpipe|software rasterizer|microsoft basic render driver/i.test(name);
+  } catch {
+    return false;
+  }
+}
+
+const softwareRenderers = new WeakSet<object>();
+
 /** Size, pixel ratio, shadows and grading for a freshly-created renderer; mounts its canvas. */
 export function configureRenderer(THREE: any, renderer: any, canvasEl: HTMLElement): void {
+  const software = isSoftwareRenderer(renderer.getContext());
+  if (software) softwareRenderers.add(renderer);
+  setSoftwareRendering(software);
   renderer.setSize(canvasEl.clientWidth, canvasEl.clientHeight);
   // Cap pixel ratio at 1.5 — HiDPI displays (dpr=2/3) quadruple shading cost
   // for marginal visual gain on a dense 3D scene. 1.5 still looks crisp.
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, software ? 1 : 1.5));
   // Accumulate render stats across all passes (composer / post-process /
   // labelRenderer) within a single frame so the perf overlay sees the real
   // total — auto-reset would zero between sub-renders and only the last
   // pass (e.g. a fullscreen quad) would survive.
   renderer.info.autoReset = false;
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = !software;
   // PCFSoft is noticeably cheaper than VSM on dense scenes and visually
   // indistinguishable for our top-down office view.
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -61,7 +77,7 @@ export function configureRenderer(THREE: any, renderer: any, canvasEl: HTMLEleme
   applyRendererGrading(renderer);
   // Procedural world textures sample at grazing angles on floors/streets —
   // real HW anisotropy keeps them sharp without supersampling.
-  setTextureAnisotropy(renderer.capabilities?.getMaxAnisotropy?.() ?? 4);
+  setTextureAnisotropy(software ? 1 : renderer.capabilities?.getMaxAnisotropy?.() ?? 4);
   canvasEl.appendChild(renderer.domElement);
 }
 
@@ -79,7 +95,6 @@ export function applyEnvironment(THREE: any, renderer: any, scene: any): void {
   // ── Environment map for realistic reflections on glass/metal ──
   try {
     const pmrem = new THREE.PMREMGenerator(renderer);
-    pmrem.compileEquirectangularShader();
     // Richer studio-style environment → more believable reflections on metal
     // and glass. All meshes live in this throwaway scene and are baked once
     // by PMREM into a cubemap; zero per-frame cost.
@@ -129,6 +144,10 @@ export function applyEnvironment(THREE: any, renderer: any, scene: any): void {
     const envMap = pmrem.fromScene(envScene, 0.18).texture;
     scene.environment = envMap;
     pmrem.dispose();
+    for (const mesh of envScene.children) {
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+    }
   } catch (e) { console.warn('[EnvMap] Failed:', e); }
   // Fog + environment intensity — unconditional (must apply even if PMREM
   // env generation above threw; environmentIntensity is `in`-guarded).
@@ -162,7 +181,7 @@ export async function createPostProcessing(
   let composer: any = null;
   let gtaoPass: any = null;
   let bloomPass: any = null;
-  if (window.devicePixelRatio <= 1.5) {
+  if (!softwareRenderers.has(renderer) && window.devicePixelRatio <= 1.5) {
     try {
       const { EffectComposer } = await import('three/examples/jsm/postprocessing/EffectComposer.js');
       const { RenderPass } = await import('three/examples/jsm/postprocessing/RenderPass.js');

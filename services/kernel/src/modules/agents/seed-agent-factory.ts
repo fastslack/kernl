@@ -23,6 +23,7 @@
  * Mirrors seed-skill-suggester.ts for flow resolution.
  */
 
+import { commanderFlowId } from "./seed-flow.js";
 import type { SqliteDb } from "../../core/db/sqlite.js";
 import type { AgentService } from "./service.js";
 import { isoNow } from "../../core/helpers.js";
@@ -76,32 +77,7 @@ const GOAL_TEMPLATE =
   "Build an expert agent from this brief: {{brief}}. Target office: {{flow_name}}. Research the domain, curate verified tools with kernel_tool_search, synthesize the system_prompt with a verification rule, and leave the draft inactive with kernel_agents_factory_finalize.";
 
 export function seedAgentFactory(db: SqliteDb, service: AgentService): void {
-  // Resolve the commander flow (Management) — same strategy as
-  // seed-skill-suggester.ts so the factory sits next to the top agent.
-  type RankRow = { id: string; level: number; created_at?: string };
-  const ranks = service.listRanks() as RankRow[];
-  let flowId: string | null = null;
-
-  if (ranks.length > 0) {
-    const topRank = [...ranks].sort((a, b) => {
-      if (b.level !== a.level) return b.level - a.level;
-      return (a.created_at ?? "").localeCompare(b.created_at ?? "");
-    })[0];
-    const topAgent = db
-      .prepare("SELECT flow_id FROM agents WHERE rank_id = ? LIMIT 1")
-      .get(topRank.id) as { flow_id: string } | undefined;
-    if (topAgent?.flow_id) flowId = topAgent.flow_id;
-  }
-
-  if (!flowId) {
-    const flow = db
-      .prepare(
-        "SELECT id FROM agent_flows WHERE LOWER(name) IN (LOWER('Management'), LOWER('Executive Office')) AND active = 1 ORDER BY (LOWER(name) = LOWER('Management')) DESC LIMIT 1",
-      )
-      .get() as { id: string } | undefined;
-    if (flow) flowId = flow.id;
-  }
-
+  const flowId = commanderFlowId(db, service.listRanks());
   if (!flowId) {
     log.warn("Agent Factory seeder: no commander flow found — top-agent-seeder must run first. Skipping.");
     return;

@@ -9,6 +9,7 @@
  * a builtin handler has no loop, so neither has anything to resume from.
  */
 
+import { saveRunResult } from "./run-result.js";
 import { isoNow } from "../../core/helpers.js";
 import { log } from "../../core/logger.js";
 import type { EventBus } from "../../core/event-bus.js";
@@ -102,14 +103,7 @@ export function resumeRun(
   const done = executor
     .execute({ agent, goal: run.goal, run: fresh, service, events, depth: run.depth, resume: checkpoint })
     .then((result) => {
-      service.updateRun(run.id, {
-        status: result.status,
-        result: result.result,
-        error: result.error,
-        steps_count: result.steps_count,
-        tokens_used: result.tokens_used,
-        completed_at: isoNow(),
-      });
+      saveRunResult(service, run.id, result);
       events?.emit("agent.run.completed", {
         run_id: run.id, agent_id: agent.id, status: result.status,
         steps_count: result.steps_count, tokens_used: result.tokens_used,

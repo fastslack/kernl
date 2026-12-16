@@ -1,4 +1,6 @@
 <script lang="ts">
+  import CinemaDialog from './CinemaDialog.svelte';
+
   /*
     The film sheet: the synopsis at a size meant for reading, with the
     metadata beside it and a way to translate it.
@@ -112,205 +114,113 @@
      two things you might want next — watch it, file it — are one click
      away, so opening the sheet is never a dead end. -->
 {#if infoItem}
-  <div class="modal-back" on:click|self={closeInfo} role="presentation">
-    <div class="info-dialog" role="dialog" aria-modal="true" aria-label="Ficha de la película">
-      <header class="dir-dialog-head">
-        <span>FICHA</span>
-        <button class="ghost sm" on:click={closeInfo} aria-label="cerrar">×</button>
-      </header>
+  <CinemaDialog variant="info" label="Ficha de la película" title="FICHA" close={closeInfo}>
+    <div class="info-body">
+      <img class="info-poster" src={thumbUrl(infoItem.identifier)} alt="" on:error={onPosterError} />
 
-      <div class="info-body">
-        <img class="info-poster" src={thumbUrl(infoItem.identifier)} alt="" on:error={onPosterError} />
+      <div class="info-main">
+        <h2 class="info-title">{infoItem.title || infoItem.identifier}</h2>
 
-        <div class="info-main">
-          <h2 class="info-title">{infoItem.title || infoItem.identifier}</h2>
+        <div class="info-facts">
+          {#if infoItem.canonical?.year || infoItem.date}
+            <span>{infoItem.canonical?.year || infoItem.date?.slice(0, 4)}</span>
+          {/if}
+          {#if infoItem.canonical?.director}<span>{infoItem.canonical.director}</span>{/if}
+          {#if infoItem.canonical?.country}<span>{infoItem.canonical.country}</span>{/if}
+          {#if infoItem.media?.duration_sec}<span title="duración">{fmtRuntime(infoItem.media.duration_sec)}</span>
+          {:else if infoItem.runtime_sec}<span title="duración">{fmtRuntime(infoItem.runtime_sec)}</span>{/if}
+          {#if infoItem.media?.height}<span title="resolución vertical">{infoItem.media.height}p</span>{/if}
+          {#if infoItem.downloads}<span title="descargas en archive.org">⇩ {fmtDownloads(infoItem.downloads)}</span>{/if}
+          {#if infoItem.copies && infoItem.copies > 1}<span>⧉ {infoItem.copies} copias</span>{/if}
+        </div>
 
-          <div class="info-facts">
-            {#if infoItem.canonical?.year || infoItem.date}
-              <span>{infoItem.canonical?.year || infoItem.date?.slice(0, 4)}</span>
+        {#if infoItem.creator}
+          <div class="dim mini info-creator">{infoItem.creator}</div>
+        {/if}
+
+        {#if infoItem.description}
+          <!-- Synopsis toolbar: language, and the state of what you are
+               reading. Sits above the text so it is found before the wall
+               of English, not after it. -->
+          <div class="desc-bar">
+            <span class="desc-state" class:on={!!descLang}>
+              {descLang
+                ? `traducido · ${DESC_LANGS.find((l) => l.code === descLang)?.label ?? descLang}`
+                : 'texto original'}
+            </span>
+            <span class="spacer" />
+            {#if descLang}
+              <button class="desc-btn" on:click={() => (descLang = '')}>ver original</button>
             {/if}
-            {#if infoItem.canonical?.director}<span>{infoItem.canonical.director}</span>{/if}
-            {#if infoItem.canonical?.country}<span>{infoItem.canonical.country}</span>{/if}
-            {#if infoItem.media?.duration_sec}<span title="duración">{fmtRuntime(infoItem.media.duration_sec)}</span>
-            {:else if infoItem.runtime_sec}<span title="duración">{fmtRuntime(infoItem.runtime_sec)}</span>{/if}
-            {#if infoItem.media?.height}<span title="resolución vertical">{infoItem.media.height}p</span>{/if}
-            {#if infoItem.downloads}<span title="descargas en archive.org">⇩ {fmtDownloads(infoItem.downloads)}</span>{/if}
-            {#if infoItem.copies && infoItem.copies > 1}<span>⧉ {infoItem.copies} copias</span>{/if}
+            <select
+              class="desc-lang"
+              bind:value={descTarget}
+              disabled={descBusy}
+              aria-label="idioma de la traducción"
+            >
+              {#each DESC_LANGS as l}<option value={l.code}>{l.label}</option>{/each}
+            </select>
+            <button
+              class="cinema-control desc-btn primary"
+              disabled={descBusy || descLang === descTarget}
+              on:click={translateDescription}
+              title="traducir la sinopsis con el modelo configurado"
+            >
+              {#if descBusy}
+                <span class="desc-spin" aria-hidden="true"></span> traduciendo…
+              {:else}
+                <Icon name="globe" size={12} /> traducir
+              {/if}
+            </button>
           </div>
 
-          {#if infoItem.creator}
-            <div class="dim mini info-creator">{infoItem.creator}</div>
-          {/if}
-
-          {#if infoItem.description}
-            <!-- Synopsis toolbar: language, and the state of what you are
-                 reading. Sits above the text so it is found before the wall
-                 of English, not after it. -->
-            <div class="desc-bar">
-              <span class="desc-state" class:on={!!descLang}>
-                {descLang
-                  ? `traducido · ${DESC_LANGS.find((l) => l.code === descLang)?.label ?? descLang}`
-                  : 'texto original'}
-              </span>
-              <span class="spacer" />
-              {#if descLang}
-                <button class="desc-btn" on:click={() => (descLang = '')}>ver original</button>
-              {/if}
-              <select
-                class="desc-lang"
-                bind:value={descTarget}
-                disabled={descBusy}
-                aria-label="idioma de la traducción"
-              >
-                {#each DESC_LANGS as l}<option value={l.code}>{l.label}</option>{/each}
-              </select>
-              <button
-                class="desc-btn primary"
-                disabled={descBusy || descLang === descTarget}
-                on:click={translateDescription}
-                title="traducir la sinopsis con el modelo configurado"
-              >
-                {#if descBusy}
-                  <span class="desc-spin" aria-hidden="true"></span> traduciendo…
-                {:else}
-                  <Icon name="globe" size={12} /> traducir
-                {/if}
-              </button>
-            </div>
-
-            {#if descErr}
-              <div class="desc-err" role="alert">
-                ⚠ no se pudo traducir: {descErr}
-                <button class="desc-err-x" on:click={() => (descErr = '')} aria-label="cerrar">×</button>
-              </div>
-            {/if}
-
-            <p class="info-desc" class:clamped={descIsLong && !descShowFull}>{descShown}</p>
-
-            {#if descIsLong}
-              <button class="desc-btn desc-more" on:click={() => (descShowFull = !descShowFull)}>
-                {descShowFull ? '▲ ver menos' : '▼ leer completa'}
-              </button>
-            {/if}
-
-            {#if descLang && descModel}
-              <p class="desc-credit dim mini">traducido por {descModel}</p>
-            {/if}
-          {:else}
-            <p class="info-desc dim">Este ítem no trae descripción en archive.org.</p>
-          {/if}
-
-          {#if infoItem.subject?.length}
-            <div class="info-tags">
-              {#each infoItem.subject.slice(0, 14) as t}<span class="tag">{t}</span>{/each}
+          {#if descErr}
+            <div class="desc-err" role="alert">
+              ⚠ no se pudo traducir: {descErr}
+              <button class="desc-err-x" on:click={() => (descErr = '')} aria-label="cerrar">×</button>
             </div>
           {/if}
-        </div>
+
+          <p class="info-desc" class:clamped={descIsLong && !descShowFull}>{descShown}</p>
+
+          {#if descIsLong}
+            <button class="desc-btn desc-more" on:click={() => (descShowFull = !descShowFull)}>
+              {descShowFull ? '▲ ver menos' : '▼ leer completa'}
+            </button>
+          {/if}
+
+          {#if descLang && descModel}
+            <p class="desc-credit dim mini">traducido por {descModel}</p>
+          {/if}
+        {:else}
+          <p class="info-desc dim">Este ítem no trae descripción en archive.org.</p>
+        {/if}
+
+        {#if infoItem.subject?.length}
+          <div class="info-tags">
+            {#each infoItem.subject.slice(0, 14) as t}<span class="tag">{t}</span>{/each}
+          </div>
+        {/if}
       </div>
-
-      <footer class="info-actions">
-        <button class="primary" on:click={() => { const i = infoItem; closeInfo(); if (i) openPlayer(i); }}>
-          ▶ ver
-        </button>
-        <button class="ghost" on:click={(ev) => { const i = infoItem; closeInfo(); if (i) openDirPicker(i, ev); }}>
-          📁 guardar en…
-        </button>
-        <span class="spacer" />
-        <a class="dim mini" href={`https://archive.org/details/${encodeURIComponent(infoItem.identifier)}`}
-           target="_blank" rel="noopener noreferrer">ver en archive.org →</a>
-      </footer>
     </div>
-  </div>
-{/if}
 
+    <footer class="info-actions">
+      <button class="cinema-control primary" on:click={() => { const i = infoItem; closeInfo(); if (i) openPlayer(i); }}>
+        ▶ ver
+      </button>
+      <button class="cinema-control ghost" on:click={(ev) => { const i = infoItem; closeInfo(); if (i) openDirPicker(i, ev); }}>
+        📁 guardar en…
+      </button>
+      <span class="spacer" />
+      <a class="dim mini" href={`https://archive.org/details/${encodeURIComponent(infoItem.identifier)}`}
+         target="_blank" rel="noopener noreferrer">ver en archive.org →</a>
+    </footer>
+  </CinemaDialog>
+{/if}
 
 <style>
   .spacer { flex: 1; }
 
-  /* ─── BUTTONS ────────────────────────────────────────────── */
-  /* What makes a control look built rather than declared, in four layers:
-     a fill with a slight vertical gradient so it has a light source; a 1px
-     inset highlight along the top edge (the inset shadow below) so it reads
-     as a raised surface; a drop shadow beneath it; and a press state that
-     actually moves. None of this is decoration — it is the difference
-     between a rectangle with a border and something that looks pressable. */
-  button.primary {
-    background:
-      linear-gradient(
-        180deg,
-        color-mix(in srgb, var(--green) 22%, transparent),
-        color-mix(in srgb, var(--green) 11%, transparent)
-      );
-    border: 1px solid color-mix(in srgb, var(--green) 55%, transparent);
-    color: var(--green);
-    padding: 0 16px;
-    cursor: pointer;
-    font: inherit;
-    font-size: 13px;
-    font-weight: 600;
-    border-radius: var(--radius-sm);
-    letter-spacing: 0.01em;
-    height: 32px;
-    box-sizing: border-box;
-    box-shadow:
-      inset 0 1px 0 color-mix(in srgb, var(--green) 30%, transparent),
-      0 1px 2px rgba(0, 0, 0, 0.5);
-    transition: background 0.15s, box-shadow 0.15s, transform 0.08s, border-color 0.15s;
-  }
-  /* Pressing moves the control and pulls its shadow in. A button that does
-     not react to being pressed feels broken even when it works. */
-  button.primary:active:not(:disabled) {
-    transform: translateY(1px);
-    box-shadow:
-      inset 0 1px 3px rgba(0, 0, 0, 0.45),
-      0 0 0 rgba(0, 0, 0, 0);
-  }
-  button.primary:focus-visible {
-    outline: 2px solid var(--gold);
-    outline-offset: 2px;
-  }
-  button.primary:hover:not(:disabled) {
-    background: var(--green);
-    border-color: var(--green);
-    color: var(--bg);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.25),
-      0 2px 10px color-mix(in srgb, var(--green) 35%, transparent);
-  }
-  button.primary:disabled { opacity: 0.3; cursor: not-allowed; }
-  button.ghost {
-    background: transparent;
-    border: 1px solid var(--line, #1d3a26);
-    color: var(--green-dim, #4d8a5a);
-    padding: 5px 10px;
-    cursor: pointer;
-    font: inherit;
-    font-size: 11px;
-    border-radius: var(--radius-sm);
-    text-transform: lowercase;
-  }
-  button.ghost:hover:not(:disabled) { color: var(--green, #33ff77); border-color: var(--green-dim, #4d8a5a); }
-  button.ghost.sm { padding: 3px 8px; }
-  button.ghost:disabled { opacity: 0.3; cursor: not-allowed; }
-  .ghost.sm {
-    padding: 4px 10px;
-    font-size: 12px;
-  }
-
-  /* The film sheet. Wider than the directory dialog because its job is
-     reading — a synopsis set in a 460px column at 11px was the complaint. */
-  .info-dialog {
-    width: min(760px, calc(100vw - 32px));
-    max-height: min(86vh, 720px);
-    display: flex;
-    flex-direction: column;
-    background: var(--bg-1, #0a1812);
-    border: 1px solid var(--green-dim, #4d8a5a);
-    border-radius: var(--radius-sm);
-    padding: 14px 18px 12px;
-    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.8);
-    text-align: left;
-  }
   .info-body {
     display: flex;
     gap: 18px;
@@ -501,33 +411,6 @@
     .info-body { flex-direction: column; }
     .info-poster { width: 128px; }
   }
-  .dir-dialog-head {
-    display: flex; align-items: center; justify-content: space-between;
-    color: var(--amber, #ffb000);
-    font-size: 12px;
-    letter-spacing: 0.14em;
-    padding-bottom: 10px;
-    border-bottom: 1px dashed var(--line, #1d3a26);
-  }
-
-  /* ─── PLAYER MODAL ────────────────────────────────────── */
-  /* ── Modal: control-room enclosure ──────────────────────────
-     Sharp 90° corners, scanline overlay, corner brackets that
-     hint at a CRT bezel without overwhelming the content.       */
-  .modal-back {
-    position: fixed;
-    inset: 0;
-    background:
-      radial-gradient(ellipse at center, rgba(0, 4, 1, 0.5) 0%, rgba(0, 0, 0, 0.92) 100%);
-    backdrop-filter: blur(6px);
-    z-index: 100;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 24px;
-    animation: fade 0.18s ease-out;
-  }
-  @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
 
   .dim { color: var(--green-dim, #4d8a5a); }
   .mini { font-size: 11px; }

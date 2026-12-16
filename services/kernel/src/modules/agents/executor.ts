@@ -1,3 +1,4 @@
+import { saveRunResult } from "./run-result.js";
 import { log } from "../../core/logger.js";
 import { runWithContext } from "../../core/request-context.js";
 import { mustDraft } from "../../core/outbound-guard.js";
@@ -1419,14 +1420,7 @@ export class AgentExecutor {
           depth: depth + 1,
         })
           .then((result) => {
-            service.updateRun(targetRun.id, {
-              status: result.status,
-              result: result.result,
-              error: result.error,
-              steps_count: result.steps_count,
-              tokens_used: result.tokens_used,
-              completed_at: isoNow(),
-            });
+            saveRunResult(service, targetRun.id, result);
             // (chain completion already visible via the target run's DONE event)
           })
           .catch((err) => {

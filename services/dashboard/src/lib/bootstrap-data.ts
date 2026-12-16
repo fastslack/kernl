@@ -14,35 +14,46 @@ export async function safeFetch(url: string) {
 }
 
 /**
- * All dashboard data now arrives via WebSocket channels (mtwRequest publisher).
- * No HTTP polling needed — stores are filled by ws.ts handleMtwMessage().
- * Only fetch data that has no WebSocket channel equivalent.
+ * Start HTTP immediately. A socket opening during startup only retries missing
+ * data. Later reconnects refresh everything, including after a kernel restart.
+ * State belongs to one shell mount, never to the next signed-in session.
  */
-export async function fetchInitialData() {
-	// Fetch init data — uses RPC when WS is connected, falls back to HTTP
-	const [skills, marketplace, aiConfig, google, apiReg, rssReg, themeData] = await Promise.allSettled([
-		// Skills come from the extension registry, not the retired /api/skills
-		// one — that endpoint only ever saw the legacy JS-plugin flavour, so the
-		// AI overview counted 5 skills while the agents used a different set.
-		safeFetch('/api/extensions?type=skill&status=active'),
-		rpcOrCall('marketplace.list', {}, () => safeFetch('/api/marketplace')),
-		rpcOrCall('config.ai.get', {}, () => safeFetch('/api/config/ai')),
-		rpcOrCall('google.status', {}, () => safeFetch('/api/google/status')),
-		rpcOrCall('registry.apis.list', {}, () => safeFetch('/api/registry/apis')),
-		rpcOrCall('registry.rss.list', {}, () => safeFetch('/api/registry/rss')),
-		rpcOrCall('marketplace.theme.active', {}, () => safeFetch('/api/marketplace/theme/active')),
+export function startShellReads(reads: Array<() => Promise<boolean>>) {
+	const started = Date.now();
+	const run = (read: () => Promise<boolean>) => read().catch(() => false);
+	let first = true;
+	const initial = reads.map(run);
+	return async () => {
+		const reuse = first && Date.now() - started < 5000;
+		first = false;
+		await Promise.all(reads.map(async (read, i) => {
+			if (reuse && await initial[i]) return;
+			await run(read);
+		}));
+	};
+}
+
+/** Only data without a live channel needs an initial read. */
+export function startInitialData(readNotifications: () => Promise<boolean>) {
+	const load = (action: string, url: string, apply: (data: any) => void) => async () => {
+		const data = action
+			? await rpcOrCall(action, {}, () => safeFetch(url))
+			: await safeFetch(url);
+		if (data == null) return false;
+		apply(data);
+		lastRefresh.set(new Date());
+		return true;
+	};
+	return startShellReads([
+		load('', '/api/extensions?type=skill&status=active', d => storeMap.skills.set({ skills: d.items ?? [] })),
+		load('marketplace.list', '/api/marketplace', d => storeMap.marketplace.set(d)),
+		load('config.ai.get', '/api/config/ai', d => storeMap.aiConfig.set(d)),
+		load('google.status', '/api/google/status', d => storeMap.google.set(d)),
+		load('registry.apis.list', '/api/registry/apis', d => storeMap.apiRegistry.set(d)),
+		load('registry.rss.list', '/api/registry/rss', d => storeMap.rssRegistry.set(d)),
+		load('marketplace.theme.active', '/api/marketplace/theme/active', d => {
+			if (d.theme) activeTheme.set(d.theme as ActiveTheme);
+		}),
+		readNotifications,
 	]);
-
-	// `items` from /api/extensions → `skills` so consumers keep their shape.
-	if (skills.status === 'fulfilled' && skills.value) {
-		storeMap['skills'].set({ skills: (skills.value as { items?: unknown[] }).items ?? [] });
-	}
-	if (marketplace.status === 'fulfilled' && marketplace.value) storeMap['marketplace'].set(marketplace.value);
-	if (aiConfig.status === 'fulfilled' && aiConfig.value) storeMap['aiConfig'].set(aiConfig.value);
-	if (google.status === 'fulfilled' && google.value) storeMap['google'].set(google.value);
-	if (apiReg.status === 'fulfilled' && apiReg.value) storeMap['apiRegistry'].set(apiReg.value);
-	if (rssReg.status === 'fulfilled' && rssReg.value) storeMap['rssRegistry'].set(rssReg.value);
-	if (themeData.status === 'fulfilled' && themeData.value?.theme) activeTheme.set(themeData.value.theme as ActiveTheme);
-
-	lastRefresh.set(new Date());
 }

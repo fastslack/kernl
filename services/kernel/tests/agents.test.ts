@@ -679,6 +679,29 @@ describe("AgentService", () => {
   // ── Graph ─────────────────────────────────────
 
   describe("Agent Graph", () => {
+    it("keeps embeddings in storage and counts every status, including idle and filtered agents", () => {
+      const office = service.createFlow({ name: "Filtered" });
+      const a = service.createAgent({ name: "A", flow_id: office.id });
+      const idle = service.createAgent({ name: "Idle", flow_id: office.id });
+      const other = service.createAgent({ name: "Other" });
+      for (const status of ["completed", "completed", "failed", "pending", "running", "cancelled"] as const) {
+        const run = service.createRun({ agent_id: a.id, goal: "test" });
+        service.updateRun(run.id, { status });
+      }
+      db.run("UPDATE agent_runs SET goal_embedding = zeroblob(4096), goal_embedding_model = 'test'");
+      const graph = service.getAgentGraph(office.id);
+      expect(graph.recentRuns).toHaveLength(6);
+      for (const run of graph.recentRuns) {
+        expect(run).not.toHaveProperty("goal_embedding");
+        expect(run).not.toHaveProperty("goal_embedding_model");
+      }
+      expect(db.query("SELECT length(goal_embedding) AS bytes FROM agent_runs LIMIT 1").get()).toEqual({ bytes: 4096 });
+      expect(graph.stats[a.id]).toEqual({ total_runs: 6, completed: 2, failed: 1, success_rate: 33 });
+      expect(graph.stats[idle.id]).toEqual({ total_runs: 0, completed: 0, failed: 0, success_rate: 0 });
+      expect(graph.stats[other.id]).toBeUndefined();
+      expect(service.getAgentGraph().stats[a.id]).toEqual(graph.stats[a.id]);
+    });
+
     it("returns full graph data", () => {
       const a1 = service.createAgent({ name: "A" });
       const a2 = service.createAgent({ name: "B" });

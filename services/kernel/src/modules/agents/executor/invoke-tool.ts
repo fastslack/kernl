@@ -5,6 +5,7 @@
  * (caller id, depth) to recurse safely, so it is built for every run.
  */
 
+import { saveRunResult } from "../run-result.js";
 import { log } from "../../../core/logger.js";
 import { isoNow } from "../../../core/helpers.js";
 import type { KernelConfig } from "../../../core/config.js";
@@ -176,14 +177,7 @@ export function createInvokeHandler(deps: InvokeHandlerDeps): (args: unknown) =>
       ),
     ]);
 
-    service.updateRun(targetRun.id, {
-      status: result.status,
-      result: result.result,
-      error: result.error,
-      steps_count: result.steps_count,
-      tokens_used: result.tokens_used,
-      completed_at: isoNow(),
-    });
+    saveRunResult(service, targetRun.id, result);
 
     // Save target's response back to source agent's memory
     const responseText = result.status === "failed" ? `[Error] ${result.error}` : result.result;

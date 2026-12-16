@@ -4,6 +4,7 @@ import { callWithFallback, RpcAnsweredError, RpcNotSentError } from './rpc-call.
 
 let ws: WebSocket | null = null;
 let retryDelay = 1000;
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
 const MAX_DELAY = 30000;
 /**
  * Slow down on /mtw after this many failures IF it has never once connected.
@@ -112,7 +113,7 @@ let disposed = false;
 if (import.meta.hot) {
 	import.meta.hot.dispose(() => {
 		disposed = true;
-		try { mtwWs?.close(); } catch { /* already closed */ }
+		wsDisconnect();
 	});
 }
 let mtwConnected = false;
@@ -184,6 +185,8 @@ function mtwSubscribe(channel: string) {
  *  it to the matching store using the same channel→store mapping the WS path
  *  uses. Silent on failure — the page keeps its empty state. */
 async function hydrateChannelHttp(channel: string): Promise<void> {
+	// Events and RPC replies have no HTTP snapshot. The office reads agents.graph separately.
+	if (channel === 'agents.flow' || channel === CHANGES_CHANNEL || channel === 'rpc') return;
 	try {
 		const r = await fetch(`/api/channel/${encodeURIComponent(channel)}`);
 		if (!r.ok) return;
@@ -301,11 +304,6 @@ function handleMtwMessage(msg: any, onMessage?: () => void) {
 		return;
 	}
 
-	// TEMP DEBUG: log everything on agents.flow
-	if (channel === 'agents.flow') {
-		console.log('[WS DEBUG agents.flow]', JSON.stringify(msg).slice(0, 500));
-	}
-
 	let msgData: unknown;
 	if (msg.payload?.kind === 'Json') {
 		msgData = msg.payload.data;
@@ -363,7 +361,7 @@ function handleMtwMessage(msg: any, onMessage?: () => void) {
 	if (changed) onMessage?.();
 }
 
-const onConnectedCbs: Array<() => void> = [];
+const onConnectedCbs = new Set<() => void>();
 
 /** Subscribe to page-specific channels. Call on page mount. */
 export function wsSubscribeChannels(channels: string[]) {
@@ -377,10 +375,9 @@ export function wsUnsubscribeChannels(channels: string[]) {
 		for (const ch of channels) if (ch !== CHANGES_CHANNEL) subscribedChannels.delete(ch);
 		return;
 	}
-	if (!mtwWs || mtwWs.readyState !== WebSocket.OPEN) return;
 	for (const ch of channels) {
-		if (!subscribedChannels.has(ch)) continue;
-		subscribedChannels.delete(ch);
+		if (!subscribedChannels.delete(ch)) continue;
+		if (!mtwWs || mtwWs.readyState !== WebSocket.OPEN) continue;
 		mtwWs.send(JSON.stringify({
 			id: crypto.randomUUID(),
 			type: 'unsubscribe',
@@ -394,10 +391,16 @@ export function wsUnsubscribeChannels(channels: string[]) {
 
 /** Register a callback that fires every time WS (re)connects */
 export function onWsConnected(cb: () => void) {
-	onConnectedCbs.push(cb);
+	onConnectedCbs.add(cb);
+	return () => { onConnectedCbs.delete(cb); };
 }
 
 function connectMtwRequest(onMessage?: () => void) {
+	if (disposed || mtwWs) return;
+	if (retryTimer) {
+		clearTimeout(retryTimer);
+		retryTimer = null;
+	}
 	const url = mtwWsUrl();
 	if (!quiet) console.log('[WS] connecting to', url.replace(/\?.*$/, ''));
 	try {
@@ -530,15 +533,17 @@ function scheduleRetry(onMessage?: () => void) {
 		if (!quietTimer) quietTimer = setTimeout(() => { quietTimer = null; connectMtwRequest(onMessage); }, QUIET_RETRY_MS);
 		return;
 	}
-	setTimeout(() => connectMtwRequest(onMessage), retryDelay);
+	retryTimer = setTimeout(() => {
+		retryTimer = null;
+		connectMtwRequest(onMessage);
+	}, retryDelay);
 	retryDelay = Math.min(retryDelay * 2, MAX_DELAY);
 }
 
 /** While retrying quietly: try at once when the tab is looked at again or the network comes back. */
-let wakeListening = false;
+let stopWakeListening: (() => void) | undefined;
 function wakeOnReturn(onMessage?: () => void) {
-	if (wakeListening || typeof window === 'undefined') return;
-	wakeListening = true;
+	if (stopWakeListening || typeof window === 'undefined') return;
 	const tryNow = () => {
 		if (!quiet || mtwConnected || mtwWs || disposed) return;
 		if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
@@ -550,10 +555,24 @@ function wakeOnReturn(onMessage?: () => void) {
 	};
 	window.addEventListener('online', tryNow);
 	document.addEventListener('visibilitychange', tryNow);
+	stopWakeListening = () => {
+		window.removeEventListener('online', tryNow);
+		document.removeEventListener('visibilitychange', tryNow);
+		stopWakeListening = undefined;
+	};
 }
 
 export function wsDisconnect() {
+	// An intentional close must not start fallback polling or reopen a stale session.
+	stopWakeListening?.();
+	if (retryTimer) clearTimeout(retryTimer);
+	retryTimer = null;
+	retryDelay = 1000;
+	quiet = everConnected = mtwConnected = false;
+	coldAttempts = 0;
+	wsConnected.set(false);
 	if (mtwWs) {
+		mtwWs.onopen = mtwWs.onmessage = mtwWs.onclose = mtwWs.onerror = null;
 		mtwWs.close();
 		mtwWs = null;
 	}

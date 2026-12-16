@@ -19,6 +19,13 @@ const STORAGE_KEY = 'kernl.office3d.realism';
 const ASSET_BASE = '/office3d';
 
 let cached: boolean | null = null;
+let software = false;
+let explicitRealism = false;
+
+/** Software WebGL keeps the procedural maps unless the user opted into photos. */
+export function setSoftwareRendering(enabled: boolean): void {
+  software = enabled;
+}
 
 /** Whether the photographic layer is active. Reads ?realism= once and persists it. */
 export function realismEnabled(): boolean {
@@ -28,6 +35,7 @@ export function realismEnabled(): boolean {
     const q = new URLSearchParams(window.location.search).get('realism');
     if (q === '0' || q === '1') localStorage.setItem(STORAGE_KEY, q);
     const stored = localStorage.getItem(STORAGE_KEY);
+    explicitRealism = stored === '1';
     if (stored === '0') on = false;
   } catch { /* storage blocked → default */ }
   cached = on;
@@ -44,6 +52,7 @@ let skipped: Set<string> | null = null;
  */
 export function realismPart(part: RealismPart): boolean {
   if (!realismEnabled()) return false;
+  if (software && !explicitRealism && (part === 'tex' || part === 'env')) return false;
   if (!skipped) {
     let raw = '';
     try {
@@ -65,13 +74,18 @@ export function realismPart(part: RealismPart): boolean {
 // with it the very objects the WeakRef is meant to let go of); whatever it
 // needs besides the target travels in `data`.
 type LiveEntry = { ref: WeakRef<object>; data: unknown; apply: (target: any, data: any, on: boolean) => void };
+// Compact occasionally instead of scanning every material on every insertion.
+const compactAt: Record<RealismPart, number> = { tex: 256, env: 8, lights: 64, models: 64 };
 const live: Record<RealismPart, LiveEntry[]> = { tex: [], env: [], lights: [], models: [] };
 
 /** Register how to switch one applied change of `part` on and off. */
 export function registerRealismSwitch<T extends object, D>(
   part: RealismPart, target: T, data: D, apply: (target: T, data: D, on: boolean) => void,
 ): void {
-  live[part] = live[part].filter((e) => e.ref.deref() !== undefined);
+  if (live[part].length >= compactAt[part]) {
+    live[part] = live[part].filter((e) => e.ref.deref() !== undefined);
+    compactAt[part] = Math.max(16, live[part].length * 2);
+  }
   live[part].push({ ref: new WeakRef(target), data, apply });
 }
 
@@ -142,6 +156,8 @@ export function setRealismAnisotropy(v: number): void { anisotropy = v; }
 function loadImage(url: string): Promise<HTMLImageElement> {
   return new Promise((res, rej) => {
     const img = new Image();
+    img.decoding = 'async';
+    img.fetchPriority = 'low';
     img.onload = () => res(img);
     img.onerror = () => rej(new Error(`failed to load ${url}`));
     img.src = url;
@@ -171,7 +187,7 @@ function loadSet(kind: WorldTexKind): Promise<PhotoSet | null> {
   p = Promise.all([
     loadImage(`${base}_albedo.jpg`),
     loadImage(`${base}_normal.jpg`),
-    loadImage(`${base}_rough.jpg`),
+    SETS[kind].roughnessMap === false ? null : loadImage(`${base}_rough.jpg`),
   ]).then(([a, n, r]) => {
     const mk = (img: HTMLImageElement, srgb: boolean) => {
       const t = new THREE.Texture(img);
@@ -182,7 +198,7 @@ function loadSet(kind: WorldTexKind): Promise<PhotoSet | null> {
       t.needsUpdate = true;
       return t;
     };
-    return { map: mk(a, true), normalMap: mk(n, false), roughnessMap: mk(r, false), avg: meanLinear(a) };
+    return { map: mk(a, true), normalMap: mk(n, false), roughnessMap: r ? mk(r, false) : null, avg: meanLinear(a) };
   }).catch((e) => {
     console.warn(`[realism] ${kind} set unavailable, keeping procedural:`, e);
     return null;

@@ -15,6 +15,7 @@
  * the torrents module uses for the rust backend.
  */
 
+import { syncDirectories } from "./directory-sync.js";
 import {
   HttpError,
   isHttpError,
@@ -1030,36 +1031,7 @@ export function registerCinemaRoutes(
   server.route("POST", "/api/cinema/directories/sync", async () => {
     const dirs = requireDirs();
     const provider = wired(dirsProviderRef(), "directories provider");
-    const subs = dirs.listSubscriptions();
-    let pulled = 0;
-    let updated = 0;
-    let created = 0;
-    let rejected = 0;
-    for (const sub of subs) {
-      try {
-        const events = await provider.discover({
-          ownerPubkey: sub.owner_pubkey,
-          directoryId: sub.directory_id,
-          limit: 1,
-        });
-        pulled += events.length;
-        for (const ev of events) {
-          const r = dirs.applyFederated({
-            directoryId: ev.directoryId,
-            signerPubkey: ev.signerPubkey,
-            eventId: ev.eventId,
-            eventCreatedAtSec: ev.createdAtSec,
-            payload: ev.payload,
-          });
-          if (r === "created") created++;
-          else if (r === "updated") updated++;
-          else if (r.startsWith("rejected")) rejected++;
-        }
-        dirs.markSynced(sub.directory_id, sub.owner_pubkey);
-      } catch (err) {
-        log.warn(`cinema: directory sync ${sub.directory_id} failed — ${err instanceof Error ? err.message : err}`);
-      }
-    }
-    return { subscriptions: subs.length, pulled, created, updated, rejected };
+    const { subscriptions, pulled, created, updated, rejected } = await syncDirectories(dirs, provider);
+    return { subscriptions, pulled, created, updated, rejected };
   });
 }

@@ -39,7 +39,7 @@
     canApplyUpdate, initUpdateStore, refreshUpdateInfo, applyUpdate, dismissUpdate,
   } from '$lib/update.js';
   import { installAuthFetch } from '$lib/auth-fetch.js';
-  import { safeFetch, fetchInitialData } from '$lib/bootstrap-data.js';
+  import { safeFetch, startInitialData } from '$lib/bootstrap-data.js';
   import { fetchNotifications, markNotifRead, markAllNotifsRead } from '$lib/notifications.js';
   import { handleShellKeydown } from '$lib/hotkeys.js';
   import { applyTheme } from '$lib/theme.js';
@@ -206,7 +206,8 @@
   $: if ($page.url.pathname) subscribePageChannels();
 
   // Re-subscribe page channels when WS (re)connects
-  onWsConnected(() => subscribePageChannels());
+  const unsubscribeChannels = onWsConnected(subscribePageChannels);
+  let unsubscribeInitial: (() => void) | undefined;
   // Settings → General → Menu: which groups show at the top of the sidebar and
   // in what order (DASHBOARD_NAV_LAYOUT). Tools is hidden unless turned on
   // (DASHBOARD_SHOW_TOOLS_MENU). A hidden group's pages still open by URL.
@@ -509,22 +510,20 @@
       else if (s?.liveSocket) wsConnectAsUser(onWsRefresh);
       else wsStartHttpOnly(onWsRefresh);
     });
-    // Re-fetch init data on every WS (re)connect — covers restart/502 scenarios
-    onWsConnected(() => {
+    const refreshInitial = startInitialData(fetchNotifications);
+    unsubscribeInitial = onWsConnected(() => {
       // Re-apply the manifest too: if the very first fetch failed (kernel not
       // ready on first install), this self-heals the sidebar the moment the
       // kernel comes up, without waiting for a manual refresh.
       if (!manifestReady) refreshManifest();
-      fetchInitialData();
-      fetchNotifications();
+      void refreshInitial();
     });
-    // Also try immediately (works when HTTP is already up)
-    fetchInitialData();
-    fetchNotifications();
   }
 
   onDestroy(() => {
     clearInterval(clockInterval);
+    unsubscribeChannels();
+    unsubscribeInitial?.();
     wsDisconnect();
     if (typeof window !== 'undefined' && onManifestChangeRef) {
       window.removeEventListener('manifest:refresh', onManifestChangeRef);
