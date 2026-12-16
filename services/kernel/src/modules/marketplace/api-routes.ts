@@ -15,6 +15,7 @@ import type { MarketplaceService } from "./service.js";
 import type { SqliteDb } from "../../core/db/sqlite.js";
 import { log } from "../../core/logger.js";
 import type { CatalogFilter } from "./catalog/types.js";
+import { PermissionConsentRequired } from "./catalog/community-install.js";
 import type { ExtensionType } from "../extensions/types.js";
 import { marketplaceOperations } from "./operations.js";
 import { buildDownloadWatermark } from "../extensions/receipt.js";
@@ -35,7 +36,7 @@ export function registerMarketplaceRoutes(
   //
   // /api/marketplace/catalog            → browse (skills + plugins + offices + …)
   // /api/marketplace/catalog/item/:id   → detail
-  // /api/marketplace/catalog/install    → POST { id }
+  // /api/marketplace/catalog/install    → POST { id, accepted_permissions? }
   // /api/marketplace/catalog/uninstall  → POST { id, force? }
   // /api/marketplace/catalog/providers  → list registered providers
 
@@ -68,11 +69,33 @@ export function registerMarketplaceRoutes(
     return { item };
   });
 
-  server.route<{ id?: string }>("POST", "/api/marketplace/catalog/install", async ({ body }) => {
-    if (!body.id) throw new HttpError(400, "id required");
-    const row = await service.installFromCatalog(body.id);
-    return { success: true, item: row };
-  });
+  server.route<{ id?: string; accepted_permissions?: unknown }>(
+    "POST",
+    "/api/marketplace/catalog/install",
+    async ({ body }) => {
+      if (!body.id) throw new HttpError(400, "id required");
+      const accepted = body.accepted_permissions;
+      if (accepted !== undefined && !(Array.isArray(accepted) && accepted.every((p) => typeof p === "string"))) {
+        throw new HttpError(400, "accepted_permissions must be a list of strings");
+      }
+      try {
+        const row = await service.installFromCatalog(body.id, { acceptedPermissions: accepted as string[] | undefined });
+        return { success: true, item: row };
+      } catch (err) {
+        // The dashboard answers this one with the permissions dialog.
+        if (err instanceof PermissionConsentRequired) {
+          throw new HttpError(409, err.message, {
+            error: err.message,
+            code: err.code,
+            slug: err.slug,
+            permissions: err.permissions,
+            missing: err.missing,
+          });
+        }
+        throw err;
+      }
+    },
+  );
 
   // ── Watermarked download (server-side, path B) ───────────────────────
   //

@@ -60,6 +60,8 @@ import type {
 import { importLegacyExtensions } from "../../modules/extensions/legacy-import.js";
 import { seedBuiltinExtensions } from "../../modules/extensions/seed-builtin.js";
 import { loadActiveExtensions } from "../../modules/extensions/index.js";
+import { checkRevocations } from "../../modules/store/revocation.js";
+import { DEFAULT_STORE_URL } from "../../modules/store/install.js";
 import { autoProvisionExtensions } from "../../modules/extensions/auto-provision.js";
 import { AgentsFacade } from "../../modules/agents/extension-facade.js";
 import { createDockerDriver } from "../sandbox/drivers/index.js";
@@ -180,6 +182,30 @@ export async function loadExtensions(args: {
     }
   } catch (err) {
     log.warn(`llm-provider boot re-registration skipped: ${String(err)}`);
+  }
+
+  // 3c. Revoked community versions are disabled BEFORE anything loads, so a
+  //     version Kernl took back never runs again. Short timeout: offline, the
+  //     last list the store sent applies instead. No request at all when no
+  //     reviewed extension is installed. Notifications go out without being
+  //     awaited — channels may still be starting.
+  if (process.env.KERNEL_STORE_DISABLED !== "1") {
+    try {
+      const rev = await checkRevocations({
+        storeUrl: process.env.KERNEL_STORE_URL ?? DEFAULT_STORE_URL,
+        db: sqlite,
+        extensionService: extensionsModule.service,
+        timeoutMs: 4_000,
+        notify: (title, body) => {
+          void Promise.resolve(ctx.notifier?.send({ title, body })).catch(() => {});
+        },
+      });
+      if (rev.revoked.length > 0) {
+        log.warn(`Revoked community extensions disabled at boot: ${rev.revoked.map((r) => `${r.slug} ${r.version}`).join(", ")}`);
+      }
+    } catch (err) {
+      log.warn(`Revocation check at boot skipped: ${String(err)}`);
+    }
   }
 
   // 4. dynamic load

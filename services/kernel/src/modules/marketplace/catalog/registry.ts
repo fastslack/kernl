@@ -19,6 +19,8 @@ import type { ExtensionManifest } from "../../extensions/schema.js";
 import type { InstalledExtension } from "../../extensions/types.js";
 import { RemoteProvider } from "./remote-provider.js";
 import { STORE_PROVIDER_NAME } from "./store-provider.js";
+import { COMMUNITY_PROVIDER_NAME, CommunityProvider } from "./community-provider.js";
+import { installCommunityItem } from "./community-install.js";
 import {
   isInstalledStatus,
   type CatalogFilter,
@@ -33,6 +35,14 @@ import {
  * it only knows "store items install through this callback".
  */
 export type StoreInstaller = (slug: string) => Promise<InstalledExtension>;
+
+export interface CatalogInstallOptions {
+  /**
+   * Permissions the user agreed to. Community extensions need them: every
+   * declared permission on a fresh install, the new ones on an update.
+   */
+  acceptedPermissions?: readonly string[];
+}
 
 export interface CatalogRegistryOptions {
   extensionService: ExtensionService;
@@ -154,9 +164,29 @@ export class CatalogRegistry {
    * through ExtensionService — directory-backed items use installFromDirectory,
    * everything else throws (until remote providers are wired up).
    */
-  async install(idOrSlug: string): Promise<InstalledExtension> {
+  async install(idOrSlug: string, opts?: CatalogInstallOptions): Promise<InstalledExtension> {
     const item = await this.getItem(idOrSlug);
     if (!item) throw new Error(`Catalog item not found: ${idOrSlug}`);
+
+    // Community: consent to permissions, then a download carrying its review
+    // signature — for a fresh install and for an update alike.
+    if (item.origin.provider === COMMUNITY_PROVIDER_NAME && (!isInstalledStatus(item.status) || item.update_available)) {
+      const provider = this.providers.find(
+        (p): p is CommunityProvider => p.name === COMMUNITY_PROVIDER_NAME && p instanceof CommunityProvider,
+      );
+      if (!provider) throw new Error("Community marketplace is not available");
+      const installed = isInstalledStatus(item.status)
+        ? (item.installed_id ? this.opts.extensionService.get(item.installed_id) : null)
+          ?? this.opts.extensionService.getBySlug(item.slug)
+        : null;
+      return installCommunityItem({
+        provider,
+        extensionService: this.opts.extensionService,
+        item,
+        installed,
+        acceptedPermissions: opts?.acceptedPermissions,
+      });
+    }
 
     if (isInstalledStatus(item.status)) {
       // A newer version in the catalog: this is an update, not a re-enable. The dashboard's "Update to vX" button

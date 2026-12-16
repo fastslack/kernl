@@ -13,7 +13,7 @@
  *      the consumer to know the provider's transport (file path, URL, git ref).
  */
 import type { ExtensionManifest } from "../../extensions/schema.js";
-import type { ExtensionSource } from "../../extensions/types.js";
+import type { ExtensionSource, ExtensionTrust } from "../../extensions/types.js";
 
 export type CatalogItemStatus =
   | "available"   // present in catalog, free, not installed
@@ -75,6 +75,13 @@ export interface CatalogItem {
   /** Promotion flags from the catalog (provider-supplied). */
   featured: boolean;
   verified: boolean;
+  /**
+   * Who vouches for this item before it is installed. Community items are
+   * "reviewed"; the dashboard asks for consent to their permissions first.
+   */
+  trust?: ExtensionTrust;
+  /** The third-party author, for community items. */
+  publisher?: { handle: string; display_name: string; url: string | null };
 }
 
 /**

@@ -11,6 +11,7 @@
     isInstalledStatus, categoryLabel, fmtMoney, priceParts, priceBadge,
     fmtPrice, fmtRelative, actionForCard,
   } from '$lib/extension-cards.js';
+  import { describePermission, addedPermissions } from '$lib/extension-permissions.js';
 
   type ExtensionType =
     | 'module' | 'skill' | 'agent-bundle' | 'office' | 'flow'
@@ -58,6 +59,11 @@
      * Signed record of how this extension got here, rendered by the receipt
      * panel below. `{}` when the row predates receipts.
      */
+    /** Who vouches for the installed copy. */
+    trust?: 'official' | 'reviewed' | 'unverified';
+    /** "revoked" when Kernl took this version back and the kernel disabled it. */
+    disabled_reason?: '' | 'revoked';
+    disabled_detail?: string;
     install_receipt: {
       install_id?: string;
       installed_at?: string;
@@ -242,6 +248,9 @@
     currency: string;
     price_id?: string | null;
     feature?: string;
+    /** "reviewed" for community items: installing asks for consent first. */
+    trust?: 'official' | 'reviewed' | 'unverified';
+    publisher?: { handle: string; display_name: string; url: string | null };
   }
 
   /** Normalized shape the card grid renders, whichever source it came from. */
@@ -557,16 +566,29 @@
     }
   }
 
-  /** Install a free catalog item (bundled, or from a subscribed git repo). */
-  async function installFromCatalog(entry: CatalogEntry): Promise<void> {
+  /** Install a free catalog item (bundled, subscribed git repo, or community). */
+  async function installFromCatalog(entry: CatalogEntry, acceptedPermissions?: string[]): Promise<void> {
     installing[entry.slug] = true;
     installing = { ...installing };
     try {
       const r = await fetch(`${BASE}/api/marketplace/catalog/install`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: entry.id }),
+        body: JSON.stringify({
+          id: entry.id,
+          ...(acceptedPermissions ? { accepted_permissions: acceptedPermissions } : {}),
+        }),
       });
+      // The kernel wants consent the dialog did not cover (the catalog changed
+      // under us, or this came from somewhere without a dialog): ask now,
+      // with the kernel's own list.
+      if (r.status === 409) {
+        const body = (await r.json().catch(() => ({}))) as { code?: string; permissions?: string[]; missing?: string[] };
+        if (body.code === 'PERMISSION_CONSENT_REQUIRED') {
+          openConsent(entry, body.permissions ?? [], body.missing ?? []);
+          return;
+        }
+      }
       if (!r.ok) throw new Error((await readApiError(r)) ?? `HTTP ${r.status}`);
       await Promise.all([fetchList(), fetchCatalog()]);
       window.dispatchEvent(new CustomEvent('manifest:refresh'));
@@ -583,7 +605,47 @@
   async function acquire(vm: CardVM): Promise<void> {
     if (vm.status === 'for_sale') return buy(vm.slug);
     if (vm.status === 'owned') return installFromStore(vm.slug);
+    if (vm.catalog?.trust === 'reviewed') return acquireReviewed(vm.catalog, vm.installed);
     if (vm.catalog) return installFromCatalog(vm.catalog);
+  }
+
+  // ── Consent for community extensions ─────────────────────────────────
+  //
+  // Third-party code, and the kernel does not enforce permissions yet: the
+  // user sees who wrote it and what it asks for before anything downloads.
+  // An update asks only when it wants something the installed version did
+  // not have.
+
+  interface ConsentRequest {
+    entry: CatalogEntry;
+    /** Everything the version declares. */
+    permissions: string[];
+    /** The ones not agreed to yet — all of them on a fresh install. */
+    added: string[];
+    update: boolean;
+  }
+  let consent: ConsentRequest | null = null;
+
+  function openConsent(entry: CatalogEntry, permissions: string[], added: string[]): void {
+    const update = !!entry.installed_id;
+    consent = { entry, permissions: [...new Set(permissions)].sort(), added, update };
+  }
+
+  async function acquireReviewed(entry: CatalogEntry, installed: ExtensionItem | null): Promise<void> {
+    const wanted = entry.manifest.permissions ?? [];
+    if (installed) {
+      const added = addedPermissions(wanted, installed.manifest?.permissions ?? []);
+      if (added.length === 0) return installFromCatalog(entry);
+      return openConsent(entry, wanted, added);
+    }
+    openConsent(entry, wanted, addedPermissions(wanted, []));
+  }
+
+  function acceptConsent(): void {
+    if (!consent) return;
+    const { entry, added } = consent;
+    consent = null;
+    void installFromCatalog(entry, added);
   }
 
   // ── View models ──────────────────────────────────────────────────────
@@ -823,6 +885,11 @@
 
   const PRICING_URL = 'https://lifekernl.com/pricing';
 
+  /** Said wherever a reviewed extension is offered. Changes when the kernel enforces permissions. */
+  const REVIEW_NOTICE =
+    'Kernl reviewed this version. Permissions are checked by hand: Kernl does not yet stop an ' +
+    'extension from doing something it did not declare.';
+
   /** Route a card button press to the right thing. */
   function onCardAction(vm: CardVM, kind: ReturnType<typeof actionFor>['kind']): void {
     if (kind === 'manage') return openCard(vm);
@@ -1012,6 +1079,23 @@
   }
 
   async function doEnable(id: string): Promise<void> {
+    // Kernl took this version back. Turning it on anyway is allowed, but it
+    // is the user's decision, and from then on nobody vouches for it.
+    const row = items.find((i) => i.id === id);
+    if (row?.disabled_reason === 'revoked') {
+      // The shared confirm stacks below this page's drawer; close it so the
+      // question is actually visible.
+      selected = null;
+      if (!(await confirm({
+        title: `Turn "${row.name}" back on?`,
+        body:
+          `Kernl revoked version ${row.version}` +
+          (row.disabled_detail ? `: ${row.disabled_detail.replace(/\.$/, '')}.` : '.') +
+          ' If you turn it on, it runs as unverified and Kernl no longer vouches for it.',
+        danger: true,
+        confirmLabel: 'Turn on anyway',
+      }))) return;
+    }
     await actionOn(id, `/api/extensions/item/${encodeURIComponent(id)}/enable`);
   }
   async function doDisable(id: string): Promise<void> {
@@ -2157,6 +2241,12 @@
                   <span class="card-from">from v{vm.installedVersion}</span>
                 {/if}
               </div>
+              {#if vm.catalog?.trust === 'reviewed' && vm.catalog.publisher}
+                <div class="card-community">
+                  <span class="trust-reviewed">Reviewed by Kernl</span>
+                  <span>by {vm.catalog.publisher.display_name}</span>
+                </div>
+              {/if}
             </div>
             {#if vm.status === 'for_sale' || vm.status === 'owned'}
               <span class="card-badge" class:card-badge-owned={vm.status === 'owned'}>
@@ -2207,6 +2297,10 @@
 
         {#if purchase?.state === 'failed' && purchase.error}
           <div class="card-error-msg">⚠︎ {purchase.error}</div>
+        {:else if vm.installed?.disabled_reason === 'revoked'}
+          <div class="card-error-msg">
+            ⚠︎ Kernl revoked this version{vm.installed.disabled_detail ? `: ${vm.installed.disabled_detail}` : '.'}
+          </div>
         {:else if vm.status === 'error' && vm.error}
           <div class="card-error-msg">⚠︎ {vm.error}</div>
         {/if}
@@ -2278,18 +2372,44 @@
       </section>
     {/if}
 
-    {#if vm.catalog?.manifest.permissions?.length}
+    {#if vm.catalog?.trust === 'reviewed'}
       <section class="drawer-section">
-        <h3>Permissions requested</h3>
-        <div class="perm-list">
-          {#each vm.catalog.manifest.permissions as p}
-            <span class="tag tag-perm mono">{p}</span>
-          {/each}
-        </div>
+        <h3>Reviewed by Kernl</h3>
+        <p class="drawer-note">{REVIEW_NOTICE}</p>
       </section>
     {/if}
 
-    {#if vm.author}
+    {#if vm.catalog?.manifest.permissions?.length}
+      <section class="drawer-section">
+        <h3>Permissions requested</h3>
+        {#if vm.catalog.trust === 'reviewed'}
+          <ul class="consent-perms">
+            {#each vm.catalog.manifest.permissions as p}
+              <li><span>{describePermission(p)}</span> <code class="mono">{p}</code></li>
+            {/each}
+          </ul>
+        {:else}
+          <div class="perm-list">
+            {#each vm.catalog.manifest.permissions as p}
+              <span class="tag tag-perm mono">{p}</span>
+            {/each}
+          </div>
+        {/if}
+      </section>
+    {/if}
+
+    {#if vm.catalog?.publisher}
+      <section class="drawer-section">
+        <h3>Author</h3>
+        <p class="drawer-note">
+          {#if vm.catalog.publisher.url && /^https:\/\//i.test(vm.catalog.publisher.url)}
+            <a href={vm.catalog.publisher.url} target="_blank" rel="noopener noreferrer">{vm.catalog.publisher.display_name}</a>
+          {:else}
+            {vm.catalog.publisher.display_name}
+          {/if}
+        </p>
+      </section>
+    {:else if vm.author}
       <section class="drawer-section">
         <h3>Author</h3>
         <p class="drawer-note">{vm.author}</p>
@@ -2343,6 +2463,15 @@
 
     {#if sel.manifest?.description}
       <p class="drawer-desc">{sel.manifest.description}</p>
+    {/if}
+
+    {#if sel.disabled_reason === 'revoked'}
+      <p class="consent-notice">
+        Kernl revoked version {sel.version}{sel.disabled_detail ? `: ${sel.disabled_detail.replace(/\.$/, '')}.` : '.'}
+        It stays installed with its data. Turning it back on runs it as unverified.
+      </p>
+    {:else if sel.trust === 'reviewed'}
+      <p class="drawer-note">Reviewed by Kernl. {REVIEW_NOTICE.replace(/^Kernl reviewed this version\. /, '')}</p>
     {/if}
 
     <div class="drawer-actions">
@@ -2879,6 +3008,66 @@
       </section>
     {/if}
   </aside>
+{/if}
+
+<!-- Consent for a community extension: who wrote it, what it may do -->
+{#if consent}
+  {@const c = consent}
+  <div
+    class="compose-overlay"
+    role="presentation"
+    on:click|self={() => (consent = null)}
+    on:keydown={(e) => e.key === 'Escape' && (consent = null)}
+  >
+    <div class="compose-modal consent-modal" role="dialog" aria-modal="true" aria-labelledby="consent-title">
+      <h3 id="consent-title">
+        {c.update ? `Update ${c.entry.manifest.name} to v${c.entry.manifest.version}?` : `Install ${c.entry.manifest.name}?`}
+      </h3>
+
+      {#if c.entry.publisher}
+        <p class="consent-author">
+          By
+          {#if c.entry.publisher.url && /^https:\/\//i.test(c.entry.publisher.url)}
+            <a href={c.entry.publisher.url} target="_blank" rel="noopener noreferrer">{c.entry.publisher.display_name}</a>
+          {:else}
+            <strong>{c.entry.publisher.display_name}</strong>
+          {/if}
+          · v{c.entry.manifest.version}
+        </p>
+      {/if}
+
+      {#if c.permissions.length === 0}
+        <p class="consent-lead">It asks for no permissions.</p>
+      {:else}
+        <p class="consent-lead">
+          {c.update ? 'This version asks for more than the one you have:' : 'It will be able to:'}
+        </p>
+        <ul class="consent-perms">
+          {#each c.permissions as p}
+            {#if !c.update || c.added.includes(p)}
+              <li class:consent-new={c.update}>
+                <span>{describePermission(p)}</span> <code class="mono">{p}</code>
+              </li>
+            {/if}
+          {/each}
+        </ul>
+        {#if c.update && c.permissions.length > c.added.length}
+          <p class="consent-kept">
+            It keeps what it already had: {c.permissions.filter((p) => !c.added.includes(p)).map(describePermission).join(', ').toLowerCase()}.
+          </p>
+        {/if}
+      {/if}
+
+      <p class="consent-notice">{REVIEW_NOTICE}</p>
+
+      <div class="compose-actions">
+        <button class="act-btn act-secondary" on:click={() => (consent = null)}>Cancel</button>
+        <button class="act-btn act-primary" on:click={acceptConsent}>
+          {c.update ? 'Agree and update' : 'Agree and install'}
+        </button>
+      </div>
+    </div>
+  </div>
 {/if}
 
 <!-- Install modal (uses existing app.css compose-overlay / compose-modal) -->
@@ -3948,6 +4137,45 @@
     background: var(--surface-2); padding: 10px 12px;
     border-radius: 6px; word-break: break-all;
     border: 1px solid var(--border);
+  }
+
+  /* ── Community: reviewed badge and consent dialog ─────────────── */
+  .card-community {
+    display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+    margin-top: 3px; font-size: 11px; color: var(--text-3);
+  }
+  .trust-reviewed {
+    padding: 1px 6px; border-radius: 999px;
+    border: 1px solid color-mix(in srgb, var(--ext-module) 45%, var(--border));
+    color: var(--text-2);
+  }
+  .consent-modal { max-width: 520px; }
+  .consent-author { margin: 0 0 12px; font-size: 13px; color: var(--text-2); }
+  .consent-author a, .drawer-note a {
+    color: var(--text-1); text-decoration: underline;
+    text-decoration-color: color-mix(in srgb, var(--ext-module) 70%, transparent);
+    text-underline-offset: 2px;
+  }
+  .consent-lead { margin: 0 0 8px; font-size: 14px; color: var(--text-1); }
+  .consent-perms {
+    list-style: none; margin: 0 0 12px; padding: 0;
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .consent-perms li {
+    display: flex; justify-content: space-between; gap: 12px; align-items: baseline;
+    padding: 8px 10px; border-radius: 8px;
+    background: var(--surface-2); border: 1px solid var(--border);
+    font-size: 14px; color: var(--text-1);
+  }
+  .consent-perms code { font-size: 11px; color: var(--text-3); }
+  .consent-perms li.consent-new {
+    border-color: color-mix(in srgb, var(--ext-flow) 55%, var(--border));
+  }
+  .consent-kept { margin: 0 0 12px; font-size: 12px; color: var(--text-3); }
+  .consent-notice {
+    margin: 0 0 16px; padding: 10px 12px; border-radius: 8px;
+    font-size: 13px; line-height: 1.45; color: var(--text-2);
+    background: var(--surface-2); border-left: 3px solid var(--ext-flow);
   }
 
   /* ── Install modal ────────────────────────────────────────────── */

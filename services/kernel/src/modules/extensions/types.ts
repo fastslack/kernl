@@ -384,7 +384,17 @@ export interface InstalledExtension {
   install_receipt_json: string;
   /** Who vouches for the installed copy. See ExtensionTrust. */
   trust: ExtensionTrust;
+  /**
+   * Why the kernel, not the user, disabled it: "revoked" when Kernl took the
+   * installed version back. Empty otherwise. Optional only because rows built
+   * in memory before their insert do not carry it; every row read back does.
+   */
+  disabled_reason?: DisabledReason;
+  /** Human text that goes with disabled_reason (the revocation's reason). */
+  disabled_detail?: string;
 }
+
+export type DisabledReason = "" | "revoked";
 
 /**
  * Who vouches for an installed extension:
