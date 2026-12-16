@@ -48,7 +48,7 @@ describe('outbox review', () => {
 
 
 import { get } from 'svelte/store';
-import { requesterOf, cleanTitle, intentOf, countByProject } from './review.js';
+import { requesterOf, cleanTitle, intentOf, valueCounts } from './review.js';
 import { t as translate, locale } from '../i18n/index.js';
 
 // The texts asserted below are the Spanish ones.
@@ -71,7 +71,7 @@ describe('a draft at a glance', () => {
     expect(intentOf({ ...base, payload: {}, preview: { meta: { canal: 'opens an issue' } } }, 'Change', 'post', tr)).toBe('Opens an issue');
     expect(intentOf({ ...base, channel: 'email', payload: { to: ['a@b.c'] }, account_ref: 'me@x' }, 'Mail', 'mail', tr)).toBe('Sale un mail a a@b.c desde me@x');
   });
-  it('counts per project, with the total under the empty key', () => {
-    expect(countByProject([{ project_id: 'a' }, { project_id: 'a' }, { project_id: null }])).toEqual({ '': 3, a: 2 });
+  it('counts the values of a filter, keeping the chosen one', () => {
+    expect(valueCounts(['web', 'api', 'web', ''], 'docs')).toEqual([{ value: 'web', n: 2 }, { value: 'api', n: 1 }, { value: 'docs', n: 0 }]);
   });
 });

@@ -23,6 +23,7 @@ export async function fetchNotifications() {
 		notifications.set(d.notifications ?? []);
 		unreadCount.set(d.unread ?? 0);
 	}
+	return Boolean(r);
 }
 
 function postRead(body: Record<string, unknown>) {

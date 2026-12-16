@@ -14,6 +14,7 @@
  * stream (partial markdown breaks Telegram's parser → 400s); the final answer
  * attempts Markdown and falls back to plain on error.
  */
+import { saveRunResult } from "../modules/agents/run-result.js";
 import { log } from "./logger.js";
 import type { EventBus } from "./event-bus.js";
 import type { AgentService } from "../modules/agents/service.js";
@@ -169,14 +170,7 @@ export async function runTopAgentStreamed(opts: TopAgentStreamOpts): Promise<str
       service: agentService,
       events: events ?? undefined,
     });
-    agentService.updateRun(run.id, {
-      status: result.status,
-      result: result.result,
-      error: result.error,
-      steps_count: result.steps_count,
-      tokens_used: result.tokens_used,
-      completed_at: new Date().toISOString(),
-    });
+    saveRunResult(agentService, run.id, result);
     const answer =
       result.status === "completed"
         ? result.result || finalText || "(no response)"

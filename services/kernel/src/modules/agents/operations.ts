@@ -310,7 +310,11 @@ export function agentOperations(deps: AgentOperationDeps): Record<string, Operat
 
     "agents.graph": (input) => svc().getAgentGraph(str(input, "flow_id") || undefined),
 
-    "agents.flows.list": () => ({ flows: svc().listFlows() }),
+    // has_lead: whether a letter to the office has who to receive it (postToOffice).
+    "agents.flows.list": () => {
+      const led = svc().officesWithLead();
+      return { flows: svc().listFlows().map((f) => ({ ...f, has_lead: led.has(f.id) })) };
+    },
 
     "agents.flows.create": (input) => {
       const name = str(input, "name").trim();

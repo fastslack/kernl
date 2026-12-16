@@ -13,50 +13,25 @@ export class GoogleClient {
       ? `${url}?${new URLSearchParams(params).toString()}`
       : url;
 
-    let lastError: Error | null = null;
-
-    for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-      const response = await fetch(fullUrl, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-
-      if (response.ok) {
-        return (await response.json()) as T;
-      }
-
-      if (response.status === 429) {
-        const delay = BASE_DELAY_MS * 2 ** attempt;
-        log.warn(`Rate limited (429), retrying in ${delay}ms (attempt ${attempt + 1}/${MAX_RETRIES})`);
-        await sleep(delay);
-        lastError = new Error(`Rate limited after ${MAX_RETRIES} retries`);
-        continue;
-      }
-
-      if (response.status === 401) {
-        throw new Error("Authentication expired. Run kernel_google_auth to re-authenticate.");
-      }
-
-      const text = await response.text();
-      throw new Error(`Google API error ${response.status}: ${text}`);
-    }
-
-    throw lastError ?? new Error("Request failed");
+    return this.request<T>(fullUrl, { headers: { Authorization: `Bearer ${token}` } });
   }
 
   async post<T>(url: string, body: unknown): Promise<T> {
     const token = await this.auth.getAccessToken();
+    return this.request<T>(url, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+    });
+  }
 
+  private async request<T>(url: string, init: RequestInit): Promise<T> {
     let lastError: Error | null = null;
-
     for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-      const response = await fetch(url, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(body),
-      });
+      const response = await fetch(url, init);
 
       if (response.ok) {
         return (await response.json()) as T;

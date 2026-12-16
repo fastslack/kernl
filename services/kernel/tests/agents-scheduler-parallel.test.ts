@@ -87,3 +87,47 @@ describe("agent scheduler", () => {
     expect(h.emitted.find((e) => e.name === "agent.schedule.skipped")?.payload).toMatchObject({ agent_id: "blocked", reason: "no data yet" });
   });
 });
+
+test("independent pollers overlap, same-extension pollers serialize and queued work drains before the next poll", async () => {
+  const keys = ["mail:read", "mail:sync", "rss:read", "calendar:sync", "cinema:sync", "books:sync"];
+  const due = keys.map(k => sched(k, k));
+  const advanced = new Set<string>();
+  const started: string[] = [];
+  const release = new Map<string, () => void>();
+  const service = {
+    getDueSchedules: () => due.filter(s => !advanced.has(s.id)),
+    getAgent: (id: string) => ({ id, name: id, active: 1, builtin_handler: id }),
+    isAgentOfficePaused: () => false,
+    checkScheduledSlot: () => null,
+    createRun: (r: { agent_id: string }) => ({ id: r.agent_id }),
+    updateRun: () => {},
+    recordRunOutcome: () => {},
+    updateScheduleNextRun: (id: string) => advanced.add(id),
+  };
+  const scheduler = new AgentScheduler(service as never, {} as never, { emit() {} } as never, 60000, "UTC");
+  scheduler.setBuiltinHandlers(new Map(keys.map(key => [key, async () => {
+    started.push(key);
+    await new Promise<void>(resolve => release.set(key, resolve));
+    return "done";
+  }])));
+  const tick = () => (scheduler as unknown as { tick(): Promise<void> }).tick();
+  scheduler.start();
+  try {
+    await tick();
+    await tick();
+    expect(started).toEqual(["mail:read", "rss:read", "calendar:sync", "cinema:sync"]);
+    release.get("rss:read")!();
+    await Bun.sleep(15);
+    expect(started.at(-1)).toBe("books:sync");
+    expect(started).not.toContain("mail:sync");
+    release.get("mail:read")!();
+    await Bun.sleep(15);
+    expect(started.at(-1)).toBe("mail:sync");
+    expect(started).toHaveLength(6);
+  } finally {
+    scheduler.stop();
+    for (const finish of release.values()) finish();
+    await Bun.sleep(5);
+  }
+  expect(advanced.size).toBe(6);
+});

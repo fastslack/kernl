@@ -16,10 +16,10 @@
  * (helmet brim, belt, backpack), for 18 IMs total (vs 16 in office-worker).
  */
 
+import { createSeatedPool, instanceFactory, paint } from '../seated-pool.js';
 import type { SkinDefinition, SkinPalette, SkinCreateOpts } from './skin-types.js';
 import type { HumanoidParts } from '../types.js';
 import type { SittingHumanoidPool } from '../humanoid-pool.js';
-import { computeSittingPose, SITTING_LEG_FLEX, type SittingMode } from '../anim/poses/sitting.js';
 import { applyPBR } from '../office/_materials.js';
 import { rt } from '../runtime.js';
 
@@ -256,14 +256,6 @@ function createSoldier(opts: SkinCreateOpts): HumanoidParts {
 }
 
 // ── InstancedMesh pool for seated soldiers ──────────────────────────
-interface SoldierSlot {
-  inUse: boolean; hidden: boolean;
-  worldX: number; worldY: number; worldZ: number;
-  rotY: number; scale: number; phase: number;
-  isRunning: boolean; isBeingSpokenTo: boolean; isStretching: boolean;
-  clothesColor: any; skinColor: any; helmetColor: any; pantsColor: any;
-}
-
 function createSoldierPool(scene: any, capacity: number): SittingHumanoidPool {
   if (!THREE) throw new Error('[ra-soldier] init(THREE) must be called first');
 
@@ -301,18 +293,7 @@ function createSoldierPool(scene: any, capacity: number): SittingHumanoidPool {
   const matPack    = new THREE.MeshStandardMaterial({ color: 0x4a4520, roughness: 0.95 });
   applyPBR(matPack, 'cloth');
 
-  function inst(geo: any, mat: any, withColor = true): any {
-    const m = new THREE.InstancedMesh(geo, mat, capacity);
-    m.frustumCulled = false;
-    m.castShadow = true;
-    m.receiveShadow = false;
-    if (withColor) {
-      m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
-    }
-    scene.add(m);
-    return m;
-  }
-
+  const inst = instanceFactory(THREE, scene, capacity);
   const torsoIM  = inst(torsoGeo,  matClothes);
   const headIM   = inst(headGeo,   matSkin);
   const helmetIM = inst(helmetGeo, matHelmet);
@@ -332,234 +313,19 @@ function createSoldierPool(scene: any, capacity: number): SittingHumanoidPool {
   const beltIM   = inst(beltGeo,   matBelt, false);
   const packIM   = inst(packGeo,   matPack, false);
 
-  const allParts = [
-    torsoIM, headIM, helmetIM, brimIM, neckIM,
-    lArmIM, rArmIM, lHandIM, rHandIM,
-    pantsIM, lLegIM, rLegIM, lShoeIM, rShoeIM,
-    lEyeIM, rEyeIM, beltIM, packIM,
-  ];
-
-  function emptySlot(): SoldierSlot {
-    return {
-      inUse: false, hidden: true,
-      worldX: 0, worldY: 0, worldZ: 0, rotY: 0, scale: 1, phase: 0,
-      isRunning: false, isBeingSpokenTo: false, isStretching: false,
-      clothesColor: new THREE.Color(0x888888),
-      skinColor:    new THREE.Color(0xe8d5c0),
-      helmetColor:  new THREE.Color(0x3d4a2c),
-      pantsColor:   new THREE.Color(0x3d4a2c),
-    };
-  }
-
-  const slots: SoldierSlot[] = new Array(capacity);
-  for (let i = 0; i < capacity; i++) slots[i] = emptySlot();
-  const tmpHidden = new THREE.Matrix4().makeScale(0, 0, 0);
-  for (const im of allParts) {
-    for (let i = 0; i < capacity; i++) im.setMatrixAt(i, tmpHidden);
-    im.instanceMatrix.needsUpdate = true;
-  }
-
-  // Reusable temporaries
-  const m4 = new THREE.Matrix4();
-  const m4eye = new THREE.Matrix4();
-  const tParent = new THREE.Matrix4();
-  const tLocal  = new THREE.Matrix4();
-  const tPivot  = new THREE.Matrix4();
-  const tArmRot = new THREE.Matrix4();
-  const tLegRot = new THREE.Matrix4();
-  const tHeadRot = new THREE.Matrix4();
-  const tHead   = new THREE.Matrix4();
-  const eulHead = new THREE.Euler();
-  const v3 = new THREE.Vector3();
-  const hidden = new THREE.Matrix4().makeScale(0, 0, 0);
-
-  function setColorOnInstance(im: any, slot: number, color: any): void {
-    if (!im.instanceColor) return;
-    const arr = im.instanceColor.array as Float32Array;
-    const off = slot * 3;
-    arr[off] = color.r; arr[off + 1] = color.g; arr[off + 2] = color.b;
-    im.instanceColor.needsUpdate = true;
-  }
-
-  let nextFreeHint = 0;
-  function findFreeSlot(): number {
-    for (let k = 0; k < capacity; k++) {
-      const i = (nextFreeHint + k) % capacity;
-      if (!slots[i].inUse) {
-        nextFreeHint = (i + 1) % capacity;
-        return i;
-      }
-    }
-    return -1;
-  }
-
-  return {
-    capacity,
-
-    add(opts) {
-      const slot = findFreeSlot();
-      if (slot < 0) throw new Error('soldier pool full');
-      const s = slots[slot];
-      s.inUse = true; s.hidden = false;
-      s.worldX = opts.pos[0]; s.worldY = opts.pos[1]; s.worldZ = opts.pos[2];
-      s.rotY = opts.rotY;
-      s.scale = opts.scale ?? 1;
-      s.phase = opts.phase ?? 0;
-      s.isRunning = false;
-      s.isBeingSpokenTo = false;
-      s.isStretching = false;
-      s.clothesColor.set(opts.color);
-      s.skinColor.set(opts.skinColor ?? 0xe8d5c0);
-      // `hairColor` from the shared pool API → helmet color in this skin.
-      s.helmetColor.set(opts.hairColor ?? 0x3d4a2c);
-      s.pantsColor.set(opts.pantsColor ?? 0x3d4a2c);
-
-      setColorOnInstance(torsoIM, slot, s.clothesColor);
-      setColorOnInstance(headIM,  slot, s.skinColor);
-      setColorOnInstance(helmetIM, slot, s.helmetColor);
-      setColorOnInstance(brimIM,  slot, s.helmetColor);
-      setColorOnInstance(neckIM,  slot, s.skinColor);
-      const armCol = s.clothesColor.clone().multiplyScalar(0.8);
-      setColorOnInstance(lArmIM, slot, armCol);
-      setColorOnInstance(rArmIM, slot, armCol);
-      setColorOnInstance(lHandIM, slot, s.skinColor);
-      setColorOnInstance(rHandIM, slot, s.skinColor);
-      setColorOnInstance(pantsIM, slot, s.pantsColor);
-      setColorOnInstance(lLegIM,  slot, s.pantsColor);
-      setColorOnInstance(rLegIM,  slot, s.pantsColor);
-      return slot;
+  return createSeatedPool(THREE, scene, capacity, {
+    offsets: O,
+    torsoIM, headIM, neckIM, lArmIM, rArmIM, lHandIM, rHandIM, pantsIM, lLegIM, rLegIM, lShoeIM, rShoeIM, lEyeIM, rEyeIM,
+    fullError: 'soldier pool full',
+    pantsColor: 0x3d4a2c,
+    fixedExtras: [[beltIM, O.belt], [packIM, O.pack]],
+    headExtras: [[helmetIM, O.dome], [brimIM, O.brim]],
+    paintExtras(slot, _clothes, hairColor) {
+      const helmet = new THREE.Color(hairColor ?? 0x3d4a2c);
+      paint(helmetIM, slot, helmet);
+      paint(brimIM, slot, helmet);
     },
-
-    remove(slot) {
-      if (slot < 0 || slot >= capacity) return;
-      slots[slot].inUse = false;
-      slots[slot].hidden = true;
-      for (const im of allParts) {
-        im.setMatrixAt(slot, hidden);
-        im.instanceMatrix.needsUpdate = true;
-      }
-    },
-
-    setHidden(slot, isHidden) {
-      if (slot < 0 || slot >= capacity) return;
-      slots[slot].hidden = isHidden;
-    },
-
-    setSlotVisible(slot, visible) {
-      this.setHidden(slot, !visible);
-    },
-
-    setAnimMode(slot, isRunning, isBeingSpokenTo, isStretching = false) {
-      const s = slots[slot];
-      if (!s) return;
-      s.isRunning = isRunning;
-      s.isBeingSpokenTo = isBeingSpokenTo;
-      s.isStretching = isStretching;
-    },
-
-    update(timeSec, frustum, _cullRadius = 2.5) {
-      const tmpV = v3;
-      for (let i = 0; i < capacity; i++) {
-        const s = slots[i];
-        if (!s.inUse || s.hidden) {
-          if (s.inUse && s.hidden) {
-            for (const im of allParts) im.setMatrixAt(i, hidden);
-          }
-          continue;
-        }
-        if (frustum) {
-          tmpV.set(s.worldX, s.worldY + 1.05, s.worldZ);
-          if (!frustum.containsPoint(tmpV)) {
-            for (const im of allParts) im.setMatrixAt(i, hidden);
-            continue;
-          }
-        }
-
-        // Parent transform (position + rotY + uniform scale)
-        const cy = Math.cos(s.rotY), sy = Math.sin(s.rotY);
-        const sc = s.scale;
-        tParent.set(
-          cy * sc, 0, sy * sc, s.worldX,
-          0,       sc, 0,      s.worldY,
-          -sy * sc, 0, cy * sc, s.worldZ,
-          0, 0, 0, 1,
-        );
-
-        // Pose from shared sitting module
-        const mode: SittingMode =
-          s.isBeingSpokenTo ? 'spoken-to' :
-          s.isStretching   ? 'stretching' :
-          s.isRunning      ? 'running' :
-          'idle';
-        const pose = computeSittingPose(mode, timeSec, s.phase);
-        const armLR = pose.armL;
-        const armRR = pose.armR;
-        const headRX = pose.headX;
-        const headRY = pose.headY;
-        const legR = SITTING_LEG_FLEX;
-
-        // Static parts
-        torsoIM.setMatrixAt(i, m4.makeTranslation(O.torso[0], O.torso[1], O.torso[2]).premultiply(tParent));
-        neckIM.setMatrixAt (i, m4.makeTranslation(O.neck[0],  O.neck[1],  O.neck[2]).premultiply(tParent));
-        pantsIM.setMatrixAt(i, m4.makeTranslation(O.pants[0], O.pants[1], O.pants[2]).premultiply(tParent));
-        beltIM.setMatrixAt (i, m4.makeTranslation(O.belt[0],  O.belt[1],  O.belt[2]).premultiply(tParent));
-        packIM.setMatrixAt (i, m4.makeTranslation(O.pack[0],  O.pack[1],  O.pack[2]).premultiply(tParent));
-
-        // Head + rotation, saved into tHead so the children compose against it.
-        eulHead.set(headRX, headRY, 0);
-        tHeadRot.makeRotationFromEuler(eulHead);
-        tHead.makeTranslation(O.head[0], O.head[1], O.head[2]).multiply(tHeadRot);
-        headIM.setMatrixAt(i, m4.copy(tHead).premultiply(tParent));
-
-        // Eyes (head-local)
-        m4eye.makeTranslation(O.leftEye[0], O.leftEye[1], O.leftEye[2]).premultiply(tHead);
-        lEyeIM.setMatrixAt(i, m4eye.premultiply(tParent));
-        m4eye.makeTranslation(O.rightEye[0], O.rightEye[1], O.rightEye[2]).premultiply(tHead);
-        rEyeIM.setMatrixAt(i, m4eye.premultiply(tParent));
-
-        // Helmet dome + brim (head-local — track head look-around)
-        m4eye.makeTranslation(O.dome[0], O.dome[1], O.dome[2]).premultiply(tHead);
-        helmetIM.setMatrixAt(i, m4eye.premultiply(tParent));
-        m4eye.makeTranslation(O.brim[0], O.brim[1], O.brim[2]).premultiply(tHead);
-        brimIM.setMatrixAt(i, m4eye.premultiply(tParent));
-
-        // Arms
-        tArmRot.makeRotationX(armLR);
-        tPivot.makeTranslation(O.leftArmPivot[0], O.leftArmPivot[1], O.leftArmPivot[2]).multiply(tArmRot);
-        tLocal.makeTranslation(O.arm[0], O.arm[1], O.arm[2]).premultiply(tPivot);
-        lArmIM.setMatrixAt(i, m4.copy(tLocal).premultiply(tParent));
-        tLocal.makeTranslation(O.hand[0], O.hand[1], O.hand[2]).premultiply(tPivot);
-        lHandIM.setMatrixAt(i, m4.copy(tLocal).premultiply(tParent));
-        tArmRot.makeRotationX(armRR);
-        tPivot.makeTranslation(O.rightArmPivot[0], O.rightArmPivot[1], O.rightArmPivot[2]).multiply(tArmRot);
-        tLocal.makeTranslation(O.arm[0], O.arm[1], O.arm[2]).premultiply(tPivot);
-        rArmIM.setMatrixAt(i, m4.copy(tLocal).premultiply(tParent));
-        tLocal.makeTranslation(O.hand[0], O.hand[1], O.hand[2]).premultiply(tPivot);
-        rHandIM.setMatrixAt(i, m4.copy(tLocal).premultiply(tParent));
-
-        // Legs
-        tLegRot.makeRotationX(legR);
-        tPivot.makeTranslation(O.leftLegPivot[0], O.leftLegPivot[1], O.leftLegPivot[2]).multiply(tLegRot);
-        tLocal.makeTranslation(O.leg[0], O.leg[1], O.leg[2]).premultiply(tPivot);
-        lLegIM.setMatrixAt(i, m4.copy(tLocal).premultiply(tParent));
-        tLocal.makeTranslation(O.shoe[0], O.shoe[1], O.shoe[2]).premultiply(tPivot);
-        lShoeIM.setMatrixAt(i, m4.copy(tLocal).premultiply(tParent));
-        tPivot.makeTranslation(O.rightLegPivot[0], O.rightLegPivot[1], O.rightLegPivot[2]).multiply(tLegRot);
-        tLocal.makeTranslation(O.leg[0], O.leg[1], O.leg[2]).premultiply(tPivot);
-        rLegIM.setMatrixAt(i, m4.copy(tLocal).premultiply(tParent));
-        tLocal.makeTranslation(O.shoe[0], O.shoe[1], O.shoe[2]).premultiply(tPivot);
-        rShoeIM.setMatrixAt(i, m4.copy(tLocal).premultiply(tParent));
-      }
-      for (const im of allParts) im.instanceMatrix.needsUpdate = true;
-    },
-
-    dispose() {
-      for (const im of allParts) {
-        scene.remove(im);
-        im.dispose();
-      }
-    },
-  };
+  });
 }
 
 export const raSoldierSkin: SkinDefinition = {

@@ -13,16 +13,19 @@
   import { formatMd } from '$lib/chat-md.js';
   import { t } from '$lib/i18n/index.js';
   import HandoffForm from './HandoffForm.svelte';
+  import TrackSteps from './TrackSteps.svelte';
+  import { issueOf } from './track.js';
+  import type { Follow, Opener, SentTo } from './open.js';
   import { isTemplated, isRehearsal, editedPayload, previewDoc } from './review.js';
   import { glance, hasOwnText, bodyOf, ago, fmtDate, initials, intentLabel, CHANNEL_HUE, type OutboxItem, type OutboxProject } from './view.js';
-  import { destinationsOf, defaultDest, primaryLabel, isConfidential, type Dest } from './destinations.js';
+  import { destinationsOf, defaultDest, primaryLabel, isConfidential, officeRoute, officeFlows, issueOffice, withNote, type Dest, type OfficeFlow } from './destinations.js';
 
   export let item: OutboxItem;
   export let projects: OutboxProject[] = [];
   export let agentName = '';
   export let hue = '#22D3EE';
 
-  const dispatch = createEventDispatcher<{ done: { notice: string }; changed: void }>();
+  const dispatch = createEventDispatcher<{ done: { notice: string; sent?: SentTo }; changed: void }>();
 
   $: REASONS = [$t('inbox.reason.tone'), $t('inbox.reason.fact'), $t('inbox.reason.promise'), $t('inbox.reason.timing'), $t('inbox.reason.long')];
   // A failed send is dropped for what happened around it, not for what it says: the agent learns nothing from these.
@@ -41,7 +44,12 @@
   let handFlow = '';
   let handNote = '';
   let handProject = item.project_id ?? '';
-  let flows: Array<{ id: string; name: string }> = [];
+  export let flows: OfficeFlow[] = [];
+  /** Where the sent request is and who has it; null when there is nothing to follow. */
+  export let follow: Follow | null = null;
+  /** Opens the page's side panels (agent, office, project). */
+  export let open: Opener;
+  let officeNote = '';
   let scheduling = false;
   let scheduleAt = '';
   let testTo = '';
@@ -56,14 +64,20 @@
   $: g = glance(item, agentName, $t);
   $: projectName = projects.find((p) => p.id === item.project_id)?.name ?? $t('inbox.project');
   $: actionable = item.status === 'draft' || item.status === 'failed';
-  $: dests = destinationsOf(item, g.intent, g.ch.kind, $t);
+  $: viaIssue = issueOffice(item, flows, projects);
+  $: issue = issueOf(item.sent_ref);
+  $: dests = destinationsOf(item, g.intent, g.ch.kind, $t, viaIssue, flows);
   // The chosen card: the draft's own choice until the operator picks another one.
   let destId = '';
   $: if (!dests.some((d) => d.id === destId)) destId = defaultDest(dests, item);
   $: dest = dests.find((d) => d.id === destId);
-  $: handing = dest?.kind === 'handoff';
+  /** The open picker (another project); an office of the list is a plain destination. */
+  $: handing = dest?.kind === 'handoff' && !dest.flowId;
   $: handOffice = flows.find((f) => f.id === handFlow)?.name ?? '';
+  $: handRoute = ((f) => (f ? officeRoute(f, projects, handProject, item) : 'none'))(flows.find((f) => f.id === handFlow));
   $: handProjectName = projects.find((p) => p.id === handProject)?.name ?? '';
+  /** A request for work: its destinations are offices, short enough to show them all at once. */
+  $: choosingOffice = dests.some((d) => d.office);
   $: secret = isConfidential(item.payload);
   /** What the main button does now, in one line («Al aprobar …»). */
   $: outcome = handing
@@ -72,11 +86,12 @@
         ? $t('inbox.draft.outcome.handoff_project', { office: handOffice, project: handProjectName, office2: handOffice })
         : $t('inbox.draft.outcome.handoff', { office: handOffice, office2: handOffice }))
       : $t('inbox.draft.outcome.pick'))
+    : dest?.office ? $t('inbox.draft.outcome.office', { office: dest.office, hint: dest.hint })
     : dest?.kind === 'option' ? (dest.hint ? `${dest.label}: ${dest.hint}` : dest.label)
     : g.intent;
-  $: outcomeLabel = handing ? $t('inbox.outcome.handoff') : intentLabel(item.status, $t);
+  $: outcomeLabel = handing || dest?.office ? $t('inbox.outcome.handoff') : intentLabel(item.status, $t);
   $: mainLabel = primaryLabel(dest, g.ch.kind, $t, handOffice);
-  $: mainBlocked = !dest || !dest.ready || (handing && !handFlow) || (dest.kind !== 'handoff' && isRehearsal(item) && item.status === 'draft');
+  $: mainBlocked = !dest || !dest.ready || (handing && handRoute !== 'lead') || (dest.kind !== 'handoff' && isRehearsal(item) && item.status === 'draft');
 
   async function call(path: string, init: RequestInit = {}): Promise<any> { // eslint-disable-line @typescript-eslint/no-explicit-any
     const r = await apiFetchRaw(path, { ...init, headers: { 'Content-Type': 'application/json', ...(init.headers ?? {}) } });
@@ -103,11 +118,19 @@
 
   const approve = (when: string | null = null) => act(async () => {
     if (isRehearsal(item)) throw new Error($t('inbox.draft.err.rehearsal'));
-    await saveEdit();
+    if (dest?.office && officeNote.trim()) {
+      // The office reads the issue: the note travels in its text.
+      const base = dirty ? editedPayload(item.payload, textKey(item), text) : item.payload;
+      await call(`/api/outbox/${item.id}`, { method: 'PUT', body: JSON.stringify({ payload: withNote(base, officeNote, $t) }) });
+    } else await saveEdit();
     const res = await call(`/api/outbox/${item.id}/approve`, { method: 'POST', body: JSON.stringify(when ? { scheduled_for: new Date(when).toISOString() } : {}) });
     if (res?.item?.status === 'failed') {
       dispatch('changed');
       throw new Error($t('inbox.draft.err.send_failed', { error: res.item.error || $t('inbox.draft.channel_rejected') }));
+    }
+    if (dest?.office && !when) {
+      dispatch('done', { notice: '', sent: { id: item.id, office: dest.office, flowId: viaIssue && dest.value === 'issue' ? viaIssue.id : (dest.value ?? '').replace(/^office:/, ''), title: g.title, ref: String(res?.item?.sent_ref ?? '') } });
+      return;
     }
     const where = dest?.kind === 'option' ? ` · ${dest.label}` : '';
     dispatch('done', { notice: when ? `${$t('inbox.draft.notice.scheduled', { date: fmtDate(new Date(when).toISOString()) })}${where}` : `${$t('inbox.draft.notice.approved')}${where}${res?.item?.sent_ref ? ` (${res.item.sent_ref})` : ''}` });
@@ -134,7 +157,7 @@
   async function loadFlows() {
     if (flows.length) return;
     const fl = await call('/api/agents/flows').catch(() => null);
-    flows = ((Array.isArray(fl) ? fl : fl?.flows) ?? []).filter((f: { active?: number }) => f.active !== 0).map((f: { id: string; name: string }) => ({ id: f.id, name: f.name }));
+    flows = officeFlows(fl);
   }
 
   /** Pick a card: a channel destination is saved on the draft at once; the hand-off only opens its picker. */
@@ -143,7 +166,7 @@
     disarm();
     if (busy || d.id === destId) return;
     destId = d.id;
-    if (d.kind === 'handoff') { await loadFlows(); return; }
+    if (d.kind === 'handoff') { if (!d.flowId) await loadFlows(); return; }
     const c = item.preview.choice;
     if (d.kind === 'option' && c && d.value !== undefined && d.value !== c.value) await choose(c.field, d.value);
   }
@@ -151,15 +174,23 @@
   const handoff = () => act(async () => {
     if (!handFlow) return;
     const name = handOffice || $t('inbox.handoff.the_office');
+    const where = handProjectName && handProject !== item.project_id ? $t('inbox.handoff.where_project', { office: name, project: handProjectName }) : name;
     await call(`/api/outbox/${item.id}/handoff`, { method: 'POST', body: JSON.stringify({ flow_id: handFlow, note: handNote.trim(), ...(handProject ? { project_id: handProject } : {}) }) });
-    dispatch('done', { notice: $t('inbox.draft.notice.handed', { where: handProjectName && handProject !== item.project_id ? $t('inbox.handoff.where_project', { office: name, project: handProjectName }) : name }) });
+    dispatch('done', { notice: '', sent: { id: item.id, office: where, flowId: handFlow, title: g.title, ref: '' } });
+  });
+
+  /** A letter to an office of the list, for the draft's own project. */
+  const handTo = (flowId: string, office: string) => act(async () => {
+    await call(`/api/outbox/${item.id}/handoff`, { method: 'POST', body: JSON.stringify({ flow_id: flowId, note: officeNote.trim(), ...(item.project_id ? { project_id: item.project_id } : {}) }) });
+    dispatch('done', { notice: '', sent: { id: item.id, office, flowId, title: g.title, ref: '' } });
   });
 
   /** The main button: what the chosen card says. */
   function main() {
     disarm();
     if (mainBlocked || busy) return;
-    if (handing) void handoff();
+    if (dest?.flowId) void handTo(dest.flowId, dest.office ?? '');
+    else if (handing) void handoff();
     else if (item.status === 'failed') void retry();
     else void approve();
   }
@@ -193,9 +224,10 @@
     return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
   }
 
-  $: canSchedule = item.status === 'draft' && !handing && !isRehearsal(item) && !!dest?.ready;
+  $: canSchedule = item.status === 'draft' && dest?.kind !== 'handoff' && !isRehearsal(item) && !!dest?.ready;
 
   function onKey(e: KeyboardEvent) {
+    if (open.busy()) return; // an open panel owns the keyboard
     const t = e.target as HTMLElement;
     if (e.metaKey || e.ctrlKey || e.altKey || (t && (['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName) || t.isContentEditable))) return;
     if (!actionable || rejecting || scheduling) return;
@@ -218,7 +250,8 @@
     <div class="ol-mhead">
       <span class="ol-mark lg" title={g.who}>{initials(g.who)}</span>
       <div class="ol-ttl">
-        <p class="ol-eyebrow">{$t('inbox.draft.eyebrow', { who: g.who, project: projectName, ago: ago(item.created_at, $t) })}</p>
+        <!-- The sentence comes whole from the dictionary; who asks and the project open their panels. -->
+        <p class="ol-eyebrow">{#each $t('inbox.draft.eyebrow').split(/(\{\w+\})/) as part}{#if part === '{who}'}{#if item.agent_id}<button type="button" class="lk" title={$t('inbox.open.agent')} on:click={() => open.agent(item.agent_id)}>{g.who}</button>{:else}{g.who}{/if}{:else if part === '{project}'}{#if item.project_id}<button type="button" class="lk" title={$t('inbox.open.project')} on:click={() => open.project(item.project_id)}>{projectName}</button>{:else}{projectName}{/if}{:else if part === '{ago}'}{ago(item.created_at, $t)}{:else}{part}{/if}{/each}</p>
         <h2 class="dtitle" title={g.title}>{#if isRehearsal(item)}<span class="ensayo">{$t('inbox.rehearsal')}</span>{/if}{g.title}</h2>
       </div>
       <span class="chips">
@@ -239,30 +272,34 @@
         {#if item.status === 'approved'}<button class="ol-btn ghost sm" disabled={busy} on:click={withdraw}>{$t('inbox.draft.withdraw')}</button>{/if}
       </div>
     {:else if item.status === 'sent'}
-      <p class="banner ok">{item.sent_at
-        ? (item.sent_ref ? $t('inbox.draft.banner.sent_at_ref', { date: fmtDate(item.sent_at), ref: item.sent_ref }) : $t('inbox.draft.banner.sent_at', { date: fmtDate(item.sent_at) }))
-        : (item.sent_ref ? $t('inbox.draft.banner.sent_ref', { ref: item.sent_ref }) : $t('inbox.draft.banner.sent'))}</p>
+      <p class="banner ok">{item.sent_at ? $t('inbox.draft.banner.sent_on', { date: fmtDate(item.sent_at) }) : $t('inbox.draft.notice.sent')}{#if issue}{' · '}<a href={issue.url} target="_blank" rel="noreferrer">issue {issue.label}</a>{:else if item.sent_ref}{` · ${item.sent_ref}`}{/if}</p>
+      {#if follow}<TrackSteps {...follow} {issue} />{/if}
     {:else if item.status === 'rejected'}
       <p class="banner muted">{item.review_note ? $t('inbox.draft.banner.rejected_note', { note: item.review_note }) : $t('inbox.draft.banner.rejected')}</p>
     {/if}
 
     {#if actionable}
-      <div class="dests" role="radiogroup" aria-label={item.preview.choice?.label ?? $t('inbox.draft.where')}>
+      {#if choosingOffice}<p class="dq">{$t('inbox.draft.who_to')}</p>{/if}
+      <div class="dests" class:slim={choosingOffice} role="radiogroup" aria-label={item.preview.choice?.label ?? $t('inbox.draft.where')}>
         {#each dests as d, n (d.id)}
-          <button type="button" role="radio" aria-checked={d.id === destId} class="dcard k-{d.kind}" class:on={d.id === destId} class:off={!d.ready}
+          <button type="button" role="radio" aria-checked={d.id === destId} class="dcard k-{d.flowId ? 'option' : d.kind}" class:on={d.id === destId} class:off={!d.ready}
             disabled={busy} title={d.ready ? d.hint : $t('inbox.draft.unavailable_hint', { hint: d.hint })} on:click={() => pickDest(d)}>
             <span class="dot" aria-hidden="true"></span>
             <span class="dtxt">
               <b>{d.label}{#if !d.ready}<em>{$t('inbox.draft.unavailable')}</em>{/if}</b>
-              <small>{d.hint}</small>
+              {#if !choosingOffice}<small>{d.hint}</small>{/if}
             </span>
-            {#if n < 9}<kbd class="num" aria-hidden="true">{d.kind === 'handoff' ? 'O' : n + 1}</kbd>{/if}
+            {#if n < 9}<kbd class="num" aria-hidden="true">{d.id === 'handoff' ? 'O' : n + 1}</kbd>{/if}
           </button>
         {/each}
       </div>
 
       {#if handing}
-        <HandoffForm inline {projects} {flows} avoid={item.flow_id} bind:project={handProject} bind:flow={handFlow} bind:note={handNote} {busy} onSubmit={main} />
+        <HandoffForm inline {item} skip={viaIssue?.id ?? ''} {projects} {flows} avoid={item.flow_id} bind:project={handProject} bind:flow={handFlow} bind:note={handNote} {busy} onSubmit={main} />
+      {/if}
+
+      {#if dest?.office && !rejecting}
+        <input class="onote" bind:value={officeNote} placeholder={$t('inbox.draft.office_note', { office: dest.office })} aria-label={$t('inbox.handoff.note_label')} />
       {/if}
 
       {#if rejecting}
@@ -295,7 +332,7 @@
       {:else}
         <div class="acts">
           <button class="ol-btn danger sm" on:click={() => { rejecting = true; scheduling = false; disarm(); }}>{item.status === 'failed' ? $t('inbox.discard') : $t('inbox.reject')} <kbd>R</kbd></button>
-          {#if item.status === 'draft' && g.ch.kind === 'mail' && !handing}
+          {#if item.status === 'draft' && g.ch.kind === 'mail' && dest?.kind !== 'handoff'}
             <input class="testto" type="email" bind:value={testTo} placeholder={$t('inbox.draft.test.placeholder')} aria-label={$t('inbox.draft.test.label')} />
             <button class="ol-btn ghost sm" disabled={busy || !testTo.includes('@')} on:click={sendTest}>{$t('inbox.draft.test.send')}</button>
           {/if}
@@ -431,5 +468,15 @@
   .pill:hover, .pill.on { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 14%, var(--surface-1)); }
   .ensayo { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 999px; border: 1px solid #a78bfa; color: #c4b5fd; font-size: 10px; font-weight: 700; vertical-align: 2px; }
   .ensayo-note { color: #c4b5fd; font-size: 12px; font-weight: 600; }
+  .dq { margin: 2px 0 -3px; font-size: 10px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--text-3); }
+  .dests.slim { display: flex; flex-wrap: wrap; gap: 6px; }
+  .dests.slim .dcard { flex: none; align-items: center; padding: 7px 10px; gap: 7px; }
+  .dests.slim .dcard .dot { margin: 0; }
+  .dests.slim .dcard .num { position: static; }
+  .lk { padding: 0; border: 0; background: none; font: inherit; letter-spacing: inherit; text-transform: inherit; color: color-mix(in srgb, var(--oc) 55%, white); cursor: pointer; }
+  .lk:hover { text-decoration: underline; text-underline-offset: 3px; }
+  .lk:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; border-radius: 3px; }
+  .onote { height: 32px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--border-h); background: var(--surface-2); color: var(--text-1); font: inherit; font-size: 13px; }
+  .banner a { color: #93c5fd; }
   input:focus-visible, textarea:focus-visible, .pill:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
 </style>

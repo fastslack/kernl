@@ -9,15 +9,24 @@
 <script lang="ts">
   import { onMount, onDestroy, tick } from 'svelte';
   import { apiFetchRaw, readApiError, fetchAllTasks, updateTaskStatus, updateTaskField, deleteTask, dismissReminder, snoozeReminder } from '$lib/api.js';
-  import { data } from '$lib/stores.js';
+  import { data, agentFlowEvents } from '$lib/stores.js';
+  import { goto } from '$app/navigation';
+  import { liveStepSummary } from '$lib/live-steps.js';
+  import type WorldSidePanelsT from '../agents-flow/WorldSidePanels.svelte';
   import { t, dateLocale, type Translate } from '$lib/i18n/index.js';
   import { confirm as confirmDialog } from '$shared/feedback';
   import Skeleton from '$shared/components/Skeleton.svelte';
   import HandoffForm from '$lib/outbox/HandoffForm.svelte';
+  import { officeFlows, issueOffice, type OfficeFlow } from '$lib/outbox/destinations.js';
+  import TrackSteps from '$lib/outbox/TrackSteps.svelte';
+  import { issueOf, trackOf, type EngineTicket } from '$lib/outbox/track.js';
+  import { holderOfLetter, holderOfTickets, intakeOf, knownRuns, leadOf, type AgentRow, type RunRow } from '$lib/outbox/holder.js';
+  import type { Follow, Opener, SentTo } from '$lib/outbox/open.js';
+  import { rpcOrCall } from '$lib/ws.js';
   import DraftDetail from '$lib/outbox/DraftDetail.svelte';
   import OfficeQuestions from '$lib/components/office/OfficeQuestions.svelte';
   import { buildInbox, matches, type InboxItem } from '$lib/inbox/inbox';
-  import { isRehearsal, facets, matchesFilter, batchSummary, countByProject, type ReviewFilter } from '$lib/outbox/review.js';
+  import { isRehearsal, facets, matchesFilter, batchSummary, valueCounts, type ReviewFilter } from '$lib/outbox/review.js';
   import { glance, channel, ago, initials, projectHue, rich, type OutboxItem, type OutboxProject } from '$lib/outbox/view.js';
 
   type Kind = 'answer' | 'approve' | 'failed' | 'task' | 'reminder';
@@ -36,15 +45,26 @@
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let src: { outbox: OutboxItem[]; questions: any[]; tasks: any[] } = { outbox: [], questions: [], tasks: [] };
   let agentNames: Record<string, string> = {};
-  let flows: Array<{ id: string; name: string }> = [];
+  let flows: OfficeFlow[] = [];
   let projects: OutboxProject[] = [];
   let loading = true;
   let error = '';
   let notice = '';
+  /** The last request passed to an office: it stays on top, with its progress, until it is closed. */
+  let sent: (SentTo & { at: string }) | null = null;
+  /** The engine's tickets, what the progress of a sent request reads; null = not read, or no engine here. */
+  let tickets: EngineTicket[] | null = null;
+  let graphTimer: ReturnType<typeof setInterval> | undefined;
+  let ticketTimer: ReturnType<typeof setInterval> | undefined;
   let busy = false;
   let kind: Kind | '' = '';
   let view: View = 'open';
   let fProject = '';
+  /** The project filter's value for items that belong to none. */
+  const NO_PROJECT = '-';
+  /** Who asks, and the repo it is about: what tells items apart when they all belong to one project. */
+  let fWho = '';
+  let fRepo = '';
   let fChannel = '';
   let search = '';
   let filter: ReviewFilter = { paso: '', perfil: '', especialidad: '' };
@@ -80,7 +100,8 @@
       // once the sent and rejected mails filled it.
       const [open, settled, qp, qo, tk, ag, fl, pr] = await Promise.all([
         Promise.all(['draft', 'failed', 'approved', 'sending'].map((st) => call(`/api/outbox?status=${st}&limit=500`).catch(() => ({ items: [] })))),
-        Promise.all(['sent', 'rejected'].map((st) => call(`/api/outbox?status=${st}&limit=150`).catch(() => ({ items: [] })))),
+        // The list comes by creation date: an old request sent today is past the latest 150, so requests are read on their own.
+        Promise.all(['status=sent', 'status=rejected', 'status=sent&channel=web_change'].map((q) => call(`/api/outbox?${q}&limit=150`).catch(() => ({ items: [] })))),
         call('/api/agents/questions?status=pending&limit=200').catch(() => ({ questions: [] })),
         call('/api/agents/questions?status=owed&limit=200').catch(() => ({ questions: [] })),
         fetchAllTasks().catch(() => []),
@@ -89,23 +110,23 @@
         projects.length ? null : call('/api/projects').catch(() => null),
       ]);
       src = {
-        outbox: [...open, ...settled].flatMap((r) => (r.items ?? []) as OutboxItem[]).sort((a, b) => (a.created_at < b.created_at ? 1 : -1)),
+        outbox: [...new Map([...open, ...settled].flatMap((r) => (r.items ?? []) as OutboxItem[]).map((o) => [o.id, o])).values()].sort((a, b) => (a.created_at < b.created_at ? 1 : -1)),
         questions: [...(qo.questions ?? []), ...(qp.questions ?? [])],
         tasks: tk ?? [],
       };
       if (ag) agentNames = Object.fromEntries((ag.agents ?? []).map((a: { id: string; name: string }) => [a.id, a.name]));
-      if (fl) flows = ((Array.isArray(fl) ? fl : fl.flows) ?? []).filter((f: { active?: number }) => f.active !== 0).map((f: { id: string; name: string }) => ({ id: f.id, name: f.name }));
+      if (fl) flows = officeFlows(fl);
       if (pr) {
         projects = pr.projects ?? [];
         // ?project= may name the project by its slug.
-        if (fProject && !projects.some((p) => p.id === fProject)) fProject = projects.find((p) => p.slug === fProject)?.id ?? '';
+        if (fProject && fProject !== NO_PROJECT && !projects.some((p) => p.id === fProject)) fProject = projects.find((p) => p.slug === fProject)?.id ?? '';
       }
       if (wantKey) {
         // ?item=<id> (a link from another screen): that draft, on its own view, whatever the filters.
         const it = src.outbox.find((o) => `approve:${o.id}` === wantKey);
         if (it) {
           view = it.status === 'draft' || it.status === 'failed' ? 'open' : it.status === 'sending' ? 'approved' : (it.status as View);
-          kind = ''; fProject = ''; fChannel = ''; search = '';
+          kind = ''; fProject = ''; fWho = ''; fRepo = ''; fChannel = ''; search = '';
           selectedKey = wantKey;
         }
         wantKey = '';
@@ -121,6 +142,106 @@
     }
   }
 
+  /** Read the engine's board only while something on screen shows it: it is a big answer. */
+  async function loadTickets() {
+    if (sent || view === 'sent') void loadRuns();
+    if (!sent?.ref && !(view === 'sent' && src.outbox.some((o) => o.status === 'sent' && issueOf(o.sent_ref)))) return;
+    const r = await rpcOrCall<{ tickets?: EngineTicket[] }>('devops.engineTickets', {}, () => call('/api/rpc/devops.engineTickets', { method: 'POST', body: '{}' })).catch(() => null);
+    if (r?.tickets) tickets = r.tickets.map(({ id, title, parent_id, state, external_url, pr_url, question, last_error, state_since }) => ({ id, title, parent_id, state, external_url, pr_url, question, last_error, state_since }));
+  }
+
+  // ── The side panels of IA → Resumen (agent, office), opened here from any name on the page ──
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let graph: any = null;
+  let Panels: typeof WorldSidePanelsT | null = null;
+  let panels: WorldSidePanelsT | null = null;
+  let pendingOpen: ((p: WorldSidePanelsT) => void) | null = null;
+  $: if (panels && pendingOpen) { const f = pendingOpen; pendingOpen = null; f(panels); }
+  let graphBusy: Promise<void> | null = null;
+  const loadGraph = () => (graphBusy ??= call('/api/agents/graph').then((g) => { graph = g; }).catch(() => {}).finally(() => { graphBusy = null; }));
+  function openPanel(f: (p: WorldSidePanelsT) => void) {
+    void loadGraph();
+    if (panels) f(panels); else pendingOpen = f;
+  }
+  const open: Opener = {
+    agent: (id) => { if (id) openPanel((p) => p.openAgent(id)); },
+    office: (id) => { if (id) openPanel((p) => p.openOffice(id)); },
+    // A project opens as the office that is its home, with its panels, issues, team and repo.
+    project: (id) => {
+      const p = projects.find((x) => x.id === id);
+      if (!p) return;
+      const office = p.home_flow_id || p.offices?.find((o) => o.active !== 0 && o.active !== false)?.flow_id;
+      if (office) open.office(office); else void goto(`/projects?project=${encodeURIComponent(p.slug)}`);
+    },
+    busy: () => !!panels?.isOpen(),
+  };
+
+  // ── Who has each sent request, live ──
+  let activeRuns: RunRow[] = [];
+  async function loadRuns() {
+    const r = await call('/api/agents/runs/active').catch(() => null);
+    if (r?.runs) activeRuns = r.runs;
+  }
+  $: graphAgents = (graph?.agents ?? []) as AgentRow[];
+  $: topRanks = (() => {
+    const ranks = (graph?.ranks ?? []) as Array<{ id: string; level: number }>;
+    const top = Math.max(...ranks.map((r) => r.level));
+    return new Set(ranks.filter((r) => r.level === top).map((r) => r.id));
+  })();
+  // The feed is read only while a request is followed on screen.
+  $: following = !!sent || view === 'sent';
+  $: runs = following ? knownRuns(activeRuns, (graph?.recentRuns ?? []) as RunRow[], $agentFlowEvents) : [];
+  $: followOf = (o: { title: string; ref: string; at: string; flowId?: string }): Follow | null => {
+    const track = trackOf(o.ref, o.at, tickets, $t);
+    const holder = o.ref ? holderOfTickets(track?.ids ?? [], runs) : holderOfLetter(leadOf(o.flowId ?? '', graphAgents, topRanks), o.at, runs);
+    if (!track && !holder) return null;
+    const last = holder?.running ? $agentFlowEvents.find((e) => e.event === 'agent:flow:step' && e.data.run_id === holder.runId) : undefined;
+    const q = track?.tone === 'stuck' ? questionOf(track.ids) : null;
+    return {
+      track, step: last ? liveStepSummary(last) : '',
+      holder: holder ? { name: agentNames[holder.agentId] ?? $t('inbox.requester.agent'), running: holder.running, since: holder.since } : null,
+      onAgent: holder ? () => open.agent(holder.agentId) : null,
+      onAnswer: q ? () => showItem('open', `answer:${q}`) : null,
+    };
+  };
+  /** The open question of a stuck ticket: it is asked under the ticket's number and title. */
+  $: questionOf = (ids: string[]): string | null => {
+    for (const t of (tickets ?? []).filter((x) => ids.includes(x.id) && x.title)) {
+      const q = src.questions.find((x) => String(x.question ?? '').includes(`: ${t.title}`));
+      if (q) return q.id;
+    }
+    return null;
+  };
+  $: sentFollow = sent ? followOf(sent) : null;
+  // A run that starts or ends moves the board: read it then, not at the next poll.
+  let seenEvent = '';
+  let soon: ReturnType<typeof setTimeout> | undefined;
+  $: if (following) onFeed($agentFlowEvents);
+  function onFeed(events: typeof $agentFlowEvents) {
+    const e = events.find((x) => x.event === 'agent:flow:run_started' || x.event === 'agent:flow:run_completed' || x.event === 'agent:flow:question_asked');
+    const key = e ? `${e.event}:${e.data.run_id ?? e.data.question_id ?? ''}:${e.ts}` : '';
+    if (!key || key === seenEvent) return;
+    seenEvent = key;
+    clearTimeout(soon);
+    soon = setTimeout(() => { void loadTickets(); if (e?.event === 'agent:flow:question_asked') void load(); }, 1200);
+  }
+  /** A request went to an office: show it on top, and wake the office's intake instead of waiting for its next round. */
+  async function onSent(s: SentTo) {
+    sent = { ...s, at: new Date().toISOString() };
+    await loadGraph();
+    const intake = s.ref ? intakeOf(s.flowId, graphAgents) : '';
+    if (intake) await call('/api/agents/run', { method: 'POST', body: JSON.stringify({ agent_id: intake }) }).catch(() => {}); // its schedule takes it anyway
+    void loadTickets();
+  }
+  /** What was just passed to an office, on its own view. */
+  const showSent = () => { if (sent) showItem('sent', `approve:${sent.id}`); };
+  /** An item on its own view, whatever the filters were. */
+  function showItem(v: View, key: string) {
+    setView(v); showAll();
+    selectedKey = key;
+    void scrollToSelected();
+  }
+
   const flowName = (id: string) => flows.find((f) => f.id === id)?.name ?? '';
   const projectName = (id: string | null | undefined) => (id ? projects.find((p) => p.id === id)?.name ?? '' : '');
   const fmt = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleString($dateLocale, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); };
@@ -129,40 +250,55 @@
   const kindOf = (i: InboxItem): Kind => (i.kind === 'approve' && i.raw.status === 'failed' ? 'failed' : i.kind);
   const projectOf = (i: InboxItem): string => (i.kind === 'approve' ? i.raw.project_id ?? '' : i.kind === 'answer' ? i.raw.project?.id ?? i.raw.project_id ?? '' : '');
 
+  const repoOf = (i: InboxItem): string => (i.kind === 'approve' && typeof i.raw.payload?.repo === 'string' ? i.raw.payload.repo : '');
+
+  /** A word under a row; one that names an office or a project opens it. */
+  type Meta = { t: string; office?: string; project?: string };
+
   /** A row: its mark, who asks, what, and what saying yes does. */
   function rowOf(i: InboxItem, tr: Translate) {
     const r = i.raw;
     const k = kindOf(i);
     if (i.kind === 'approve') {
       const g = glance(r as OutboxItem, agentNames[r.agent_id] ?? '', tr);
-      return { k, hue: projectHue(projects, r.project_id), mark: initials(g.who), who: g.who, title: g.title, line: g.intent,
-        meta: [typeof r.payload?.repo === 'string' ? r.payload.repo : '', projectName(r.project_id), ago(r.created_at, tr)].filter(Boolean),
+      const office = issueOffice(r as OutboxItem, flows, projects);
+      const issue = r.status === 'sent' ? issueOf(r.sent_ref) : null;
+      const tk = issue ? trackOf(r.sent_ref, r.sent_at, tickets, tr) : null;
+      const line = issue ? `${issue.label}${tk ? ` · ${tk.now}` : ''}`
+        : office && r.preview?.choice?.value === 'issue' ? '' : g.intent;
+      return { k, hue: projectHue(projects, r.project_id), mark: initials(g.who), who: g.who, agentId: r.agent_id ?? '', title: g.title, line, to: office && r.preview?.choice?.value === 'issue' && !issue ? office.name : '', toId: office?.id ?? '', tone: tk?.tone ?? '',
+        meta: [typeof r.payload?.repo === 'string' ? r.payload.repo : '', { t: projectName(r.project_id), project: r.project_id }, r.status === 'sent' && r.sent_at ? tr('inbox.row.sent_ago', { ago: ago(r.sent_at, tr) }) : ago(r.created_at, tr)],
         lock: r.payload?.confidential === true || r.payload?.confidential === 'true', ch: g.ch };
     }
     if (i.kind === 'answer') {
       const who = agentNames[r.from_agent_id] ?? tr('inbox.requester.agent');
       const n = Array.isArray(r.options) ? r.options.length : 0;
-      return { k, hue: HUE.answer, mark: '?', who, title: i.title,
+      return { k, hue: HUE.answer, mark: '?', who, agentId: r.from_agent_id ?? '', title: i.title,
         line: r.status === 'owed' ? tr('inbox.row.answer.owed') : n ? tr('inbox.row.answer.options', { n }) : tr('inbox.row.answer.free'),
-        meta: [flowName(r.flow_id), r.project?.name, ago(r.created_at, tr)].filter(Boolean), lock: false, ch: null };
+        meta: [{ t: flowName(r.flow_id), office: r.flow_id }, { t: r.project?.name ?? '', project: r.project?.id }, ago(r.created_at, tr)], lock: false, ch: null };
     }
     if (i.kind === 'task') {
       return { k, hue: HUE.task, mark: '✓', who: tr('inbox.row.task.who'), title: i.title,
         line: r.due_date ? tr(i.urgent ? 'inbox.row.overdue' : 'inbox.row.task.due', { date: fmt(r.due_date) }) : tr('inbox.row.task.no_date'),
-        meta: [r.tags, ago(r.created_at, tr)].filter(Boolean), lock: false, ch: null };
+        meta: [r.tags, ago(r.created_at, tr)], lock: false, ch: null };
     }
     return { k, hue: HUE.reminder, mark: '◔', who: tr('inbox.row.reminder.who'), title: i.title, line: tr(i.urgent ? 'inbox.row.overdue' : 'inbox.row.reminder.rings', { date: fmt(r.trigger_at) }),
       meta: [], lock: false, ch: null };
   }
 
+  /** When it left the queue: the settled views read from the latest decision. */
+  const when = (o: OutboxItem) => o.sent_at ?? (o as { decided_at?: string | null }).decided_at ?? o.created_at;
+
   // Open work, from every source; a settled view shows the drafts of that state alone.
   $: openItems = buildInbox({ ...src, reminders: $data?.reminders ?? null }).map((i) => ({ ...i, sub: '' }));
   $: settledItems = view === 'open' ? [] : src.outbox
     .filter((o) => (view === 'approved' ? o.status === 'approved' || o.status === 'sending' : o.status === view))
+    .sort((a, b) => when(b).localeCompare(when(a)))
     .map((o) => ({ key: `approve:${o.id}`, kind: 'approve' as const, id: o.id, title: o.preview?.title || o.channel, sub: '', at: o.created_at, urgent: false, rank: 9, raw: o }));
   $: base = view === 'open' ? openItems : settledItems;
   // A row's meta never repeats who asks (an office named like its agent).
-  $: rows = new Map(base.map((i) => { const r = rowOf(i, $t); return [i.key, { ...r, meta: r.meta.filter((m) => m !== r.who) }]; }));
+  // (tickets, flows and projects are read inside rowOf: named here so the rows follow them.)
+  $: rows = ((..._deps: unknown[]) => new Map(base.map((i) => { const r = rowOf(i, $t); return [i.key, { tone: '', to: '', toId: '', agentId: '', ...r, meta: (r.meta as Array<string | Meta>).map((m): Meta => (typeof m === 'string' ? { t: m } : m)).filter((m) => m.t && m.t !== r.who) }]; })))(tickets, flows, projects, agentNames, $t);
   $: scoped = base.filter((i) => {
     const r = rows.get(i.key);
     const text = `${r?.title ?? ''} ${r?.who ?? ''} ${r?.line ?? ''} ${i.kind === 'approve' ? String(i.raw.payload?.body ?? i.raw.payload?.text ?? '') : ''}`;
@@ -170,10 +306,22 @@
       && (!fChannel || (i.kind === 'approve' && i.raw.channel === fChannel))
       && (i.kind !== 'approve' || matchesFilter(i.raw, filter));
   });
-  $: counts = Object.fromEntries(KINDS.map((k) => [k.id, scoped.filter((i) => kindOf(i) === k.id && (!fProject || projectOf(i) === fProject)).length])) as Record<Kind, number>;
-  $: perProject = countByProject(scoped.filter((i) => !kind || kindOf(i) === kind).map((i) => ({ project_id: projectOf(i) || null })));
-  $: visible = scoped.filter((i) => (!kind || kindOf(i) === kind) && (!fProject || projectOf(i) === fProject));
+  $: unchanneled = base.filter((i) => i.kind !== 'approve' && matches({ ...i, title: `${rows.get(i.key)?.title ?? ''} ${rows.get(i.key)?.who ?? ''} ${rows.get(i.key)?.line ?? ''}` }, search));
+  $: whoOf = (i: InboxItem): string => (i.kind === 'approve' || i.kind === 'answer' ? rows.get(i.key)?.who ?? '' : '');
+  $: inProject = (i: InboxItem) => !fProject || (projectOf(i) || NO_PROJECT) === fProject;
+  $: ofKind = scoped.filter((i) => !kind || kindOf(i) === kind);
+  // Each filter counts what the others leave, so a number is what choosing it shows.
+  $: projectCounts = new Map(valueCounts(ofKind.filter((i) => (!fWho || whoOf(i) === fWho) && (!fRepo || repoOf(i) === fRepo)).map((i) => projectOf(i) || NO_PROJECT)).map((v) => [v.value, v.n]));
+  $: whos = valueCounts(ofKind.filter((i) => inProject(i)).filter((i) => !fRepo || repoOf(i) === fRepo).map(whoOf), fWho);
+  $: repos = valueCounts(ofKind.filter((i) => inProject(i)).filter((i) => !fWho || whoOf(i) === fWho).map(repoOf), fRepo);
+  $: inFacets = (i: InboxItem) => inProject(i) && (!fWho || whoOf(i) === fWho) && (!fRepo || repoOf(i) === fRepo);
+  $: counts = Object.fromEntries(KINDS.map((k) => [k.id, (fChannel ? [...scoped, ...unchanneled] : scoped).filter((i) => kindOf(i) === k.id && inFacets(i)).length])) as Record<Kind, number>;
+  $: visible = ofKind.filter(inFacets);
   $: selected = visible.find((i) => i.key === selectedKey) ?? (loading ? null : visible[0] ?? null);
+  /** What hides part of the list, said in words on top of it. */
+  $: hiding = [fProject && (fProject === NO_PROJECT ? $t('inbox.handoff.no_project') : projectName(fProject)), fWho, fRepo, kind && $t(`inbox.kind.${kind}`), fChannel && channel(fChannel, $t).label, search.trim() && `«${search.trim()}»`,
+    ...Object.values(filter)].filter(Boolean) as string[];
+  function showAll() { kind = ''; fProject = ''; fWho = ''; fRepo = ''; fChannel = ''; search = ''; filter = { paso: '', perfil: '', especialidad: '' }; clearPicks(); }
   $: channelsPresent = [...new Set(src.outbox.map((o) => o.channel))].sort();
   $: seqFacets = facets(visible.filter((i) => i.kind === 'approve').map((i) => i.raw));
   $: pickedItems = visible.filter((i) => picked.has(i.key)).map((i) => i.raw as OutboxItem);
@@ -245,7 +393,8 @@
   const handoffTask = () => {
     const i = selected;
     if (!i || i.kind !== 'task' || !handFlow) return;
-    const office = flowName(handFlow) || $t('inbox.handoff.the_office');
+    const flowId = handFlow;
+    const office = flowName(flowId) || $t('inbox.handoff.the_office');
     const forProject = projectName(handProject);
     const task = i.raw;
     const where = forProject ? $t('inbox.handoff.where_project', { office, project: forProject }) : office;
@@ -263,7 +412,8 @@
       const left = handNote.trim() ? $t('inbox.handoff.task_note_with', { where, note: handNote.trim() }) : $t('inbox.handoff.task_note', { where });
       await updateTaskField(task.id, 'description', `${task.description ? `${task.description}\n\n` : ''}${left}`);
       handing = false;
-    }, $t('inbox.notice.handed', { where }));
+      void onSent({ id: task.id, office: where, flowId, title: task.title, ref: '' });
+    }, '');
   };
   const taskDone = (i: InboxItem) => act(async () => { await updateTaskStatus(i.id, 'done'); }, $t('inbox.task.done'));
   const taskDrop = async (i: InboxItem) => {
@@ -273,10 +423,11 @@
   const seen = (i: InboxItem) => act(async () => { await dismissReminder(i.id); }, $t('inbox.reminder.seen'));
   const snooze = (i: InboxItem) => act(async () => { await snoozeReminder(i.id, 30); }, $t('inbox.notice.snoozed'));
 
-  function setKind(k: Kind | '') { notice = ''; kind = kind === k ? '' : k; if (k && view !== 'open' && k !== 'approve') view = 'open'; clearPicks(); }
-  function setView(v: View) { notice = ''; view = v; if (v !== 'open') kind = ''; clearPicks(); }
+  function setKind(k: Kind | '') { notice = ''; kind = kind === k ? '' : k; if (kind && kind !== 'approve' && kind !== 'failed') { fChannel = ''; fRepo = ''; } if (k && view !== 'open' && k !== 'approve') view = 'open'; clearPicks(); }
+  function setView(v: View) { notice = ''; view = v; if (v !== 'open') kind = ''; clearPicks(); if (v === 'sent') void loadTickets(); }
 
   function onKey(e: KeyboardEvent) {
+    if (open.busy()) return; // an open panel owns the keyboard
     const t = e.target as HTMLElement;
     if (e.metaKey || e.ctrlKey || e.altKey || (t && (['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName) || t.isContentEditable))) return;
     if (e.key === 'Escape' && picked.size) { clearPicks(); return; }
@@ -295,10 +446,14 @@
     fChannel = u.searchParams.get('channel') ?? '';
     const item = u.searchParams.get('item');
     if (item) { wantKey = `approve:${item}`; u.searchParams.delete('item'); history.replaceState(history.state, '', u.toString()); }
-    void load();
+    void load().then(loadTickets);
     timer = setInterval(() => { if (!busy && !handing && !batch && !document.querySelector('.dd textarea, .dd form')) void load(); }, 30_000);
+    ticketTimer = setInterval(() => { if (!document.hidden) void loadTickets(); }, 20_000);
+    void import('../agents-flow/WorldSidePanels.svelte').then((m) => (Panels = m.default));
+    void loadGraph();
+    graphTimer = setInterval(() => { if (!document.hidden && (open.busy() || following)) void loadGraph(); }, 20_000);
   });
-  onDestroy(() => clearInterval(timer));
+  onDestroy(() => { clearInterval(timer); clearInterval(ticketTimer); clearInterval(graphTimer); clearTimeout(soon); });
 </script>
 
 <svelte:window on:keydown={onKey} />
@@ -321,16 +476,26 @@
   </div>
 
   <div class="ol-tools">
-    <div class="ol-seg" role="radiogroup" aria-label={$t('inbox.project')}>
-      <button role="radio" aria-checked={fProject === ''} class:on={fProject === ''} on:click={() => (fProject = '')}>{$t('inbox.filter.all')} <em>{perProject[''] ?? 0}</em></button>
-      {#each projects as p (p.id)}
-        <button role="radio" aria-checked={fProject === p.id} class:on={fProject === p.id} class:none={!perProject[p.id]} style="--c:{projectHue(projects, p.id)}"
-          on:click={() => (fProject = fProject === p.id ? '' : p.id)}>
-          <i class="dot" aria-hidden="true"></i>{p.name} <em>{perProject[p.id] ?? 0}</em>
-        </button>
-      {/each}
-    </div>
     <label class="ol-search"><span aria-hidden="true">⌕</span><input type="search" bind:value={search} placeholder={$t('inbox.search.placeholder')} aria-label={$t('inbox.search.label')} /></label>
+    {#if projects.length}
+      <select class="mini" class:set={fProject} bind:value={fProject} aria-label={$t('inbox.project')}>
+        <option value="">{$t('inbox.filter.all_projects')}</option>
+        {#each projects as p (p.id)}<option value={p.id}>{p.name} ({projectCounts.get(p.id) ?? 0})</option>{/each}
+        <option value={NO_PROJECT}>{$t('inbox.handoff.no_project')} ({projectCounts.get(NO_PROJECT) ?? 0})</option>
+      </select>
+    {/if}
+    {#if whos.length > 1 || fWho}
+      <select class="mini" class:set={fWho} bind:value={fWho} aria-label={$t('inbox.filter.who')}>
+        <option value="">{$t('inbox.filter.who_all')}</option>
+        {#each whos as w (w.value)}<option value={w.value}>{w.value} ({w.n})</option>{/each}
+      </select>
+    {/if}
+    {#if repos.length > 1 || fRepo}
+      <select class="mini" class:set={fRepo} bind:value={fRepo} aria-label={$t('inbox.filter.repo')}>
+        <option value="">{$t('inbox.filter.all_repos')}</option>
+        {#each repos as r (r.value)}<option value={r.value}>{r.value} ({r.n})</option>{/each}
+      </select>
+    {/if}
     {#if channelsPresent.length > 1}
       <select class="mini" bind:value={fChannel} aria-label={$t('inbox.filter.channel')}>
         <option value="">{$t('inbox.filter.all_channels')}</option>
@@ -351,8 +516,27 @@
 
   {#if error}<p class="banner err" role="alert">{error}</p>{/if}
 
+  {#if sent}
+    {@const si = issueOf(sent.ref)}
+    <div class="sentbar" role="status">
+      <div class="sent-h">
+        <b>{#each $t('inbox.sent.to').split(/(\{office\})/) as part}{#if part === '{office}'}<button class="lk" title={$t('inbox.open.office')} on:click={() => sent && open.office(sent.flowId)}>{sent.office}</button>{:else}{part}{/if}{/each}</b>
+        <span class="sent-t">{sent.title}</span>
+        {#if si}<a href={si.url} target="_blank" rel="noreferrer">issue {si.label}</a>{/if}
+        {#if sent.ref}<button class="ol-btn ghost sm" on:click={showSent}>{$t('inbox.sent.see_sent')}</button>{/if}
+        {#if sentFollow?.onAgent}<button class="ol-btn go sm" on:click={sentFollow.onAgent}>{$t('inbox.sent.see_agent', { name: sentFollow.holder?.name ?? '' })}</button>
+        {:else}<button class="ol-btn go sm" on:click={() => sent && open.office(sent.flowId)}>{$t('inbox.open.office')}</button>{/if}
+        <button class="sent-x" aria-label={$t('inbox.close')} on:click={() => (sent = null)}>×</button>
+      </div>
+      {#if sentFollow}<TrackSteps {...sentFollow} compact />{/if}
+    </div>
+  {/if}
+
   <div class="layout">
     <section class="list" aria-label={$t('inbox.header.title')}>
+      {#if hiding.length && !loading}
+        <div class="hiding"><span>{#each rich($t('inbox.hiding', { total: base.length }), { n: visible.length }) as p}{#if p.b}<b>{p.s}</b>{:else}{p.s}{/if}{/each} {hiding.join(' · ')}</span><button class="ol-btn ghost sm" on:click={showAll}>{$t('inbox.show_all')}</button></div>
+      {/if}
       {#if picked.size}
         <div class="bulk" role="toolbar" aria-label={$t('inbox.bulk.label')}>
           <span class="bulk-n">{#each rich($t(picked.size === 1 ? 'inbox.bulk.picked.one' : 'inbox.bulk.picked.other'), { n: picked.size }) as p}{#if p.b}<b>{p.s}</b>{:else}{p.s}{/if}{/each}</span>
@@ -400,16 +584,19 @@
               {:else}
                 <span class="mk static" aria-hidden="true"><span class="ini">{r.mark}</span></span>
               {/if}
+              <div class="cell">
               <button class="body" on:click={(e) => onRowClick(e, i)}>
                 <b class="t">{#if i.kind === 'approve' && isRehearsal(i.raw)}<span class="ensayo">{$t('inbox.rehearsal')}</span>{/if}{r.title}</b>
-                <small class="line">→ {r.line}</small>
+                {#if r.line}<small class="line {r.tone ? `tn-${r.tone}` : ''}">→ {r.line}</small>{/if}
+              </button>
                 <small class="meta">
                   {#if r.k !== 'approve'}<span class="kind">{$t(`inbox.kind.${r.k}`)}</span>{/if}
-                  {#if r.k === 'approve' || r.k === 'failed' || r.k === 'answer'}<span class="who">{r.who}</span>{/if}
-                  {#each r.meta as m}<span>{m}</span>{/each}
+                  {#if r.k === 'approve' || r.k === 'failed' || r.k === 'answer'}{#if r.agentId}<button class="who go" title={$t('inbox.open.agent')} on:click={() => open.agent(r.agentId)}>{r.who}</button>{:else}<span class="who">{r.who}</span>{/if}{/if}
+                  {#if r.to}<button class="to go" title={$t('inbox.open.office')} on:click={() => open.office(r.toId)}>→ {r.to}</button>{/if}
+                  {#each r.meta as m}{#if m.project}<button class="go" title={$t('inbox.open.project')} on:click={() => open.project(m.project)}>{m.t}</button>{:else if m.office}<button class="go" title={$t('inbox.open.office')} on:click={() => open.office(m.office ?? '')}>{m.t}</button>{:else}<span>{m.t}</span>{/if}{/each}
                   {#if r.lock}<span class="lock" title={$t('inbox.confidential')} aria-label={$t('inbox.confidential')}><svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg></span>{/if}
                 </small>
-              </button>
+              </div>
             </li>
           {/if}
         {/each}
@@ -423,8 +610,8 @@
         {@const r = i.raw}
         {#if i.kind === 'approve'}
           {#key i.key}
-            <DraftDetail item={r} {projects} agentName={agentNames[r.agent_id] ?? ''} hue={projectHue(projects, r.project_id)}
-              on:done={(e) => { notice = e.detail.notice; next(); void load(); }} on:changed={() => void load()} />
+            <DraftDetail item={r} {projects} {flows} {open} follow={r.status === 'sent' ? followOf({ title: r.preview?.title ?? '', ref: r.sent_ref ?? '', at: r.sent_at ?? '' }) : null} agentName={agentNames[r.agent_id] ?? ''} hue={projectHue(projects, r.project_id)}
+              on:done={(e) => { notice = e.detail.notice; next(); void load(); if (e.detail.sent) void onSent(e.detail.sent); }} on:changed={() => void load()} />
           {/key}
         {:else}
           {@const row = rows.get(i.key)}
@@ -432,7 +619,7 @@
             <div class="ol-mhead">
               <span class="ol-mark lg" aria-hidden="true">{row?.mark}</span>
               <div class="ol-ttl">
-                <p class="ol-eyebrow">{$t(`inbox.kind.${kindOf(i)}`)}{#if i.kind === 'answer'} · {row?.who}{/if}{#if row?.meta.length} · {row.meta.join(' · ')}{/if}</p>
+                <p class="ol-eyebrow">{$t(`inbox.kind.${kindOf(i)}`)}{#if i.kind === 'answer' && row} · <button class="lk" title={$t('inbox.open.agent')} on:click={() => open.agent(row.agentId)}>{row.who}</button>{/if}{#each row?.meta ?? [] as m}{' · '}{#if m.project}<button class="lk" title={$t('inbox.open.project')} on:click={() => open.project(m.project)}>{m.t}</button>{:else if m.office}<button class="lk" title={$t('inbox.open.office')} on:click={() => open.office(m.office ?? '')}>{m.t}</button>{:else}{m.t}{/if}{/each}</p>
                 <h2 class="otitle">{i.title}</h2>
               </div>
             </div>
@@ -471,17 +658,15 @@
       {/if}
     </section>
   </div>
+  {#if Panels}<svelte:component this={Panels} bind:this={panels} {graph} on:refresh={() => { void loadGraph(); void load(); }} />{/if}
 </div>
 
 <style>
-  .bx { height: calc(100vh - 92px); }
+  .bx { height: calc(100vh - 92px); position: relative; }
   .bx h1 { margin: 2px 0 0; }
   .bx .ol-kpis { grid-template-columns: repeat(5, minmax(92px, 1fr)); }
   .bx .ol-kpi:disabled { opacity: .35; cursor: default; transform: none; box-shadow: none; }
   .ol-seg { flex-wrap: wrap; }
-  .ol-seg .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--c); box-shadow: 0 0 8px var(--c); }
-  .ol-seg button.none { opacity: .5; }
-  .ol-seg button em { font-variant-numeric: tabular-nums; }
   .bx .ol-search { width: min(260px, 100%); height: 34px; }
   .mini { height: 34px; padding: 0 8px; border-radius: 10px; border: 1px solid var(--border-h); background: var(--surface-1); color: var(--text-1); font: inherit; font-size: 12.5px; }
   .hist { margin-left: auto; }
@@ -519,14 +704,28 @@
   .bx-row.picked .mk { background: linear-gradient(180deg, #4ADE80, #14B8A6); border-color: #4ADE80; color: #04140C; }
   .bx-row.picked .mk .ini { opacity: 0; }
   .bx-row.picked .mk .tick { opacity: 1; transform: scale(1); color: #04140C; }
+  .cell { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  /* The whole row picks the item; the names under it sit above that and open their own panel. */
+  .body::after { content: ''; position: absolute; inset: 0; }
+  .mk { z-index: 1; }
+  .meta .go { position: relative; z-index: 1; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
+  .meta .go.who { font-weight: 700; }
+  .meta .go:hover, .lk:hover { color: var(--text-1); text-decoration: underline; text-underline-offset: 3px; }
+  .lk { padding: 0; border: 0; background: none; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; cursor: pointer; }
+  .meta .go:focus-visible, .lk:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; border-radius: 3px; }
   .body { min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 0; border: 0; background: none; color: var(--text-1); text-align: left; font: inherit; cursor: pointer; }
   .t { font: 700 13px/1.3 var(--font-display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .line { font-size: 11.5px; color: color-mix(in srgb, var(--oc) 55%, var(--text-2)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .meta { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 11px; color: var(--text-3); white-space: nowrap; overflow: hidden; }
   .meta .who { color: var(--text-2); font-weight: 700; }
   .meta .kind { padding: 0 6px; border-radius: 5px; font-size: 9.5px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: color-mix(in srgb, var(--kc) 75%, white); background: color-mix(in srgb, var(--kc) 16%, transparent); }
+  .meta .to { color: color-mix(in srgb, var(--oc) 60%, white); }
   .lock { display: inline-grid; color: #FBBF24; }
   .ensayo { display: inline-block; margin-right: 5px; padding: 0 6px; border-radius: 999px; border: 1px solid #a78bfa; color: #c4b5fd; font-size: 10px; font-weight: 700; vertical-align: 1px; }
+
+  select.mini.set { border-color: #22D3EE; color: #67e8f9; }
+  .hiding { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px 6px 14px; font-size: 12px; color: var(--text-2); background: color-mix(in srgb, #FBBF24 9%, var(--surface-1)); border-bottom: 1px solid color-mix(in srgb, #FBBF24 30%, var(--border)); }
+  .hiding b { color: #fcd34d; }
 
   .bulk {
     position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 8px; padding: 8px 12px;
@@ -537,6 +736,14 @@
   .lnk { border: 0; background: none; padding: 0; color: #93c5fd; font: inherit; font-size: 12px; cursor: pointer; }
   .lnk:hover { text-decoration: underline; }
   @keyframes bx-in { from { opacity: 0; transform: translateY(-4px); } }
+
+  .tn-live { color: #67e8f9; } .tn-wait { color: #fcd34d; } .tn-stuck { color: #fda4af; } .tn-done { color: #6ee7b7; } .tn-closed { color: var(--text-3); }
+  .sentbar { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 14px; animation: bx-in .18s ease-out;
+    background: linear-gradient(90deg, color-mix(in srgb, #34D399 18%, var(--surface-1)), var(--surface-1)); border: 1px solid color-mix(in srgb, #34D399 50%, var(--border)); }
+  .sent-h { display: flex; align-items: center; gap: 10px; font-size: 13px; min-width: 0; }
+  .sent-h b { color: #6ee7b7; white-space: nowrap; } .sent-h a { color: #93c5fd; white-space: nowrap; }
+  .sent-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-1); }
+  .sent-x { width: 28px; height: 28px; border: 0; border-radius: 8px; background: none; color: var(--text-2); font-size: 18px; cursor: pointer; } .sent-x:hover { background: var(--surface-2); color: var(--text-1); }
 
   .detail { position: relative; }
   .note { margin: 10px 14px 0; }

@@ -1,3 +1,4 @@
+import { saveRunResult } from "../modules/agents/run-result.js";
 import type { NotificationRegistry } from "./notify/registry.js";
 import type { Orchestrator } from "./orchestrator.js";
 import type { RateLimiter } from "../security/index.js";
@@ -323,14 +324,7 @@ async function runClaudeCodeFromWhatsapp(args: {
       events: events ?? undefined,
     });
 
-    agentService.updateRun(run.id, {
-      status: result.status,
-      result: result.result,
-      error: result.error,
-      steps_count: result.steps_count,
-      tokens_used: result.tokens_used,
-      completed_at: new Date().toISOString(),
-    });
+    saveRunResult(agentService, run.id, result);
 
     const reply =
       result.status === "completed"

@@ -17,6 +17,7 @@
    * Hover names a chip, a stage or an arc. A click on a stage flies to it, shows only its own arcs and lists its cards,
    * the longest wait first; a click on a chip draws its route and a card with its steps, which opens its detail.
    */
+  import { DemandFrames, prepareBloom, RenderChanges } from '$shared/render3d';
   import { createEventDispatcher, onDestroy, onMount } from 'svelte';
   import type { Pipeline, Lane } from '$lib/panels/pipeline.js';
   import { agentOf, checksOf } from '$lib/panels/pipeline.js';
@@ -71,11 +72,22 @@
   let flights: Flight[] = [];
   let mainOrder: string[] = [];
   let busy = 0;
-  let dirty = true;
-  let raf = 0, visible = true, alive = true;
+  let visible = true, alive = true, layoutDirty = true;
+  const schedule = new DemandFrames(frame);
+  const changes = new RenderChanges();
+
+  function invalidate() {
+    if (alive && renderer && visible && !document.hidden) schedule.request();
+    else schedule.cancel();
+  }
   let io: IntersectionObserver | null = null, ro: ResizeObserver | null = null, clock: ReturnType<typeof setInterval> | null = null;
   const reduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const materials = new Map<string, any>();
+  const resources = new Map<string, any>();
+  function shared(key: string, create: () => any) {
+    if (!resources.has(key)) resources.set(key, create());
+    return resources.get(key);
+  }
   const disposables: any[] = [];
   const pointer = { x: 0, y: 0 };
 
@@ -222,10 +234,10 @@
         const hue = toneOf(s.lane), has = s.lane.total > 0, c = new T.Color(hue);
         const g = new T.Group();
         g.position.set(s.x, 0, s.z);
-        const slabG = own(new T.BoxGeometry(s.w, 0.14, s.d));
-        g.add(new T.Mesh(slabG, own(new T.MeshStandardMaterial({ color: 0x10141b, metalness: 0.1, roughness: 0.85 }))));
+        const slabG = shared(`slab:${s.w}:${s.d}`, () => new T.BoxGeometry(s.w, 0.14, s.d));
+        g.add(new T.Mesh(slabG, shared('base', () => new T.MeshStandardMaterial({ color: 0x10141b, metalness: 0.1, roughness: 0.85 }))));
         // Matte on purpose: a polished top mirrors the light behind it straight into the eye and blooms into a white disc.
-        const top = new T.Mesh(own(new T.PlaneGeometry(s.w - 0.14, s.d - 0.14)), own(new T.MeshLambertMaterial({
+        const top = new T.Mesh(shared(`top:${s.w}:${s.d}`, () => new T.PlaneGeometry(s.w - 0.14, s.d - 0.14)), own(new T.MeshLambertMaterial({
           color: c.clone().lerp(new T.Color(0x0b0e13), has ? 0.86 : 0.93), emissive: c, emissiveIntensity: has ? 0.07 : 0.03 })));
         top.userData.stage = s.lane.column; top.userData.glow = has ? 0.07 : 0.03;
         top.rotation.x = -Math.PI / 2; top.position.y = 0.071;
@@ -239,10 +251,10 @@
         if (s.side) outline.computeLineDistances();
         g.add(outline);
         if (has) {
-          const bar = new T.Mesh(own(new T.BoxGeometry(s.w * 0.86, 0.02, 0.035)), own(new T.MeshBasicMaterial({ color: hue })));
+          const bar = new T.Mesh(shared(`bar:${s.w}:${s.d}`, () => new T.BoxGeometry(s.w * 0.86, 0.02, 0.035)), own(new T.MeshBasicMaterial({ color: hue })));
           bar.position.set(0, 0.08, s.d / 2 - 0.03);
           g.add(bar);
-          const pool = new T.Mesh(own(new T.PlaneGeometry(s.w * 2, s.d * 2)), own(new T.MeshBasicMaterial({ map: glowTex, color: hue, transparent: true, opacity: 0.28, blending: T.AdditiveBlending, depthWrite: false })));
+          const pool = new T.Mesh(shared(`pool:${s.w}:${s.d}`, () => new T.PlaneGeometry(s.w * 2, s.d * 2)), own(new T.MeshBasicMaterial({ map: glowTex, color: hue, transparent: true, opacity: 0.28, blending: T.AdditiveBlending, depthWrite: false })));
           pool.rotation.x = -Math.PI / 2; pool.position.y = -0.065;
           g.add(pool);
         }
@@ -305,9 +317,10 @@
         const target = s.group.localToWorld(V((col - (TCOLS - 1) / 2) * TS, 0.14 + layer * 0.15, (row - 1) * TS - 0.08));
         const live = !!agentOf(r), chk = !live && !!checksOf(r);
         if (live) busy++;
+        const material = live ? mat(LIVE, 1.3) : chk ? mat(CHK, 0.7) : mat(hue, stuck ? 0.22 : 0.1, stuck ? 0.25 : 0.45);
         let t = tokens.get(key);
         if (!t) {
-          const mesh = new T.Mesh(tokenGeo, mat(hue));
+          const mesh = new T.Mesh(tokenGeo, material);
           mesh.position.copy(target);
           if (!primed && !reduced) mesh.position.y += 1.6 + i * 0.16; // the first load drops them onto their plinth
           mesh.userData.key = key;
@@ -316,15 +329,18 @@
           tokens.set(key, t);
         }
         t.target = target; t.row = r; t.stage = s.lane.column; t.live = live; t.chk = chk;
-        t.mesh.material = live ? mat(LIVE, 1.3) : chk ? mat(CHK, 0.7) : mat(hue, stuck ? 0.22 : 0.1, stuck ? 0.25 : 0.45);
+        t.mesh.material = material;
         if (live || chk) {
+          const haloMat = shared(live ? 'active' : 'checks', () => new T.SpriteMaterial({
+            map: glowTex, color: live ? LIVE : CHK, opacity: live ? 0.5 : 0.28,
+            transparent: true, blending: T.AdditiveBlending, depthWrite: false
+          }));
           if (!t.halo) {
-            t.halo = new T.Sprite(new T.SpriteMaterial({ map: glowTex, transparent: true, blending: T.AdditiveBlending, depthWrite: false }));
+            t.halo = new T.Sprite(haloMat);
             t.halo.scale.set(0.95, 0.95, 1);
             scene.add(t.halo);
           }
-          t.halo.material.color.set(live ? LIVE : CHK);
-          t.halo.material.opacity = live ? 0.5 : 0.28;
+          t.halo.material = haloMat;
           t.halo.visible = true;
         } else if (t.halo) t.halo.visible = false;
         // The agent's name over its card while a stage has one or two at work; more, and the stage says how many.
@@ -341,7 +357,7 @@
   function dropToken(k: string, t: Tok) {
     if (t.tag) t.mesh.remove(t.tag);
     scene.remove(t.mesh);
-    if (t.halo) { scene.remove(t.halo); t.halo.material.dispose(); }
+    if (t.halo) scene.remove(t.halo);
     tokens.delete(k);
   }
 
@@ -428,15 +444,16 @@
   }
 
   /** Arcs at their own strength; a picked card dims them all, a stage under the pointer all but its own. */
-  function paintEdges() {
+  function paintEdges(selection = picked, hover = hoverStage) {
+    layoutDirty = true;
     for (const o of edgeObjs) {
       const e = o.userData.edge as FlowEdge | undefined;
-      const mine = !hoverStage || !e || e.from === hoverStage || e.to === hoverStage;
-      if (o.material) o.material.opacity = picked ? 0.08 : mine ? (hoverStage ? 1 : o.userData.base) : 0.07;
-      else o.visible = !picked && mine;
+      const mine = !hover || !e || e.from === hover || e.to === hover;
+      if (o.material) o.material.opacity = selection ? 0.08 : mine ? (hover ? 1 : o.userData.base) : 0.07;
+      else o.visible = !selection && mine;
     }
-    for (const [k, s] of stations) s.top.material.emissiveIntensity = k === hoverStage || k === focus ? 0.2 : s.top.userData.glow;
-    dirty = true;
+    for (const [k, s] of stations) s.top.material.emissiveIntensity = k === hover || k === focus ? 0.2 : s.top.userData.glow;
+    invalidate();
   }
 
   // ── what really moved ───────────────────────────────────────────────
@@ -485,7 +502,7 @@
     const B = stations.get(ev.to);
     if (!B) return;
     const tok = ev.replay ? null : tokens.get(ev.key) ?? null;
-    if (reduced || !T) { if (tok) tok.mesh.position.copy(tok.target); dirty = true; return; }
+    if (reduced || !T) { if (tok) tok.mesh.position.copy(tok.target); invalidate(); return; }
     const A = ev.from ? stations.get(ev.from) : undefined;
     const end = tok ? tok.target.clone() : topOf(B);
     const start = tok ? tok.mesh.position.clone() : A ? topOf(A) : end.clone().add(V(0, 3, 0));
@@ -518,7 +535,7 @@
     scene.add(trail);
     const len = path.getLength();
     flights.push({ obj, tok, path, start: performance.now() + delay, dur: Math.min(3.4, Math.max(1.4, 1.0 + len * 0.14)) * 1000, label, trail, pts: [], ghost: !tok, halo });
-    dirty = true;
+    invalidate();
   }
   /** Where a card lands, one ring goes out. */
   let ripples: Array<{ mesh: any; start: number }> = [];
@@ -564,7 +581,7 @@
 
   // ── one card's route ────────────────────────────────────────────────
   let routeObjs: any[] = [];
-  function clearRoute() { for (const o of routeObjs) { scene?.remove(o); o.geometry?.dispose(); o.material?.dispose(); } routeObjs = []; dirty = true; }
+  function clearRoute() { for (const o of routeObjs) { scene?.remove(o); o.geometry?.dispose(); o.material?.dispose(); } routeObjs = []; invalidate(); }
   function drawRoute() {
     clearRoute();
     if (!picked) return;
@@ -646,6 +663,7 @@
     const p: Pipeline = flow.extra.length
       ? { ...p0, stuck: [...p0.stuck, ...flow.extra.map((c) => ({ column: c, rows: [], total: 0, phase: 'stuck' as const, live: 0 }))] }
       : p0;
+    layoutDirty = true;
     buildStations(p);
     if (focus) { if (stations.has(focus)) focusLane = stations.get(focus)!.lane; else { focus = ''; focusLane = null; } }
     placeTokens();
@@ -655,7 +673,7 @@
     if (esig !== edgeSig) { edgeSig = esig; drawEdges(); paintEdges(); }
     detectEvents();
     if (picked) drawRoute();
-    dirty = true;
+    invalidate();
   }
   $: if (T && scene) build(pipe);
 
@@ -665,7 +683,7 @@
   function glide(p1: any, t1: any, dur: number) {
     if (reduced || !controls) { camera.position.copy(p1); controls?.target.copy(t1); controls?.update(); trip = null; }
     else trip = { p0: camera.position.clone(), t0: controls.target.clone(), p1, t1, start: performance.now(), dur };
-    dirty = true;
+    invalidate();
   }
   function resize() {
     if (!camera || !host) return;
@@ -675,7 +693,8 @@
     renderer?.setSize(w, h, false);
     composer?.setSize(w, h);
     labels?.setSize(w, h);
-    dirty = true;
+    layoutDirty = true;
+    invalidate();
     const main = [...pipe.flow, ...pipe.done].length, bay = [...stations.values()].filter((s) => s.side).length;
     if (rowsFor(main, bay) !== rowCount) build(pipe); else fit();
   }
@@ -713,26 +732,67 @@
   }
 
   // ── labels that never sit on each other ─────────────────────────────
-  const sizes = new Map<HTMLElement, { w: number; h: number }>();
+  const sizes = new WeakMap<HTMLElement, { w: number; h: number }>();
   /** Where each stage's name is on screen: a click on the name is a click on the stage. */
   const spots = new Map<string, [number, number, number, number] | null>();
+  type LabelBox = {
+    obj: any; rank: number; x: number; y: number; right: number; bottom: number;
+    shown: boolean; blockers: LabelBox[];
+  };
+  let boxes: LabelBox[] = [];
+  let lastView: any, lastProjection: any;
+  function overlaps(a: LabelBox, b: LabelBox) {
+    return a.x < b.right - 1 && a.right > b.x + 1 && a.y < b.bottom - 1 && a.bottom > b.y + 1;
+  }
   function declutter() {
-    const w = host.clientWidth, h = host.clientHeight;
-    const list: Array<{ el: HTMLElement; obj: any; rank: number }> = [];
-    for (const [k, s] of stations) list.push({ el: s.el, obj: s.lab, rank: k === focus ? 0 : s.lane.live ? 1 : s.lane.total ? 2 : 5 });
-    for (const t of tokens.values()) if (t.tag?.visible) list.push({ el: t.tag.element, obj: t.tag, rank: 3 });
-    for (const o of edgeObjs) if (o.element && o.visible) list.push({ el: o.element, obj: o, rank: 4 });
-    list.sort((a, b) => a.rank - b.rank);
-    const taken: Array<[number, number, number, number]> = [];
-    for (const l of list) {
-      let z = sizes.get(l.el);
-      if (!z) { z = { w: l.el.offsetWidth, h: l.el.offsetHeight }; if (z.w) sizes.set(l.el, z); }
-      const q = l.obj.getWorldPosition(V(0, 0, 0)).project(camera);
-      const x = ((q.x + 1) / 2) * w - z.w / 2, y = ((1 - q.y) / 2) * h - z.h / 2;
-      const hit = taken.some((r) => x < r[2] && x + z!.w > r[0] && y < r[3] && y + z!.h > r[1]);
-      l.el.classList.toggle('off', hit);
-      if (l.obj.userData.stage) spots.set(l.obj.userData.stage, hit ? null : [x, y, x + z.w, y + z.h]);
-      if (!hit) taken.push([x + 1, y + 1, x + z.w - 1, y + z.h - 1]);
+    const rebuild = layoutDirty || !lastView?.equals(camera.matrixWorld) || !lastProjection?.equals(camera.projectionMatrix);
+    if (rebuild) {
+      lastView = camera.matrixWorld.clone();
+      lastProjection = camera.projectionMatrix.clone();
+      boxes = [];
+      spots.clear();
+      const add = (obj: any, rank: number) => boxes.push({ obj, rank, x: 0, y: 0, right: 0, bottom: 0, shown: !obj.element.classList.contains("off"), blockers: [] });
+      for (const [k, s] of stations) add(s.lab, k === focus ? 0 : s.lane.live ? 1 : s.lane.total ? 2 : 5);
+      for (const t of tokens.values()) if (t.tag) add(t.tag, 3);
+      for (const o of edgeObjs) if (o.element && o.visible) add(o, 4);
+      boxes.sort((a, b) => a.rank - b.rank);
+    }
+    const { width, height } = labels.getSize();
+    const q = V(0, 0, 0);
+    for (let i = 0; i < boxes.length; i++) {
+      const box = boxes[i];
+      const el = box.obj.element;
+
+      // Only agent names (rank 3) move independently of the camera.
+      if (box.obj.visible && (rebuild || box.rank === 3)) {
+        let size = sizes.get(el);
+        if (!size) {
+          size = { w: el.offsetWidth, h: el.offsetHeight };
+          if (size.w) sizes.set(el, size);
+        }
+        q.setFromMatrixPosition(box.obj.matrixWorld).project(camera);
+        box.x = ((q.x + 1) / 2) * width - size.w / 2;
+        box.y = ((1 - q.y) / 2) * height - size.h / 2;
+        box.right = box.x + size.w;
+        box.bottom = box.y + size.h;
+      }
+      // Cache the priority graph for stationary pairs. Lower priorities
+      // still react when a moving name hides or reveals a preceding label.
+      if (rebuild) {
+        for (let j = 0; j < i; j++) {
+          const other = boxes[j];
+          if (box.rank === 3 || other.rank === 3 || overlaps(box, other)) box.blockers.push(other);
+        }
+      }
+      if (!box.obj.visible) continue;
+      const shown = !box.blockers.some(other => other.obj.visible && other.shown &&
+        ((box.rank !== 3 && other.rank !== 3) || overlaps(box, other)));
+      if (rebuild || shown !== box.shown) {
+        el.classList.toggle('off', !shown);
+        const stage = box.obj.userData.stage;
+        if (stage) spots.set(stage, shown ? [box.x, box.y, box.right, box.bottom] : null);
+      }
+      box.shown = shown;
     }
   }
 
@@ -744,55 +804,57 @@
     camera.position.copy(controls.target.clone().add(off.setLength(len)));
     userMoved = true; trip = null;
     controls.update();
-    dirty = true;
+    invalidate();
   }
 
   function frame(now: number) {
-    raf = 0;
-    if (!alive) return;
-    if (visible && !document.hidden) {
-      if (trip) {
-        const u = Math.min(1, (now - trip.start) / trip.dur), k = ease(Math.max(0, u));
-        camera.position.lerpVectors(trip.p0, trip.p1, k); controls.target.lerpVectors(trip.t0, trip.t1, k);
-        if (u >= 1) trip = null;
-        dirty = true;
-      }
-      if (controls?.update()) dirty = true;
-      if (ripples.length) { stepRipples(now); dirty = true; }
-      if (focus && !reduced) {
-        for (const t of tubes) if (t.material.map) t.material.map.offset.x = -(now / 1100) % 1;
-        dirty = true;
-      }
-      if (flights.length) { stepFlights(now); dirty = true; }
-      for (const t of tokens.values()) {
-        if (!t.live && t.mesh.rotation.y) t.mesh.rotation.y = 0;
-        if (!t.flying && t.mesh.position.distanceToSquared(t.target) > (t.live ? 0.03 : 1e-5)) { t.mesh.position.lerp(t.target, reduced ? 1 : 0.18); dirty = true; }
-        if (t.halo) t.halo.position.copy(t.mesh.position);
-      }
-      // The steady motion says someone is at work: the road rolls, the cards whose run is open breathe and bob, and
-      // rings leave their stage. Nobody at work, nothing moves.
-      for (const s of stations.values()) s.ring.visible = !reduced && s.lane.live > 0;
-      if (busy && !reduced) {
-        const pulse = 0.36 + 0.14 * Math.sin(now / 520);
-        for (const t of tokens.values()) if (t.live && t.halo) {
-          t.halo.material.opacity = pulse;
-          if (!t.flying) { t.mesh.position.y = t.target.y + 0.07 + 0.05 * Math.sin(now / 420); t.mesh.rotation.y = now / 1400; }
-        }
-        for (const s of stations.values()) if (s.ring.visible) {
-          const u = (now / 2200) % 1;
-          s.ring.scale.setScalar(s.w * (0.5 + 0.55 * u)); s.ring.material.opacity = 0.6 * (1 - u) * Math.min(1, u * 6);
-        }
-        if (roadTex) roadTex.offset.x = -(now / 1600) % 1;
-        dirty = true;
-      }
-      if (dirty) {
-        // The fog starts behind the plan wherever the camera is: it hides the floor's edge, never a stage.
-        const far = camera.position.distanceTo(controls.target);
-        scene.fog.near = far * 1.6 + 8; scene.fog.far = far * 3 + 40;
-        composer.render(); labels.render(scene, camera); declutter(); dirty = false;
-      }
+    if (!alive || !visible || document.hidden) return;
+    let settling = false;
+    if (trip) {
+      const u = Math.min(1, (now - trip.start) / trip.dur), k = ease(Math.max(0, u));
+      camera.position.lerpVectors(trip.p0, trip.p1, k); controls.target.lerpVectors(trip.t0, trip.t1, k);
+      if (u >= 1) trip = null;
     }
-    raf = requestAnimationFrame(frame);
+    controls.update();
+    if (ripples.length) stepRipples(now);
+    if (focus && tubes.length && !reduced) {
+      for (const t of tubes) if (t.material.map) t.material.map.offset.x = -(now / 1100) % 1;
+    }
+    if (flights.length) stepFlights(now);
+    for (const t of tokens.values()) {
+      if (!t.live && t.mesh.rotation.y) t.mesh.rotation.y = 0;
+      if (!t.flying && t.mesh.position.distanceToSquared(t.target) > (t.live ? 0.03 : 1e-5)) { t.mesh.position.lerp(t.target, reduced ? 1 : 0.18); settling = !reduced; }
+      if (t.halo) t.halo.position.copy(t.mesh.position);
+    }
+    // The steady motion says someone is at work: the road rolls, the cards whose run is open breathe and bob, and
+    // rings leave their stage. Nobody at work, nothing moves.
+    for (const s of stations.values()) s.ring.visible = !reduced && s.lane.live > 0;
+    if (busy && !reduced) {
+      resources.get('active').opacity = 0.36 + 0.14 * Math.sin(now / 520);
+      for (const t of tokens.values()) if (t.live && t.halo) {
+        if (!t.flying) { t.mesh.position.y = t.target.y + 0.07 + 0.05 * Math.sin(now / 420); t.mesh.rotation.y = now / 1400; }
+      }
+      for (const s of stations.values()) if (s.ring.visible) {
+        const u = (now / 2200) % 1;
+        s.ring.scale.setScalar(s.w * (0.5 + 0.55 * u)); s.ring.material.opacity = 0.6 * (1 - u) * Math.min(1, u * 6);
+      }
+      if (roadTex) roadTex.offset.x = -(now / 1600) % 1;
+    }
+    const far = camera.position.distanceTo(controls.target);
+    // Mutating scene.fog directly makes Svelte rebuild the pipeline every frame.
+    const fog = scene.fog;
+    fog.near = far * 1.6 + 8; fog.far = far * 3 + 40;
+    composer.render();
+    if (changes.labelsChanged(scene, camera) || layoutDirty) {
+      labels.render(scene, camera);
+      declutter();
+      layoutDirty = false;
+    }
+    // OrbitControls emits change throughout damping. Keep a clock only
+    // for active animations, including the last landing and its ripple.
+    if (trip || settling || flights.length || ripples.length || (!reduced && (busy || (focus && tubes.length)))) {
+      schedule.request();
+    }
   }
 
   function pick(e: PointerEvent) {
@@ -829,7 +891,7 @@
     if (tube !== hoverTube) {
       paintEdges();
       if (tube) tube.material.opacity = 1;
-      hoverTube = tube; dirty = true;
+      hoverTube = tube; invalidate();
     }
     if (!t) { tip = null; return; }
     const c = titleOf(t.row);
@@ -843,7 +905,7 @@
     const st = pickStage(e);
     if (st && st !== focus) focusStage(st); else leaveStage();
   }
-  $: if (scene) { void picked; void hoverStage; paintEdges(); }
+  $: if (scene) paintEdges(picked, hoverStage);
 
   const when = (at: string) => {
     const d = new Date(at);
@@ -922,6 +984,7 @@
     composer.setPixelRatio(renderer.getPixelRatio());
     composer.addPass(new RenderPass(scene, camera));
     bloom = new UnrealBloomPass(new T.Vector2(w, h), 0.42, 0.45, 0.85);
+    prepareBloom(bloom);
     composer.addPass(bloom);
     composer.addPass(new OutputPass());
     raycaster = new T.Raycaster();
@@ -938,28 +1001,35 @@
       camera.position.copy(t1.clone().add(p1.clone().sub(t1).multiplyScalar(1.45)).add(V(-5, 3, 0)));
       glide(p1, t1, 1300);
     }
-    io = new IntersectionObserver(([e]) => { visible = e.isIntersecting; dirty = true; });
+    controls.addEventListener('change', invalidate);
+    document.addEventListener('visibilitychange', invalidate);
+    renderer.domElement.addEventListener('webglcontextrestored', invalidate);
+    io = new IntersectionObserver(([e]) => { visible = e.isIntersecting; invalidate(); });
     io.observe(host);
     ro = new ResizeObserver(resize);
     ro.observe(host);
     clock = setInterval(() => (tick = Date.now()), 15_000);
-    raf = requestAnimationFrame(frame);
+    invalidate();
   });
 
   onDestroy(() => {
     alive = false;
-    cancelAnimationFrame(raf);
+    schedule.dispose();
+    document.removeEventListener('visibilitychange', invalidate);
+    controls?.removeEventListener('change', invalidate);
+    renderer?.domElement.removeEventListener('webglcontextrestored', invalidate);
     io?.disconnect(); ro?.disconnect();
     if (clock) clearInterval(clock);
     controls?.dispose();
     for (const f of flights) { f.halo.material.dispose(); f.trail.geometry.dispose(); f.trail.material.dispose(); if (f.ghost) f.obj.material.dispose(); }
     for (const q of ripples) q.mesh.material.dispose();
-    for (const t of tokens.values()) t.halo?.material.dispose();
+    for (const resource of resources.values()) resource.dispose();
     for (const d of edgeTrash) d?.dispose?.();
     for (const d of stationTrash) d?.dispose?.();
     for (const d of disposables) d?.dispose?.();
     for (const m of materials.values()) m.dispose();
     if (scene) clearRoute();
+    for (const pass of composer?.passes ?? []) pass.dispose?.();
     composer?.dispose?.();
     if (renderer) { renderer.dispose(); renderer.forceContextLoss?.(); renderer.domElement.remove(); }
     labels?.domElement.remove();

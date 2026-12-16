@@ -21,13 +21,13 @@ import { primaryClaudeAccountId } from "../../../sdk/claude-accounts.js";
 import { prepareSandboxCredentials, writeSandboxClaudeJson } from "../claude-session.js";
 import type {
   SandboxDriver,
-  SandboxDriverStatus,
   SandboxCapabilities,
   SandboxHandle,
   SandboxRunOptions,
   ConfigField,
 } from "../driver.js";
-import { SANDBOX_TRANSCRIPTS_PATH, sandboxTranscriptLines } from "../driver.js";
+import { BuiltinSandboxDriver } from "./builtin-driver.js";
+import { SANDBOX_TRANSCRIPTS_PATH } from "../driver.js";
 
 /**
  * Where the per-run scripts and session copies go: beside the kernel's
@@ -57,7 +57,7 @@ const DEFAULTS: DockerDriverConfig = {
   runAs: "1000:1000",
 };
 
-export class DockerSandboxDriver implements SandboxDriver {
+export class DockerSandboxDriver extends BuiltinSandboxDriver implements SandboxDriver {
   readonly slug = "docker";
   readonly name = "Docker";
   readonly capabilities: SandboxCapabilities = {
@@ -70,9 +70,6 @@ export class DockerSandboxDriver implements SandboxDriver {
   };
 
   private cfg: DockerDriverConfig = { ...DEFAULTS };
-  private ready = false;
-  private lastError = "";
-  private daemonInfo: Record<string, unknown> = {};
 
   getConfigSchema(): ConfigField[] {
     return [
@@ -151,26 +148,6 @@ export class DockerSandboxDriver implements SandboxDriver {
     }
   }
 
-  async stop(): Promise<void> {
-    this.ready = false;
-  }
-
-  isReady(): boolean {
-    return this.ready;
-  }
-
-  getStatus(): SandboxDriverStatus {
-    return {
-      slug: this.slug,
-      name: this.name,
-      ready: this.ready,
-      source: "builtin",
-      capabilities: this.capabilities,
-      error: this.lastError || undefined,
-      info: this.daemonInfo,
-    };
-  }
-
   async prepareRun(opts: SandboxRunOptions): Promise<SandboxHandle> {
     const WRAPPER_DIR = wrapperDir();
     mkdirSync(WRAPPER_DIR, { recursive: true });
@@ -239,30 +216,7 @@ export class DockerSandboxDriver implements SandboxDriver {
     // The run's transcripts live outside the container (see sandboxTranscriptLines).
     if (opts.transcriptDir) mounts.push(mountForKernelPath(opts.transcriptDir, SANDBOX_TRANSCRIPTS_PATH));
 
-    const bootstrapPath = resolve(WRAPPER_DIR, `${opts.runId}-bootstrap.sh`);
-    const skillLinkLines: string[] = [];
-    if (skillNames.length > 0) {
-      skillLinkLines.push('mkdir -p "$HOME/.claude/skills"');
-      for (const name of skillNames) {
-        skillLinkLines.push(`ln -sfn /skills-readonly/${name} "$HOME/.claude/skills/${name}"`);
-      }
-    }
-    const entry = opts.entryCommand ?? 'claude "$@"';
-    const bootstrap = [
-      "#!/bin/sh",
-      "set -e",
-      'mkdir -p "$HOME/.claude"',
-      // Absent when Kernl has no session (or uses a pasted token): the CLI
-      // then says "Not logged in", which the agent panel turns into sign-in.
-      'if [ -f /mnt/claude.json ]; then cp /mnt/claude.json "$HOME/.claude.json"; chmod 600 "$HOME/.claude.json"; fi',
-      'if [ -f /mnt/credentials.json ]; then cp /mnt/credentials.json "$HOME/.claude/.credentials.json"; chmod 600 "$HOME/.claude/.credentials.json"; fi',
-      ...skillLinkLines,
-      ...sandboxTranscriptLines(opts.transcriptDir),
-      `exec ${entry}`,
-      "",
-    ].join("\n");
-    writeFileSync(bootstrapPath, bootstrap, { encoding: "utf-8" });
-    chmodSync(bootstrapPath, 0o755);
+    const bootstrapPath = this.writeBootstrap(WRAPPER_DIR, opts, skillNames);
     mounts.push(mountForKernelPath(bootstrapPath, "/bootstrap.sh", { readonly: true }));
 
     for (const m of opts.extraMounts ?? []) {

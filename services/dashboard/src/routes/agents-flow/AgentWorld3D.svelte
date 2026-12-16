@@ -5,6 +5,7 @@
   import { extPages } from '$lib/ext-host.js';
   import { slide } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
+  import { RenderChanges } from '$shared/render3d';
   import PerfOverlay from './PerfOverlay.svelte';
   import { agentFlowEvents, type AgentFlowEvent } from '$lib/stores.js';
   import { rpcOrCall, rpc } from '$lib/ws.js';
@@ -122,6 +123,10 @@
   let qLowFrames = 0, qHighFrames = 0; // hysteresis counters for tier changes
   let animId: number;
   let fc = 0;
+  const renderChanges = new RenderChanges();
+  let checkShadows = false;
+  let wasTravelling = false;
+  let labelsDirty = true;
   let hoveredAgent: string | null = null;
   let lastHoveredAgent: string | null = null;
   let selectedAgent: string | null = null;
@@ -2424,6 +2429,11 @@
     });
 
     scene = new THREE.Scene();
+    scene.onBeforeRender = () => {
+      if (!checkShadows) return;
+      checkShadows = false; // composer can render the scene more than once
+      if (renderChanges.shadowsChanged(scene)) renderer.shadowMap.needsUpdate = true;
+    };
 
     // ── Environment map for realistic reflections on glass/metal, plus the
     // fog / environment-intensity grading — see office3d/scene.ts ──
@@ -2888,6 +2898,7 @@
       const w = canvasEl.clientWidth, h = canvasEl.clientHeight;
       renderer.setSize(w, h);
       labelRenderer.setSize(w, h);
+      labelsDirty = true;
       if (composer) composer.setSize(w, h);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
@@ -4207,17 +4218,14 @@
     // as risingParticles() tickers; they self-dispose at maxAge.
 
     processEvents();
-    // Shadow pass cadence — see renderer init (autoUpdate=false). While
-    // something that casts a shadow is travelling (walkers, a taxi, the
-    // delivery truck, a build or a demolition) re-bake EVERY frame so the
-    // shadow tracks the body instead of trailing it. Otherwise the key light
-    // and the casters stand still: an extension building may still move its
-    // own casters, so with one present keep the even-frame cadence; with none,
-    // every 6th frame is enough to pick up a desk that appears or leaves.
+    // Keep full-rate travelling shadows and clear the last moving shadow
+    // on arrival. At rest only re-bake when a caster or light changed.
     const shadowsTravelling = walkers.length > 0 || taxisActive() || deliveryActive()
       || !!construction.active() || !!demolition.active();
     const idleShadowEvery = worldInstances.size > 0 ? 2 : 6;
-    if (shadowsTravelling || fc % idleShadowEvery === 0) renderer.shadowMap.needsUpdate = true;
+    if (shadowsTravelling || wasTravelling) renderer.shadowMap.needsUpdate = true;
+    checkShadows = !shadowsTravelling && (wasTravelling || fc % idleShadowEvery === 0);
+    wasTravelling = shadowsTravelling;
     // Reset stats just before rendering so the per-frame accumulator captures
     // exactly this frame's draws / tris (across all passes).
     renderer.info.reset();
@@ -4227,21 +4235,16 @@
     } else {
       renderer.render(scene, camera);
     }
-    // Label renderer (CSS2D) is expensive: it traverses every CSS2DObject
-    // and writes a 4×4 transform to its DOM element. Cadence is motion-aware:
-    //  - camera moving (including damping): render EVERY frame — at half rate
-    //    the labels visibly trail the 3D scene and the whole view reads
-    //    laggy/slow. The per-label frustum culling above keeps this cheap.
-    //  - camera at rest: every 3rd frame is plenty (only walkers/scale tweaks
-    //    move labels then), which is cheaper than the old every-2nd-frame.
-    // Walkers move every frame and carry their name tag + speech bubble, so if
-    // labels render at the every-3rd-frame rest cadence the tags visibly trail
-    // the moving body (reads as "laggy walkers"). Treat any active walker like
-    // camera motion → full-rate labels while someone is on the move.
-    const cameraMoving = now - lastControlChangeAt < 160;
-    const labelsNeedFullRate = cameraMoving || walkers.length > 0;
-    if (labelsNeedFullRate || fc % 3 === 0) {
+    // Keep motion smooth. At rest compare projected label inputs before
+    // paying for CSS2D traversal, sorting and DOM writes. Text edits are
+    // already applied directly to the label elements.
+    const moving = now - lastControlChangeAt < 160 || walkers.length > 0;
+    if (moving) {
       labelRenderer.render(scene, camera);
+      labelsDirty = true; // refresh the snapshot once motion stops
+    } else if (labelsDirty || fc % 3 === 0) {
+      if (renderChanges.labelsChanged(scene, camera) || labelsDirty) labelRenderer.render(scene, camera);
+      labelsDirty = false;
     }
 
     // ── Perf stats: feed PerfOverlay reactively. Updated every 6 frames

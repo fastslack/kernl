@@ -51,12 +51,9 @@ export function queryAgents(db: SqliteDb, only?: readonly string[]): DashboardAg
   const count = (sql: string, ...rest: unknown[]) => (db.prepare(sql).get(...args(...rest)) as { c: number }).c;
   const totalAgents = count(`SELECT COUNT(*) as c FROM agents${within("id", "WHERE")}`);
   const activeAgents = count(`SELECT COUNT(*) as c FROM agents WHERE active = 1${within("id", "AND")}`);
-  const totalRuns = count(`SELECT COUNT(*) as c FROM agent_runs${within("agent_id", "WHERE")}`);
 
   const todayStart = dayStart(localDate());
   const runsToday = count(`SELECT COUNT(*) as c FROM agent_runs WHERE created_at >= ?${within("agent_id", "AND")}`, todayStart);
-  const completedRuns = count(`SELECT COUNT(*) as c FROM agent_runs WHERE status = 'completed'${within("agent_id", "AND")}`);
-  const failedRuns = count(`SELECT COUNT(*) as c FROM agent_runs WHERE status = 'failed'${within("agent_id", "AND")}`);
   const totalTokens = count(`SELECT COALESCE(SUM(tokens_used), 0) as c FROM agent_runs${within("agent_id", "WHERE")}`);
 
   const recentRuns = db
@@ -73,6 +70,9 @@ export function queryAgents(db: SqliteDb, only?: readonly string[]): DashboardAg
     .prepare(`SELECT status as key, COUNT(*) as count FROM agent_runs${within("agent_id", "WHERE")} GROUP BY status`)
     .all(...args()) as Array<{ key: string; count: number }>;
   const runsByStatus = toRecord(statusRows);
+  const totalRuns = statusRows.reduce((total, row) => total + row.count, 0);
+  const completedRuns = runsByStatus.completed ?? 0;
+  const failedRuns = runsByStatus.failed ?? 0;
 
   const triggerRows = db
     .prepare(`SELECT trigger_type as key, COUNT(*) as count FROM agent_runs${within("agent_id", "WHERE")} GROUP BY trigger_type`)

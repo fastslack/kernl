@@ -25,13 +25,13 @@ import { execSync, execFileSync } from "node:child_process";
 import { log } from "../../logger.js";
 import type {
   SandboxDriver,
-  SandboxDriverStatus,
   SandboxCapabilities,
   SandboxHandle,
   SandboxRunOptions,
   ConfigField,
 } from "../driver.js";
-import { SANDBOX_TRANSCRIPTS_PATH, sandboxTranscriptLines } from "../driver.js";
+import { BuiltinSandboxDriver } from "./builtin-driver.js";
+import { SANDBOX_TRANSCRIPTS_PATH } from "../driver.js";
 import { sandboxSessionSources } from "./docker-driver.js";
 import { prepareSandboxCredentials, writeSandboxClaudeJson } from "../claude-session.js";
 
@@ -59,7 +59,7 @@ const DEFAULTS: CubeDriverConfig = {
   egressAllowlist: [],
 };
 
-export class CubeSandboxDriver implements SandboxDriver {
+export class CubeSandboxDriver extends BuiltinSandboxDriver implements SandboxDriver {
   readonly slug = "cubesandbox";
   readonly name = "CubeSandbox (Tencent)";
   readonly capabilities: SandboxCapabilities = {
@@ -72,9 +72,6 @@ export class CubeSandboxDriver implements SandboxDriver {
   };
 
   private cfg: CubeDriverConfig = { ...DEFAULTS };
-  private ready = false;
-  private lastError = "";
-  private daemonInfo: Record<string, unknown> = {};
 
   getConfigSchema(): ConfigField[] {
     return [
@@ -171,26 +168,6 @@ export class CubeSandboxDriver implements SandboxDriver {
     }
   }
 
-  async stop(): Promise<void> {
-    this.ready = false;
-  }
-
-  isReady(): boolean {
-    return this.ready;
-  }
-
-  getStatus(): SandboxDriverStatus {
-    return {
-      slug: this.slug,
-      name: this.name,
-      ready: this.ready,
-      source: "builtin",
-      capabilities: this.capabilities,
-      error: this.lastError || undefined,
-      info: this.daemonInfo,
-    };
-  }
-
   async prepareRun(opts: SandboxRunOptions): Promise<SandboxHandle> {
     mkdirSync(WRAPPER_DIR, { recursive: true });
 
@@ -265,30 +242,7 @@ export class CubeSandboxDriver implements SandboxDriver {
     // The run's transcripts live outside the sandbox (see sandboxTranscriptLines).
     if (opts.transcriptDir) mountArgs.push(`--volume ${shellQuote(kernelPathToHost(opts.transcriptDir))}:${SANDBOX_TRANSCRIPTS_PATH}`);
 
-    const bootstrapPath = resolve(WRAPPER_DIR, `${opts.runId}-bootstrap.sh`);
-    const skillLinkLines: string[] = [];
-    if (skillNames.length > 0) {
-      skillLinkLines.push('mkdir -p "$HOME/.claude/skills"');
-      for (const name of skillNames) {
-        skillLinkLines.push(`ln -sfn /skills-readonly/${name} "$HOME/.claude/skills/${name}"`);
-      }
-    }
-    const entry = opts.entryCommand ?? 'claude "$@"';
-    const bootstrap = [
-      "#!/bin/sh",
-      "set -e",
-      'mkdir -p "$HOME/.claude"',
-      // Absent when Kernl has no session (or uses a pasted token): the CLI
-      // then says "Not logged in", which the agent panel turns into sign-in.
-      'if [ -f /mnt/claude.json ]; then cp /mnt/claude.json "$HOME/.claude.json"; chmod 600 "$HOME/.claude.json"; fi',
-      'if [ -f /mnt/credentials.json ]; then cp /mnt/credentials.json "$HOME/.claude/.credentials.json"; chmod 600 "$HOME/.claude/.credentials.json"; fi',
-      ...skillLinkLines,
-      ...sandboxTranscriptLines(opts.transcriptDir),
-      `exec ${entry}`,
-      "",
-    ].join("\n");
-    writeFileSync(bootstrapPath, bootstrap, { encoding: "utf-8" });
-    chmodSync(bootstrapPath, 0o755);
+    const bootstrapPath = this.writeBootstrap(WRAPPER_DIR, opts, skillNames);
     mountArgs.push(`--volume ${shellQuote(kernelPathToHost(bootstrapPath))}:/bootstrap.sh:ro`);
 
     // Build the CLI invocation. We go through `cubemastercli` because it

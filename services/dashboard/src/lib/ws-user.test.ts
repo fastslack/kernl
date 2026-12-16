@@ -49,7 +49,8 @@ describe("a user's live socket", () => {
 		sock.open();
 		expect(sock.sent.filter((m) => m.type === 'subscribe').map((m) => m.channel)).toEqual(['changes']);
 
-		ws.wsSubscribeChannels(['agents']);
+		ws.wsSubscribeChannels(['agents', 'agents.flow']);
+		expect(fetched).not.toContain('/api/channel/agents.flow');
 		await tick();
 		expect(sock.sent.some((m) => m.channel === 'agents')).toBe(false);
 		expect(fetched).toContain('/api/channel/agents');

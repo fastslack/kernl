@@ -1,3 +1,4 @@
+import { saveRunResult } from "./run-result.js";
 import { log } from "../../core/logger.js";
 import { isoNow } from "../../core/helpers.js";
 import type { EventBus, EventHandler } from "../../core/event-bus.js";
@@ -160,14 +161,7 @@ export class ReactiveEngine {
         events: this.events,
       });
 
-      this.service.updateRun(run.id, {
-        status: result.status,
-        result: result.result,
-        error: result.error,
-        steps_count: result.steps_count,
-        tokens_used: result.tokens_used,
-        completed_at: isoNow(),
-      });
+      saveRunResult(this.service, run.id, result);
 
       // Feed the circuit breaker. Event-triggered runs used to skip it
       // entirely, so an agent that only ever fires on events could fail

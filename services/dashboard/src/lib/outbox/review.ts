@@ -90,9 +90,9 @@ export function intentOf(it: GlanceItem, channelLabel: string, kind: 'post' | 'm
   return from ? t(`inbox.goes.${kind}.from`, { from }) : t(`inbox.goes.${kind}`);
 }
 
-/** How many items each project has (key '' = all of them): the project filter shows them, so an empty one reads as empty. */
-export function countByProject(items: Array<{ project_id: string | null }>): Record<string, number> {
-  const out: Record<string, number> = { '': items.length };
-  for (const i of items) { const k = i.project_id ?? ''; if (k) out[k] = (out[k] ?? 0) + 1; }
-  return out;
+/** The values of a filter with how many items each has, the biggest first; the chosen one stays listed even at zero. */
+export function valueCounts(values: string[], chosen = ''): Array<{ value: string; n: number }> {
+  const by = new Map<string, number>(chosen ? [[chosen, 0]] : []);
+  for (const v of values) if (v) by.set(v, (by.get(v) ?? 0) + 1);
+  return [...by].map(([value, n]) => ({ value, n })).sort((a, b) => b.n - a.n || a.value.localeCompare(b.value));
 }

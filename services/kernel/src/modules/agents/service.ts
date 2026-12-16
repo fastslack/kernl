@@ -18,7 +18,6 @@ import type {
   AgentSchedule,
   AgentChain,
   AgentOfficeInboxMessage,
-  AgentPromptVersion,
   ModelChainEntry,
   AgentConversation,
   AgentMessage,
@@ -151,14 +150,14 @@ const DELEGATED = {
   memory: ["setEmbeddingsClient", "getEmbeddingsClient", "addLearning", "getLearnings", "addMemory", "getMemory", "clearMemory", "getRelevantMemory", "getRelevantMemoryByEmbedding", "findSimilarPastRuns", "findSimilarPastRunsByEmbedding", "getRelevantLearnings", "getRelevantLearningsByEmbedding", "updateLearningConfidence", "deactivateLearning", "getLearningsActiveAt", "reinforceLearningsForRun", "cleanupLowConfidenceLearnings", "recordInjectedLearnings", "getInjectedLearnings", "getConfidenceHistory", "getConfidenceTimelines"],
   flows: ["createFlow", "ensureOfficeHome", "resolveFlowHome", "getFlowWorkspace", "setFlowWorkspaceSpec", "prepareFlowWorkspace", "setFlowRepo", "listFlows", "getFlow", "updateFlow", "deleteFlow", "setFlowPaused", "isFlowPaused", "isAgentOfficePaused", "assignAgentToFlow", "syncLots"],
   ranks: ["createRank", "listRanks", "getRank", "getTopAgent", "updateRank", "deleteRank", "assignRankToAgent"],
-  runs: ["createRun", "getRun", "listRuns", "cancelRun", "cleanupStaleRuns", "recoverStaleRuns", "addStep", "getSteps", "getRunEvents", "saveCheckpoint", "getCheckpoint", "reopenRun", "markCheckpointResumed", "deleteCheckpoint", "getRunConditions", "setRunCondition"],
+  runs: ["updateRun", "getAdHocConnections", "createRun", "getRun", "listRuns", "cancelRun", "cleanupStaleRuns", "recoverStaleRuns", "addStep", "getSteps", "getRunEvents", "saveCheckpoint", "getCheckpoint", "reopenRun", "markCheckpointResumed", "deleteCheckpoint", "getRunConditions", "setRunCondition"],
   triggers: ["addEventTrigger", "listEventTriggers", "getActiveEventTriggers", "removeEventTrigger", "updateTriggerLastFired"],
   schedules: ["addSchedule", "listSchedules", "getDueSchedules", "removeSchedule", "getSchedule", "updateSchedule", "updateScheduleNextRun", "setRunnableSchedulesActive"],
-  feedback: ["addFeedback", "getFeedback", "getToolFailures", "getRecentToolsUsed"],
-  conversations: ["createConversation", "getConversation", "findOrCreateChatConversation", "listConversations", "closeConversation", "archiveConversation", "archiveClosedConversations", "parseParticipants", "addParticipant", "postMessage", "getMessage", "listMessages", "getDebateCooldown", "recordDebateCooldown", "countRecentAutoDebates"],
+  feedback: ["getAgentStats", "addFeedback", "getFeedback", "getToolFailures", "getRecentToolsUsed"],
+  conversations: ["getCounterStats", "createConversation", "getConversation", "findOrCreateChatConversation", "listConversations", "closeConversation", "archiveConversation", "archiveClosedConversations", "parseParticipants", "addParticipant", "postMessage", "getMessage", "listMessages", "getDebateCooldown", "recordDebateCooldown", "countRecentAutoDebates"],
   chains: ["addChain", "listChains", "getChainsBySource", "removeChain"],
   eventLog: ["logEvent", "getEventLog", "getEventLogCount", "clearEventLog"],
-  promptVersions: ["activatePromptVersion", "listPromptVersions", "getPromptVersion", "getActivePromptVersion", "restorePromptVersion", "diffPromptVersions"],
+  promptVersions: ["snapshotPrompt", "activatePromptVersion", "listPromptVersions", "getPromptVersion", "getActivePromptVersion", "restorePromptVersion", "diffPromptVersions"],
   evolution: ["createEvolutionRun", "updateEvolutionRun", "listEvolutionRuns", "listEvolutionRunsByWorkspace", "getEvolutionRun"],
   subscriptions: ["subscribeAgentToConversation", "unsubscribeAgentFromConversation", "getSubscription", "listSubscriptionsForConversation", "listSubscriptionsForAgent", "markSubscriptionFired"],
 } as const;
@@ -799,7 +798,7 @@ export class AgentService {
       );
 
     // Seed version lineage — every agent starts at v1 marked 'initial'.
-    this.writePromptVersion({
+    this.promptVersions.writePromptVersion({
       agent_id: agent.id,
       version: 1,
       system_prompt: agent.system_prompt,
@@ -854,13 +853,18 @@ export class AgentService {
     }
   }
 
-  listAgents(filters?: { active?: boolean }): Agent[] {
+  listAgents(filters?: { active?: boolean; flow_id?: string }): Agent[] {
     let sql = "SELECT * FROM agents WHERE 1=1";
     const params: unknown[] = [];
 
     if (filters?.active !== undefined) {
       sql += " AND active = ?";
       params.push(filters.active ? 1 : 0);
+    }
+
+    if (filters?.flow_id) {
+      sql += " AND flow_id = ?";
+      params.push(filters.flow_id);
     }
 
     sql += " ORDER BY created_at DESC";
@@ -1133,64 +1137,6 @@ export class AgentService {
     }
   }
 
-  // ── Runs & steps → AgentRunsService ─────────────────
-
-  updateRun(
-    id: string,
-    updates: Partial<{
-      status: AgentRun["status"];
-      result: string;
-      error: string;
-      steps_count: number;
-      tokens_used: number;
-      started_at: string;
-      completed_at: string;
-    }>,
-  ): void {
-    this.runs.updateRun(id, updates);
-  }
-
-  // ── Steps → AgentRunsService ────────────────────────
-
-  getAdHocConnections(agentId: string): {
-    invokedBy: Array<{ agent_id: string; agent_name: string; count: number; last_at: string }>;
-    invoked: Array<{ agent_id: string; agent_name: string; count: number; last_at: string }>;
-  } {
-    return this.runs.getAdHocConnections(agentId);
-  }
-
-
-  // ── Event triggers → AgentTriggersService ───────────
-
-  // ── Schedules → AgentSchedulesService ───────────────
-
-  // NOTE: `deactivateSchedule()` lived here for the old in-memory circuit
-  // breaker, its only caller. The breaker now pauses the AGENT
-  // (`recordRunOutcome`) and deliberately leaves the schedule row alone, so
-  // reactivating an agent resumes it without having to repair its cron too.
-
-  // ── Feedback & stats → AgentFeedbackService ───────
-
-  getAgentStats(agentId: string): {
-    total_runs: number;
-    completed: number;
-    failed: number;
-    avg_rating: number | null;
-    avg_tokens: number;
-    avg_steps: number;
-    success_rate: number;
-    top_tools: Array<{ tool: string; count: number }>;
-    common_errors: string[];
-  } {
-    return this.feedback.getAgentStats(agentId);
-  }
-
-
-  // ── Learnings → AgentMemoryService ────────────────
-
-  // ── Conversational memory → AgentMemoryService ────
-
-
   // ── Office inbox (async colleague-to-colleague mail within a flow) ────
 
   /**
@@ -1231,6 +1177,14 @@ export class AgentService {
     if (!from) return { ok: false, error: `No hay quién firme la carta a ${flow.name}` };
     const r = this.postToColleague({ from_agent_id: from, to_agent_id: lead.id, subject: input.subject, body: input.body, project_id: input.project_id });
     return r.message ? { ok: true, to_agent_id: lead.id } : { ok: false, error: r.error ?? "La carta no salió" };
+  }
+
+  /** The offices postToOffice can deliver to: the ones with an active lead that is not the headquarters agent. */
+  officesWithLead(): Set<string> {
+    const rows = this.db.prepare(
+      `SELECT DISTINCT flow_id FROM agents WHERE flow_id <> '' AND role = 'manager' AND active = 1 AND COALESCE(rank_id, '') NOT IN (${TOP_RANK_IDS_SQL})`,
+    ).all() as Array<{ flow_id: string }>;
+    return new Set(rows.map((r) => r.flow_id));
   }
 
   postToColleague(input: {
@@ -2100,29 +2054,10 @@ export class AgentService {
       .get(flowId, name) as Agent | undefined;
   }
 
-  // ── Relevance ranking → AgentMemoryService ────────
-
-
-  // ── Conversations & messages → AgentConversationsService ────────────
-
   /** @see AgentConversationsService.computeTopicHash */
   static computeTopicHash(topic: string): string {
     return AgentConversationsService.computeTopicHash(topic);
   }
-
-  getCounterStats(conversationId: string): {
-    distinct_senders: string[];
-    counters: AgentMessage[];
-  } {
-    return this.conversations.getCounterStats(conversationId);
-  }
-
-  // ── Debate cooldown register → AgentConversationsService ──
-
-
-  // ── Chains → AgentChainsService ─────────────────
-
-  // ── Event log → AgentEventLogService ──────────────
 
   // ── Dashboard Widgets ────────────────────────────
 
@@ -2180,10 +2115,7 @@ export class AgentService {
     // Include inactive agents so the 3D can render pending-approval ones
     // dimmed instead of hiding them entirely. The frontend differentiates
     // by reading `a.active` per agent.
-    let agents = this.listAgents();
-    if (flowId) {
-      agents = agents.filter(a => a.flow_id === flowId);
-    }
+    const agents = this.listAgents({ flow_id: flowId });
     const knownIds = new Set(agents.map(a => a.id));
     const chains = this.listChains().filter(
       c => knownIds.has(c.source_agent_id) && knownIds.has(c.target_agent_id),
@@ -2199,25 +2131,36 @@ export class AgentService {
     // (a socket reconnect) then stayed "working" for good, as nothing it polled said otherwise.
     const recentRuns = this.db
       .prepare(
-        `SELECT * FROM agent_runs WHERE id IN (SELECT id FROM agent_runs ORDER BY created_at DESC LIMIT 50)
+        // Project the AgentRun contract before SQLite materializes embedding blobs.
+        `SELECT id, agent_id, trigger_type, trigger_payload, goal, status, result, error,
+                steps_count, tokens_used, started_at, completed_at, created_at,
+                parent_run_id, parent_agent_id, depth, conditions, project_id
+           FROM agent_runs WHERE id IN (SELECT id FROM agent_runs ORDER BY created_at DESC LIMIT 50)
             OR status IN ('running', 'pending')
          ORDER BY created_at DESC`,
       )
       .all() as AgentRun[];
 
     const stats: Record<string, { total_runs: number; completed: number; failed: number; success_rate: number }> = {};
-    for (const agent of agents) {
-      const rows = this.db
-        .prepare("SELECT status FROM agent_runs WHERE agent_id = ?")
-        .all(agent.id) as Array<{ status: string }>;
-      const completed = rows.filter(r => r.status === "completed").length;
-      const failed = rows.filter(r => r.status === "failed").length;
-      stats[agent.id] = {
-        total_runs: rows.length,
-        completed,
-        failed,
-        success_rate: rows.length > 0 ? Math.round((completed / rows.length) * 100) : 0,
-      };
+    for (const id of knownIds) {
+      stats[id] = { total_runs: 0, completed: 0, failed: 0, success_rate: 0 };
+    }
+    // idx_agent_runs_agent_status covers both the grouping and the count.
+    if (agents.length) {
+      const filter = flowId ? "WHERE agent_id IN (SELECT id FROM agents WHERE flow_id = ?)" : "";
+      const counts = this.db.prepare(
+        `SELECT agent_id, status, COUNT(*) AS n FROM agent_runs ${filter} GROUP BY agent_id, status`,
+      ).all(...(flowId ? [flowId] : [])) as Array<{ agent_id: string; status: string; n: number }>;
+      for (const row of counts) {
+        if (!knownIds.has(row.agent_id)) continue;
+        const entry = stats[row.agent_id];
+        entry.total_runs += row.n;
+        if (row.status === "completed") entry.completed = row.n;
+        if (row.status === "failed") entry.failed = row.n;
+      }
+      for (const entry of Object.values(stats)) {
+        if (entry.total_runs) entry.success_rate = Math.round((entry.completed / entry.total_runs) * 100);
+      }
     }
 
     const flows = this.listFlows();
@@ -2231,30 +2174,4 @@ export class AgentService {
     });
     return { agents, chains, triggers, schedules, recentRuns, stats, flows, ranks, busy };
   }
-
-  // ── Prompt version lineage (Autogenesis RSPL) ──────────
-
-  /** Agent creation writes the first lineage row directly. */
-  private writePromptVersion(v: Omit<AgentPromptVersion, "id"> & { id?: string }): AgentPromptVersion {
-    return this.promptVersions.writePromptVersion(v);
-  }
-
-  snapshotPrompt(
-    agentId: string,
-    input: {
-      system_prompt: string;
-      goal_template: string;
-      source: AgentPromptVersion["source"];
-      note?: string;
-      parent_version?: number;
-      activate?: boolean;
-    },
-  ): AgentPromptVersion | null {
-    return this.promptVersions.snapshotPrompt(agentId, input);
-  }
-
-  // ── Evolution runs (Autogenesis SEPL) → AgentEvolutionService ──
-
-  // ── Conversation subscriptions → AgentSubscriptionsService ───────────────
-
 }

@@ -13,6 +13,7 @@
  * message when torrents isn't installed.
  */
 
+import { syncDirectories } from "./directory-sync.js";
 import { existsSync } from "node:fs";
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
@@ -501,41 +502,10 @@ export function cinemaAgentDrivers(deps: CinemaDriverDeps): AgentDriver[] {
         const provider = deps.directoriesProvider();
         if (!dirs || !provider) return "Cinema directory sync skipped: services not wired.";
 
-        const subs = dirs.listSubscriptions();
-        if (subs.length === 0) return "🎬 Cinema directory sync · no subscriptions";
-
-        let pulled = 0, created = 0, updated = 0, rejected = 0, stale = 0, errors = 0;
-
-        for (const sub of subs) {
-          try {
-            const events = await provider.discover({
-              ownerPubkey: sub.owner_pubkey,
-              directoryId: sub.directory_id,
-              limit: 1,
-            });
-            pulled += events.length;
-            for (const ev of events) {
-              const r = dirs.applyFederated({
-                directoryId: ev.directoryId,
-                signerPubkey: ev.signerPubkey,
-                eventId: ev.eventId,
-                eventCreatedAtSec: ev.createdAtSec,
-                payload: ev.payload,
-              });
-              if (r === "created") created++;
-              else if (r === "updated") updated++;
-              else if (r === "stale") stale++;
-              else if (r.startsWith("rejected")) rejected++;
-            }
-            dirs.markSynced(sub.directory_id, sub.owner_pubkey);
-            await new Promise((r) => setTimeout(r, 200));
-          } catch (err) {
-            errors++;
-            log.warn(`cinema directory-sync: ${sub.directory_id} — ${err instanceof Error ? err.message : err}`);
-          }
-        }
+        const { subscriptions, pulled, created, updated, stale, rejected, errors } = await syncDirectories(dirs, provider, 200);
+        if (subscriptions === 0) return "🎬 Cinema directory sync · no subscriptions";
         return [
-          `🎬 Cinema directory sync · subs=${subs.length}`,
+          `🎬 Cinema directory sync · subs=${subscriptions}`,
           `pulled=${pulled} created=${created} updated=${updated} stale=${stale} rejected=${rejected}${errors ? " errors=" + errors : ""}`,
         ].join("\n");
       },

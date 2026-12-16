@@ -54,20 +54,14 @@ export class GoogleAuth {
   }
 
   getAuthUrl(): string {
-    const params = new URLSearchParams({
-      client_id: this.clientId,
-      redirect_uri: this.redirectUri,
-      response_type: "code",
-      scope: GOOGLE_SCOPES.join(" "),
-      access_type: "offline",
-      prompt: "consent",
-    });
-    return `${GOOGLE_AUTH_URL}?${params.toString()}`;
+    return this.buildAuthUrl(this.redirectUri);
   }
 
-  /** Build an auth URL that redirects to the main dashboard server instead of the ephemeral port */
   getAuthUrlForDashboard(dashboardPort: number, state = ""): string {
-    const redirectUri = dashboardRedirectUri(dashboardPort);
+    return this.buildAuthUrl(dashboardRedirectUri(dashboardPort), state);
+  }
+
+  private buildAuthUrl(redirectUri: string, state = ""): string {
     const params = new URLSearchParams({
       client_id: this.clientId,
       redirect_uri: redirectUri,
@@ -82,46 +76,7 @@ export class GoogleAuth {
 
   /** Exchange an OAuth code received via the dashboard callback route */
   async handleDashboardCallback(code: string, dashboardPort: number): Promise<void> {
-    const redirectUri = dashboardRedirectUri(dashboardPort);
-    const body = new URLSearchParams({
-      code,
-      client_id: this.clientId,
-      client_secret: this.clientSecret,
-      redirect_uri: redirectUri,
-      grant_type: "authorization_code",
-    });
-
-    const response = await fetch(GOOGLE_TOKEN_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: body.toString(),
-    });
-
-    if (!response.ok) {
-      const text = await response.text();
-      throw new Error(`Token exchange failed (${response.status}): ${text}`);
-    }
-
-    const data = (await response.json()) as {
-      access_token: string;
-      refresh_token?: string;
-      expires_in: number;
-      scope: string;
-    };
-
-    if (!data.refresh_token) {
-      throw new Error("No refresh_token received. Revoke app access in Google Account settings and try again.");
-    }
-
-    const expiresAt = new Date(Date.now() + data.expires_in * 1000).toISOString();
-    this.saveTokens({
-      access_token: data.access_token,
-      refresh_token: data.refresh_token,
-      expires_at: expiresAt,
-      scopes: data.scope,
-      updated_at: isoNow(),
-    });
-
+    await this.exchangeCode(code, dashboardRedirectUri(dashboardPort));
     log.info("Google OAuth tokens saved via dashboard callback");
   }
 
@@ -158,7 +113,8 @@ export class GoogleAuth {
         }
 
         try {
-          await this.exchangeCode(code);
+          await this.exchangeCode(code, this.redirectUri);
+          log.info("Google OAuth tokens saved successfully");
           res.writeHead(200, { "Content-Type": "text/html" });
           res.end(
             "<h2>Kernl authorized!</h2><p>You can close this tab and return to your terminal.</p>",
@@ -190,12 +146,12 @@ export class GoogleAuth {
     }
   }
 
-  private async exchangeCode(code: string): Promise<void> {
+  private async exchangeCode(code: string, redirectUri: string): Promise<void> {
     const body = new URLSearchParams({
       code,
       client_id: this.clientId,
       client_secret: this.clientSecret,
-      redirect_uri: this.redirectUri,
+      redirect_uri: redirectUri,
       grant_type: "authorization_code",
     });
 
@@ -229,8 +185,6 @@ export class GoogleAuth {
       scopes: data.scope,
       updated_at: isoNow(),
     });
-
-    log.info("Google OAuth tokens saved successfully");
   }
 
   async getAccessToken(): Promise<string> {
