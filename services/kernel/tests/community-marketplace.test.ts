@@ -42,7 +42,7 @@ function keypair() {
 interface Published {
   version: string;
   permissions: string[];
-  bytes: Uint8Array;
+  bytes: ArrayBuffer;
   header: string;
 }
 
@@ -171,7 +171,7 @@ describe("community marketplace in the kernel", () => {
     store.versions.push({
       version,
       permissions,
-      bytes: new Uint8Array(await readFile(bundlePath)),
+      bytes: Uint8Array.from(await readFile(bundlePath)).buffer,
       header: encodeReviewSignature(sig),
     });
   }
