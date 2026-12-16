@@ -545,7 +545,7 @@ jobs:
           # pass even from a package that lacks them.
           foreach ($f in @("bun.exe","mcp-server.js","start.bat","dashboard\index.html",
                            "whisper\whisper-cli.exe","whisper\vcruntime140.dll","whisper\vcomp140.dll",
-                           "node_modules\onnxruntime-node\bin\napi-v6\win32\x64\msvcp140.dll")) {
+                           "node_modules\onnxruntime-node\bin\napi-v3\win32\x64\msvcp140.dll")) {
             if (-not (Test-Path (Join-Path $dir $f))) {
               Write-Host "::error::missing after install: $f"
               exit 1

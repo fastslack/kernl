@@ -90,12 +90,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   release itself. Between 29 November and 0.6.0, the site and the update
   check found no Kernl build because of it.
 
-### Security
-
-- **`tar` leaves the dependency tree** with the move to
-  `@huggingface/transformers` 4. The version it replaced carried 23 open
-  advisories.
-
 ## [0.6.0] - 2026-12-01
 
 ### Upgrading from 0.5.2

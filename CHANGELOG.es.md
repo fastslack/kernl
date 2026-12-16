@@ -98,12 +98,6 @@ y el proyecto sigue [Versionado Semántico](https://semver.org/spec/v2.0.0.html)
   más nuevo de Kernl. Entre el 29 de noviembre y la 0.6.0, el sitio y el
   chequeo de actualizaciones no encontraban ningún build de Kernl por eso.
 
-### Seguridad
-
-- **`tar` sale del árbol de dependencias** con el paso a
-  `@huggingface/transformers` 4. La versión que reemplazó tenía 23 avisos
-  de seguridad abiertos.
-
 ## [0.6.0] - 2026-12-01
 
 ### Actualizar desde 0.5.2
