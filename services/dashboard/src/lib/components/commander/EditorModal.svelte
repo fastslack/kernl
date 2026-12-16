@@ -8,6 +8,7 @@
 	 */
 	import { onMount } from 'svelte';
 	import { createEventDispatcher } from 'svelte';
+	import { t } from '$lib/i18n/index.js';
 	import { basenameHostPath } from '$lib/host-path.js';
 	import { confirm as confirmDialog } from '$shared/feedback';
 
@@ -25,7 +26,8 @@
 	let loading = true;
 	let saving = false;
 	let error: string | null = null;
-	let conflict: string | null = null;
+	/** Set when the file changed on disk under us; `mtime` is null when the server did not say. */
+	let conflict: { mtime: string | null } | null = null;
 	let taEl: HTMLTextAreaElement;
 
 	async function load(): Promise<void> {
@@ -36,7 +38,7 @@
 				`/api/fs/read?provider=${encodeURIComponent(providerId)}&path=${encodeURIComponent(path)}&text=1`
 			);
 			if (r.status === 413) {
-				error = 'File too large to edit.';
+				error = $t('commander.editor.too_large');
 				loading = false;
 				return;
 			}
@@ -80,7 +82,7 @@
 			});
 			if (r.status === 409) {
 				const body = (await r.json()) as { current_mtime?: string };
-				conflict = body.current_mtime ?? 'unknown';
+				conflict = { mtime: body.current_mtime ?? null };
 				return;
 			}
 			if (!r.ok) throw new Error(await r.text());
@@ -109,9 +111,9 @@
 				let discard = false;
 				try {
 					discard = await confirmDialog({
-						title: 'Discard unsaved changes?',
-						body: 'Your edits to this file will be lost.',
-						confirmLabel: 'Discard',
+						title: $t('commander.editor.discard.title'),
+						body: $t('commander.editor.discard.body'),
+						confirmLabel: $t('commander.editor.discard.confirm'),
 						danger: true
 					});
 				} finally {
@@ -150,20 +152,20 @@
 		<div class="ed-header">
 			<span class="ed-title">{basenameHostPath(path)}</span>
 			<span class="ed-meta">
-				{mime} · {fmtBytes(size)} · {lineCount} lines
-				{#if dirty}<span class="ed-dirty">● unsaved</span>{/if}
+				{mime} · {fmtBytes(size)} · {$t(`commander.editor.lines.${lineCount === 1 ? 'one' : 'other'}`, { n: lineCount })}
+				{#if dirty}<span class="ed-dirty">● {$t('commander.editor.unsaved')}</span>{/if}
 			</span>
 			<div class="ed-actions">
 				<button on:click={() => save(false)} disabled={!dirty || saving}>
-					{saving ? 'Saving…' : 'Save (Ctrl+S)'}
+					{saving ? $t('commander.editor.saving') : $t('commander.editor.save')}
 				</button>
-				<button class="close" on:click={onClose} aria-label="Close">×</button>
+				<button class="close" on:click={onClose} aria-label={$t('action.close')}>×</button>
 			</div>
 		</div>
 
 		<div class="ed-body">
 			{#if loading}
-				<div class="ed-loading">Loading…</div>
+				<div class="ed-loading">{$t('commander.loading')}</div>
 			{:else if error}
 				<div class="ed-error">⚠︎ {error}</div>
 			{:else}
@@ -180,9 +182,9 @@
 
 		{#if conflict}
 			<div class="ed-conflict">
-				⚠︎ File changed on disk (mtime now: {conflict}).
-				<button on:click={() => save(true)}>Overwrite anyway</button>
-				<button on:click={() => load()}>Reload from disk</button>
+				⚠︎ {conflict.mtime ? $t('commander.editor.conflict', { mtime: conflict.mtime }) : $t('commander.editor.conflict_unknown')}
+				<button on:click={() => save(true)}>{$t('commander.editor.overwrite')}</button>
+				<button on:click={() => load()}>{$t('commander.editor.reload')}</button>
 			</div>
 		{/if}
 	</div>

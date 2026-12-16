@@ -23,9 +23,18 @@ const arr = (v: unknown): string[] | null =>
 const map = (v: unknown): Record<string, string> | null =>
   (pickArgs({ v }, { v: "object" }).v as Record<string, string> | undefined) ?? null;
 
-/** What the list view renders: the row plus its cached tool count. */
-function view(store: McpStore, row: McpServerRow) {
-  return { ...row, tool_count: store.countTools(row.id) };
+/** The keys of a map, with every value blanked. */
+const keysOnly = (m: Record<string, string> | null): Record<string, string> | null =>
+  m ? Object.fromEntries(Object.keys(m).map((k) => [k, ""])) : null;
+
+/**
+ * What the list view renders: the row plus its cached tool count.
+ *
+ * A local server's API key travels in `env`, and a remote one's can sit in a
+ * header — so the page learns which variables are set, never what they hold.
+ */
+export function view(store: McpStore, row: McpServerRow) {
+  return { ...row, env: keysOnly(row.env), headers: keysOnly(row.headers), tool_count: store.countTools(row.id) };
 }
 
 export function mcpRpcActions(

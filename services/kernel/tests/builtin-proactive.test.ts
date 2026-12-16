@@ -22,7 +22,7 @@ interface SentNotification {
   channel?: string;
 }
 
-function makeCtx(opts: { language?: "es" | "en" } = {}): {
+function makeCtx(opts: { language?: "es" | "en" | "nl" } = {}): {
   ctx: BuiltinHandlerContext;
   db: Database;
   sent: SentNotification[];
@@ -100,19 +100,30 @@ describe("briefings follow config.language", () => {
     expect(body).not.toContain("Buenos días");
   });
 
+  it("greets in Dutch when the kernel is configured nl", async () => {
+    const { ctx } = makeCtx({ language: "nl" });
+    const body = await run(ctx, "proactive:morning-briefing");
+    expect(body).toContain("Goedemorgen");
+    expect(body).not.toContain("Good morning");
+    expect(body).not.toContain("Buenos días");
+  });
+
   it("localises the evening summary", async () => {
     expect(await run(makeCtx({ language: "es" }).ctx, "proactive:evening-summary")).toContain("Resumen del día");
     expect(await run(makeCtx({ language: "en" }).ctx, "proactive:evening-summary")).toContain("Daily summary");
+    expect(await run(makeCtx({ language: "nl" }).ctx, "proactive:evening-summary")).toContain("Dagoverzicht");
   });
 
   it("localises the weekly digest", async () => {
     expect(await run(makeCtx({ language: "es" }).ctx, "proactive:weekly-digest")).toContain("Resumen semanal");
     expect(await run(makeCtx({ language: "en" }).ctx, "proactive:weekly-digest")).toContain("Weekly summary");
+    expect(await run(makeCtx({ language: "nl" }).ctx, "proactive:weekly-digest")).toContain("Weekoverzicht");
   });
 
   it("localises the agent monitor", async () => {
     expect(await run(makeCtx({ language: "es" }).ctx, "proactive:agent-monitor")).toMatch(/agentes|omitido/i);
     expect(await run(makeCtx({ language: "en" }).ctx, "proactive:agent-monitor")).toMatch(/agent|skipped/i);
+    expect(await run(makeCtx({ language: "nl" }).ctx, "proactive:agent-monitor")).toMatch(/agents|overgeslagen/i);
   });
 
   it("falls back to English for an unset language", async () => {

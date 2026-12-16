@@ -7,6 +7,89 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-16
+
+### Upgrading from 0.6.0
+
+- **Your graph is copied before it is converted.** The built-in graph moves
+  to Relate 1.7.0, which converts it the first time it opens it, and Kernl
+  0.6.0 cannot open a converted graph. So the first start copies
+  `data/graph` to `data/graph.before-relate-1.7.0`: to go back to 0.6.0, put
+  that copy in its place. The copy needs as much free disk as the graph
+  takes, and the next Relate upgrade replaces it with a new one.
+- **The database updates itself on first start**: a trust level per
+  installed extension, why an extension was turned off, and a cache of
+  revoked community extensions. Back up before upgrading, as always.
+
+### Added
+
+- **Community extensions.** The marketplace lists third-party extensions
+  that Kernl reviewed, with their publisher and the permissions they ask
+  for. Installing one asks you to accept each permission, and an update
+  asks again only for new ones. Every download carries a review signature
+  for exactly that version and those permissions, or it is refused. Kernl
+  checks for revoked versions at start and on each update pass: a revoked
+  one is turned off and you are told why, and nothing is deleted.
+- **Dutch**, as a third language next to English and Spanish, across the
+  dashboard, the bundled extensions, agent prompts and notifications. Pages
+  that only spoke one language (inbox, mail, projects, home, notifications,
+  architecture, commander and twenty extensions) now follow the language
+  you pick.
+- **MCP Connections, rebuilt.** Add a server by URL or by pasting the
+  command or JSON block its README gives, and Kernl runs it locally. A
+  catalog of 22 maintained servers fills the form for you to check. The
+  page no longer shows the values of a server's keys, only which are set,
+  and it has a menu entry under AI.
+- **Panels draw graphs, timelines as cards, and boards as a pipeline.** A
+  board can also be seen as a 3D track that shows where work waits, the
+  path each card took, and every move as it happens. It stays still while
+  nobody works.
+- **The Bandeja sends a draft to any office or project**, with where it goes
+  shown as cards and keys to pick them. You can open the agent, office or
+  project behind any name, follow a request you sent live, and filter by
+  project, requester or repository.
+- **Refresh model lists on demand** from Settings → AI and the live popover.
+  Claude Code on macOS now reads the models its CLI knows instead of a
+  built-in list.
+- **X reads post metrics and mentions on its own** every 6 hours, for posts
+  up to 30 days old (`TWITTER_SWEEP_HOURS`, 0 turns it off).
+- **A forge token is renewed in place** from the project screen: the new
+  token is tested first, and the connection keeps its name.
+
+### Changed
+
+- **The built-in graph runs on Relate 1.7.0.** Full-text search is faster,
+  graphs with embeddings take less space on disk and in memory, and its
+  errors name what went wrong instead of "internal error".
+- **Offices load faster** and up to four independent extensions work at
+  once, while work for one extension or agent stays in order.
+- **The question investigator runs on Claude Code** when your model chain
+  starts there, and hands the run to the next model on a usage limit.
+
+### Fixed
+
+- **Voice on Apple Silicon Macs uses a native Piper.** The upstream build
+  was for Intel, so without Rosetta every voice-over fell through to a paid
+  engine. A Piper built for another CPU is now refused with a message that
+  says so.
+- **A Claude Code run whose account is signed out mid-run continues on
+  another account** instead of failing and losing its work.
+- **`kernel_repos_search`** honours globs with directories, skips
+  `node_modules` and other vendored folders, and caps the total number of
+  results.
+- **CRM duplicates**: two profiles on the same shared site (a directory, a
+  link-in-bio page) are no longer taken for the same person.
+- **A project's forge connection** is found when its URL has no scheme, and
+  one whose token has expired is not picked while another works.
+- **Office questions that need you** link to the exact page where you act,
+  and ask for a GitLab token with the `api` scope the office needs.
+- **The X manager list** shows whole posts instead of the first 140
+  characters.
+- **Dependency builds (Piper, Whisper, FFmpeg) no longer become the
+  repository's latest release**, and `install.sh` picks the newest Kernl
+  release itself. Between 29 November and 0.6.0, the site and the update
+  check found no Kernl build because of it.
+
 ## [0.6.0] - 2026-12-01
 
 ### Upgrading from 0.5.2

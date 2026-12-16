@@ -3,7 +3,9 @@
   // (Fase 2b). Lives in the events extension: it owns the `calendar` WS
   // channel + `dashboard.calendar` RPC that hydrate the planner store. All
   // mutations preserve the shell's rpcOrCall / WS-only semantics via ctx.rpc.
-  import { onMount } from 'svelte';
+  import { onMount, onDestroy } from 'svelte';
+  import { createI18n, bcp47 } from '$shared/i18n';
+  import { dicts } from './i18n/index.js';
   import PageShell from '$shared/components/page/PageShell.svelte';
   import StatTile from '$shared/components/page/StatTile.svelte';
   import Card from '$shared/components/page/Card.svelte';
@@ -12,10 +14,24 @@
   import { PALETTE } from '$shared/components/page/palette';
   import Empty from '$shared/components/Empty.svelte';
   import DayModal from '$shared/components/DayModal.svelte';
-  import { TL_COLORS, TL_MONTHS } from './constants';
+  import { TL_COLORS } from './constants';
   import type { ExtPageContext } from '$shared/types';
 
   export let ctx: ExtPageContext;
+
+  const i18n = createI18n({ initial: ctx.locale, dicts, events: ctx.events });
+  const t = i18n.t;
+  const uiLocale = i18n.locale;
+  onDestroy(i18n.destroy);
+
+  // Short month / weekday names in the active language. The trailing dot some
+  // locales add to abbreviations is dropped; `cap` keeps the row labels capitalised.
+  const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+  $: monthName = (month: number): string =>
+    new Date(Date.UTC(2024, month, 1, 12)).toLocaleDateString(bcp47($uiLocale), { month: 'short', timeZone: 'UTC' }).replace(/\.$/, '');
+  // Indexed like Date#getUTCDay(): 0 = Sunday. 2024-09-01 was a Sunday.
+  $: weekdayName = (dow: number): string =>
+    new Date(Date.UTC(2024, 8, 1 + dow, 12)).toLocaleDateString(bcp47($uiLocale), { weekday: 'short', timeZone: 'UTC' }).replace(/\.$/, '');
 
   const planner = ctx.getStore('planner') as any;
 
@@ -170,8 +186,7 @@
     reminder: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 14 6 9"/><path d="M10.2 19a2 2 0 0 0 3.6 0"/></svg>',
     event: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v3M16 3v3M4 9h16"/><rect x="4" y="5.5" width="16" height="15" rx="2.4"/></svg>',
   };
-  const TYPE_LABEL: Record<string, string> = { task: 'Task', reminder: 'Reminder', event: 'Event' };
-  const TYPE_ES: Record<string, string> = { task: 'tareas', reminder: 'avisos', event: 'eventos' };
+  // Type labels are translated at render: `type.<t>` (singular), `legend.<t>`, `tile.<t>`.
   const GROUP_ORDER = ['event', 'reminder', 'task'];
 
   // Collapse a day's items into one chip per type with a count + importance flag.
@@ -241,10 +256,8 @@
       if (last && last.key === key) last.weeks++;
       else spans.push({ key, month: md.month, year: md.year, weeks: 1 });
     }
-    const months = spans.map((s) => ({
-      label: s.weeks > 1 ? `${TL_MONTHS[s.month]} ${s.year}` : TL_MONTHS[s.month],
-      weeks: s.weeks,
-    }));
+    // The label is built at render so it follows the active language.
+    const months = spans.map((s) => ({ month: s.month, year: s.year, weeks: s.weeks }));
     return { dates, totalWeeks, months, startStr: c.start, endDateStr };
   }
 
@@ -262,14 +275,14 @@
         next = { ev: items.find((ev: any) => ev.type === 'event') ?? items[0], date: dd.date };
       }
     }
-    let countdown = '';
+    // Days until the next item; worded in the header line, where the language is tracked.
+    let nextDays = 0;
     if (next) {
-      const days = Math.round(
+      nextDays = Math.round(
         (new Date(next.date + 'T00:00:00Z').getTime() - new Date(todayStr + 'T00:00:00Z').getTime()) / 86400000
       );
-      countdown = days <= 0 ? 'hoy' : days === 1 ? 'mañana' : `en ${days} días`;
     }
-    return { counts, next, countdown };
+    return { counts, next, nextDays };
   }
 
   // Locate today's column so we can highlight the active week + scroll to it.
@@ -310,24 +323,28 @@
     d.setUTCDate(d.getUTCDate() + n);
     return d.toISOString().split('T')[0];
   }
-  const DOW = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
-  function dayLabel(date: string): string {
-    if (date === todayStr) return 'Hoy';
-    if (date === dayOffset(1)) return 'Mañana';
+  // Reactive so the rows re-render when the language changes.
+  $: dayLabel = (date: string): string => {
+    if (date === todayStr) return $t('day.today');
+    if (date === dayOffset(1)) return $t('day.tomorrow');
     const d = new Date(date + 'T12:00:00Z');
-    return `${DOW[d.getUTCDay()]} ${d.getUTCDate()}/${d.getUTCMonth() + 1}`;
-  }
+    const dm = d.toLocaleDateString(bcp47($uiLocale), { day: 'numeric', month: 'numeric', timeZone: 'UTC' });
+    return `${weekdayName(d.getUTCDay())} ${dm}`;
+  };
   /** The plan's reasons come in English from the agenda brain. */
-  function why(s: string): string {
-    return String(s ?? '')
-      .replace(/(\d+)d overdue/g, 'vencida hace $1 d')
-      .replace(/due today/g, 'vence hoy')
-      .replace(/due tomorrow/g, 'vence mañana')
-      .replace(/due in (\d+)d/g, 'vence en $1 d')
-      .replace(/high priority/g, 'prioridad alta')
-      .replace(/urgent/g, 'urgente')
-      .replace(/not urgent/g, 'sin apuro');
-  }
+  $: why = (s: string): string =>
+    String(s ?? '').replace(
+      /(\d+)d overdue|due today|due tomorrow|due in (\d+)d|high priority|not urgent|urgent/g,
+      (m: string, overdue?: string, dueIn?: string) => {
+        if (overdue !== undefined) return $t('why.overdue', { n: overdue });
+        if (dueIn !== undefined) return $t('why.due.in', { n: dueIn });
+        if (m === 'due today') return $t('why.due.today');
+        if (m === 'due tomorrow') return $t('why.due.tomorrow');
+        if (m === 'high priority') return $t('why.high');
+        if (m === 'not urgent') return $t('why.not.urgent');
+        return $t('why.urgent');
+      },
+    );
 
   $: upcoming = cal ? buildUpcoming(cal.days, importantOnly) : [];
   function buildUpcoming(days: any, important: boolean) {
@@ -354,38 +371,40 @@
   }
 
   // ── Header band: one-line summary + KPI tiles, all from data already loaded ──
-  const TYPE_TILE: Record<string, string> = { task: 'Tareas', reminder: 'Avisos', event: 'Eventos' };
-  $: rangeTotal = summary ? GROUP_ORDER.reduce((s, t) => s + (summary?.counts[t] ?? 0), 0) : 0;
+  $: rangeTotal = summary ? GROUP_ORDER.reduce((s, ty) => s + (summary?.counts[ty] ?? 0), 0) : 0;
   $: subLine = !cal
-    ? 'Cargando la agenda…'
+    ? $t('sub.loading')
     : [
-        `${rangeTotal} en el calendario`,
-        plan?.counts ? `${plan.counts.dueToday} para hoy` : '',
-        summary?.next ? `próximo: ${summary.next.ev.title} (${summary.countdown})` : '',
+        $t('sub.total', { n: rangeTotal }),
+        plan?.counts ? $t('sub.today', { n: plan.counts.dueToday }) : '',
+        summary?.next
+          ? $t(summary.nextDays <= 0 ? 'sub.next.today' : summary.nextDays === 1 ? 'sub.next.tomorrow' : 'sub.next.days',
+              { title: summary.next.ev.title, n: summary.nextDays })
+          : '',
       ].filter(Boolean).join(' · ');
   // Compact board fits one screen; the titled board is taller, so the page flows.
   $: bodyRows = !cal || !gridData ? 'auto minmax(0, 1fr)' : expanded ? 'auto 360px' : 'auto minmax(0, 1fr)';
 </script>
 
-<PageShell title="Agenda" sub={subLine} cols="repeat(3, minmax(0, 1fr))" rows={bodyRows} flow={expanded}>
+<PageShell title={$t('header.title')} sub={subLine} cols="repeat(3, minmax(0, 1fr))" rows={bodyRows} flow={expanded}>
   <svelte:fragment slot="tiles">
-    {#each GROUP_ORDER as t}
-      <StatTile color={TL_COLORS[t]} value={summary ? summary.counts[t] ?? 0 : '—'} label={TYPE_TILE[t]} title={TYPE_LABEL[t]} />
+    {#each GROUP_ORDER as ty}
+      <StatTile color={TL_COLORS[ty]} value={summary ? summary.counts[ty] ?? 0 : '—'} label={$t('tile.' + ty)} title={$t('type.' + ty)} />
     {/each}
-    <StatTile color={PALETTE.rose} value={plan?.counts ? plan.counts.overdue : '—'} label="Vencidas" />
-    <StatTile color={PALETTE.cyan} value={cal ? upcoming.length : '—'} label="7 días" title="Próximos 7 días" />
-    <StatTile clickable on={importantOnly} color={PALETTE.gold} value={cal ? importantList.length : '—'} label="Importantes"
-      title="Solo tareas importantes (alta o urgente)" on:click={() => (importantOnly = !importantOnly)} />
+    <StatTile color={PALETTE.rose} value={plan?.counts ? plan.counts.overdue : '—'} label={$t('tile.overdue')} />
+    <StatTile color={PALETTE.cyan} value={cal ? upcoming.length : '—'} label={$t('tile.week')} title={$t('tile.week.title')} />
+    <StatTile clickable on={importantOnly} color={PALETTE.gold} value={cal ? importantList.length : '—'} label={$t('tile.important')}
+      title={$t('tile.important.title')} on:click={() => (importantOnly = !importantOnly)} />
   </svelte:fragment>
   <svelte:fragment slot="actions">
-    <Btn title="Compacto o con títulos" on:click={() => (expanded = !expanded)}>{expanded ? '▤ Ampliado' : '▦ Compacto'}</Btn>
-    <Btn variant="primary" disabled={!cal} on:click={() => openDayModal(todayStr)}>+ Hoy</Btn>
+    <Btn title={$t('action.density.title')} on:click={() => (expanded = !expanded)}>{expanded ? $t('action.expanded') : $t('action.compact')}</Btn>
+    <Btn variant="primary" disabled={!cal} on:click={() => openDayModal(todayStr)}>{$t('action.today')}</Btn>
   </svelte:fragment>
 
   {#if !cal}
-    <Card title="Calendario" scroll={false} style="grid-column: 1 / -1">
+    <Card title={$t('calendar.title')} scroll={false} style="grid-column: 1 / -1">
       <div class="pl-loading" role="status" aria-live="polite">
-        <span class="pl-spin" aria-hidden="true"></span><span>Cargando la agenda…</span>
+        <span class="pl-spin" aria-hidden="true"></span><span>{$t('sub.loading')}</span>
       </div>
       <div class="pl-skel-board" aria-hidden="true">
         {#each Array(7) as _, r}
@@ -399,26 +418,26 @@
       </Card>
     {/each}
   {:else if !gridData}
-    <Card scroll={false} style="grid-column: 1 / -1"><Empty message="Timeline data not available." /></Card>
+    <Card scroll={false} style="grid-column: 1 / -1"><Empty message={$t('calendar.unavailable')} /></Card>
   {:else}
     <!-- Calendar board: the legend and the importance filter sit in the card heading -->
-    <Card title="Calendario" scroll={false} style="grid-column: 1 / -1; max-height: none">
+    <Card title={$t('calendar.title')} scroll={false} style="grid-column: 1 / -1; max-height: none">
       <svelte:fragment slot="head">
         <div class="pl-legend">
-          {#each GROUP_ORDER as t}
-            <span class="pl-legend-item" title={TYPE_LABEL[t]}><span class="pl-ic" style="color:{TL_COLORS[t]}">{@html ICON[t]}</span>{TYPE_ES[t]}</span>
+          {#each GROUP_ORDER as ty}
+            <span class="pl-legend-item" title={$t('type.' + ty)}><span class="pl-ic" style="color:{TL_COLORS[ty]}">{@html ICON[ty]}</span>{$t('legend.' + ty)}</span>
           {/each}
-          <span class="pl-legend-item"><span class="pl-star">★</span> Importante</span>
+          <span class="pl-legend-item"><span class="pl-star">★</span> {$t('legend.important')}</span>
         </div>
-        <Chip small label="{importantOnly ? '★' : '☆'} Solo importantes" color={PALETTE.gold} on={importantOnly} on:click={() => (importantOnly = !importantOnly)} />
+        <Chip small label="{importantOnly ? '★' : '☆'} {$t('filter.important')}" color={PALETTE.gold} on={importantOnly} on:click={() => (importantOnly = !importantOnly)} />
       </svelte:fragment>
       <div class="pl-board {expanded ? 'expanded' : ''}">
         <div class="pl-layout">
           <!-- Row labels Mon-Sun -->
           <div class="pl-rowlabels">
             <div class="pl-monthbar"></div>
-            {#each ['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'] as d, i}
-              <div class="pl-rowlbl {i >= 5 ? 'weekend' : ''}">{d}</div>
+            {#each [1, 2, 3, 4, 5, 6, 0] as dow, i}
+              <div class="pl-rowlbl {i >= 5 ? 'weekend' : ''}">{cap(weekdayName(dow))}</div>
             {/each}
           </div>
           <!-- Scrollable grid -->
@@ -426,7 +445,7 @@
             <!-- Month headers -->
             <div class="pl-monthrow">
               {#each gridData.months as m}
-                <div class="pl-monthlbl" style="width:calc(var(--cw) * {m.weeks})">{m.label}</div>
+                <div class="pl-monthlbl" style="width:calc(var(--cw) * {m.weeks})">{m.weeks > 1 ? `${monthName(m.month)} ${m.year}` : monthName(m.month)}</div>
               {/each}
             </div>
             <!-- Day grid -->
@@ -451,7 +470,7 @@
                   <div class="pl-cell-card">
                     <div class="pl-cell-top">
                       <span class="pl-num">{dd.day}</span>
-                      {#if isToday}<span class="pl-today-tag">HOY</span>{/if}
+                      {#if isToday}<span class="pl-today-tag">{$t('cell.today')}</span>{/if}
                     </div>
                     {#if events.length}
                       {#if expanded}
@@ -468,7 +487,7 @@
                               <span class="pl-row-title">{ev.title}</span>
                             </div>
                           {/each}
-                          {#if events.length > 3}<div class="pl-row-more">+{events.length - 3} more</div>{/if}
+                          {#if events.length > 3}<div class="pl-row-more">{$t('cell.more', { n: events.length - 3 })}</div>{/if}
                         </div>
                       {:else}
                         <div class="pl-chips">
@@ -498,7 +517,7 @@
       </div>
     </Card>
 
-    <Card title="Hoy y vencido" count={plan?.counts ? `${plan.counts.overdue} vencidas · ${plan.counts.dueToday} hoy` : ''}>
+    <Card title={$t('today.title')} count={plan?.counts ? $t('today.count', { overdue: plan.counts.overdue, today: plan.counts.dueToday }) : ''}>
       <ul class="pl-ul">
         {#if planLoading}
           {#each Array(5) as _, i}<li class="pl-skel-li" aria-hidden="true"><span class="pl-skel-line" style="--i:{i}; width:{88 - (i % 3) * 16}%"></span></li>{/each}
@@ -509,11 +528,11 @@
             <span class="pl-li-txt"><span class="pl-li-t">{it.title}</span><small class:late={(it.daysUntilDue ?? 0) < 0}>{why(it.why)}</small></span>
           </button></li>
         {:else}
-          {#if !planLoading}<li class="pl-empty">Nada para hoy.</li>{/if}
+          {#if !planLoading}<li class="pl-empty">{$t('today.empty')}</li>{/if}
         {/each}
       </ul>
     </Card>
-    <Card title="Próximos 7 días" count={upcoming.length}>
+    <Card title={$t('week.title')} count={upcoming.length}>
       <ul class="pl-ul">
         {#each upcoming as u}
           <li><button on:click={() => openDayModal(u.date)}>
@@ -522,11 +541,11 @@
             <span class="pl-li-txt"><span class="pl-li-t">{u.ev.title}</span>{#if u.ev.time && !String(u.ev.time).startsWith('00:00')}<small>{String(u.ev.time).slice(0, 5)}</small>{/if}</span>
           </button></li>
         {:else}
-          <li class="pl-empty">Nada en la semana.</li>
+          <li class="pl-empty">{$t('week.empty')}</li>
         {/each}
       </ul>
     </Card>
-    <Card title="Importantes" count={importantList.length}>
+    <Card title={$t('important.title')} count={importantList.length}>
       <ul class="pl-ul">
         {#each importantList as u}
           <li><button on:click={() => openDayModal(u.date)}>
@@ -535,7 +554,7 @@
             <span class="pl-li-txt"><span class="pl-li-t">{u.ev.title}</span></span>
           </button></li>
         {:else}
-          <li class="pl-empty">Ninguna tarea con prioridad alta o urgente.</li>
+          <li class="pl-empty">{$t('important.empty')}</li>
         {/each}
       </ul>
     </Card>
@@ -547,6 +566,7 @@
   date={selectedDay}
   events={selectedEvents}
   {busy}
+  locale={$uiLocale}
   onClose={() => modalOpen = false}
   onCreate={createOnDay}
   onComplete={completeChip}

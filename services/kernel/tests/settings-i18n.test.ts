@@ -6,6 +6,7 @@ import { runMigrations } from "../src/core/db/migrations.js";
 import { configMigrations } from "../src/modules/config/migrations/001_config.js";
 import { EventBus } from "../src/core/event-bus.js";
 import { loadConfig } from "../src/core/config.js";
+import { KERNEL_LANGUAGES } from "../src/sdk/lang.js";
 
 /** ConfigService needs a live config + bus; neither is exercised by these tests. */
 function svcOn(db: Database) {
@@ -21,15 +22,16 @@ function svcOn(db: Database) {
 describe("core settings catalog is localizable", () => {
   const catalog = svcOn(new Database(":memory:")).getCatalog();
 
-  it("carries a Spanish label and description for every entry", () => {
+  it("carries an English, Spanish and Dutch label and description for every entry", () => {
     const bare = catalog.filter((d) => typeof d.label === "string");
     expect(bare.map((d) => d.key)).toEqual([]);
 
-    const missingEs = catalog.filter((d) => {
+    const missing = catalog.filter((d) => {
       const l = d.label as Record<string, string>;
-      return !l.es || !l.en;
+      const desc = (d.description ?? {}) as Record<string, string>;
+      return KERNEL_LANGUAGES.some((lang) => !l[lang] || !desc[lang]);
     });
-    expect(missingEs.map((d) => d.key)).toEqual([]);
+    expect(missing.map((d) => d.key)).toEqual([]);
   });
 
   it("translates the two fields the operator sees first", () => {
@@ -38,6 +40,9 @@ describe("core settings catalog is localizable", () => {
     expect((tz?.label as Record<string, string>).es).toBe("Zona horaria");
     expect((lang?.label as Record<string, string>).es).toBe("Idioma por defecto");
     expect((tz?.description as Record<string, string>).es).toContain("Zona horaria IANA");
+    expect((tz?.label as Record<string, string>).nl).toBe("Tijdzone");
+    expect((lang?.label as Record<string, string>).nl).toBe("Standaardtaal");
+    for (const l of KERNEL_LANGUAGES) expect((lang?.description as Record<string, string>)[l]).toContain("(es | en | nl)");
   });
 
   /*

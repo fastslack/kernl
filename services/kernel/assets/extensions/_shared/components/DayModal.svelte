@@ -3,6 +3,8 @@
   // System → Automations panel. Relative imports only, so it resolves the same
   // under the extension builder and the dashboard's $shared alias.
   import { TL_COLORS } from '../timeline';
+  import { bcp47 } from '../i18n';
+  import { dayModalDict } from './day-modal-i18n';
   import Empty from './Empty.svelte';
 
   export let open = false;
@@ -16,6 +18,14 @@
   export let onRename: (ev: any, title: string) => void = () => {};
   export let onDelete: (ev: any) => void = () => {};
   export let busy = false;
+  /** Active UI locale ("en", "es", "nl"…): picks the copy and the date format. Pass it reactively. */
+  export let locale = '';
+
+  $: dict = dayModalDict(locale);
+  $: tr = (key: string): string => dict[key] ?? key;
+  // Known item types read translated; anything else shows as the API sent it.
+  $: typeLabel = (type: string): string => dict['type.' + type] ?? type;
+  $: dateLabel = formatDateLabel(date, locale);
 
   const todayStr = new Date().toISOString().split('T')[0];
   // Only these chip types support inline management.
@@ -35,10 +45,10 @@
   let newTitle = '';
   let newTime = '';
 
-  function formatDateLabel(d: string): string {
+  function formatDateLabel(d: string, loc: string): string {
     if (!d) return '';
     const dt = new Date(d + 'T12:00:00Z');
-    return dt.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+    return dt.toLocaleDateString(bcp47(loc), { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
   }
 
   function handleKeydown(e: KeyboardEvent) {
@@ -71,18 +81,18 @@
 <svelte:window on:keydown={handleKeydown} />
 
 {#if open}
-  <div class="day-modal-overlay" on:click={onClose} on:keypress={() => {}} role="dialog" aria-label="Day details">
+  <div class="day-modal-overlay" on:click={onClose} on:keypress={() => {}} role="dialog" aria-label={tr('aria.label')}>
     <div class="day-modal" on:click|stopPropagation={() => {}} on:keypress={() => {}} role="document">
       <div class="day-modal-header">
         <div class="day-modal-title">
-          {formatDateLabel(date)}
-          {#if isToday}<span class="day-modal-today">Today</span>{/if}
+          {dateLabel}
+          {#if isToday}<span class="day-modal-today">{tr('today')}</span>{/if}
         </div>
         <button class="day-modal-close" on:click={onClose}>x</button>
       </div>
       <div class="day-modal-body">
         {#if !events.length}
-          <Empty message="No events" />
+          <Empty message={tr('empty')} />
         {:else}
           {#each events as ev (ev.id)}
             <div class="tl-ev">
@@ -98,22 +108,22 @@
                   />
                 {:else}
                   <div class="tl-ev-title">{ev.title}</div>
-                  <div class="tl-ev-meta">{[ev.time, ev.type, ev.extra].filter(Boolean).join(' · ')}</div>
+                  <div class="tl-ev-meta">{[ev.time, ev.type ? typeLabel(ev.type) : ev.type, ev.extra].filter(Boolean).join(' · ')}</div>
                 {/if}
                 {#if reschedulingId === ev.id}
                   <div class="dm-reschedule">
                     <input type="date" class="dm-input" bind:value={rescheduleValue} />
-                    <button class="dm-btn" on:click={() => commitReschedule(ev)} disabled={busy}>Move</button>
-                    <button class="dm-btn ghost" on:click={() => (reschedulingId = '')}>Cancel</button>
+                    <button class="dm-btn" on:click={() => commitReschedule(ev)} disabled={busy}>{tr('move')}</button>
+                    <button class="dm-btn ghost" on:click={() => (reschedulingId = '')}>{tr('cancel')}</button>
                   </div>
                 {/if}
               </div>
               {#if MANAGEABLE.has(ev.type)}
                 <div class="dm-actions">
-                  <button class="dm-icon" title="Complete" on:click={() => onComplete(ev)} disabled={busy}>✓</button>
-                  <button class="dm-icon" title="Rename" on:click={() => startRename(ev)} disabled={busy}>✎</button>
-                  <button class="dm-icon" title="Reschedule" on:click={() => startReschedule(ev)} disabled={busy}>🗓</button>
-                  <button class="dm-icon danger" title="Delete" on:click={() => onDelete(ev)} disabled={busy}>🗑</button>
+                  <button class="dm-icon" title={tr('complete')} on:click={() => onComplete(ev)} disabled={busy}>✓</button>
+                  <button class="dm-icon" title={tr('rename')} on:click={() => startRename(ev)} disabled={busy}>✎</button>
+                  <button class="dm-icon" title={tr('reschedule')} on:click={() => startReschedule(ev)} disabled={busy}>🗓</button>
+                  <button class="dm-icon danger" title={tr('delete')} on:click={() => onDelete(ev)} disabled={busy}>🗑</button>
                 </div>
               {/if}
             </div>
@@ -125,25 +135,25 @@
           <div class="dm-add">
             <div class="dm-add-row">
               <select bind:value={newType} class="dm-input">
-                <option value="task">Task</option>
-                <option value="event">Event</option>
-                <option value="reminder">Reminder</option>
+                <option value="task">{tr('type.task')}</option>
+                <option value="event">{tr('type.event')}</option>
+                <option value="reminder">{tr('type.reminder')}</option>
               </select>
-              <input type="time" class="dm-input dm-time" bind:value={newTime} title="Time (optional)" />
+              <input type="time" class="dm-input dm-time" bind:value={newTime} title={tr('time.optional')} />
             </div>
             <input
               class="dm-input"
-              placeholder="Title…"
+              placeholder={tr('title.placeholder')}
               bind:value={newTitle}
               on:keydown={(e) => e.key === 'Enter' && submitAdd()}
             />
             <div class="dm-add-row">
-              <button class="dm-btn" on:click={submitAdd} disabled={busy || !newTitle.trim()}>Add</button>
-              <button class="dm-btn ghost" on:click={() => (showAdd = false)}>Cancel</button>
+              <button class="dm-btn" on:click={submitAdd} disabled={busy || !newTitle.trim()}>{tr('add')}</button>
+              <button class="dm-btn ghost" on:click={() => (showAdd = false)}>{tr('cancel')}</button>
             </div>
           </div>
         {:else}
-          <button class="dm-add-toggle" on:click={() => (showAdd = true)} disabled={busy}>+ Add to this day</button>
+          <button class="dm-add-toggle" on:click={() => (showAdd = true)} disabled={busy}>{tr('add.toggle')}</button>
         {/if}
       </div>
     </div>

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import CinemaDialog from './CinemaDialog.svelte';
+
   /*
     "Save to a directory": pick one of your local directories for a film, or
     create one with the film already in it.
@@ -138,166 +140,65 @@
      thing you needed to see: which film you were filing. Here the film is
      the first thing in it. -->
 {#if dirPickerItem}
-  <div class="modal-back" on:click|self={closeDirPopover} role="presentation">
-    <div class="dir-dialog" role="dialog" aria-modal="true" aria-label="Guardar en un directorio">
-      <header class="dir-dialog-head">
-        <span>GUARDAR EN…</span>
-        <button class="ghost sm" on:click={closeDirPopover} aria-label="cerrar">×</button>
-      </header>
-
-      <div class="dir-dialog-subject">
-        <img src={thumbUrl(dirPickerItem.identifier)} alt="" on:error={onPosterError} />
-        <div>
-          <div class="dir-dialog-title">{dirPickerItem.title || dirPickerItem.identifier}</div>
-          {#if dirPickerItem.date}<div class="dim mini">{dirPickerItem.date.slice(0, 4)}</div>{/if}
-        </div>
+  <CinemaDialog variant="directory" label="Guardar en un directorio" title="GUARDAR EN…" close={closeDirPopover}>
+    <div class="dir-dialog-subject">
+      <img src={thumbUrl(dirPickerItem.identifier)} alt="" on:error={onPosterError} />
+      <div>
+        <div class="dir-dialog-title">{dirPickerItem.title || dirPickerItem.identifier}</div>
+        {#if dirPickerItem.date}<div class="dim mini">{dirPickerItem.date.slice(0, 4)}</div>{/if}
       </div>
-
-      {#if myDirs.length > 0}
-        <ul class="dir-dialog-list">
-          {#each myDirs as d (d.id)}
-            <li>
-              <button
-                on:click={() => dirPickerItem && addToDir(d.id, dirPickerItem.identifier)}
-                disabled={dirPopoverBusy}
-              >
-                <span class="dir-name">{d.title}</span>
-                <span class="dim mini">{d.item_count} títulos</span>
-              </button>
-            </li>
-          {/each}
-        </ul>
-      {/if}
-
-      <!-- Always available, not just when the list is empty: the moment you
-           most want a new directory is when none of the existing ones fit. -->
-      <form class="dir-dialog-new" on:submit|preventDefault={createDirAndAdd}>
-        <label class="dim mini" for="dir-new-title">
-          {myDirs.length === 0
-            ? 'Todavía no tenés directorios. Creá el primero y esta película entra sola:'
-            : 'O creá uno nuevo con esta película adentro:'}
-        </label>
-        <div class="dir-dialog-new-row">
-          <input
-            id="dir-new-title"
-            bind:value={dirNewTitle}
-            placeholder="ej. Terror clase B"
-            maxlength="80"
-            disabled={dirCreating || dirPopoverBusy}
-          />
-          <button class="primary" type="submit" disabled={!dirNewTitle.trim() || dirCreating || dirPopoverBusy}>
-            {dirCreating ? '…' : 'crear y guardar'}
-          </button>
-        </div>
-      </form>
-
-      {#if dirPopoverNotice}
-        <div class="dir-dialog-notice" class:ok={dirPopoverNotice.startsWith('✓')}>
-          {dirPopoverNotice}
-        </div>
-      {/if}
-
-      <a class="dim mini dir-dialog-manage" href="/cinema/directories">administrar directorios →</a>
     </div>
-  </div>
+
+    {#if myDirs.length > 0}
+      <ul class="dir-dialog-list">
+        {#each myDirs as d (d.id)}
+          <li>
+            <button
+              on:click={() => dirPickerItem && addToDir(d.id, dirPickerItem.identifier)}
+              disabled={dirPopoverBusy}
+            >
+              <span class="dir-name">{d.title}</span>
+              <span class="dim mini">{d.item_count} títulos</span>
+            </button>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+
+    <!-- Always available, not just when the list is empty: the moment you
+         most want a new directory is when none of the existing ones fit. -->
+    <form class="dir-dialog-new" on:submit|preventDefault={createDirAndAdd}>
+      <label class="dim mini" for="dir-new-title">
+        {myDirs.length === 0
+          ? 'Todavía no tenés directorios. Creá el primero y esta película entra sola:'
+          : 'O creá uno nuevo con esta película adentro:'}
+      </label>
+      <div class="dir-dialog-new-row">
+        <input
+          id="dir-new-title"
+          bind:value={dirNewTitle}
+          placeholder="ej. Terror clase B"
+          maxlength="80"
+          disabled={dirCreating || dirPopoverBusy}
+        />
+        <button class="cinema-control primary" type="submit" disabled={!dirNewTitle.trim() || dirCreating || dirPopoverBusy}>
+          {dirCreating ? '…' : 'crear y guardar'}
+        </button>
+      </div>
+    </form>
+
+    {#if dirPopoverNotice}
+      <div class="dir-dialog-notice" class:ok={dirPopoverNotice.startsWith('✓')}>
+        {dirPopoverNotice}
+      </div>
+    {/if}
+
+    <a class="dim mini dir-dialog-manage" href="/cinema/directories">administrar directorios →</a>
+  </CinemaDialog>
 {/if}
 
-
 <style>
-  /* ─── BUTTONS ────────────────────────────────────────────── */
-  /* What makes a control look built rather than declared, in four layers:
-     a fill with a slight vertical gradient so it has a light source; a 1px
-     inset highlight along the top edge (the inset shadow below) so it reads
-     as a raised surface; a drop shadow beneath it; and a press state that
-     actually moves. None of this is decoration — it is the difference
-     between a rectangle with a border and something that looks pressable. */
-  button.primary {
-    background:
-      linear-gradient(
-        180deg,
-        color-mix(in srgb, var(--green) 22%, transparent),
-        color-mix(in srgb, var(--green) 11%, transparent)
-      );
-    border: 1px solid color-mix(in srgb, var(--green) 55%, transparent);
-    color: var(--green);
-    padding: 0 16px;
-    cursor: pointer;
-    font: inherit;
-    font-size: 13px;
-    font-weight: 600;
-    border-radius: var(--radius-sm);
-    letter-spacing: 0.01em;
-    height: 32px;
-    box-sizing: border-box;
-    box-shadow:
-      inset 0 1px 0 color-mix(in srgb, var(--green) 30%, transparent),
-      0 1px 2px rgba(0, 0, 0, 0.5);
-    transition: background 0.15s, box-shadow 0.15s, transform 0.08s, border-color 0.15s;
-  }
-  /* Pressing moves the control and pulls its shadow in. A button that does
-     not react to being pressed feels broken even when it works. */
-  button.primary:active:not(:disabled) {
-    transform: translateY(1px);
-    box-shadow:
-      inset 0 1px 3px rgba(0, 0, 0, 0.45),
-      0 0 0 rgba(0, 0, 0, 0);
-  }
-  button.primary:focus-visible {
-    outline: 2px solid var(--gold);
-    outline-offset: 2px;
-  }
-  button.primary:hover:not(:disabled) {
-    background: var(--green);
-    border-color: var(--green);
-    color: var(--bg);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.25),
-      0 2px 10px color-mix(in srgb, var(--green) 35%, transparent);
-  }
-  button.primary:disabled { opacity: 0.3; cursor: not-allowed; }
-  button.ghost {
-    background: transparent;
-    border: 1px solid var(--line, #1d3a26);
-    color: var(--green-dim, #4d8a5a);
-    padding: 5px 10px;
-    cursor: pointer;
-    font: inherit;
-    font-size: 11px;
-    border-radius: var(--radius-sm);
-    text-transform: lowercase;
-  }
-  button.ghost:hover:not(:disabled) { color: var(--green, #33ff77); border-color: var(--green-dim, #4d8a5a); }
-  button.ghost.sm { padding: 3px 8px; }
-  button.ghost:disabled { opacity: 0.3; cursor: not-allowed; }
-  .ghost.sm {
-    padding: 4px 10px;
-    font-size: 12px;
-  }
 
-  /* Save-to-directory dialog.
-     Amber, not the cyan the old popover used — that colour appeared nowhere
-     else on the page and read as a foreign element pasted over the grid.
-     Amber is already this interface's "you did something" accent (the star,
-     the canon badge), which is exactly what filing a film is. */
-  .dir-dialog {
-    width: min(460px, calc(100vw - 32px));
-    max-height: min(80vh, 620px);
-    overflow-y: auto;
-    background: var(--bg-1, #0a1812);
-    border: 1px solid var(--amber, #ffb000);
-    border-radius: var(--radius-sm);
-    padding: 14px 16px 12px;
-    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.8);
-    text-align: left;
-  }
-  .dir-dialog-head {
-    display: flex; align-items: center; justify-content: space-between;
-    color: var(--amber, #ffb000);
-    font-size: 12px;
-    letter-spacing: 0.14em;
-    padding-bottom: 10px;
-    border-bottom: 1px dashed var(--line, #1d3a26);
-  }
   /* The film being filed, stated first. The old popover covered it. */
   .dir-dialog-subject {
     display: flex;
@@ -373,25 +274,6 @@
     padding-top: 10px;
     border-top: 1px dashed var(--line, #1d3a26);
   }
-
-  /* ─── PLAYER MODAL ────────────────────────────────────── */
-  /* ── Modal: control-room enclosure ──────────────────────────
-     Sharp 90° corners, scanline overlay, corner brackets that
-     hint at a CRT bezel without overwhelming the content.       */
-  .modal-back {
-    position: fixed;
-    inset: 0;
-    background:
-      radial-gradient(ellipse at center, rgba(0, 4, 1, 0.5) 0%, rgba(0, 0, 0, 0.92) 100%);
-    backdrop-filter: blur(6px);
-    z-index: 100;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 24px;
-    animation: fade 0.18s ease-out;
-  }
-  @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
 
   .dim { color: var(--green-dim, #4d8a5a); }
   .mini { font-size: 11px; }

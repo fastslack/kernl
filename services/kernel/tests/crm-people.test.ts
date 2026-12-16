@@ -29,6 +29,19 @@ describe("identities", () => {
     expect(normName("  José   Pérez ")).toBe("jose perez");
   });
 
+  it("keys a website by host, but a profile on a shared platform by host and path", () => {
+    expect(normIdentity("website", "https://www.Centro.example/contacto?utm_source=maps#top")).toBe("centro.example");
+    expect(normIdentity("website", "https://www.instagram.com/Ana.X/?hl=es")).toBe("instagram.com/ana.x");
+    expect(normIdentity("website", "https://m.facebook.com/AnaX/")).toBe("facebook.com/anax");
+    expect(normIdentity("website", "https://facebook.com/profile.php?id=123&ref=x")).toBe("facebook.com/profile.php?id=123");
+    expect(normIdentity("website", "linktr.ee/ana")).not.toBe(normIdentity("website", "linktr.ee/juan"));
+    expect(normIdentity("website", "https://sites.google.com/view/ana/")).toBe("sites.google.com/view/ana");
+    // The platform's home page says nothing about who the person is.
+    expect(normIdentity("website", "https://www.instagram.com/")).toBe("");
+    // A tenant subdomain is the site itself.
+    expect(normIdentity("website", "https://ana.wixsite.com/consultorio")).toBe("ana.wixsite.com");
+  });
+
   it("keeps a second address on dedup and recognises the person by it", () => {
     const { crm, people } = setup();
     const ada = crm.addContact({ name: "Ada Lovelace", email: "ada@home.org", phone: "+44 20 7946 0000" });
@@ -64,6 +77,48 @@ describe("duplicates", () => {
 
     people.markDistinct(b.id, a.id);
     expect(people.duplicates().map((p) => key(p.a.id, p.b.id))).toEqual([key(c.id, d.id)]);
+  });
+
+  it("does not pair two people because their profiles live on the same platform", () => {
+    const { crm, people } = setup();
+    const key = (x: string, y: string) => [x, y].sort().join("|");
+    const ana = crm.addContact({ name: "Ana Uno", website: "https://directory.example/pros/ana-uno", dedup: false });
+    const juan = crm.addContact({ name: "Juan Dos", website: "https://www.directory.example/pros/juan-dos", dedup: false });
+    const v1 = crm.addContact({ name: "Vera Tres", website: "https://sites.google.com/view/vera", dedup: false });
+    const v2 = crm.addContact({ name: "Lia Cuatro", website: "https://sites.google.com/view/lia", dedup: false });
+    const l1 = crm.addContact({ name: "Teo Cinco", website: "linktr.ee/teo", dedup: false });
+    const l2 = crm.addContact({ name: "Max Seis", website: "linktr.ee/max", dedup: false });
+    const i1 = crm.addContact({ name: "Sol Siete", website: "https://www.instagram.com/sol.consultorio/", dedup: false });
+    const i2 = crm.addContact({ name: "Sol S.", website: "instagram.com/Sol.Consultorio?igsh=abc", dedup: false });
+    const c1 = crm.addContact({ name: "Centro A", website: "https://www.centro.example/contacto", dedup: false });
+    const c2 = crm.addContact({ name: "Centro B", website: "centro.example", dedup: false });
+
+    const found = new Map(people.duplicates().map((p) => [key(p.a.id, p.b.id), p]));
+    expect(found.has(key(ana.id, juan.id))).toBe(false);
+    expect(found.has(key(v1.id, v2.id))).toBe(false);
+    expect(found.has(key(l1.id, l2.id))).toBe(false);
+    // The same profile is still the same person, and the reason shows both values.
+    // Which value comes first follows the contacts' random ids, so check both sides either way round.
+    const bothSides = (reasons: string[], x: string, y: string) =>
+      expect(reasons.length === 1 && (reasons[0] === `same website: ${x} vs ${y}` || reasons[0] === `same website: ${y} vs ${x}`)).toBe(true);
+    bothSides(found.get(key(i1.id, i2.id))!.reasons, "https://www.instagram.com/sol.consultorio/", "instagram.com/Sol.Consultorio?igsh=abc");
+    bothSides(found.get(key(c1.id, c2.id))!.reasons, "https://www.centro.example/contacto", "centro.example");
+    expect(found.size).toBe(2);
+  });
+
+  it("re-keys website identities stored with the old host-only key", () => {
+    const { db, crm, people } = setup();
+    const a = crm.addContact({ name: "Ana Uno", dedup: false });
+    const b = crm.addContact({ name: "Juan Dos", dedup: false });
+    const ins = db.prepare("INSERT INTO contact_identities (id, contact_id, kind, value, value_norm, source, created_at) VALUES (?, ?, 'website', ?, ?, 'x', 'x')");
+    ins.run("i1", a.id, "https://linktr.ee/ana", "linktr.ee");
+    ins.run("i2", b.id, "https://linktr.ee/juan", "linktr.ee");
+    ins.run("i3", b.id, "https://www.instagram.com/", "instagram.com");
+    people.syncAll();
+    expect(people.duplicates()).toEqual([]);
+    expect(people.identities(a.id).map((i) => i.value_norm)).toEqual(["linktr.ee/ana"]);
+    // A bare platform home page is no identity at all.
+    expect(people.identities(b.id).map((i) => i.value_norm)).toEqual(["linktr.ee/juan"]);
   });
 
   it("tells a person who changed jobs from a namesake, through the facts", () => {

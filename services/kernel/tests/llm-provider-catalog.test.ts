@@ -21,15 +21,17 @@ describe("provider catalog", () => {
     expect(PROVIDER_CATALOG.filter((e) => e.recommended).map((e) => e.slug)).toEqual(["nvidia"]);
   });
 
-  it("every entry is complete in both languages", () => {
+  it("every entry is complete in every language", () => {
     for (const e of PROVIDER_CATALOG) {
-      for (const l of ["es", "en"] as const) {
+      for (const l of ["es", "en", "nl"] as const) {
         expect(e.blurb[l].length).toBeGreaterThan(10);
         expect(e.tag[l].length).toBeGreaterThan(0);
         expect(e.pricing[l].length).toBeGreaterThan(0);
         expect(e.steps[l].length).toBeGreaterThanOrEqual(2);
       }
       expect(e.steps.es.length).toBe(e.steps.en.length);
+      expect(e.steps.nl.length).toBe(e.steps.en.length);
+      for (const r of e.regions ?? []) for (const l of ["es", "en", "nl"] as const) expect(r.label[l].length).toBeGreaterThan(0);
       expect(e.logo).toMatch(/^\/api\/extensions\/brand\/[a-z0-9-]+\.svg$/);
       if (e.keyHint) expect(() => new RegExp(e.keyHint!)).not.toThrow();
     }

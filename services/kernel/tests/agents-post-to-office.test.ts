@@ -41,6 +41,17 @@ describe("AgentService.postToOffice", () => {
     expect(db.prepare("SELECT COUNT(*) AS c FROM agent_office_inbox").get()).toEqual({ c: 0 });
   });
 
+  it("names the offices that can take a letter: an active lead, and not the headquarters agent", () => {
+    const solo = svc.createFlow({ name: "Sin líder" }).id;
+    svc.createAgent({ name: "Solo", flow_id: solo, role: "worker" });
+    const hq = svc.createFlow({ name: "Dirección" }).id;
+    const rank = svc.createRank({ name: "Chief", level: 100 });
+    svc.createAgent({ name: "Chief", flow_id: hq, role: "manager", rank_id: rank.id });
+    expect(svc.officesWithLead()).toEqual(new Set([flow]));
+    db.prepare("UPDATE agents SET active = 0 WHERE id = ?").run(lead);
+    expect(svc.officesWithLead().size).toBe(0);
+  });
+
   it("when the author is gone or is the lead itself, another agent signs the letter", () => {
     const a = svc.postToOffice(flow, { agent_id: "missing", subject: "s", body: "b", project_id: null });
     const b = svc.postToOffice(flow, { agent_id: lead, subject: "s2", body: "b", project_id: null });

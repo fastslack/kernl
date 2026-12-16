@@ -7,10 +7,47 @@
   import Panel from '$shared/components/Panel.svelte';
   import Badge from '$shared/components/Badge.svelte';
   import Empty from '$shared/components/Empty.svelte';
-  import { fmtTime, timeAgo, formatCents } from '$shared/utils';
+  import { onDestroy } from 'svelte';
+  import { createI18n, bcp47 } from '$shared/i18n';
+  import { dicts } from './i18n/index.js';
   import type { ExtPageContext } from '$shared/types';
 
   export let ctx: ExtPageContext;
+
+  const i18n = createI18n({ initial: ctx.locale, dicts, events: ctx.events });
+  const t = i18n.t;
+  const uiLocale = i18n.locale;
+  onDestroy(i18n.destroy);
+
+  // Local, language-aware versions of the $shared/utils helpers (those use the
+  // browser locale / English). Reactive so a language switch re-renders them.
+  $: formatCents = (cents: number | undefined | null, currency = 'EUR'): string => {
+    if (cents == null) return '—';
+    return new Intl.NumberFormat(bcp47($uiLocale), { style: 'currency', currency, minimumFractionDigits: 0 }).format(cents / 100);
+  };
+  $: timeAgo = (iso: string | undefined | null): string => {
+    if (!iso) return '?';
+    try {
+      const diff = Date.now() - new Date(iso).getTime();
+      const secs = Math.floor(diff / 1000);
+      if (secs < 60) return $t('time.just_now');
+      const mins = Math.floor(secs / 60);
+      if (mins < 60) return $t('time.minutes_ago', { n: mins });
+      const hours = Math.floor(mins / 60);
+      if (hours < 24) return $t('time.hours_ago', { n: hours });
+      const days = Math.floor(hours / 24);
+      return $t('time.days_ago', { n: days });
+    } catch {
+      return '?';
+    }
+  };
+  // Display label for a code coming from the API; an unknown code shows as is.
+  $: label = (prefix: string, code: string | null | undefined): string => {
+    if (!code) return '';
+    const key = prefix + code;
+    const out = $t(key);
+    return out === key ? code : out;
+  };
 
   const finance = ctx.getStore('finance');
   const subscriptions = ctx.getStore('subscriptions');
@@ -71,13 +108,13 @@
     if (v == null) return '—';
     return v.toFixed(1) + '%';
   }
-  function fmtPrice(v: number | null | undefined): string {
+  $: fmtPrice = (v: number | null | undefined): string => {
     if (v == null) return '—';
-    if (v >= 1000) return v.toLocaleString(undefined, { maximumFractionDigits: 0 });
+    if (v >= 1000) return v.toLocaleString(bcp47($uiLocale), { maximumFractionDigits: 0 });
     if (v >= 1) return v.toFixed(2);
     if (v >= 0.01) return v.toFixed(4);
     return v.toFixed(6);
-  }
+  };
 
   // ── All paper trades (raw from simWallet + recentPaper) ──
   $: allPaperTrades = (tr?.recentPaperTrades ?? []) as any[];
@@ -188,19 +225,19 @@
 <!-- ═══ HEADER ═══ -->
 <div class="fin-header">
   <div>
-    <h1 class="fin-title">Finance & Trading</h1>
-    <p class="fin-sub">Portfolio, markets, strategies & simulations</p>
+    <h1 class="fin-title">{$t('header.title')}</h1>
+    <p class="fin-sub">{$t('header.sub')}</p>
   </div>
 </div>
 
 <!-- ═══ TAB BAR ═══ -->
 <div class="fin-tabs">
-  <button class="ft" class:active={tab === 'overview'} on:click={() => tab = 'overview'}>Overview</button>
+  <button class="ft" class:active={tab === 'overview'} on:click={() => tab = 'overview'}>{$t('tab.overview')}</button>
   {#if hasTrading}
-    <button class="ft" class:active={tab === 'trading'} on:click={() => tab = 'trading'}>Wallet</button>
-    <button class="ft" class:active={tab === 'market'} on:click={() => tab = 'market'}>Market</button>
-    <button class="ft" class:active={tab === 'strategies'} on:click={() => tab = 'strategies'}>Strategies</button>
-    <button class="ft" class:active={tab === 'paper'} on:click={() => tab = 'paper'}>Paper Trading</button>
+    <button class="ft" class:active={tab === 'trading'} on:click={() => tab = 'trading'}>{$t('tab.wallet')}</button>
+    <button class="ft" class:active={tab === 'market'} on:click={() => tab = 'market'}>{$t('tab.market')}</button>
+    <button class="ft" class:active={tab === 'strategies'} on:click={() => tab = 'strategies'}>{$t('tab.strategies')}</button>
+    <button class="ft" class:active={tab === 'paper'} on:click={() => tab = 'paper'}>{$t('tab.paper')}</button>
   {/if}
 </div>
 
@@ -210,41 +247,41 @@
   <div class="kpi-strip anim">
     {#if hasFinance}
       <div class="kpi-card">
-        <span class="kc-label">Balance</span>
+        <span class="kc-label">{$t('kpi.balance')}</span>
         <span class="kc-val" style="color:var(--green)">{formatCents(totalBalance)}</span>
       </div>
       <div class="kpi-card">
-        <span class="kc-label">Month Spend</span>
+        <span class="kc-label">{$t('kpi.month_spend')}</span>
         <span class="kc-val" style="color:var(--red)">{formatCents(monthSpend)}</span>
       </div>
       <div class="kpi-card">
-        <span class="kc-label">Month Income</span>
+        <span class="kc-label">{$t('kpi.month_income')}</span>
         <span class="kc-val" style="color:var(--teal)">{formatCents(monthIncome)}</span>
       </div>
     {/if}
     {#if hasTrading && liveWallet}
       <div class="kpi-card">
-        <span class="kc-label">Exchange</span>
+        <span class="kc-label">{$t('kpi.exchange')}</span>
         <span class="kc-val" style="color:var(--gold)">{fmtPrice(liveWallet.holdings?.EUR?.total ?? 0)} EUR</span>
       </div>
     {/if}
     {#if hasTrading}
       <div class="kpi-card">
-        <span class="kc-label">Strategies</span>
+        <span class="kc-label">{$t('kpi.strategies')}</span>
         <span class="kc-val">{strategies.length}</span>
-        <span class="kc-sub">{strategies.filter((/** @type {any} */ s) => s.status === 'active').length} active</span>
+        <span class="kc-sub">{$t('kpi.strategies_active', { n: strategies.filter((/** @type {any} */ s) => s.status === 'active').length })}</span>
       </div>
       <div class="kpi-card">
-        <span class="kc-label">Paper PnL</span>
+        <span class="kc-label">{$t('kpi.paper_pnl')}</span>
         <span class="kc-val" style="color:{pnlColor(simKpis.consensusPnl)}">{fmtPnl(simKpis.consensusPnl)}</span>
-        <span class="kc-sub">{simKpis.totalPaperTrades ?? 0} trades</span>
+        <span class="kc-sub">{$t('kpi.n_trades', { n: simKpis.totalPaperTrades ?? 0 })}</span>
       </div>
     {/if}
     {#if hasSubs}
       <div class="kpi-card">
-        <span class="kc-label">Subscriptions</span>
-        <span class="kc-val">{formatCents(subKpis.monthlyTotal ?? 0)}/mo</span>
-        <span class="kc-sub">{subKpis.active ?? 0} active</span>
+        <span class="kc-label">{$t('kpi.subscriptions')}</span>
+        <span class="kc-val">{$t('kpi.per_month', { amount: formatCents(subKpis.monthlyTotal ?? 0) })}</span>
+        <span class="kc-sub">{$t('kpi.subs_active', { n: subKpis.active ?? 0 })}</span>
       </div>
     {/if}
   </div>
@@ -253,7 +290,7 @@
     <!-- Accounts -->
     {#if accounts.length}
       <div class="ov-card">
-        <div class="oc-title">Accounts</div>
+        <div class="oc-title">{$t('card.accounts')}</div>
         {#each accounts as acc}
           <div class="ov-row">
             <span class="ov-text">{acc.name}</span>
@@ -266,7 +303,7 @@
     <!-- Exchange Holdings -->
     {#if liveHoldings.length}
       <div class="ov-card">
-        <div class="oc-title">Exchange Holdings</div>
+        <div class="oc-title">{$t('card.holdings')}</div>
         {#each liveHoldings as h}
           <div class="ov-row">
             <span class="ov-text">{h.currency}</span>
@@ -280,13 +317,13 @@
     {#if feeder}
       <div class="ov-card">
         <div class="oc-title">
-          Market Feeder
-          <span class="feeder-status" class:active={feeder.status === 'running'}>{feeder.status ?? 'stopped'}</span>
+          {$t('card.feeder')}
+          <span class="feeder-status" class:active={feeder.status === 'running'}>{label('feeder.status.', feeder.status ?? 'stopped')}</span>
         </div>
         <div class="feeder-meta">
-          <span>{feeder.symbols?.length ?? 0} symbols</span>
-          <span>{feeder.dynamicSymbols?.length ?? 0} dynamic</span>
-          {#if feeder.lastTickAt}<span>Last: {timeAgo(feeder.lastTickAt)}</span>{/if}
+          <span>{$t('feeder.symbols', { n: feeder.symbols?.length ?? 0 })}</span>
+          <span>{$t('feeder.dynamic', { n: feeder.dynamicSymbols?.length ?? 0 })}</span>
+          {#if feeder.lastTickAt}<span>{$t('feeder.last', { when: timeAgo(feeder.lastTickAt) })}</span>{/if}
         </div>
       </div>
     {/if}
@@ -294,7 +331,7 @@
     <!-- Top Movers -->
     {#if topMovers.length}
       <div class="ov-card">
-        <div class="oc-title">Top Movers</div>
+        <div class="oc-title">{$t('card.movers')}</div>
         {#each topMovers.slice(0, 6) as m}
           <div class="ov-row">
             <span class="ov-text mover-sym">{m.symbol?.replace('/EUR','')}</span>
@@ -310,7 +347,7 @@
     <!-- Recent Transactions -->
     {#if transactions.length}
       <div class="ov-card">
-        <div class="oc-title">Recent Transactions</div>
+        <div class="oc-title">{$t('card.transactions')}</div>
         {#each transactions.slice(0, 6) as tx}
           <div class="ov-row">
             <span class="ov-text">{tx.description}</span>
@@ -325,11 +362,11 @@
     <!-- Subscriptions -->
     {#if activeSubs.length}
       <div class="ov-card">
-        <div class="oc-title">Subscriptions</div>
+        <div class="oc-title">{$t('card.subscriptions')}</div>
         {#each activeSubs.slice(0, 6) as sub}
           <div class="ov-row">
             <span class="ov-text">{sub.name}</span>
-            <span class="ov-val">{formatCents(sub.amount_cents, sub.currency)}/{sub.billing_cycle?.slice(0,2) ?? 'mo'}</span>
+            <span class="ov-val">{formatCents(sub.amount_cents, sub.currency)}/{label('cycle.', sub.billing_cycle ?? 'monthly')}</span>
           </div>
         {/each}
       </div>
@@ -338,7 +375,7 @@
     <!-- Equity Curve -->
     {#if equityCurve.length > 2}
       <div class="ov-card">
-        <div class="oc-title">Paper Equity Curve</div>
+        <div class="oc-title">{$t('card.equity')}</div>
         <svg class="spark-svg" viewBox="0 0 300 80" preserveAspectRatio="none">
           <path d={sparkPath(equityCurve, 300, 80)} fill="none" stroke="var(--gold)" stroke-width="2" />
         </svg>
@@ -348,7 +385,7 @@
     <!-- Budgets -->
     {#if budgets.length}
       <div class="ov-card">
-        <div class="oc-title">Budgets</div>
+        <div class="oc-title">{$t('card.budgets')}</div>
         {#each budgets as b}
           <div class="budget-row">
             <div class="budget-info">
@@ -365,7 +402,7 @@
   </div>
 
   {#if !hasFinance && !hasTrading && !hasSubs}
-    <Panel cls="anim"><Empty message="No finance or trading data available yet." /></Panel>
+    <Panel cls="anim"><Empty message={$t('empty.overview')} /></Panel>
   {/if}
 
 <!-- ═══ WALLET TAB ═══ -->
@@ -375,7 +412,7 @@
     {#if liveWallet}
       <div class="wallet-card">
         <div class="wc-header">
-          <span class="wc-title">Exchange Wallet</span>
+          <span class="wc-title">{$t('wallet.exchange')}</span>
           {#each tAccounts as acc}
             <Badge text="{acc.name} ({acc.exchange_id})" />
           {/each}
@@ -386,15 +423,15 @@
                 <span class="hc-symbol">{h.currency}</span>
                 <span class="hc-amount">{fmtPrice(h.total)}</span>
                 {#if h.used > 0}
-                  <span class="hc-used">{fmtPrice(h.used)} in use</span>
+                  <span class="hc-used">{$t('wallet.in_use', { amount: fmtPrice(h.used) })}</span>
                 {/if}
               </div>
           {/each}
         </div>
         <div class="wc-stats">
-          <div class="ws-item"><span class="ws-label">Realized PnL</span><span class="ws-val" style="color:{pnlColor(liveWallet.realizedPnl)}">{fmtPnl(liveWallet.realizedPnl)}</span></div>
-          <div class="ws-item"><span class="ws-label">Total Trades</span><span class="ws-val">{liveWallet.totalTrades ?? 0}</span></div>
-          <div class="ws-item"><span class="ws-label">Open Trades</span><span class="ws-val">{liveWallet.openTrades ?? 0}</span></div>
+          <div class="ws-item"><span class="ws-label">{$t('wallet.realized_pnl')}</span><span class="ws-val" style="color:{pnlColor(liveWallet.realizedPnl)}">{fmtPnl(liveWallet.realizedPnl)}</span></div>
+          <div class="ws-item"><span class="ws-label">{$t('wallet.total_trades')}</span><span class="ws-val">{liveWallet.totalTrades ?? 0}</span></div>
+          <div class="ws-item"><span class="ws-label">{$t('wallet.open_trades')}</span><span class="ws-val">{liveWallet.openTrades ?? 0}</span></div>
         </div>
       </div>
     {/if}
@@ -403,22 +440,22 @@
     {#if simWallet}
       <div class="wallet-card sim">
         <div class="wc-header">
-          <span class="wc-title">Paper Wallet</span>
-          <Badge text="simulation" />
+          <span class="wc-title">{$t('wallet.paper')}</span>
+          <Badge text={$t('wallet.simulation')} />
         </div>
         <div class="sim-kpis">
-          <div class="sk-item"><span class="sk-val">{fmtPrice(simWallet.totalValue ?? 0)}</span><span class="sk-label">Total Value</span></div>
-          <div class="sk-item"><span class="sk-val" style="color:{pnlColor(simWallet.realizedPnl)}">{fmtPnl(simWallet.realizedPnl)}</span><span class="sk-label">Realized PnL</span></div>
-          <div class="sk-item"><span class="sk-val">{fmtPrice(simWallet.cash ?? 0)}</span><span class="sk-label">Cash</span></div>
-          <div class="sk-item"><span class="sk-val">{fmtPrice(simWallet.invested ?? 0)}</span><span class="sk-label">Invested</span></div>
+          <div class="sk-item"><span class="sk-val">{fmtPrice(simWallet.totalValue ?? 0)}</span><span class="sk-label">{$t('wallet.total_value')}</span></div>
+          <div class="sk-item"><span class="sk-val" style="color:{pnlColor(simWallet.realizedPnl)}">{fmtPnl(simWallet.realizedPnl)}</span><span class="sk-label">{$t('wallet.realized_pnl')}</span></div>
+          <div class="sk-item"><span class="sk-val">{fmtPrice(simWallet.cash ?? 0)}</span><span class="sk-label">{$t('wallet.cash')}</span></div>
+          <div class="sk-item"><span class="sk-val">{fmtPrice(simWallet.invested ?? 0)}</span><span class="sk-label">{$t('wallet.invested')}</span></div>
         </div>
         {#if simWallet.holdings?.length}
-          <div class="oc-title" style="margin-top:12px">Positions</div>
+          <div class="oc-title" style="margin-top:12px">{$t('wallet.positions')}</div>
           {#each simWallet.holdings as h}
             <div class="ov-row">
               <span class="ov-text mover-sym">{h.symbol?.replace('/EUR','')}</span>
               <span class="ov-val">{h.qty} @ {fmtPrice(h.avgPrice)}</span>
-              <Badge text={h.side} variant={h.side === 'buy' ? 'done' : 'blocked'} />
+              <Badge text={label('side.', h.side)} variant={h.side === 'buy' ? 'done' : 'blocked'} />
             </div>
           {/each}
         {/if}
@@ -428,14 +465,14 @@
     <!-- Recent real trades -->
     {#if recentTrades.length}
       <div class="ov-card" style="margin-top:12px">
-        <div class="oc-title">Recent Trades</div>
-        {#each recentTrades.slice(0, 15) as t}
+        <div class="oc-title">{$t('wallet.recent_trades')}</div>
+        {#each recentTrades.slice(0, 15) as row}
           <div class="trade-row">
-            <Badge text={t.side} variant={t.side === 'buy' ? 'done' : 'blocked'} />
-            <span class="tr-sym">{t.symbol}</span>
-            <span class="tr-amount">{t.filled_amount ?? t.amount} @ {fmtPrice(t.filled_price ?? t.price)}</span>
-            <span class="tr-pnl" style="color:{pnlColor(t.pnl)}">{fmtPnl(t.pnl)}</span>
-            <span class="tr-date">{timeAgo(t.opened_at)}</span>
+            <Badge text={label('side.', row.side)} variant={row.side === 'buy' ? 'done' : 'blocked'} />
+            <span class="tr-sym">{row.symbol}</span>
+            <span class="tr-amount">{row.filled_amount ?? row.amount} @ {fmtPrice(row.filled_price ?? row.price)}</span>
+            <span class="tr-pnl" style="color:{pnlColor(row.pnl)}">{fmtPnl(row.pnl)}</span>
+            <span class="tr-date">{timeAgo(row.opened_at)}</span>
           </div>
         {/each}
       </div>
@@ -447,17 +484,17 @@
   <div class="market-section anim">
     <!-- Live tickers -->
     {#if tickList.length}
-      <div class="oc-title">Live Prices</div>
+      <div class="oc-title">{$t('market.live')}</div>
       <div class="ticker-grid">
-        {#each tickList as t}
+        {#each tickList as row}
           <div class="ticker-card">
-            <span class="tk-sym">{t.sym.replace('/EUR','')}</span>
-            <span class="tk-price">{fmtPrice(t.price)}</span>
-            <span class="tk-change" style="color:{t.change >= 0 ? 'var(--green)' : 'var(--red)'}">
-              {t.change >= 0 ? '+' : ''}{t.change.toFixed(2)}%
+            <span class="tk-sym">{row.sym.replace('/EUR','')}</span>
+            <span class="tk-price">{fmtPrice(row.price)}</span>
+            <span class="tk-change" style="color:{row.change >= 0 ? 'var(--green)' : 'var(--red)'}">
+              {row.change >= 0 ? '+' : ''}{row.change.toFixed(2)}%
             </span>
-            {#if t.conSide}
-              <Badge text="{t.conSide} ({t.conCount})" variant={t.conSide === 'buy' ? 'done' : 'blocked'} />
+            {#if row.conSide}
+              <Badge text="{label('side.', row.conSide)} ({row.conCount})" variant={row.conSide === 'buy' ? 'done' : 'blocked'} />
             {/if}
           </div>
         {/each}
@@ -466,13 +503,13 @@
 
     <!-- Top Movers -->
     {#if topMovers.length}
-      <div class="oc-title" style="margin-top:20px">Top Movers (24h)</div>
+      <div class="oc-title" style="margin-top:20px">{$t('market.movers_24h')}</div>
       <div class="movers-table">
         <div class="mt-header">
-          <span class="mt-col sym">Symbol</span>
-          <span class="mt-col price">Price</span>
-          <span class="mt-col change">Change</span>
-          <span class="mt-col vol">Volume</span>
+          <span class="mt-col sym">{$t('col.symbol')}</span>
+          <span class="mt-col price">{$t('col.price')}</span>
+          <span class="mt-col change">{$t('col.change')}</span>
+          <span class="mt-col vol">{$t('col.volume')}</span>
         </div>
         {#each topMovers.slice(0, 15) as m}
           <div class="mt-row">
@@ -490,7 +527,7 @@
       <div class="graph-section">
         {#if graphAnalysis.leaders?.length}
           <div class="ov-card">
-            <div class="oc-title">Market Leaders (PageRank)</div>
+            <div class="oc-title">{$t('market.leaders')}</div>
             {#each graphAnalysis.leaders.slice(0, 8) as l}
               <div class="ov-row">
                 <span class="ov-text mover-sym">{l.symbol?.replace('/EUR','')}</span>
@@ -501,22 +538,22 @@
         {/if}
         {#if graphAnalysis.divergences?.length}
           <div class="ov-card">
-            <div class="oc-title">Divergences (Mean Reversion)</div>
+            <div class="oc-title">{$t('market.divergences')}</div>
             {#each graphAnalysis.divergences.slice(0, 6) as d}
               <div class="ov-row">
                 <span class="ov-text">{d.a} ↔ {d.b}</span>
-                <span class="ov-val">hist: {(d.historicalCorr ?? 0).toFixed(2)} → now: {(d.recentCorr ?? 0).toFixed(2)}</span>
+                <span class="ov-val">{$t('market.divergence_value', { hist: (d.historicalCorr ?? 0).toFixed(2), now: (d.recentCorr ?? 0).toFixed(2) })}</span>
               </div>
             {/each}
           </div>
         {/if}
         {#if graphAnalysis.predictiveEdges?.length}
           <div class="ov-card">
-            <div class="oc-title">Predictive Edges (Lead/Lag)</div>
+            <div class="oc-title">{$t('market.edges')}</div>
             {#each graphAnalysis.predictiveEdges.slice(0, 6) as e}
               <div class="ov-row">
                 <span class="ov-text">{e.leader} → {e.follower}</span>
-                <span class="ov-val">lag: {e.lag} · r={(e.correlation ?? 0).toFixed(2)}</span>
+                <span class="ov-val">{$t('market.edge_value', { lag: e.lag, r: (e.correlation ?? 0).toFixed(2) })}</span>
               </div>
             {/each}
           </div>
@@ -525,7 +562,7 @@
     {/if}
 
     {#if !tickList.length && !topMovers.length}
-      <Panel cls="anim"><Empty message="No market data. Start the feeder to collect tickers." /></Panel>
+      <Panel cls="anim"><Empty message={$t('empty.market')} /></Panel>
     {/if}
   </div>
 
@@ -533,7 +570,7 @@
 {:else if tab === 'strategies'}
   <div class="strategies-section anim">
     {#if !enrichedStrategies.length}
-      <Panel><Empty message="No strategies configured." /></Panel>
+      <Panel><Empty message={$t('strategy.empty')} /></Panel>
     {:else}
       <div class="strategy-grid">
         {#each enrichedStrategies as s}
@@ -544,7 +581,7 @@
                 <span class="sc-preset-dot" style="background:var(--preset)"></span>
                 <span class="sc-name">{s.name}</span>
               </div>
-              <span class="sc-status" class:active={s.status === 'active'} class:paused={s.status === 'paused'} class:stopped={s.status === 'stopped'}>{s.status}</span>
+              <span class="sc-status" class:active={s.status === 'active'} class:paused={s.status === 'paused'} class:stopped={s.status === 'stopped'}>{label('strategy.status.', s.status)}</span>
             </div>
             {#if s.description}
               <p class="sc-desc">{s.description}</p>
@@ -553,91 +590,91 @@
             <!-- Symbols -->
             <div class="sc-symbols">
               {#each s.symbolList as sym}
-                <span class="sc-sym">{sym === 'auto' ? '🔄 Auto' : sym.replace('/EUR','')}</span>
+                <span class="sc-sym">{sym === 'auto' ? $t('strategy.auto') : sym.replace('/EUR','')}</span>
               {/each}
               <span class="sc-tf">{s.timeframe}</span>
             </div>
 
             <!-- Risk Parameters -->
-            <div class="sc-section-label">Risk Parameters</div>
+            <div class="sc-section-label">{$t('strategy.risk')}</div>
             <div class="sc-params-grid">
               <div class="sp-box">
                 <span class="sp-num">{s.min_consensus}</span>
-                <span class="sp-lbl">Consensus</span>
+                <span class="sp-lbl">{$t('strategy.consensus')}</span>
               </div>
               <div class="sp-box">
                 <span class="sp-num">{s.min_confidence}%</span>
-                <span class="sp-lbl">Min Conf</span>
+                <span class="sp-lbl">{$t('strategy.min_conf')}</span>
               </div>
               <div class="sp-box">
                 <span class="sp-num" style="color:var(--red)">{s.stop_loss_pct}%</span>
-                <span class="sp-lbl">Stop Loss</span>
+                <span class="sp-lbl">{$t('strategy.stop_loss')}</span>
               </div>
               <div class="sp-box">
                 <span class="sp-num" style="color:var(--green)">{s.take_profit_pct}%</span>
-                <span class="sp-lbl">Take Profit</span>
+                <span class="sp-lbl">{$t('strategy.take_profit')}</span>
               </div>
               <div class="sp-box">
                 <span class="sp-num">{s.max_position_pct}%</span>
-                <span class="sp-lbl">Max Pos</span>
+                <span class="sp-lbl">{$t('strategy.max_pos')}</span>
               </div>
               <div class="sp-box">
                 <span class="sp-num">{s.max_open_trades}</span>
-                <span class="sp-lbl">Max Open</span>
+                <span class="sp-lbl">{$t('strategy.max_open')}</span>
               </div>
             </div>
 
             <!-- Performance: Real trades -->
             {#if s.total_trades > 0}
-              <div class="sc-section-label">Real Trades</div>
+              <div class="sc-section-label">{$t('strategy.real')}</div>
               <div class="sc-perf-row">
                 <div class="sp-perf-item">
                   <span class="sp-pval">{s.total_trades}</span>
-                  <span class="sp-plbl">Trades</span>
+                  <span class="sp-plbl">{$t('strategy.trades')}</span>
                 </div>
                 <div class="sp-perf-item">
                   <span class="sp-pval">{fmtPct(s.win_rate)}</span>
-                  <span class="sp-plbl">Win Rate</span>
+                  <span class="sp-plbl">{$t('strategy.win_rate')}</span>
                 </div>
                 <div class="sp-perf-item">
                   <span class="sp-pval" style="color:{pnlColor(s.total_pnl_cents)}">{formatCents(s.total_pnl_cents)}</span>
-                  <span class="sp-plbl">PnL</span>
+                  <span class="sp-plbl">{$t('strategy.pnl')}</span>
                 </div>
               </div>
             {/if}
 
             <!-- Performance: Paper trades -->
             {#if s.paperTotal > 0}
-              <div class="sc-section-label">Paper Trading</div>
+              <div class="sc-section-label">{$t('strategy.paper')}</div>
               <div class="sc-perf-row">
                 <div class="sp-perf-item">
                   <span class="sp-pval">{s.paperOpen}</span>
-                  <span class="sp-plbl">Open</span>
+                  <span class="sp-plbl">{$t('strategy.open')}</span>
                 </div>
                 <div class="sp-perf-item">
                   <span class="sp-pval">{s.paperClosed}</span>
-                  <span class="sp-plbl">Closed</span>
+                  <span class="sp-plbl">{$t('strategy.closed')}</span>
                 </div>
                 <div class="sp-perf-item">
                   <span class="sp-pval">{s.paperWins}</span>
-                  <span class="sp-plbl">Wins</span>
+                  <span class="sp-plbl">{$t('strategy.wins')}</span>
                 </div>
                 <div class="sp-perf-item">
                   <span class="sp-pval">{fmtPct(s.paperWinRate)}</span>
-                  <span class="sp-plbl">Win %</span>
+                  <span class="sp-plbl">{$t('strategy.win_pct')}</span>
                 </div>
                 <div class="sp-perf-item">
                   <span class="sp-pval" style="color:{pnlColor(s.paperPnl)}">{fmtPnl(s.paperPnl)}</span>
-                  <span class="sp-plbl">PnL</span>
+                  <span class="sp-plbl">{$t('strategy.pnl')}</span>
                 </div>
               </div>
             {:else if s.total_trades === 0}
-              <div class="sc-no-data">No trades yet</div>
+              <div class="sc-no-data">{$t('strategy.no_trades')}</div>
             {/if}
 
             <!-- Last signal -->
             {#if s.last_signal_at}
-              <div class="sc-footer">Last signal: {timeAgo(s.last_signal_at)}</div>
+              <div class="sc-footer">{$t('strategy.last_signal', { when: timeAgo(s.last_signal_at) })}</div>
             {/if}
           </div>
         {/each}
@@ -650,17 +687,17 @@
   <div class="paper-section anim">
     <!-- Sim KPIs -->
     <div class="kpi-strip">
-      <div class="kpi-card"><span class="kc-label">Paper Trades</span><span class="kc-val">{simKpis.totalPaperTrades ?? 0}</span></div>
-      <div class="kpi-card"><span class="kc-label">Consensus Trades</span><span class="kc-val">{simKpis.consensusTrades ?? 0}</span></div>
-      <div class="kpi-card"><span class="kc-label">Consensus Wins</span><span class="kc-val" style="color:var(--green)">{simKpis.consensusWins ?? 0}</span></div>
-      <div class="kpi-card"><span class="kc-label">Win Rate</span><span class="kc-val">{fmtPct(simKpis.consensusWinRate)}</span></div>
-      <div class="kpi-card"><span class="kc-label">Consensus PnL</span><span class="kc-val" style="color:{pnlColor(simKpis.consensusPnl)}">{fmtPnl(simKpis.consensusPnl)}</span></div>
+      <div class="kpi-card"><span class="kc-label">{$t('paper.trades')}</span><span class="kc-val">{simKpis.totalPaperTrades ?? 0}</span></div>
+      <div class="kpi-card"><span class="kc-label">{$t('paper.consensus_trades')}</span><span class="kc-val">{simKpis.consensusTrades ?? 0}</span></div>
+      <div class="kpi-card"><span class="kc-label">{$t('paper.consensus_wins')}</span><span class="kc-val" style="color:var(--green)">{simKpis.consensusWins ?? 0}</span></div>
+      <div class="kpi-card"><span class="kc-label">{$t('paper.win_rate')}</span><span class="kc-val">{fmtPct(simKpis.consensusWinRate)}</span></div>
+      <div class="kpi-card"><span class="kc-label">{$t('paper.consensus_pnl')}</span><span class="kc-val" style="color:{pnlColor(simKpis.consensusPnl)}">{fmtPnl(simKpis.consensusPnl)}</span></div>
     </div>
 
     <!-- Equity Curve -->
     {#if equityCurve.length > 2}
       <div class="ov-card">
-        <div class="oc-title">Equity Curve (Consensus)</div>
+        <div class="oc-title">{$t('paper.equity')}</div>
         <svg class="equity-svg" viewBox="0 0 600 120" preserveAspectRatio="none">
           <line x1="0" y1="60" x2="600" y2="60" stroke="var(--border)" stroke-width="1" stroke-dasharray="4" />
           <path d={sparkPath(equityCurve, 600, 120)} fill="none" stroke="var(--gold)" stroke-width="2" />
@@ -671,16 +708,16 @@
     <!-- Formula Comparison -->
     {#if formulaComp.length}
       <div class="ov-card">
-        <div class="oc-title">Formula Performance</div>
+        <div class="oc-title">{$t('paper.formula_performance')}</div>
         <div class="formula-table">
           <div class="ft-header">
-            <span class="ft-col name">Formula</span>
-            <span class="ft-col num">Trades</span>
-            <span class="ft-col num">Wins</span>
-            <span class="ft-col num">Win%</span>
-            <span class="ft-col num">PnL</span>
-            <span class="ft-col num">Best</span>
-            <span class="ft-col num">Worst</span>
+            <span class="ft-col name">{$t('col.formula')}</span>
+            <span class="ft-col num">{$t('col.trades')}</span>
+            <span class="ft-col num">{$t('col.wins')}</span>
+            <span class="ft-col num">{$t('col.win_pct')}</span>
+            <span class="ft-col num">{$t('col.pnl')}</span>
+            <span class="ft-col num">{$t('col.best')}</span>
+            <span class="ft-col num">{$t('col.worst')}</span>
           </div>
           {#each formulaComp as f}
             <div class="ft-row">
@@ -700,15 +737,15 @@
     <!-- Recent Paper Trades -->
     {#if recentPaper.length}
       <div class="ov-card">
-        <div class="oc-title">Recent Paper Trades</div>
-        {#each recentPaper as t}
+        <div class="oc-title">{$t('paper.recent')}</div>
+        {#each recentPaper as row}
           <div class="trade-row">
-            <Badge text={t.side} variant={t.side === 'buy' ? 'done' : 'blocked'} />
-            <span class="tr-sym">{t.symbol?.replace('/EUR','')}</span>
-            <span class="tr-formula">{t.formula_id}</span>
-            <span class="tr-amount">{fmtPrice(t.entry_price)} → {fmtPrice(t.exit_price)}</span>
-            <span class="tr-pnl" style="color:{pnlColor(t.pnl)}">{fmtPnl(t.pnl)}</span>
-            <span class="tr-conf">{t.confidence}%</span>
+            <Badge text={label('side.', row.side)} variant={row.side === 'buy' ? 'done' : 'blocked'} />
+            <span class="tr-sym">{row.symbol?.replace('/EUR','')}</span>
+            <span class="tr-formula">{row.formula_id}</span>
+            <span class="tr-amount">{fmtPrice(row.entry_price)} → {fmtPrice(row.exit_price)}</span>
+            <span class="tr-pnl" style="color:{pnlColor(row.pnl)}">{fmtPnl(row.pnl)}</span>
+            <span class="tr-conf">{row.confidence}%</span>
           </div>
         {/each}
       </div>
@@ -717,10 +754,10 @@
     <!-- Simulation Runs -->
     {#if simRuns.length}
       <div class="ov-card">
-        <div class="oc-title">Simulation History</div>
+        <div class="oc-title">{$t('paper.history')}</div>
         {#each simRuns.slice(0, 10) as run}
           <div class="ov-row">
-            <span class="ov-text">{run.symbol} · {run.timeframe} · {run.candles} candles</span>
+            <span class="ov-text">{$t('paper.run', { symbol: run.symbol, timeframe: run.timeframe, candles: run.candles })}</span>
             <span class="ov-val">{run.best_formula} <span style="color:{pnlColor(run.best_pnl)}">{fmtPnl(run.best_pnl)}</span></span>
           </div>
         {/each}
@@ -728,7 +765,7 @@
     {/if}
 
     {#if !recentPaper.length && !formulaComp.length}
-      <Panel><Empty message="No paper trades yet. Run a simulation or start the feeder." /></Panel>
+      <Panel><Empty message={$t('empty.paper')} /></Panel>
     {/if}
   </div>
 {/if}

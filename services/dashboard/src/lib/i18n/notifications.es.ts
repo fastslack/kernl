@@ -1,0 +1,43 @@
+import type { NotificationsKey } from "./notifications.en.js";
+
+// Exactly the keys of notifications.en.ts: a missing or extra key is a compile error.
+const es: Record<NotificationsKey, string> = {
+  "notifications.title": "Notificaciones",
+  "notifications.count.unread.one": "{n} sin leer",
+  "notifications.count.unread.other": "{n} sin leer",
+  "notifications.count.urgent.one": "{n} urgente",
+  "notifications.count.urgent.other": "{n} urgentes",
+  "notifications.search.placeholder": "Buscar notificaciones...",
+  "notifications.action.mark_all_read": "Marcar todas como leídas",
+  "notifications.action.purge": "Borrar +7 d",
+  "notifications.action.purge_confirm": "Confirmar borrado",
+  "notifications.action.mark_read": "Marcar como leída",
+  "notifications.filter.all": "Todas",
+  "notifications.filter.unread": "Sin leer",
+  "notifications.filter.urgent": "Urgentes",
+  "notifications.filter.all_sources": "Todos los orígenes",
+  "notifications.kbd.navigate": "navegar",
+  "notifications.kbd.read": "leída",
+  "notifications.kbd.delete": "eliminar",
+  "notifications.channels.title": "CANALES",
+  "notifications.channels.status.live": "EN VIVO",
+  "notifications.channels.status.starting": "INICIANDO",
+  "notifications.channels.status.off": "APAGADO",
+  "notifications.stats.volume": "VOLUMEN 24 H",
+  "notifications.stats.hour_bar": "Hace {h} h: {n}",
+  "notifications.stats.by_source": "POR ORIGEN",
+  "notifications.empty.no_matches": "Sin resultados",
+  "notifications.empty.caught_up": "¡Estás al día!",
+  "notifications.empty.none": "No hay notificaciones",
+  "notifications.group.now": "Recién",
+  "notifications.group.1h": "Última hora",
+  "notifications.group.today": "Hoy",
+  "notifications.group.yesterday": "Ayer",
+  "notifications.group.week": "Esta semana",
+  "notifications.group.older": "Anteriores",
+  "notifications.priority.high": "alta",
+  "notifications.priority.normal": "normal",
+  "notifications.priority.low": "baja",
+};
+
+export default es;

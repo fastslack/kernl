@@ -1,3 +1,4 @@
+import { saveRunResult } from "./run-result.js";
 import { z } from "zod";
 import { textResult, errorResult, isoNow, safeJson } from "../../core/helpers.js";
 import { agentAllowedTools, agentSkills } from "./agent-fields.js";
@@ -459,14 +460,7 @@ export function agentsTools(
           events,
         });
 
-        service.updateRun(run.id, {
-          status: result.status,
-          result: result.result,
-          error: result.error,
-          steps_count: result.steps_count,
-          tokens_used: result.tokens_used,
-          completed_at: isoNow(),
-        });
+        saveRunResult(service, run.id, result);
 
         events.emit("agent.run.completed", {
           run_id: run.id,

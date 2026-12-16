@@ -127,6 +127,23 @@ export class ForgeConnectionStore<C extends ForgeConnectionRow> {
     this.db.prepare(`DELETE FROM ${this.spec.table} WHERE id = ?`).run(id);
   }
 
+  /**
+   * Give `targetId` the credentials of `sourceId`, sealed as they are stored: renewing a token keeps the
+   * connection's id and name, which offices and repo profiles point at.
+   */
+  adoptCredentials(targetId: string, sourceId: string): void {
+    const cols = this.spec.secretColumns;
+    if (cols.length === 0) return;
+    const r = this.db
+      .prepare(
+        `UPDATE ${this.spec.table}
+            SET ${cols.map((c) => `${c} = (SELECT ${c} FROM ${this.spec.table} WHERE id = ?)`).join(", ")}, updated_at = ?
+          WHERE id = ? AND deleted_at IS NULL`,
+      )
+      .run(...cols.map(() => sourceId), isoNow(), targetId);
+    if (r.changes === 0) throw new Error(`connection not found: ${targetId}`);
+  }
+
   recordTest(id: string, ok: boolean, error: string): void {
     const now = isoNow();
     this.db

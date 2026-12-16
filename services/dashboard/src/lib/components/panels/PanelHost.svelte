@@ -17,6 +17,7 @@
   import PanelForm from './PanelForm.svelte';
   import PanelTimeline from './PanelTimeline.svelte';
   import PanelKpis from './PanelKpis.svelte';
+  import PanelGraph from './PanelGraph.svelte';
   import { CYCLE } from '$lib/panels/look.js';
 
   export let flowId: string;
@@ -25,6 +26,8 @@
   let spec: PanelSpec | null = null;
   let active = '';
   let rows: Array<Record<string, unknown>> = [];
+  /** What the source sent, as is: a graph reads nodes and edges, not rows. */
+  let raw: unknown = null;
   /** A board's real total per column, when its source caps the cards it sends. */
   let counts: Record<string, number> | null = null;
   let error = '';
@@ -57,6 +60,7 @@
     detailKey = null;
     error = '';
     rows = [];
+    raw = null;
     counts = null;
     stopAll();
     const v = spec?.views.find((x) => x.id === id);
@@ -70,7 +74,7 @@
       for (const [src, field] of Object.entries(v.join ?? {})) out = joinRows(out, extra[src] ?? [], field);
       rows = out;
     };
-    stops.push(pollSource(flowId, source, { select }, (d) => { base = toRows(d); error = ''; recompute(); }, (m) => (error = m)));
+    stops.push(pollSource(flowId, source, { select }, (d) => { raw = d; base = toRows(d); error = ''; recompute(); }, (m) => (error = m)));
     for (const src of Object.keys(v.join ?? {})) {
       stops.push(pollSource(flowId, src, { select: '$' }, (d) => { extra[src] = toRows(d); recompute(); }, () => {}));
     }
@@ -99,7 +103,8 @@
         </button>
       {/each}
       <button role="tab" class="ph-log" aria-selected={active === '__activity'} class:on={active === '__activity'} style="--hue:#94A3B8" on:click={() => select('__activity')}>
-        <i aria-hidden="true"></i>{$locale.startsWith('en') ? 'Activity' : 'Actividad'}
+        <!-- The log of the panel's own actions; "Activity" is a name offices give their own views. -->
+        <i aria-hidden="true"></i>{$locale.startsWith('nl') ? 'Actielog' : $locale.startsWith('en') ? 'Action log' : 'Registro de acciones'}
       </button>
     </div>
     {#if error}<p class="ph-err" role="alert">{error}</p>{/if}
@@ -107,7 +112,7 @@
       <PanelTimeline items={audit.map((a) => ({ at: a.at, text: `${a.ok ? '✓' : '✗'} ${a.action} — ${a.result}` }))} />
     {:else if view}
       {#if detailKey && detailView}
-        {#key detailView.id}<PanelDetail {flowId} view={detailView} spec={spec} rowKey={detailKey} siblings={rows.map((r) => String(r.key ?? ''))}
+        {#key detailView.id}<PanelDetail {flowId} view={detailView} spec={spec} rowKey={detailKey} siblings={view.component === 'table' || view.component === 'board' ? rows.map((r) => String(r.key ?? '')) : []}
           on:back={() => (detailKey = null)} on:open={(e) => (detailKey = e.detail)} />{/key}
       {:else if view.component === 'kpis'}
         <PanelKpis {rows} />
@@ -116,7 +121,9 @@
       {:else if view.component === 'board'}
         <PanelBoard {view} {rows} {counts} on:open={(e) => (detailKey = e.detail)} />
       {:else if view.component === 'timeline'}
-        <PanelTimeline items={rows.map((r) => ({ at: String(r[view?.time ?? 'updated_at'] ?? ''), text: view?.text ? view.text.replace(/\{\{\s*([\w.#-]+)\s*\}\}/g, (_m, k) => String(r[k] ?? '')) : String(r.key ?? '') }))} />
+        {#key view.id}<PanelTimeline {view} {rows} on:open={(e) => (detailKey = e.detail)} />{/key}
+      {:else if view.component === 'graph'}
+        {#key view.id}<PanelGraph {view} data={raw} on:open={(e) => (detailKey = e.detail)} />{/key}
       {:else if view.component === 'detail'}
         <PanelDetail {flowId} {view} {spec} rowKey={null} />
       {:else if view.component === 'form' && view.action && spec.actions?.[view.action]}

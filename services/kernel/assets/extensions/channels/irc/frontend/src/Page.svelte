@@ -6,15 +6,27 @@
   import DirectoryStrip, { type StripKpi } from '$shared/components/DirectoryStrip.svelte';
   import type { ExtPageContext } from '$shared/types';
   import { toast, confirm, ask, describeError } from '$shared/feedback';
+  import { createI18n, bcp47 } from '$shared/i18n';
+  import { dicts } from './i18n/index.js';
 
   export let ctx: ExtPageContext;
+
+  // Named `tr`, not `t`: this file already uses `t` for buffer targets.
+  const i18n = createI18n({ initial: ctx.locale, dicts, events: ctx.events });
+  const tr = i18n.t;
+  const uiLocale = i18n.locale;
 
   // ── connection state ─────────────────────────────────────────
   let url = '';
   let nick = '';
   let account = '';
   let password = '';
-  let status = 'desconectado';
+  // The status is kept as a key so it follows a language switch.
+  let statusState: { key: string; params?: Record<string, string | number> } = { key: 'status.disconnected' };
+  $: status = $tr(statusState.key, statusState.params);
+  function setStatus(key: string, params?: Record<string, string | number>) {
+    statusState = { key, params };
+  }
   let connected = false;
 
   let ws: WebSocket | null = null;
@@ -70,7 +82,7 @@
     selectedProfile = name;
   }
   async function saveProfile() {
-    const name = ((await ask({ title: 'Save connection', label: 'Save this connection as:', initial: selectedProfile || nick || 'kernl', validate: (v) => (v.trim() ? null : 'Name required') })) ?? '').trim();
+    const name = ((await ask({ title: $tr('profile.ask.title'), label: $tr('profile.ask.label'), initial: selectedProfile || nick || 'kernl', validate: (v) => (v.trim() ? null : $tr('profile.ask.required')) })) ?? '').trim();
     if (!name) return;
     const entry: Profile = { name, url, nick, account };
     const i = profiles.findIndex((p) => p.name === name);
@@ -162,7 +174,7 @@
 
   async function addNetwork() {
     if (!owner || !form.network || !form.nick) {
-      netError = 'A nick, a network and a nick on that network are required';
+      netError = $tr('nets.required');
       return;
     }
     await callNetworks('/api/irc/upstreams', {
@@ -179,7 +191,7 @@
   const connectNetwork = (u: Upstream) => callNetworks(`/api/irc/upstreams/${u.id}/connect`, { method: 'POST' });
   const disconnectNetwork = (u: Upstream) => callNetworks(`/api/irc/upstreams/${u.id}/disconnect`, { method: 'POST' });
   async function removeNetwork(u: Upstream) {
-    if (!(await confirm({ title: `Remove ${u.label || u.network}?`, body: 'Its scrollback stays, the connection goes.', confirmLabel: 'Remove', danger: true }))) return;
+    if (!(await confirm({ title: $tr('confirm.remove.title', { name: u.label || u.network }), body: $tr('confirm.remove.body'), confirmLabel: $tr('confirm.remove.ok'), danger: true }))) return;
     await callNetworks(`/api/irc/upstreams/${u.id}`, { method: 'DELETE' });
   }
 
@@ -258,7 +270,7 @@
 
   function handle(line: string) {
     const m = parse(line);
-    const time = m.tags.time ? new Date(m.tags.time).toLocaleTimeString() : new Date().toLocaleTimeString();
+    const time = (m.tags.time ? new Date(m.tags.time) : new Date()).toLocaleTimeString(bcp47($uiLocale));
     switch (m.command) {
       case 'PING': send('PONG :' + (m.params[0] || '')); break;
       case 'CAP':
@@ -274,21 +286,21 @@
           send('AUTHENTICATE ' + b);
         }
         break;
-      case '903': sys(current, 'SASL OK'); send('CAP END'); break;
-      case '904': case '905': sys(current, 'SASL failed: ' + m.params.slice(1).join(' ')); send('CAP END'); break;
+      case '903': sys(current, $tr('log.sasl.ok')); send('CAP END'); break;
+      case '904': case '905': sys(current, $tr('log.sasl.failed', { reason: m.params.slice(1).join(' ') })); send('CAP END'); break;
       case '001':
-        status = 'en línea como ' + m.params[0];
+        setStatus('status.online', { nick: m.params[0] });
         void loadNetworks();
         break;
       case 'JOIN': {
         const ch = m.params[0];
         ensureBuf(ch);
         if (m.nick === nick) select(ch);
-        sys(ch, `${m.nick} joined`);
+        sys(ch, $tr('log.joined', { nick: m.nick }));
         break;
       }
-      case 'PART': sys(m.params[0], `${m.nick} left`); break;
-      case 'QUIT': sys(current, `${m.nick} quit`); break;
+      case 'PART': sys(m.params[0], $tr('log.left', { nick: m.nick })); break;
+      case 'QUIT': sys(current, $tr('log.quit', { nick: m.nick })); break;
       case 'PRIVMSG':
       case 'NOTICE': {
         const target = m.params[0][0] === '#' ? m.params[0] : m.nick;
@@ -297,8 +309,8 @@
         add(target, `<span class="ts">${time}</span> <span class="nk">&lt;${esc(m.nick)}&gt;</span> ${body}`);
         break;
       }
-      case '332': ensureBuf(m.params[1]); sys(m.params[1], 'Topic: ' + m.params[2]); break;
-      case '353': sys(m.params[2], 'Users: ' + m.params[3]); break;
+      case '332': ensureBuf(m.params[1]); sys(m.params[1], $tr('log.topic', { topic: m.params[2] })); break;
+      case '353': sys(m.params[2], $tr('log.users', { users: m.params[3] })); break;
       case '322': sys('*', `${m.params[1]} (${m.params[2]}) ${m.params[3] || ''}`); break;
       case 'BATCH': break;
       default:
@@ -307,23 +319,23 @@
   }
 
   function connect() {
-    if (!nick.trim()) { status = 'primero poné un nick'; return; }
+    if (!nick.trim()) { setStatus('status.neednick'); return; }
     if (ws) { try { ws.close(); } catch { /* ignore */ } }
     buffers = { '*': [] };
     targets = ['*'];
     current = '*';
-    status = `conectando a ${url}…`;
+    setStatus('status.connecting', { url });
     try {
       ws = new WebSocket(url);
     } catch (e) {
-      status = 'URL inválida: ' + (e instanceof Error ? e.message : String(e));
+      setStatus('status.badurl', { error: e instanceof Error ? e.message : String(e) });
       return;
     }
     // If the socket never opens (e.g. the IRC extension is not active, so
     // /ws/irc has no upgrade handler and the request just hangs), surface it.
     connectTimer = setTimeout(() => {
       if (ws && ws.readyState !== 1) {
-        status = 'sin respuesta de /ws/irc — ¿está activa la extensión IRC y se recargó el kernel?';
+        setStatus('status.noresponse');
         try { ws.close(); } catch { /* ignore */ }
         ws = null;
       }
@@ -333,7 +345,7 @@
       openedOnce = true;
       if (connectTimer) { clearTimeout(connectTimer); connectTimer = null; }
       connected = true;
-      status = 'registrando…';
+      setStatus('status.registering');
       send('CAP LS 302');
       send('NICK ' + nick);
       send(`USER ${nick} 0 * :Kernl dashboard`);
@@ -343,17 +355,17 @@
     };
     // Only show 'disconnected' if we had actually connected — otherwise keep
     // the timeout/error message that explains why it never opened.
-    ws.onclose = () => { connected = false; if (openedOnce) status = 'desconectado'; };
+    ws.onclose = () => { connected = false; if (openedOnce) setStatus('status.disconnected'); };
     ws.onerror = () => {
       if (connectTimer) { clearTimeout(connectTimer); connectTimer = null; }
-      status = 'error de conexión — revisá la URL y que /ws/irc esté montado';
+      setStatus('status.connerror');
     };
   }
 
   function disconnect() {
     if (ws) { send('QUIT :bye'); ws.close(); ws = null; }
     connected = false;
-    status = 'desconectado';
+    setStatus('status.disconnected');
   }
 
   function onKey(e: KeyboardEvent) {
@@ -376,7 +388,7 @@
     }
     if (current && current !== '*') {
       send(`PRIVMSG ${current} :${v}`);
-      add(current, `<span class="ts">${new Date().toLocaleTimeString()}</span> <span class="nk me">&lt;${esc(nick)}&gt;</span> ${esc(v)}`);
+      add(current, `<span class="ts">${new Date().toLocaleTimeString(bcp47($uiLocale))}</span> <span class="nk me">&lt;${esc(nick)}&gt;</span> ${esc(v)}`);
     }
   }
 
@@ -386,11 +398,11 @@
   $: mirrored = upstreams.reduce((n, u) => n + u.channels.length, 0);
   $: lineCount = Object.values(buffers).reduce((n, b) => n + b.length, 0);
   $: stripKpis = [
-    { key: 'session', n: connected ? 'en línea' : 'fuera', label: 'sesión', color: connected ? '#4ADE80' : '#94A3B8', live: connected, title: status },
-    { key: 'nets', n: `${netsUp}/${upstreams.length}`, label: 'redes conectadas', color: '#22D3EE', live: netsUp > 0 },
-    { key: 'chans', n: chanCount, label: 'canales abiertos', color: '#A78BFA' },
-    { key: 'mirrored', n: mirrored, label: 'canales en redes', color: '#FBBF24' },
-    { key: 'lines', n: lineCount, label: 'líneas', color: '#F472B6' },
+    { key: 'session', n: connected ? $tr('kpi.session.on') : $tr('kpi.session.off'), label: $tr('kpi.session'), color: connected ? '#4ADE80' : '#94A3B8', live: connected, title: status },
+    { key: 'nets', n: `${netsUp}/${upstreams.length}`, label: $tr('kpi.nets'), color: '#22D3EE', live: netsUp > 0 },
+    { key: 'chans', n: chanCount, label: $tr('kpi.chans'), color: '#A78BFA' },
+    { key: 'mirrored', n: mirrored, label: $tr('kpi.mirrored'), color: '#FBBF24' },
+    { key: 'lines', n: lineCount, label: $tr('kpi.lines'), color: '#F472B6' },
   ] satisfies StripKpi[];
 
   const HUES = ['#60A5FA', '#34D399', '#A78BFA', '#F472B6', '#FBBF24', '#22D3EE', '#FB923C', '#4ADE80'];
@@ -406,62 +418,70 @@
     return '#94A3B8';
   }
 
+  // Display label for an upstream state code; an unknown code is shown as is.
+  $: stateLabel = (st: string): string => {
+    const key = `state.${st}`;
+    const label = $tr(key);
+    return label === key ? st : label;
+  };
+
   onDestroy(() => { if (ws) try { ws.close(); } catch { /* ignore */ } });
+  onDestroy(i18n.destroy);
 </script>
 
 <div class="irc-page">
-<DirectoryStrip eyebrow="Social · IRC" title="¿En qué canal estás?" kpis={stripKpis} interactive={false}>
+<DirectoryStrip eyebrow={$tr('header.eyebrow')} title={$tr('header.title')} kpis={stripKpis} interactive={false}>
   <svelte:fragment slot="aside">
     <span class="pill" class:on={connected} title={status}><i></i>{status}</span>
     {#if connected}
-      <button class="btn danger" on:click={disconnect}>Desconectar</button>
+      <button class="btn danger" on:click={disconnect}>{$tr('action.disconnect')}</button>
     {:else}
-      <button class="btn" on:click={connect}>Conectar</button>
+      <button class="btn" on:click={connect}>{$tr('action.connect')}</button>
     {/if}
   </svelte:fragment>
   <svelte:fragment slot="tools">
     <div class="conn">
-      <select class="inp" bind:value={selectedProfile} on:change={() => applyProfile(selectedProfile)} title="Perfiles guardados (sin contraseñas)">
-        <option value="">— perfil —</option>
+      <select class="inp" bind:value={selectedProfile} on:change={() => applyProfile(selectedProfile)} title={$tr('conn.profiles.title')}>
+        <option value="">{$tr('conn.profile.none')}</option>
         {#each profiles as p}<option value={p.name}>{p.name}</option>{/each}
       </select>
       <input class="inp grow" bind:value={url} placeholder="wss://host/ws/irc" aria-label="URL" />
       <input class="inp" bind:value={nick} on:change={loadNetworks} placeholder="nick" aria-label="nick" />
-      <input class="inp" bind:value={account} on:change={loadNetworks} placeholder="cuenta SASL (opcional)" aria-label="cuenta SASL" />
-      <input class="inp" type="password" bind:value={password} placeholder="contraseña SASL" aria-label="contraseña SASL" />
-      <button class="btn ghost" on:click={saveProfile} title="Guardar como perfil; la contraseña nunca se guarda">Guardar</button>
-      {#if selectedProfile}<button class="btn ghost" on:click={deleteProfile} title="Borrar el perfil" aria-label="Borrar el perfil">✕</button>{/if}
+      <input class="inp" bind:value={account} on:change={loadNetworks} placeholder={$tr('conn.account.placeholder')} aria-label={$tr('conn.account.aria')} />
+      <input class="inp" type="password" bind:value={password} placeholder={$tr('conn.password.placeholder')} aria-label={$tr('conn.password.placeholder')} />
+      <button class="btn ghost" on:click={saveProfile} title={$tr('conn.save.title')}>{$tr('action.save')}</button>
+      {#if selectedProfile}<button class="btn ghost" on:click={deleteProfile} title={$tr('conn.profile.delete')} aria-label={$tr('conn.profile.delete')}>✕</button>{/if}
     </div>
   </svelte:fragment>
 </DirectoryStrip>
 
 <div class="irc-body">
   <section class="col nets-col">
-    <header class="col-h"><span>Redes</span>
-      {#if owner && !showAdd}<button class="lnk" on:click={() => { showAdd = true; void loadNetworks(); }}>+ Red</button>{/if}
+    <header class="col-h"><span>{$tr('nets.title')}</span>
+      {#if owner && !showAdd}<button class="lnk" on:click={() => { showAdd = true; void loadNetworks(); }}>{$tr('nets.add')}</button>{/if}
     </header>
     <div class="col-scroll">
       {#if !owner}
-        <p class="hint">Poné un nick arriba para manejar las redes a las que este kernel queda conectado por vos.</p>
+        <p class="hint">{$tr('nets.hint.nonick')}</p>
       {:else}
         {#if netError}<p class="err">{netError}</p>{/if}
         {#if showAdd}
           <div class="add">
             <select class="inp" bind:value={form.network} on:change={onPresetPick}>
-              <option value="">— red —</option>
+              <option value="">{$tr('nets.form.network')}</option>
               {#each presets as p}<option value={p.slug} title={p.note}>{p.name}</option>{/each}
             </select>
             <input class="inp" bind:value={form.host} placeholder="host" />
             <div class="row">
-              <input class="inp port" type="number" bind:value={form.port} placeholder="puerto" />
+              <input class="inp port" type="number" bind:value={form.port} placeholder={$tr('nets.form.port')} />
               <label class="tls"><input type="checkbox" bind:checked={form.tls} /> TLS</label>
             </div>
-            <input class="inp" bind:value={form.nick} placeholder="nick en esa red" />
-            <input class="inp" bind:value={form.sasl_account} placeholder="cuenta (opcional)" />
-            <input class="inp" type="password" bind:value={form.password} placeholder="contraseña (opcional)" />
+            <input class="inp" bind:value={form.nick} placeholder={$tr('nets.form.nick')} />
+            <input class="inp" bind:value={form.sasl_account} placeholder={$tr('nets.form.account')} />
+            <input class="inp" type="password" bind:value={form.password} placeholder={$tr('nets.form.password')} />
             <div class="row">
-              <button class="btn" on:click={addNetwork} disabled={netBusy}>Agregar</button>
-              <button class="btn ghost" on:click={() => (showAdd = false)}>Cancelar</button>
+              <button class="btn" on:click={addNetwork} disabled={netBusy}>{$tr('action.add')}</button>
+              <button class="btn ghost" on:click={() => (showAdd = false)}>{$tr('action.cancel')}</button>
             </div>
           </div>
         {/if}
@@ -473,7 +493,7 @@
                 <strong>{u.label || u.network}</strong>
                 <small>{u.host}:{u.port} · {u.currentNick || u.nick}</small>
               </div>
-              <span class="sdot" title={u.state}></span>
+              <span class="sdot" title={stateLabel(u.state)}></span>
             </div>
             {#if u.lastError}<div class="net-err">{u.lastError}</div>{/if}
             {#if u.channels.length}
@@ -484,30 +504,30 @@
               </div>
             {/if}
             <div class="net-actions">
-              <span class="state">{u.state}</span>
+              <span class="state">{stateLabel(u.state)}</span>
               {#if u.enabled}
-                <button class="lnk" on:click={() => disconnectNetwork(u)} disabled={netBusy}>Desconectar</button>
+                <button class="lnk" on:click={() => disconnectNetwork(u)} disabled={netBusy}>{$tr('action.disconnect')}</button>
               {:else}
-                <button class="lnk" on:click={() => connectNetwork(u)} disabled={netBusy}>Conectar</button>
+                <button class="lnk" on:click={() => connectNetwork(u)} disabled={netBusy}>{$tr('action.connect')}</button>
               {/if}
-              <button class="lnk danger-text" on:click={() => removeNetwork(u)} disabled={netBusy}>Quitar</button>
+              <button class="lnk danger-text" on:click={() => removeNetwork(u)} disabled={netBusy}>{$tr('action.remove')}</button>
             </div>
           </article>
         {:else}
-          {#if !showAdd}<p class="hint">Todavía no hay redes. Sumá Libera, DALnet, QuakeNet o cualquier otro host.</p>{/if}
+          {#if !showAdd}<p class="hint">{$tr('nets.empty')}</p>{/if}
         {/each}
       {/if}
     </div>
   </section>
 
   <section class="col chans">
-    <header class="col-h"><span>Canales</span></header>
+    <header class="col-h"><span>{$tr('chans.title')}</span></header>
     <div class="col-scroll">
       {#each targets as t}
         {@const parts = bufferParts(t)}
         <button class="chan" class:active={t === current} on:click={() => select(t)} title={t} style="--oc: {hueOf(parts.base)}">
           <span class="cmark">{t === '*' ? '*' : parts.base.startsWith('#') ? '#' : parts.base.slice(0, 1).toUpperCase()}</span>
-          <span class="cname">{t === '*' ? 'servidor' : parts.base.replace(/^#/, '')}</span>
+          <span class="cname">{t === '*' ? $tr('chans.server') : parts.base.replace(/^#/, '')}</span>
           {#if parts.network}<span class="netbadge">{parts.network}</span>{/if}
         </button>
       {/each}
@@ -515,16 +535,16 @@
   </section>
 
   <section class="col conv">
-    <header class="col-h"><span>{current === '*' ? 'Servidor' : current}</span><small>{(buffers[current] || []).length} líneas</small></header>
+    <header class="col-h"><span>{current === '*' ? $tr('conv.server') : current}</span><small>{$tr((buffers[current] || []).length === 1 ? 'conv.lines.one' : 'conv.lines.other', { n: (buffers[current] || []).length })}</small></header>
     <div class="log" bind:this={logEl}>
       {#each buffers[current] || [] as line}
         <div class="line">{@html line}</div>
       {:else}
-        <p class="hint">{connected ? 'Nada todavía en este canal.' : 'Conectate para empezar: /join #canal, /msg nick texto, /list, /history #canal 50.'}</p>
+        <p class="hint">{connected ? $tr('conv.empty') : $tr('conv.empty.offline')}</p>
       {/each}
     </div>
     <input class="msg" bind:value={draft} on:keydown={onKey}
-      placeholder="Mensaje — /join #canal, /msg nick texto, /list, /history #canal 50" disabled={!connected} />
+      placeholder={$tr('conv.placeholder')} disabled={!connected} />
   </section>
 </div>
 </div>

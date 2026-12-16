@@ -4,9 +4,10 @@
   import { locale } from '$lib/i18n/index.js';
   export let rows: Array<Record<string, unknown>> = [];
   $: en = $locale.startsWith('en');
-  const nf = (v: unknown, unit: unknown, en: boolean) => {
+  $: nl = $locale.startsWith('nl');
+  const nf = (v: unknown, unit: unknown, en: boolean, nl: boolean) => {
     if (typeof v !== 'number') return '—';
-    const loc = en ? 'en-US' : 'es-AR';
+    const loc = nl ? 'nl-NL' : en ? 'en-US' : 'es-AR';
     if (unit === 'money') return `US$ ${(v / 100).toLocaleString(loc, { maximumFractionDigits: 2 })}`;
     if (unit === 'pct') return `${v.toLocaleString(loc, { maximumFractionDigits: 1 })}%`;
     return v.toLocaleString(loc);
@@ -25,10 +26,10 @@
       <div class="label">{r.label ?? r.key}</div>
       {#if typeof r.value !== 'number'}
         <div class="value muted">—</div>
-        <div class="missing">{r.missing ?? (en ? 'No data yet' : 'Sin datos todavía')}</div>
+        <div class="missing">{r.missing ?? (nl ? 'Nog geen gegevens' : en ? 'No data yet' : 'Sin datos todavía')}</div>
       {:else}
         <div class="row">
-          <span class="value">{nf(r.value, r.unit, en)}</span>
+          <span class="value">{nf(r.value, r.unit, en, nl)}</span>
           {#if typeof r.delta_pct === 'number'}
             <span class="delta" class:down={r.delta_pct < 0}>{r.delta_pct >= 0 ? '↑' : '↓'} {Math.abs(r.delta_pct).toFixed(0)}%</span>
           {/if}

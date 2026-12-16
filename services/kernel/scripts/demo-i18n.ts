@@ -16,6 +16,7 @@ import { resolve as resolvePath } from "node:path";
 import { spawnSync } from "node:child_process";
 import { resolveAgentLanguage } from "../src/modules/agents/i18n.js";
 import { _listKeysForTests } from "../src/core/i18n/messages.js";
+import { KERNEL_LANGUAGES } from "../src/sdk/lang.js";
 import type { KernelConfig, KernelLanguage } from "../src/core/config.js";
 import type { Agent } from "../src/modules/agents/types.js";
 import {
@@ -198,12 +199,40 @@ for (const m of spanishMarkers) {
   assert(!sysEn.includes(m), `NO contiene literal español "${m}"`);
 }
 
+// 3b) lang=nl: todo en neerlandés, sin literales EN ni ES
+console.log("\n[3b] systemText con lang=nl");
+const sysNl = buildSystemText(mockAgent({}), mockConfig("nl"));
+const dutchMarkers = [
+  "Datum van vandaag:",
+  "Je bent aangeroepen",
+  "OPENSTAANDE VERZOEKEN VAN COLLEGA'S",
+  "Lessen uit eerdere runs",
+  "Slagingspercentage:",
+  "Vergelijkbare eerdere runs",
+  "GEHEUGEN (relevante eerdere interacties",
+  "VERPLICHTE publicatiestap",
+  "Je toolbox groeit op aanvraag",
+  "STIJL: Antwoord ALTIJD in het Nederlands",
+];
+for (const m of dutchMarkers) {
+  assert(sysNl.includes(m), `contiene marcador NL "${m}"`);
+  assert(!sysEn.includes(m) && !sysEs.includes(m), `EN/ES sin literal neerlandés "${m}"`);
+}
+for (const m of englishMarkers) {
+  assert(!sysNl.includes(m), `NL no contiene literal inglés "${m}"`);
+}
+for (const m of spanishMarkers) {
+  assert(!sysNl.includes(m), `NL no contiene literal español "${m}"`);
+}
+
 // 4) STYLE como última directiva (recency)
 console.log("\n[4] STYLE directive es el último bloque");
 const stylePosEs = sysEs.lastIndexOf("ESTILO:");
 assert(stylePosEs >= 0 && sysEs.indexOf("\n\n", stylePosEs) === -1, "STYLE es el último bloque (es)");
 const stylePosEn = sysEn.lastIndexOf("STYLE:");
 assert(stylePosEn >= 0 && sysEn.indexOf("\n\n", stylePosEn) === -1, "STYLE es el último bloque (en)");
+const stylePosNl = sysNl.lastIndexOf("STIJL:");
+assert(stylePosNl >= 0 && sysNl.indexOf("\n\n", stylePosNl) === -1, "STYLE es el último bloque (nl)");
 
 // 5) memory goal suffix es coherente con el lang
 console.log("\n[5] memoryGoalSuffix");
@@ -217,6 +246,11 @@ const suffixEn = promptMemoryGoalSuffix("en", [
 ]);
 assert(suffixEn.includes("YOUR RELEVANT MEMORY"), "suffix EN habla en inglés");
 assert(suffixEn.includes("Received"), "suffix EN usa 'Received'");
+const suffixNl = promptMemoryGoalSuffix("nl", [
+  { role: "user", timestamp: "05-13 10:00", content: "test" },
+]);
+assert(suffixNl.includes("JOUW RELEVANTE GEHEUGEN"), "suffix NL habla en neerlandés");
+assert(suffixNl.includes("Ontvangen"), "suffix NL usa 'Ontvangen'");
 
 // 6) Meeting helpers — ambos idiomas
 console.log("\n[6] Meeting / debate helpers");
@@ -229,6 +263,9 @@ assert(modOpenEs.includes("**Asistentes:** Alice, Bob"), "moderator-open ES incl
 const modOpenEn = promptModeratorOpen("en", meetingReq, "Alice, Bob");
 assert(modOpenEn.includes("moderating a meeting"), "moderator-open EN");
 assert(!modOpenEn.includes("moderando una reunión"), "moderator-open EN sin literal ES");
+const modOpenNl = promptModeratorOpen("nl", meetingReq, "Alice, Bob");
+assert(modOpenNl.includes("Je modereert een vergadering"), "moderator-open NL");
+assert(modOpenNl.includes("**Onderwerp:** estrategia Q3") && modOpenNl.includes("**Deelnemers:** Alice, Bob"), "moderator-open NL incluye topic y attendees");
 
 const modSynthEs = promptModeratorSynthesize("es", meetingReq, 2);
 assert(modSynthEs.includes("Ronda 2"), "moderator-synthesize ES ronda");
@@ -240,6 +277,8 @@ assert(modCloseEs.includes("**Acciones**"), "moderator-close ES Acciones");
 assert(modCloseEs.includes("**Preguntas abiertas**"), "moderator-close ES Preguntas abiertas");
 const modCloseEn = promptModeratorClose("en", meetingReq);
 assert(modCloseEn.includes("**Decisions**") && modCloseEn.includes("**Action items**"), "moderator-close EN secciones");
+const modCloseNl = promptModeratorClose("nl", meetingReq);
+assert(modCloseNl.includes("**Beslissingen**") && modCloseNl.includes("**Actiepunten**") && modCloseNl.includes("**Open vragen**"), "moderator-close NL secciones");
 
 const attEs = promptMeetingAttendee("es", meetingReq, 1, "abrimos la discusión");
 assert(attEs.includes("asistiendo a una reunión"), "attendee ES");
@@ -265,6 +304,10 @@ const dbgAttR2 = promptDebateAttendee("es", meetingReq, 2, "abrimos", "");
 assert(dbgAttR2.includes("Ronda 2 del DEBATE") && dbgAttR2.includes("REBATIR"), "debate-attendee R2 ES");
 const dbgAttR3 = promptDebateAttendee("es", meetingReq, 3, "abrimos", "");
 assert(dbgAttR3.includes("declaración final"), "debate-attendee R3 ES");
+const dbgAttR2Nl = promptDebateAttendee("nl", meetingReq, 2, "we beginnen", "");
+assert(dbgAttR2Nl.includes("Ronde 2 van het DEBAT") && dbgAttR2Nl.includes("WEERLEGGEN"), "debate-attendee R2 NL");
+const dbgCloseNl = promptDebateClose("nl", meetingReq);
+assert(dbgCloseNl.includes("**Oordeel**") && dbgCloseNl.includes("**Actiepunten**"), "debate-close NL secciones");
 
 const turnSysMeetingEs = promptMeetingTurnSystem("es", false);
 assert(turnSysMeetingEs.includes("reunión") && turnSysMeetingEs.includes("NO uses"), "turn system meeting ES");
@@ -281,6 +324,10 @@ const transcriptEn = promptMeetingTranscriptBlock("en", [
   { agent_name: "Alice", role: "moderator", round: 1, content: "opening" },
 ]);
 assert(transcriptEn.includes("Meeting transcript so far"), "transcript header EN");
+const transcriptNl = promptMeetingTranscriptBlock("nl", [
+  { agent_name: "Alice", role: "moderator", round: 1, content: "opening" },
+]);
+assert(transcriptNl.includes("Transcript van de vergadering tot nu toe") && transcriptNl.includes("(moderator, ronde 1)"), "transcript NL");
 
 // 7) Eval helper — schema estable, wording localizado
 console.log("\n[7] promptEvalSystem");
@@ -291,6 +338,10 @@ assert(evalEs.includes("Sé estricto"), "eval ES rubric en español");
 const evalEn = promptEvalSystem("en");
 assert(evalEn.includes("Be strict"), "eval EN rubric en inglés");
 assert(evalEn.includes("\"score\": <1-5>"), "eval EN preserva schema");
+const evalNl = promptEvalSystem("nl");
+assert(evalNl.includes("Wees streng"), "eval NL rubric en neerlandés");
+assert(evalNl.includes("\"score\": <1-5>"), "eval NL preserva schema score 1-5");
+assert(evalNl.includes("\"outcome\": \"success\" | \"partial\" | \"failure\" | \"neutral\""), "eval NL preserva outcome enum");
 
 // 8b) Bundles con i18n están bien formados
 console.log("\n[8b] Bundles convertidos a i18n");
@@ -351,11 +402,15 @@ const subEs = promptSubscriptionResponder("es");
 assert(subEs.includes("suscripto como responder"), "subscription ES");
 const subEn = promptSubscriptionResponder("en");
 assert(subEn.includes("subscribed as a responder"), "subscription EN");
+const subNl = promptSubscriptionResponder("nl");
+assert(subNl.includes("als responder geabonneerd"), "subscription NL");
 
 const ccEs = promptClaudeCodeWorkInstructions("es");
 assert(ccEs.includes("cwd asignado") && ccEs.includes("built-in"), "claude-code work ES");
 const ccEn = promptClaudeCodeWorkInstructions("en");
 assert(ccEn.includes("assigned cwd"), "claude-code work EN");
+const ccNl = promptClaudeCodeWorkInstructions("nl");
+assert(ccNl.includes("toegewezen cwd") && ccNl.includes("`mcp__kernel__`"), "claude-code work NL");
 
 // 9) Chat helpers
 console.log("\n[9] Chat helpers (soul fallback + identity)");
@@ -373,11 +428,16 @@ assert(idEs.includes("sonnet-4-6"), "identity ES tiene model hint");
 const idEn = promptChatIdentity("en", "openai", "");
 assert(idEn.startsWith("IDENTITY:"), "identity EN");
 assert(idEn.includes("\"openai\""), "identity EN tiene provider");
+const soulNl = promptChatSoulFallback("nl");
+assert(soulNl.includes("assistent van Kernl") && soulNl.includes("echte tools"), "soul fallback NL");
+const idNl = promptChatIdentity("nl", "claude", " (sonnet-4-6)");
+assert(idNl.startsWith("IDENTITEIT:") && idNl.includes("backend \"claude\" (sonnet-4-6)"), "identity NL tiene provider y model hint");
 
 // 10) Date formatting
 console.log("\n[10] formatDateForLang");
 assert(bcp47ForLang("es") === "es-AR", "bcp47 es → es-AR");
 assert(bcp47ForLang("en") === "en-US", "bcp47 en → en-US");
+assert(bcp47ForLang("nl") === "nl-NL", "bcp47 nl → nl-NL");
 
 const sampleDate = "2026-05-13T14:30:00Z";
 const fmtEs = formatDateForLang(sampleDate, "es");
@@ -385,19 +445,25 @@ const fmtEn = formatDateForLang(sampleDate, "en");
 assert(fmtEs.length > 0, `formatDateForLang ES devuelve algo: "${fmtEs}"`);
 assert(fmtEn.length > 0, `formatDateForLang EN devuelve algo: "${fmtEn}"`);
 assert(fmtEs !== fmtEn, `ES y EN producen strings distintos (es="${fmtEs}" en="${fmtEn}")`);
+const fmtNl = formatDateForLang(sampleDate, "nl");
+assert(fmtNl.length > 0 && fmtNl !== fmtEn, `formatDateForLang NL devuelve algo propio: "${fmtNl}"`);
 // Edge case: input inválido → string vacío (no "Invalid Date")
 assert(formatDateForLang("not-a-date", "es") === "", "input inválido → vacío");
 
-// 11) Paridad ES↔EN en tr() messages
-console.log("\n[11] tr() — paridad de claves ES↔EN");
+// 11) Paridad de claves entre idiomas en tr() messages (EN es la referencia)
+console.log("\n[11] tr() — paridad de claves ES↔EN↔NL");
 const keys = _listKeysForTests();
-const esSet = new Set(keys.es);
 const enSet = new Set(keys.en);
-const missingInEn = keys.es.filter((k) => !enSet.has(k));
-const missingInEs = keys.en.filter((k) => !esSet.has(k));
-assert(missingInEn.length === 0, `todas las claves ES están en EN${missingInEn.length ? ` (faltan: ${missingInEn.join(", ")})` : ""}`);
-assert(missingInEs.length === 0, `todas las claves EN están en ES${missingInEs.length ? ` (faltan: ${missingInEs.join(", ")})` : ""}`);
-console.log(`  · Total keys por idioma: ${keys.es.length}`);
+for (const lang of KERNEL_LANGUAGES) {
+  if (lang === "en") continue;
+  const langSet = new Set(keys[lang]);
+  const missingInEn = keys[lang].filter((k) => !enSet.has(k));
+  const missingInLang = keys.en.filter((k) => !langSet.has(k));
+  const tag = lang.toUpperCase();
+  assert(missingInEn.length === 0, `todas las claves ${tag} están en EN${missingInEn.length ? ` (faltan: ${missingInEn.join(", ")})` : ""}`);
+  assert(missingInLang.length === 0, `todas las claves EN están en ${tag}${missingInLang.length ? ` (faltan: ${missingInLang.join(", ")})` : ""}`);
+}
+console.log(`  · Total keys por idioma: ${keys.en.length}`);
 
 // 12) Lint regression guard (corre lint-i18n.ts como subproceso)
 console.log("\n[12] lint-i18n: guard contra regresiones");

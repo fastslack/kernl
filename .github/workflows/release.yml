@@ -804,7 +804,10 @@ jobs:
           generate_release_notes: true
           # Any tag carrying a prerelease suffix (v0.1.1-rc.1, -beta.2 …) is
           # published as a prerelease. This is what keeps `install.sh` honest:
-          # it resolves through the API's /releases/latest, which excludes
-          # prereleases — so an RC never gets served to someone who just ran
-          # the one-liner expecting a stable build.
+          # it skips prereleases — so an RC never gets served to someone who
+          # just ran the one-liner expecting a stable build.
           prerelease: ${{ contains(github.ref_name, '-') }}
+          # Only a stable Kernl release is "latest". Said outright rather than
+          # left to GitHub's default, which also gives it to the dependency
+          # releases (whisper-v*, ffmpeg-v*, piper-v*) — those pass "false".
+          make_latest: ${{ contains(github.ref_name, '-') && 'false' || 'true' }}

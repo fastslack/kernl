@@ -56,10 +56,11 @@ export function choiceForInterval(ms: number | null | undefined): { choice: Cade
 const WORDS = {
 	es: { d: ['cada día', 'días'], h: ['cada hora', 'horas'], m: ['cada minuto', 'minutos'], s: ['cada segundo', 'segundos'], each: 'cada' },
 	en: { d: ['every day', 'days'], h: ['every hour', 'hours'], m: ['every minute', 'minutes'], s: ['every second', 'seconds'], each: 'every' },
+	nl: { d: ['elke dag', 'dagen'], h: ['elk uur', 'uur'], m: ['elke minuut', 'minuten'], s: ['elke seconde', 'seconden'], each: 'elke' },
 } as const;
 
-/** "cada hora", "every 45 minutes". Returns the input untouched when it does not parse. */
-export function humanEvery(every: string, language: 'es' | 'en'): string {
+/** "cada hora", "every 45 minutes", "elke 2 uur". Returns the input untouched when it does not parse. */
+export function humanEvery(every: string, language: 'es' | 'en' | 'nl'): string {
 	const ms = parseEvery(every);
 	if (ms === null) return every;
 	const words = WORDS[language];

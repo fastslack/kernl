@@ -19,6 +19,12 @@
       marketplace: 'Ir al Marketplace',
       home: 'Back to home',
     },
+    nl: {
+      title: 'Extensie niet beschikbaar',
+      body: 'Deze weergave hoort bij een extensie die niet is geïnstalleerd of niet actief is. Installeer of schakel deze in via de Marketplace om de weergave te ontgrendelen.',
+      marketplace: 'Naar de Marketplace',
+      home: 'Terug naar home',
+    },
   };
 
   $: t = DICT[$locale] ?? DICT.es;

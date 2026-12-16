@@ -99,7 +99,15 @@ else
   TMP_BUN="$(mktemp -d)"
   curl -fsSL -o "$TMP_BUN/bun.zip" \
     "https://github.com/oven-sh/bun/releases/download/bun-v${BUN_VERSION}/$BUN_ASSET"
-  ( cd "$TMP_BUN" && unzip -q bun.zip )
+  # The windows-latest image stopped shipping unzip; it has 7z.
+  if command -v unzip >/dev/null 2>&1; then
+    ( cd "$TMP_BUN" && unzip -q bun.zip )
+  elif command -v 7z >/dev/null 2>&1; then
+    7z x -bso0 -o"$TMP_BUN" "$TMP_BUN/bun.zip"
+  else
+    echo "ERROR: neither unzip nor 7z on PATH to extract bun" >&2
+    exit 1
+  fi
   # Releases unpack to bun-<platform>/<exe> ; find and copy.
   EXTRACTED="$(find "$TMP_BUN" -name "$BUN_EXE" -type f | head -1)"
   cp "$EXTRACTED" "$SRC_TREE/bin/$BUN_EXE"

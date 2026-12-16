@@ -3,7 +3,7 @@
   "id": "com.kernl.twitter",
   "slug": "twitter",
   "name": "Twitter / X",
-  "version": "1.2.3",
+  "version": "1.2.6",
   "type": "module",
   "description": "Twitter/X account management, draft queue, scheduled publishing.",
   "author": "Kernl",
@@ -42,7 +42,8 @@
       "id": "twitter",
       "label": {
         "es": "X (Twitter)",
-        "en": "X (Twitter)"
+        "en": "X (Twitter)",
+        "nl": "X (Twitter)"
       },
       "icon": "𝕏"
     },
@@ -52,11 +53,13 @@
         "type": "string",
         "label": {
           "es": "Cuenta para publicaciones de otras extensiones",
-          "en": "Account for posts from other extensions"
+          "en": "Account for posts from other extensions",
+          "nl": "Account voor berichten van andere extensies"
         },
         "description": {
           "es": "Handle (sin @) desde el que se publica lo que llega de Promo Studio. Vacío = la única cuenta activa con claves de API, o la de rol brand.",
-          "en": "Handle (no @) that posts what Promo Studio sends. Empty = the only active account with API keys, or the brand one."
+          "en": "Handle (no @) that posts what Promo Studio sends. Empty = the only active account with API keys, or the brand one.",
+          "nl": "Handle (zonder @) waarmee wordt geplaatst wat Promo Studio aanlevert. Leeg = het enige actieve account met API-sleutels, of het account met de rol brand."
         },
         "default": ""
       }

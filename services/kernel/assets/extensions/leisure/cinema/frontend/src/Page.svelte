@@ -1623,7 +1623,7 @@
           {embedSnap.model || 'sin modelo'} · {embedSnap.dim}d
         </span>
         <span class="spacer" />
-        <button class="ghost sm" on:click={() => embedPanelOpen = false}>×</button>
+        <button class="cinema-control ghost sm" on:click={() => embedPanelOpen = false}>×</button>
       </div>
       <div class="embed-progress" class:active={embedSnap.status === 'running'}>
         <div
@@ -1654,11 +1654,11 @@
         {/if}
         <span class="spacer" />
         {#if embedSnap.status === 'running' || embedSnap.status === 'stopping'}
-          <button class="ghost sm" disabled={embedSnap.status === 'stopping'} on:click={stopEmbed}>
+          <button class="cinema-control ghost sm" disabled={embedSnap.status === 'stopping'} on:click={stopEmbed}>
             {embedSnap.status === 'stopping' ? '…' : 'detener'}
           </button>
         {:else if embedSnap.pending > 0}
-          <button class="primary sm" on:click={startEmbed}>
+          <button class="cinema-control primary sm" on:click={startEmbed}>
             embed {embedSnap.pending.toLocaleString()} pending
           </button>
         {:else}
@@ -1770,7 +1770,7 @@
      as a raised surface; a drop shadow beneath it; and a press state that
      actually moves. None of this is decoration — it is the difference
      between a rectangle with a border and something that looks pressable. */
-  button.primary {
+  :global(button.cinema-control.primary) {
     background:
       linear-gradient(
         180deg,
@@ -1795,17 +1795,17 @@
   }
   /* Pressing moves the control and pulls its shadow in. A button that does
      not react to being pressed feels broken even when it works. */
-  button.primary:active:not(:disabled) {
+  :global(button.cinema-control.primary:active:not(:disabled)) {
     transform: translateY(1px);
     box-shadow:
       inset 0 1px 3px rgba(0, 0, 0, 0.45),
       0 0 0 rgba(0, 0, 0, 0);
   }
-  button.primary:focus-visible {
+  :global(button.cinema-control.primary:focus-visible) {
     outline: 2px solid var(--gold);
     outline-offset: 2px;
   }
-  button.primary:hover:not(:disabled) {
+  :global(button.cinema-control.primary:hover:not(:disabled)) {
     background: var(--green);
     border-color: var(--green);
     color: var(--bg);
@@ -1813,8 +1813,8 @@
       inset 0 1px 0 rgba(255, 255, 255, 0.25),
       0 2px 10px color-mix(in srgb, var(--green) 35%, transparent);
   }
-  button.primary:disabled { opacity: 0.3; cursor: not-allowed; }
-  button.ghost {
+  :global(button.cinema-control.primary:disabled) { opacity: 0.3; cursor: not-allowed; }
+  :global(button.cinema-control.ghost) {
     background: transparent;
     border: 1px solid var(--line, #1d3a26);
     color: var(--green-dim, #4d8a5a);
@@ -1825,9 +1825,9 @@
     border-radius: var(--radius-sm);
     text-transform: lowercase;
   }
-  button.ghost:hover:not(:disabled) { color: var(--green, #33ff77); border-color: var(--green-dim, #4d8a5a); }
-  button.ghost.sm { padding: 3px 8px; }
-  button.ghost:disabled { opacity: 0.3; cursor: not-allowed; }
+  :global(button.cinema-control.ghost:hover:not(:disabled)) { color: var(--green, #33ff77); border-color: var(--green-dim, #4d8a5a); }
+  :global(button.cinema-control.ghost.sm) { padding: 3px 8px; }
+  :global(button.cinema-control.ghost:disabled) { opacity: 0.3; cursor: not-allowed; }
 
   .err {
     margin: 12px 32px;

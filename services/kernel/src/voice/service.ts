@@ -16,8 +16,9 @@ import { TtsService, isTtsEngineConfigured, resolveVoice, ttsChain } from "./tts
 import {
   adoptDownloadedPiper,
   downloadedPiperBin,
-  piperArchiveName,
+  piperArchiveUrl,
   piperVoicePath,
+  wrongArchReason,
   whisperModelPath,
   VOICE_CATALOG,
   type VoiceOption,
@@ -93,7 +94,7 @@ export class VoiceService implements IVoiceService {
         }
         const binReady = await piperRuns();
         const voiceReady = existsSync(piperVoicePath(voice));
-        const canDownload = binReady || piperArchiveName() !== null;
+        const canDownload = binReady || piperArchiveUrl() !== null;
         if (binReady && voiceReady) return { engine, ready: true };
         return {
           engine,
@@ -120,7 +121,10 @@ export class VoiceService implements IVoiceService {
 
 /** Piper is runnable as resolved now (env/bundle/PATH/earlier download). */
 async function piperRuns(): Promise<boolean> {
-  if (existsSync(downloadedPiperBin())) return true;
+  // A download for another CPU (upstream's x86_64 "aarch64" Mac build) is
+  // not ready: it is replaced on first use.
+  const downloaded = downloadedPiperBin();
+  if (existsSync(downloaded)) return !wrongArchReason(downloaded);
   const status = await probeMediaTool("piper");
   if (status.available) return true;
   // probeMediaTool caches for a minute; a fresh PATH lookup is cheap enough.

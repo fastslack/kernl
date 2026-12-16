@@ -77,6 +77,13 @@ describe("missingInfoBody", () => {
     expect(b).toContain("Hi Bob");
     expect(b).toContain("out of scope");
   });
+  it("dutch template", () => {
+    const b = missingInfoBody("nl", ["presupuesto", "plazo"], "Sanne");
+    expect(b).toContain("Hallo Sanne");
+    expect(b).toMatch(/budget/i);
+    expect(b).not.toMatch(/scope/i);
+    expect(missingInfoBody("nl", ["alcance"], "")).toContain("Hallo, bedankt voor je bericht.");
+  });
   it("drops the name from the greeting when the first name is empty", () => {
     const es = missingInfoBody("es", ["presupuesto"], "");
     expect(es).toContain("Hola, gracias por escribir.");
@@ -91,6 +98,7 @@ describe("missingInfoBody", () => {
 describe("detectLang", () => {
   it("spanish", () => expect(detectLang("Hola, ¿nos podrías pasar el presupuesto para el proyecto?")).toBe("es"));
   it("english", () => expect(detectLang("Hi, could you send us a quote for the project?")).toBe("en"));
+  it("dutch", () => expect(detectLang("Hallo, kunnen jullie ons een offerte sturen voor het project?")).toBe("nl"));
   it("defaults to english for an empty string", () => expect(detectLang("")).toBe("en"));
 });
 

@@ -11,6 +11,7 @@
     type ChainData, type ChainLink, type LlmCall, type UsageRow, type LinkUsage,
   } from '$lib/llm-chain.js';
   import { modelColor, scoreBand, shortModel } from '$lib/components/bench/model.js';
+  import { modelsStatus, modelsRefreshing, modelsError, modelsSupported, loadModelsStatus, refreshModels, fmtModelsAt } from '$lib/llm-models-refresh.js';
 
   // ── LIVE pill: the stream status, and the models Kernl is running on ─────
   // The pill carries one dot per model of the chain, in the color the bench
@@ -263,10 +264,15 @@
 
   function toggleLive() {
     liveOpen = !liveOpen;
-    if (liveOpen) { now = Date.now(); poll(false); loadScores(); }
+    if (liveOpen) { now = Date.now(); poll(false); loadScores(); void loadModelsStatus(); }
     else { openIdx = null; detail = null; }
   }
-  function refresh() { poll(false); loadScores(); void loadAccounts(true); }
+  /** ↻: the chain, the scores, the accounts' usage and every provider's model list. */
+  function refresh() { poll(false); loadScores(); void loadAccounts(true); void refreshModels(); }
+  /** Models per connected provider, as the last listing found them. */
+  $: modelRows = ($modelsStatus?.providers.length
+    ? $modelsStatus.providers
+    : Object.entries($modelsStatus?.catalog ?? {}).map(([slug, c]) => ({ slug, count: c.available, ok: true } as { slug: string; count: number; ok: boolean; error?: string; source?: string })));
 
   onMount(() => { poll(false); });
   onDestroy(() => { destroyed = true; clearTimeout(pollTimer); clearInterval(clock); });
@@ -336,7 +342,7 @@
             {#if running > 0}<span class="lc-sub-run" aria-live="polite"><i></i>{$t('live.running', { n: running })}</span>{/if}
           </div>
         </div>
-        <button type="button" class="lc-refresh" on:click={refresh} title={$t('live.refresh')} aria-label={$t('live.refresh')} disabled={chainLoading}>
+        <button type="button" class="lc-refresh" on:click={refresh} title={$t('live.refresh')} aria-label={$t('live.refresh')} disabled={chainLoading || $modelsRefreshing}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5" /></svg>
         </button>
       </header>
@@ -531,6 +537,32 @@
             </li>
           {/each}
         </ul>
+        {#if $modelsSupported && (modelRows.length || $modelsRefreshing || $modelsError)}
+          <div class="lc-models" aria-live="polite">
+            <div class="lc-models-head">
+              <span class="k">{$t('live.models.title')}</span>
+              <span class="when">
+                {#if $modelsRefreshing}{$t('live.models.reading')}
+                {:else if $modelsStatus?.at}{$t('live.models.read', { t: fmtModelsAt($modelsStatus.at) })}{/if}
+              </span>
+            </div>
+            {#if modelRows.length}
+              <div class="lc-models-list">
+                {#each modelRows as m (m.slug)}
+                  <span class="lc-mchip" class:err={!m.ok} title={m.error ?? (m.source ? $t(`live.models.src.${m.source}`) : '')} style="--c:{modelColor(m.slug)}">
+                    <i></i>{m.slug} <b>{m.ok ? m.count : '⚠'}</b>{#if m.source && m.source !== 'api'}<small>{$t(`live.models.src.${m.source}`)}</small>{/if}
+                  </span>
+                {/each}
+              </div>
+            {/if}
+            {#if $modelsStatus?.added.length}
+              <div class="lc-models-new" title={$modelsStatus.added.map((a) => `${a.slug}/${a.model}`).join('\n')}>
+                {$t('live.models.added', { n: $modelsStatus.added.length })}: {$modelsStatus.added.slice(0, 4).map((a) => a.model).join(', ')}{$modelsStatus.added.length > 4 ? '…' : ''}
+              </div>
+            {/if}
+            {#if $modelsError}<div class="lc-models-new err">{$modelsError}</div>{/if}
+          </div>
+        {/if}
         <footer class="lc-foot">
           <a href="/bench" on:click={close}>{$t('live.toBench')} →</a>
           <!-- /models is a redirect stub onto the AI section of Settings; link the real destination. -->
@@ -749,6 +781,18 @@
   .lc-dfoot a { font-size: 11px; font-weight: 700; color: #22D3EE; text-decoration: none; }
   .lc-dfoot a:hover { text-decoration: underline; }
 
+  .lc-models { padding: 8px 14px 9px; border-top: 1px solid var(--border); flex: none; display: grid; gap: 6px; }
+  .lc-models-head { display: flex; justify-content: space-between; gap: 10px; font-size: 10.5px; color: var(--text-3); }
+  .lc-models-head .k { font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+  .lc-models-list { display: flex; flex-wrap: wrap; gap: 5px; }
+  .lc-mchip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); font-size: 11px; color: var(--text-2); }
+  .lc-mchip i { width: 6px; height: 6px; border-radius: 50%; background: var(--c); }
+  .lc-mchip b { color: var(--text-1); font-weight: 700; }
+  .lc-mchip small { font-size: 9.5px; color: var(--text-3); }
+  .lc-mchip.err { border-color: rgba(244, 63, 94, .45); }
+  .lc-mchip.err b { color: #FB7185; }
+  .lc-models-new { font-size: 11px; color: #34D399; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lc-models-new.err { color: #FB7185; }
   .lc-foot { display: flex; justify-content: space-between; padding: 9px 14px 11px; border-top: 1px solid var(--border); flex: none; }
   .lc-foot a { font-size: 11.5px; font-weight: 700; color: #22D3EE; text-decoration: none; }
   .lc-foot a:last-child { color: var(--text-2); font-weight: 600; }

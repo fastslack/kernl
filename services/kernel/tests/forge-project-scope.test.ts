@@ -205,3 +205,69 @@ describe("a connection added from a project has to reach its repos", () => {
     expect(await check.handler({ id: added.id, project_id: "acme" })).toEqual({ ok: true });
   });
 });
+
+describe("renewing a connection's token from the dashboard", () => {
+  // GitLab: /user answers for any token but "expired"; the project's repo only for "fresh" (07/12: a 30-day token).
+  const gitlab = (async (url: string, init: RequestInit) => {
+    const tok = (init.headers as Record<string, string>)["PRIVATE-TOKEN"];
+    const path = decodeURIComponent(new URL(url).pathname);
+    if (tok === "expired") return Response.json({ error: "invalid_token" }, { status: 401 });
+    if (path.endsWith("/user")) return Response.json({ id: 7, username: "fastslack" });
+    if (path.endsWith("/projects/acme/api")) return tok === "fresh" ? Response.json({ id: 1 }) : Response.json({ message: "404 Project Not Found" }, { status: 404 });
+    return new Response("unexpected", { status: 500 });
+  }) as unknown as typeof fetch;
+  const rpcFor = (store: GitLabConnectionsService) => forgeConnectionRpc({
+    prefix: "gitlab", label: "GitLab", connections: store, provider: new GitLabRepoProvider(store), db,
+    hostOf: () => "gitlab.com",
+    addInput: (a) => ({ name: String(a.name), token: String(a.token) }),
+    rotateInput: (c, token, name) => ({ name, token, host: c.host }),
+  });
+  const tokenOf = (store: GitLabConnectionsService, id: string) => store.get(id)!.token;
+
+  it("keeps the connection's id and name and swaps only the token", async () => {
+    const store = new GitLabConnectionsService(db, key);
+    const c = store.add({ name: "acme-gitlab-api", token: "expired" });
+    link("acme", "gitlab_connection", c.id);
+    globalThis.fetch = gitlab;
+    const rotate = rpcFor(store).find((a) => a.name === "gitlab.connections.rotate")!;
+    expect(await rotate.handler({ id: c.id, token: "fresh", project_id: "acme" })).toMatchObject({ id: c.id, name: "acme-gitlab-api" });
+    expect(tokenOf(store, c.id)).toBe("fresh");
+    expect(store.list().map((x) => x.name)).toEqual(["acme-gitlab-api"]);
+    expect(store.get(c.id)!.last_test_ok).toBe(1);
+    // Still sealed at rest.
+    expect((db.prepare("SELECT token FROM gitlab_connections WHERE id = ?").get(c.id) as { token: string }).token).not.toBe("fresh");
+  });
+
+  it("keeps the old token when the new one is refused or misses the project's repos", async () => {
+    const store = new GitLabConnectionsService(db, key);
+    const c = store.add({ name: "acme-gitlab-api", token: "old" });
+    globalThis.fetch = gitlab;
+    const rotate = rpcFor(store).find((a) => a.name === "gitlab.connections.rotate")!;
+    await expect(rotate.handler({ id: c.id, token: "expired", project_id: "acme" })).rejects.toThrow("401");
+    await expect(rotate.handler({ id: c.id, token: "other-scope", project_id: "acme" })).rejects.toThrow("no llega a acme/api");
+    expect(tokenOf(store, c.id)).toBe("old");
+    // No stand-in is left behind, and its name is free again.
+    expect((db.prepare("SELECT count(*) n FROM gitlab_connections").get() as { n: number }).n).toBe(1);
+  });
+
+  it("a GitHub App has no token to renew", async () => {
+    const store = new GitHubConnectionsService(db, key);
+    const app = store.add({ name: "matware-app", app_id: "1", installation_id: "2", private_key_pem: "-----BEGIN-----" });
+    const rpc = forgeConnectionRpc({
+      prefix: "github", label: "GitHub", connections: store, provider: new GitHubRepoProvider(store), db,
+      hostOf: () => "github.com", addInput: (a) => ({ name: String(a.name), token: String(a.token) }),
+      rotateInput: (c, token, name) => { if (c.app_id) throw new Error("es una App"); return { name, token }; },
+    });
+    await expect(rpc.find((a) => a.name === "github.connections.rotate")!.handler({ id: app.id, token: "pat" })).rejects.toThrow("es una App");
+    expect(store.list().map((x) => x.name)).toEqual(["matware-app"]);
+  });
+
+  it("adding under a name already taken says so instead of the SQL error", async () => {
+    const store = new GitLabConnectionsService(db, key);
+    const old = store.add({ name: "acme-gitlab", token: "expired" });
+    store.remove(old.id); // removed connections keep their row, and their name
+    globalThis.fetch = gitlab;
+    const add = rpcFor(store).find((a) => a.name === "gitlab.connections.add")!;
+    await expect(add.handler({ name: "acme-gitlab", token: "fresh" })).rejects.toThrow("Ya hay una conexión de GitLab llamada «acme-gitlab»");
+  });
+});

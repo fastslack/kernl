@@ -5,14 +5,28 @@
   // LinkedIn app. A member token lasts 60 days and LinkedIn renews it only for
   // approved partner apps, so the expiry leads the page and Reconnect is one
   // click: a dead token silently stops every post, Promo Studio's included.
-  import { onMount } from 'svelte';
+  import { onMount, onDestroy } from 'svelte';
   import ViewHeader from '$shared/components/ViewHeader.svelte';
   import Panel from '$shared/components/Panel.svelte';
   import Empty from '$shared/components/Empty.svelte';
   import type { ExtPageContext } from '$shared/types';
   import { confirm } from '$shared/feedback';
+  import { createI18n, bcp47 } from '$shared/i18n';
+  import { dicts } from './i18n/index.js';
 
   export let ctx: ExtPageContext;
+
+  const i18n = createI18n({ initial: ctx.locale, dicts, events: ctx.events });
+  const t = i18n.t;
+  const uiLocale = i18n.locale;
+  onDestroy(i18n.destroy);
+
+  // Display label for an API code (post kind, status); an unknown code is shown as is.
+  $: codeLabel = (prefix: string, code: string): string => {
+    const key = `${prefix}.${code}`;
+    const label = $t(key);
+    return label === key ? code : label;
+  };
 
   interface Account { id: string; display_name: string; urn: string; status: string; role: string; token_expires_at: string | null; days_left: number | null; has_client: boolean }
   interface Post { id: string; kind: string; text: string; status: string; error: string; post_urn: string; published_at: string | null; created_at: string; from_promo: boolean }
@@ -37,7 +51,7 @@
       const b = await ctx.rpc('linkedin.board', {});
       accounts = b?.accounts ?? [];
       posts = b?.posts ?? [];
-    } catch (e: any) { flash(e?.message ?? 'could not load'); }
+    } catch (e: any) { flash(e?.message ?? $t('error.load')); }
     loaded = true;
   }
   async function loadApp() {
@@ -57,7 +71,7 @@
       const err = u.searchParams.get('linkedin_error');
       u.searchParams.delete('linkedin_auth'); u.searchParams.delete('linkedin_error');
       history.replaceState(history.state, '', u.toString());
-      flash(r === 'ok' ? 'LinkedIn connected' : (err || 'LinkedIn did not connect'));
+      flash(r === 'ok' ? $t('toast.connected') : (err || $t('toast.notconnected')));
     }
     void refresh();
     void loadApp();
@@ -70,8 +84,8 @@
       app = r?.app ?? null;
       appForm.client_secret = app?.client_secret ?? '';
       editApp = false;
-      flash('LinkedIn app saved');
-    } catch (e: any) { flash(e?.message ?? 'could not save the app'); }
+      flash($t('toast.appsaved'));
+    } catch (e: any) { flash(e?.message ?? $t('error.saveapp')); }
     busy = false;
   }
 
@@ -80,8 +94,8 @@
     try {
       const r = await ctx.rpc('linkedin.authUrl', {});
       if (r?.url) { window.location.href = r.url; return; }
-      flash('LinkedIn gave no address to go to');
-    } catch (e: any) { flash(e?.message ?? 'could not start the connection'); }
+      flash($t('toast.nourl'));
+    } catch (e: any) { flash(e?.message ?? $t('error.start')); }
     busy = false;
   }
 
@@ -89,11 +103,11 @@
     busy = true;
     try {
       const a = await ctx.rpc('linkedin.exchange', { reply: pasted });
-      flash(`Connected ${a.display_name || 'the account'}`);
+      flash(a.display_name ? $t('toast.connected.named', { name: a.display_name }) : $t('toast.connected.account'));
       pasted = '';
       showForm = false;
       await refresh();
-    } catch (e: any) { flash(e?.message ?? 'could not connect'); }
+    } catch (e: any) { flash(e?.message ?? $t('error.connect')); }
     busy = false;
   }
 
@@ -105,141 +119,140 @@
     busy = true;
     try {
       const a = await ctx.rpc('linkedin.connect', { ...form });
-      flash(`Connected ${a.display_name || 'the account'}`);
+      flash(a.display_name ? $t('toast.connected.named', { name: a.display_name }) : $t('toast.connected.account'));
       form = { access_token: '', expires_in_days: 60, client_id: '', client_secret: '' };
       showForm = false;
       await refresh();
-    } catch (e: any) { flash(e?.message ?? 'could not connect'); }
+    } catch (e: any) { flash(e?.message ?? $t('error.connect')); }
     busy = false;
   }
 
   async function disconnect(a: Account) {
-    if (!(await confirm({ title: `Disconnect ${a.display_name || 'this account'}?`, body: 'Its token and its post history here are deleted. Posts already on LinkedIn stay there.', confirmLabel: 'Disconnect', danger: true }))) return;
+    if (!(await confirm({ title: a.display_name ? $t('confirm.disconnect.title.named', { name: a.display_name }) : $t('confirm.disconnect.title.account'), body: $t('confirm.disconnect.body'), confirmLabel: $t('confirm.disconnect.ok'), danger: true }))) return;
     busy = true;
     try { await ctx.rpc('linkedin.disconnect', { id: a.id }); await refresh(); }
-    catch (e: any) { flash(e?.message ?? 'could not disconnect'); }
+    catch (e: any) { flash(e?.message ?? $t('error.disconnect')); }
     busy = false;
   }
 
   const tone = (d: number | null) => (d === null ? 'unknown' : d < 0 ? 'dead' : d < 7 ? 'soon' : 'ok');
-  const expiryText = (d: number | null) =>
-    d === null ? 'expiry unknown — reconnect to track it'
-      : d < 0 ? 'token expired — nothing posts until you reconnect'
-      : d === 0 ? 'token expires today'
-      : `token expires in ${d} day${d === 1 ? '' : 's'}`;
+  $: expiryText = (d: number | null) =>
+    d === null ? $t('expiry.unknown')
+      : d < 0 ? $t('expiry.expired')
+      : d === 0 ? $t('expiry.today')
+      : $t(d === 1 ? 'expiry.days.one' : 'expiry.days.other', { n: d });
   const link = (urn: string) => (urn ? `https://www.linkedin.com/feed/update/${urn}/` : '');
-  const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : '');
+  $: when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(bcp47($uiLocale)) : '');
 
   $: needsForm = showForm || (loaded && accounts.length === 0);
 </script>
 
-<ViewHeader title="LinkedIn" sub="Post text, images and video from your profile" />
+<ViewHeader title="LinkedIn" sub={$t('header.sub')} />
 
 {#each accounts as a (a.id)}
   {#if tone(a.days_left) !== 'ok'}
     <Panel cls="anim">
       <p class="li-warn t-{tone(a.days_left)}">
         <strong>{a.display_name || 'LinkedIn'}</strong>: {expiryText(a.days_left)}.
-        Click <em>Reconnect</em> and approve on LinkedIn again.
+        {@html $t('warn.reconnect')}
       </p>
     </Panel>
   {/if}
 {/each}
 
 {#if needsForm}
-  <Panel title="Connect LinkedIn" dotColor="var(--teal)" cls="anim">
+  <Panel title={$t('connect.title')} dotColor="var(--teal)" cls="anim">
     {#if !app || editApp}
       <ol class="li-steps">
-        <li>In <strong>linkedin.com/developers</strong> → <em>Create app</em> (LinkedIn asks for a company page to associate it with).</li>
-        <li>In the app's <strong>Products</strong> tab, add <em>Sign In with LinkedIn using OpenID Connect</em> and <em>Share on LinkedIn</em>.</li>
-        <li>In its <strong>Auth</strong> tab, add the redirect URL below under <em>Authorized redirect URLs</em>, and copy the Client ID and Primary Client Secret here.</li>
+        <li>{@html $t('connect.step1')}</li>
+        <li>{@html $t('connect.step2')}</li>
+        <li>{@html $t('connect.step3')}</li>
       </ol>
       <div class="li-grid">
-        <label class="li-lbl" for="li-redirect">Redirect URL</label>
+        <label class="li-lbl" for="li-redirect">{$t('connect.redirect')}</label>
         <div class="li-row">
           <input id="li-redirect" class="li-inp mono" autocomplete="off" bind:value={appForm.redirect_uri} />
-          <button class="li-btn tiny" type="button" on:click={copyRedirect}>{copied ? 'Copied' : 'Copy'}</button>
+          <button class="li-btn tiny" type="button" on:click={copyRedirect}>{copied ? $t('connect.copied') : $t('connect.copy')}</button>
         </div>
-        <label class="li-lbl" for="li-cid">Client ID</label>
-        <input id="li-cid" class="li-inp mono" autocomplete="off" bind:value={appForm.client_id} placeholder="Auth tab → Client ID" />
-        <label class="li-lbl" for="li-sec">Primary Client Secret</label>
-        <input id="li-sec" class="li-inp mono" type="password" autocomplete="off" bind:value={appForm.client_secret} placeholder="Auth tab → Primary Client Secret" />
+        <label class="li-lbl" for="li-cid">{$t('connect.clientid')}</label>
+        <input id="li-cid" class="li-inp mono" autocomplete="off" bind:value={appForm.client_id} placeholder={$t('connect.clientid.placeholder')} />
+        <label class="li-lbl" for="li-sec">{$t('connect.secret')}</label>
+        <input id="li-sec" class="li-inp mono" type="password" autocomplete="off" bind:value={appForm.client_secret} placeholder={$t('connect.secret.placeholder')} />
       </div>
-      <p class="li-hint">LinkedIn wants https redirect URLs; http works only for localhost. If this Kernl is not reachable at the URL above, connect anyway and paste the address LinkedIn leaves you on.</p>
+      <p class="li-hint">{$t('connect.https')}</p>
       <div class="li-form">
         <span class="li-spacer"></span>
-        {#if app}<button class="li-btn" on:click={() => (editApp = false)}>Cancel</button>{/if}
-        <button class="li-btn primary" disabled={busy || !appForm.client_id.trim() || !appForm.redirect_uri.trim()} on:click={saveApp}>{busy ? 'Saving…' : 'Save app'}</button>
+        {#if app}<button class="li-btn" on:click={() => (editApp = false)}>{$t('action.cancel')}</button>{/if}
+        <button class="li-btn primary" disabled={busy || !appForm.client_id.trim() || !appForm.redirect_uri.trim()} on:click={saveApp}>{busy ? $t('connect.saving') : $t('connect.saveapp')}</button>
       </div>
     {:else}
       <p class="li-hint first">
-        LinkedIn shows its consent page for your app and sends you back here. Kernl asks for <code>openid</code>, <code>profile</code> and
-        <code>w_member_social</code>: who you are and posting as you. Nothing is posted without your approval in the outbox or Promo Studio.
+        {@html $t('connect.consent')}
       </p>
       <div class="li-form">
-        <button class="li-btn tiny" on:click={() => (editApp = true)}>App: {app.client_id}</button>
+        <button class="li-btn tiny" on:click={() => (editApp = true)}>{$t('connect.app', { id: app.client_id })}</button>
         <span class="li-spacer"></span>
-        {#if accounts.length}<button class="li-btn" on:click={() => (showForm = false)}>Cancel</button>{/if}
-        <button class="li-btn primary" disabled={busy} on:click={oauth}>{busy ? 'Opening…' : 'Connect with LinkedIn'}</button>
+        {#if accounts.length}<button class="li-btn" on:click={() => (showForm = false)}>{$t('action.cancel')}</button>{/if}
+        <button class="li-btn primary" disabled={busy} on:click={oauth}>{busy ? $t('connect.opening') : $t('connect.oauth')}</button>
       </div>
       <details class="li-more">
-        <summary>LinkedIn could not send me back here</summary>
-        <p class="li-hint">Paste the whole address you landed on after approving (it has <code>?code=</code>). It works for 30 minutes.</p>
+        <summary>{$t('connect.noreturn')}</summary>
+        <p class="li-hint">{@html $t('connect.paste')}</p>
         <div class="li-form">
           <input class="li-inp mono grow" autocomplete="off" bind:value={pasted} placeholder="https://…/auth/linkedin/callback?code=…&state=…" />
-          <button class="li-btn" disabled={busy || !pasted.trim()} on:click={exchange}>Connect</button>
+          <button class="li-btn" disabled={busy || !pasted.trim()} on:click={exchange}>{$t('connect.connect')}</button>
         </div>
       </details>
     {/if}
     <details class="li-more" bind:open={showToken}>
-      <summary>Paste an access token instead</summary>
-      <p class="li-hint">From <strong>OAuth Token Tools</strong> in the developer portal, with the scopes <code>openid</code>, <code>profile</code>, <code>w_member_social</code>.</p>
+      <summary>{$t('connect.token.summary')}</summary>
+      <p class="li-hint">{@html $t('connect.token.hint')}</p>
       <div class="li-grid">
-        <label class="li-lbl" for="li-token">Access token</label>
-        <input id="li-token" class="li-inp mono" type="password" autocomplete="off" bind:value={form.access_token} placeholder="OAuth Token Tools → Access token" />
-        <label class="li-lbl" for="li-days">Expires in (days)</label>
+        <label class="li-lbl" for="li-token">{$t('connect.token.label')}</label>
+        <input id="li-token" class="li-inp mono" type="password" autocomplete="off" bind:value={form.access_token} placeholder={$t('connect.token.placeholder')} />
+        <label class="li-lbl" for="li-days">{$t('connect.token.days')}</label>
         <input id="li-days" class="li-inp" type="number" min="1" max="365" bind:value={form.expires_in_days} />
       </div>
       <div class="li-form">
         <span class="li-spacer"></span>
-        <button class="li-btn" disabled={busy || !form.access_token.trim()} on:click={connect}>{busy ? 'Checking…' : 'Connect with this token'}</button>
+        <button class="li-btn" disabled={busy || !form.access_token.trim()} on:click={connect}>{busy ? $t('connect.checking') : $t('connect.token.submit')}</button>
       </div>
     </details>
   </Panel>
 {/if}
 
 <div class="li-actions">
-  {#if accounts.length && !showForm}<button class="li-btn" on:click={() => (showForm = true)}>Reconnect / add account</button>{/if}
+  {#if accounts.length && !showForm}<button class="li-btn" on:click={() => (showForm = true)}>{$t('action.reconnect')}</button>{/if}
   <span class="li-spacer"></span>
   {#if toast}<span class="li-toast">{toast}</span>{/if}
 </div>
 
 {#if accounts.length}
-  <Panel title="Accounts" dotColor="var(--teal)">
+  <Panel title={$t('accounts.title')} dotColor="var(--teal)">
     {#each accounts as a (a.id)}
       <div class="li-acct">
         <div>
           <strong>{a.display_name || a.urn}</strong>
           <span class="li-state t-{tone(a.days_left)}">{expiryText(a.days_left)}</span>
         </div>
-        <button class="li-btn tiny" disabled={busy} on:click={() => disconnect(a)}>Disconnect</button>
+        <button class="li-btn tiny" disabled={busy} on:click={() => disconnect(a)}>{$t('action.disconnect')}</button>
       </div>
     {/each}
   </Panel>
 {/if}
 
-<Panel title="Recent posts" dotColor="var(--purple, #a78bfa)">
+<Panel title={$t('posts.title')} dotColor="var(--purple, #a78bfa)">
   {#if !posts.length}
-    <Empty message={accounts.length ? 'Nothing posted yet. Promo Studio sends videos here once you approve them.' : 'Connect an account to start posting.'} />
+    <Empty message={accounts.length ? $t('posts.empty') : $t('posts.empty.noaccount')} />
   {:else}
     {#each posts as p (p.id)}
       <div class="li-post">
         <div class="li-meta">
-          <span class="li-kind">{p.kind}</span>
-          <span class="li-status s-{p.status}">{p.status}</span>
-          {#if p.from_promo}<span class="li-kind">promo</span>{/if}
+          <span class="li-kind">{codeLabel('kind', p.kind)}</span>
+          <span class="li-status s-{p.status}">{codeLabel('status', p.status)}</span>
+          {#if p.from_promo}<span class="li-kind">{$t('posts.promo')}</span>{/if}
           <span class="li-when">{when(p.published_at || p.created_at)}</span>
-          {#if p.post_urn}<a class="li-link" href={link(p.post_urn)} target="_blank" rel="noopener">open ↗</a>{/if}
+          {#if p.post_urn}<a class="li-link" href={link(p.post_urn)} target="_blank" rel="noopener">{$t('posts.open')}</a>{/if}
         </div>
         <div class="li-text">{p.text}</div>
         {#if p.error}<div class="li-err">{p.error}</div>{/if}

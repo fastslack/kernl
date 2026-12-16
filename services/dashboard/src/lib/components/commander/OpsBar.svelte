@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { t, type Translate } from '$lib/i18n/index.js';
+
 	export let onAction: (id: string) => void;
 	/** Number of entries the F-keys would act on; gates the destructive ones. */
 	export let targetCount = 0;
@@ -16,6 +18,7 @@
 	interface Action {
 		key: string;
 		id: string;
+		/** Dictionary key of the label, resolved at render so it follows the language. */
 		label: string;
 		/** Marks the action as destructive so it reads red. */
 		danger?: boolean;
@@ -34,20 +37,20 @@
 	}
 
 	const actions: Action[] = [
-		{ key: 'F2', id: 'rename', label: 'Rename', needsCursor: true, writesHere: true },
-		{ key: 'F3', id: 'view', label: 'View', needsFile: true },
-		{ key: 'F4', id: 'edit', label: 'Edit', needsFile: true, writesHere: true },
-		{ key: 'F5', id: 'copy', label: 'Copy', needsTarget: true, writesThere: true },
+		{ key: 'F2', id: 'rename', label: 'commander.ops.rename', needsCursor: true, writesHere: true },
+		{ key: 'F3', id: 'view', label: 'commander.ops.view', needsFile: true },
+		{ key: 'F4', id: 'edit', label: 'action.edit', needsFile: true, writesHere: true },
+		{ key: 'F5', id: 'copy', label: 'commander.ops.copy', needsTarget: true, writesThere: true },
 		// Move deletes from the source too, so it needs both sides writable.
-		{ key: 'F6', id: 'move', label: 'Move', needsTarget: true, writesHere: true, writesThere: true },
-		{ key: 'F7', id: 'mkdir', label: 'New folder', writesHere: true },
-		{ key: 'F8', id: 'delete', label: 'Delete', danger: true, needsTarget: true, writesHere: true },
-		{ key: '⌃B', id: 'bookmark', label: 'Bookmark' },
-		{ key: '⌃S', id: 'share', label: 'Send to a friend', needsFile: true, localOnly: true },
-		{ key: '⌃T', id: 'new-tab', label: 'New tab' },
-		{ key: '⌃R', id: 'remotes', label: 'Remotes' },
-		{ key: '⌃H', id: 'history', label: 'History' },
-		{ key: ':', id: 'cmd', label: 'Command' }
+		{ key: 'F6', id: 'move', label: 'commander.ops.move', needsTarget: true, writesHere: true, writesThere: true },
+		{ key: 'F7', id: 'mkdir', label: 'commander.ops.mkdir', writesHere: true },
+		{ key: 'F8', id: 'delete', label: 'action.delete', danger: true, needsTarget: true, writesHere: true },
+		{ key: '⌃B', id: 'bookmark', label: 'commander.ops.bookmark' },
+		{ key: '⌃S', id: 'share', label: 'share.from_files', needsFile: true, localOnly: true },
+		{ key: '⌃T', id: 'new-tab', label: 'commander.ops.new_tab' },
+		{ key: '⌃R', id: 'remotes', label: 'commander.ops.remotes' },
+		{ key: '⌃H', id: 'history', label: 'commander.ops.history' },
+		{ key: ':', id: 'cmd', label: 'commander.ops.cmd' }
 	];
 
 	function disabled(a: Action): boolean {
@@ -60,32 +63,35 @@
 		return false;
 	}
 
-	function hint(a: Action): string {
+	function hint(a: Action, tr: Translate): string {
+		const action = tr(a.label);
 		// Read-only reasons come first: they explain a block the user cannot
 		// resolve by selecting something, which every other hint implies.
-		if (a.localOnly && !activeLocal) return `${a.label} — only for local files`;
-		if (a.writesHere && !activeWritable) return `${a.label} — this location is read-only`;
-		if (a.writesThere && !passiveWritable) return `${a.label} — the other pane is read-only`;
-		if (a.needsFile && !hasFileCursor) return `${a.label} — select a file first`;
-		if (a.needsCursor && !hasCursor) return `${a.label} — no entry under the cursor`;
-		if (a.needsTarget && targetCount === 0) return `${a.label} — nothing selected`;
-		if (a.needsTarget) return `${a.label} ${targetCount} item${targetCount === 1 ? '' : 's'}`;
-		return a.label;
+		if (a.localOnly && !activeLocal) return tr('commander.ops.hint.local', { action });
+		if (a.writesHere && !activeWritable) return tr('commander.ops.hint.ro_here', { action });
+		if (a.writesThere && !passiveWritable) return tr('commander.ops.hint.ro_there', { action });
+		if (a.needsFile && !hasFileCursor) return tr('commander.ops.hint.need_file', { action });
+		if (a.needsCursor && !hasCursor) return tr('commander.ops.hint.no_cursor', { action });
+		if (a.needsTarget && targetCount === 0) return tr('commander.ops.hint.nothing', { action });
+		if (a.needsTarget) {
+			return tr(`commander.ops.${a.id}.n.${targetCount === 1 ? 'one' : 'other'}`, { n: targetCount });
+		}
+		return action;
 	}
 </script>
 
-<div class="cmd-opsbar" role="toolbar" aria-label="File operations">
+<div class="cmd-opsbar" role="toolbar" aria-label={$t('commander.ops.aria')}>
 	{#each actions as a (a.id)}
 		<button
 			class="fkey"
 			class:danger={a.danger}
 			disabled={disabled(a)}
-			aria-label={hint(a)}
-			title={hint(a)}
+			aria-label={hint(a, $t)}
+			title={hint(a, $t)}
 			on:click={() => onAction(a.id)}
 		>
 			<kbd class="key">{a.key}</kbd>
-			<span class="label">{a.label}</span>
+			<span class="label">{$t(a.label)}</span>
 		</button>
 	{/each}
 </div>

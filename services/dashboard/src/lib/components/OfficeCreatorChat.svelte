@@ -78,7 +78,7 @@ CRITICAL TOOL POLICY:
 Conversation rules:
 - Wait for the user's first message. Do NOT lead with a greeting or assume what they want.
 - Be terse. One paragraph max for plain answers. No filler, no recaps, no "Let me check…" preambles.
-- Match the user's language (Spanish or English).
+- Match the user's language (Spanish, English or Dutch).
 - Decisive, professional tone. Respectful peer-to-peer.
 
 Kernel MCP tools you have (use ONE per turn unless explicitly chained):
@@ -117,7 +117,7 @@ CRITICAL TOOL POLICY:
 Conversation rules:
 - Wait for the user's first message. Do NOT lead with a greeting or assume what they want.
 - Be terse. One paragraph max for plain answers. No filler, no recaps, no "Let me check…" preambles.
-- Match the user's language (Spanish or English).
+- Match the user's language (Spanish, English or Dutch).
 - Decisive, professional tone. Respectful peer-to-peer.
 
 Kernel tools you have (use ONE per turn):

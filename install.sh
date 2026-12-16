@@ -8,7 +8,7 @@
 # the reason people end up running a build from last week without knowing it.
 # Re-run this and you are on the newest release; that is the whole contract.
 #
-# It reads the latest published GitHub release and picks the asset matching
+# It reads the newest published Kernl release and picks the asset matching
 # this machine. Package managers do the actual installing on Linux, because
 # fighting dpkg or rpm over a file they own is how you get a half-installed
 # system. macOS gets its .app replaced in place.
@@ -18,7 +18,11 @@
 set -eu
 
 REPO="${KERNL_REPO:-fastslack/kernl}"
-API="https://api.github.com/repos/$REPO/releases/latest"
+# The release list, not /releases/latest: "latest" is whatever GitHub last
+# marked so, and the repo also publishes build inputs (whisper-v*, ffmpeg-v*,
+# piper-v*). One of those took it on 2026-11-29 and this script found nothing
+# to install for three days. Newest first, so the first Kernl one wins.
+API="https://api.github.com/repos/$REPO/releases?per_page=30"
 
 say()  { printf '  %s\n' "$*"; }
 die()  { printf '\nkernl: %s\n' "$*" >&2; exit 1; }
@@ -38,7 +42,28 @@ say "Looking up the latest release…"
 JSON="$(curl -fsSL "$API" 2>/dev/null || true)"
 [ -n "$JSON" ] || die "could not reach GitHub. Are you online?"
 
-TAG="$(printf '%s' "$JSON" | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)"
+# The newest release that is Kernl's own: a v<digit> tag, neither draft nor
+# prerelease, with at least one kernl-/Kernl-/kernl_ file attached. Reads the
+# API's JSON a field at a time (tag_name opens each release, its assets come
+# after), so it needs neither jq nor the response's line layout. Plain [ \t]
+# rather than [[:space:]]: mawk 1.3.3, still on some Debian boxes, lacks classes.
+pick_release() {
+  tr ',{}' '\n\n\n' | awk '
+    function val(s) { sub(/^[^:]*:[ \t]*/, "", s); gsub(/["\r \t]/, "", s); return s }
+    function take() {
+      if (tag ~ /^v[0-9]/ && draft == "false" && pre == "false" && kernl) { print tag; found = 1; exit }
+    }
+    /"tag_name"[ \t]*:/ { take(); tag = val($0); draft = ""; pre = ""; kernl = 0; next }
+    /"draft"[ \t]*:/ { draft = val($0); next }
+    /"prerelease"[ \t]*:/ { pre = val($0); next }
+    /"browser_download_url"[ \t]*:/ {
+      name = val($0); sub(/.*\//, "", name)
+      if (tolower(name) ~ /^kernl[-_]/) kernl = 1
+    }
+    END { if (!found) take() }'
+}
+
+TAG="$(printf '%s' "$JSON" | pick_release)"
 [ -n "$TAG" ] || die "no published release found for $REPO yet."
 VERSION="${TAG#v}"
 say "Latest is $TAG"
@@ -58,7 +83,8 @@ OS="$(uname -s)"
 ARCH="$(uname -m)"
 
 # Pick the asset by matching what the release actually published, rather than
-# rebuilding its filename from a template.
+# rebuilding its filename from a template. $JSON lists several releases, so
+# only $TAG's own download URLs are considered.
 #
 # The template version broke on the very first real release: packages carry a
 # package-release number the version string does not know about, so
@@ -69,6 +95,7 @@ pick_asset() {
   printf '%s' "$JSON" \
     | tr ',' '\n' \
     | sed -n 's/.*"browser_download_url"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' \
+    | grep -F -- "/releases/download/$TAG/" \
     | grep -i -- "$1" \
     | head -1
 }

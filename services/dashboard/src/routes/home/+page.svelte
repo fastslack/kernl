@@ -5,11 +5,12 @@
   import Badge from '$shared/components/Badge.svelte';
   import Empty from '$shared/components/Empty.svelte';
   import FlowWidget from '$lib/components/FlowWidget.svelte';
-  import { fmtTime, fmtDate, timeAgo, formatCents, weatherEmoji, aqLabel, uvLabel } from '$shared/utils';
+  import { fmtTime, fmtDate, formatCents, weatherEmoji, aqLabel, uvLabel } from '$shared/utils';
   import { updateTaskStatus, dismissReminder, snoozeReminder, checkShoppingItem, completeShoppingList,
     listEmailSuggestions, approveEmailSuggestion, dismissEmailSuggestion } from '$lib/api.js';
   import { goto } from '$app/navigation';
   import { onMount } from 'svelte';
+  import { t, dateLocale, type Translate } from '$lib/i18n/index.js';
 
   const flowWidgetsStore = ensureStore('flowWidgets');
   $: rawWidgets = ($flowWidgetsStore as any)?.widgets;
@@ -76,19 +77,23 @@
 
   // ── Panel configuration ──
   const ALL_PANELS = [
-    { id: 'agenda', label: 'Agenda', icon: '📅' },
-    { id: 'tasks', label: 'Tasks', icon: '☑' },
-    { id: 'weather', label: 'Weather', icon: '🌤' },
-    { id: 'reminders', label: 'Reminders', icon: '⏰' },
-    { id: 'finance', label: 'Finance', icon: '💰' },
-    { id: 'comms', label: 'Comms', icon: '✉' },
-    { id: 'crm', label: 'People', icon: '👥' },
-    { id: 'house', label: 'House', icon: '🏠' },
-    { id: 'shopping', label: 'Shopping', icon: '🛒' },
-    { id: 'health', label: 'Health', icon: '❤' },
-    { id: 'agents', label: 'Agents', icon: '🤖' },
-    { id: 'suggestions', label: 'AI Suggestions', icon: '✨' },
+    { id: 'agenda', icon: '📅' },
+    { id: 'tasks', icon: '☑' },
+    { id: 'weather', icon: '🌤' },
+    { id: 'reminders', icon: '⏰' },
+    { id: 'finance', icon: '💰' },
+    { id: 'comms', icon: '✉' },
+    { id: 'crm', icon: '👥' },
+    { id: 'house', icon: '🏠' },
+    { id: 'shopping', icon: '🛒' },
+    { id: 'health', icon: '❤' },
+    { id: 'agents', icon: '🤖' },
+    { id: 'suggestions', icon: '✨' },
   ] as const;
+  // Labels are `home.panel.<id>`, resolved at render so they follow the language.
+
+  const MAX_PANELS = 6;
+  const SNOOZE_MINUTES = 30;
 
   const STORAGE_KEY = 'mtw-home-panels';
   const DEFAULT_PANELS = ['agenda', 'tasks', 'suggestions', 'weather'];
@@ -117,7 +122,7 @@
   function togglePanel(id: string) {
     if (selectedPanels.includes(id)) {
       selectedPanels = selectedPanels.filter(p => p !== id);
-    } else if (selectedPanels.length < 6) {
+    } else if (selectedPanels.length < MAX_PANELS) {
       selectedPanels = [...selectedPanels, id];
     }
     savePanels();
@@ -126,17 +131,60 @@
   loadPanels();
 
   // ── Time helpers ──
-  function greetingText(): string {
+  // Takes the translator as an argument so the markup re-renders when the language changes.
+  function greetingText(tr: Translate): string {
     const h = new Date().getHours();
-    if (h < 6) return 'Night owl mode';
-    if (h < 12) return 'Good morning';
-    if (h < 18) return 'Good afternoon';
-    if (h < 22) return 'Good evening';
-    return 'Night owl mode';
+    if (h < 6) return tr('home.greeting.night');
+    if (h < 12) return tr('home.greeting.morning');
+    if (h < 18) return tr('home.greeting.afternoon');
+    if (h < 22) return tr('home.greeting.evening');
+    return tr('home.greeting.night');
   }
 
-  function todayStr(): string {
-    return new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+  /** Which plural key a count takes. */
+  const plural = (n: number): 'one' | 'other' => (n === 1 ? 'one' : 'other');
+
+  // Same steps as the shared `timeAgo`, with the text from the dictionary.
+  function ago(iso: string | undefined | null, tr: Translate): string {
+    if (!iso) return '?';
+    try {
+      const diff = Date.now() - new Date(iso).getTime();
+      const secs = Math.floor(diff / 1000);
+      if (secs < 60) return tr('home.ago.now');
+      const mins = Math.floor(secs / 60);
+      if (mins < 60) return tr('home.ago.min', { n: mins });
+      const hours = Math.floor(mins / 60);
+      if (hours < 24) return tr('home.ago.h', { n: hours });
+      return tr('home.ago.d', { n: Math.floor(hours / 24) });
+    } catch {
+      return '?';
+    }
+  }
+
+  // The shared `aqLabel` / `uvLabel` return an English label: map it to a key,
+  // and show the label as it came when it is one this page does not know.
+  const AQ_KEYS = {
+    Good: 'home.weather.aq.good',
+    Fair: 'home.weather.aq.fair',
+    Moderate: 'home.weather.aq.moderate',
+    Poor: 'home.weather.aq.poor',
+    Hazardous: 'home.weather.aq.hazardous',
+  } as const;
+  const UV_KEYS = {
+    Low: 'home.weather.uvi.low',
+    Moderate: 'home.weather.uvi.moderate',
+    High: 'home.weather.uvi.high',
+    'Very High': 'home.weather.uvi.very_high',
+    Extreme: 'home.weather.uvi.extreme',
+  } as const;
+  const aqText = (label: string, tr: Translate): string =>
+    label in AQ_KEYS ? tr(AQ_KEYS[label as keyof typeof AQ_KEYS]) : label;
+  const uvText = (label: string, tr: Translate): string =>
+    label in UV_KEYS ? tr(UV_KEYS[label as keyof typeof UV_KEYS]) : label;
+
+  // Takes the tag as an argument so the markup re-renders when the language changes.
+  function todayStr(tag: string): string {
+    return new Date().toLocaleDateString(tag, { weekday: 'long', month: 'long', day: 'numeric' });
   }
 
   // ── Donut chart ──
@@ -177,7 +225,7 @@
   }
 
   async function doSnoozeReminder(id: string) {
-    await doAction('rem-snz-' + id, () => snoozeReminder(id, 30));
+    await doAction('rem-snz-' + id, () => snoozeReminder(id, SNOOZE_MINUTES));
   }
 
   async function doCheckItem(itemId: string, checked: boolean) {
@@ -255,13 +303,13 @@
     }
   }
 
-  function suggestionIcon(t: Suggestion['type']): string {
-    return t === 'task' ? '✓' : t === 'reminder' ? '⏰' : t === 'contact' ? '👤' : '🛒';
+  function suggestionIcon(kind: Suggestion['type']): string {
+    return kind === 'task' ? '✓' : kind === 'reminder' ? '⏰' : kind === 'contact' ? '👤' : '🛒';
   }
 
-  function suggestionTitle(s: Suggestion): string {
+  function suggestionTitle(s: Suggestion, tr: Translate): string {
     const p = s.payload as Record<string, string>;
-    return (p.title || p.name) ?? '(untitled)';
+    return (p.title || p.name) ?? tr('home.suggestions.untitled');
   }
 
   // Load on mount only when the panel is selected — skips the RPC for
@@ -283,39 +331,39 @@
 </script>
 
 {#if !d}
-  <div class="loading-view">Loading dashboard...</div>
+  <div class="loading-view">{$t('home.loading')}</div>
 {:else}
   <!-- Hero strip -->
   <div class="home-hero">
     <div class="hero-left">
-      <h1 class="hero-title">{greetingText()}</h1>
-      <p class="hero-date">{todayStr()}</p>
+      <h1 class="hero-title">{greetingText($t)}</h1>
+      <p class="hero-date">{todayStr($dateLocale)}</p>
     </div>
     <div class="hero-stats">
       {#if urgentItems > 0}
         <div class="hero-stat urgent">
           <span class="hs-val">{urgentItems}</span>
-          <span class="hs-label">Urgent</span>
+          <span class="hs-label">{$t('home.hero.urgent')}</span>
         </div>
       {/if}
       <div class="hero-stat">
         <span class="hs-val">{taskTodo + taskInProgress}</span>
-        <span class="hs-label">Open tasks</span>
+        <span class="hs-label">{$t('home.hero.open_tasks')}</span>
       </div>
       <div class="hero-stat">
         <span class="hs-val">{remUpcoming.length}</span>
-        <span class="hs-label">Reminders 24h</span>
+        <span class="hs-label">{$t('home.hero.reminders_24h')}</span>
       </div>
       {#if wCurrent}
         <div class="hero-stat">
           <span class="hs-val">{weatherEmoji(wCurrent.weatherCode ?? 0)} {Math.round(wCurrent.temperature ?? 0)}°</span>
-          <span class="hs-label">{lf?.city ?? 'Weather'}</span>
+          <span class="hs-label">{lf?.city ?? $t('home.panel.weather')}</span>
         </div>
       {/if}
       {#if agenda?.today?.length}
         <div class="hero-stat">
           <span class="hs-val">{agenda.today.length}</span>
-          <span class="hs-label">Events today</span>
+          <span class="hs-label">{$t('home.hero.events_today')}</span>
         </div>
       {/if}
     </div>
@@ -325,23 +373,23 @@
   <div class="panel-selector-bar">
     <button class="ps-toggle" on:click={() => selectorOpen = !selectorOpen}>
       <span class="ps-icon">◫</span>
-      Panels ({selectedPanels.length})
+      {$t('home.selector.toggle', { n: selectedPanels.length })}
       <span class="ps-chevron" class:open={selectorOpen}>›</span>
     </button>
     {#if selectorOpen}
       <div class="ps-dropdown">
-        <div class="ps-hint">Select up to 6 panels</div>
+        <div class="ps-hint">{$t('home.selector.hint', { max: MAX_PANELS })}</div>
         <div class="ps-options">
           {#each ALL_PANELS as panel}
             <button
               class="ps-option"
               class:selected={selectedPanels.includes(panel.id)}
-              class:disabled={!selectedPanels.includes(panel.id) && selectedPanels.length >= 6}
+              class:disabled={!selectedPanels.includes(panel.id) && selectedPanels.length >= MAX_PANELS}
               on:click={() => togglePanel(panel.id)}
             >
               <span class="ps-check">{selectedPanels.includes(panel.id) ? '●' : '○'}</span>
               <span>{panel.icon}</span>
-              <span>{panel.label}</span>
+              <span>{$t(`home.panel.${panel.id}`)}</span>
             </button>
           {/each}
         </div>
@@ -358,14 +406,14 @@
         <div class="hp anim" style="animation-delay:{i * 60}ms">
           <div class="hp-head">
             <span class="hp-dot" style="background:var(--gold)"></span>
-            <span class="hp-title">Today's Agenda</span>
+            <span class="hp-title">{$t('home.agenda.title')}</span>
             {#if agenda?.today?.length}
               <span class="hp-count">{agenda.today.length}</span>
             {/if}
           </div>
           <div class="hp-body">
             {#if !agenda?.today?.length}
-              <div class="hp-empty">Nothing scheduled</div>
+              <div class="hp-empty">{$t('home.agenda.empty')}</div>
             {:else}
               {#each agenda.today.slice(0, 8) as item}
                 <div class="hp-row" class:overdue-row={item.overdue}>
@@ -383,9 +431,9 @@
         <div class="hp anim" style="animation-delay:{i * 60}ms">
           <div class="hp-head">
             <span class="hp-dot" style="background:var(--blue)"></span>
-            <span class="hp-title">Tasks</span>
+            <span class="hp-title">{$t('home.panel.tasks')}</span>
             {#if taskOverdueList.length > 0}
-              <span class="hp-alert">{taskOverdueList.length} overdue</span>
+              <span class="hp-alert">{$t(`home.tasks.overdue_n.${plural(taskOverdueList.length)}`, { n: taskOverdueList.length })}</span>
             {/if}
           </div>
           <div class="hp-body">
@@ -400,61 +448,61 @@
                   {/if}
                   <text x="40" y="38" text-anchor="middle" dominant-baseline="middle"
                     class="donut-val">{taskTotal > 0 ? Math.round((taskDone / taskTotal) * 100) : 0}%</text>
-                  <text x="40" y="52" text-anchor="middle" class="donut-label">done</text>
+                  <text x="40" y="52" text-anchor="middle" class="donut-label">{$t('home.tasks.pct_done')}</text>
                 </svg>
               </div>
               <div class="task-breakdown">
-                <div class="tb-row"><span class="tb-dot" style="background:var(--blue)"></span><span class="tb-label">Todo</span><span class="tb-val">{taskTodo}</span></div>
-                <div class="tb-row"><span class="tb-dot" style="background:var(--gold)"></span><span class="tb-label">In progress</span><span class="tb-val">{taskInProgress}</span></div>
-                <div class="tb-row"><span class="tb-dot" style="background:var(--red)"></span><span class="tb-label">Blocked</span><span class="tb-val">{taskBlocked}</span></div>
-                <div class="tb-row"><span class="tb-dot" style="background:var(--green)"></span><span class="tb-label">Done</span><span class="tb-val">{taskDone}</span></div>
+                <div class="tb-row"><span class="tb-dot" style="background:var(--blue)"></span><span class="tb-label">{$t('home.tasks.status.todo')}</span><span class="tb-val">{taskTodo}</span></div>
+                <div class="tb-row"><span class="tb-dot" style="background:var(--gold)"></span><span class="tb-label">{$t('home.tasks.status.in_progress')}</span><span class="tb-val">{taskInProgress}</span></div>
+                <div class="tb-row"><span class="tb-dot" style="background:var(--red)"></span><span class="tb-label">{$t('home.tasks.status.blocked')}</span><span class="tb-val">{taskBlocked}</span></div>
+                <div class="tb-row"><span class="tb-dot" style="background:var(--green)"></span><span class="tb-label">{$t('home.tasks.status.done')}</span><span class="tb-val">{taskDone}</span></div>
               </div>
             </div>
             {#if taskOverdueList.length > 0}
-              <div class="hp-section-label">Overdue</div>
-              {#each taskOverdueList.slice(0, 4) as t}
+              <div class="hp-section-label">{$t('home.tasks.section.overdue')}</div>
+              {#each taskOverdueList.slice(0, 4) as task}
                 <div class="hp-row overdue-row">
-                  <span class="hp-text">{t.title}</span>
+                  <span class="hp-text">{task.title}</span>
                   <div class="hp-actions">
-                    <button class="action-btn done-btn" title="Mark done"
-                      disabled={actionLoading['task-' + t.id]}
-                      on:click={() => doTaskStatus(t.id, 'done')}>✓</button>
-                    <button class="action-btn" title="Start working"
-                      disabled={actionLoading['task-' + t.id]}
-                      on:click={() => doTaskStatus(t.id, 'in_progress')}>▶</button>
+                    <button class="action-btn done-btn" title={$t('home.tasks.action.done')}
+                      disabled={actionLoading['task-' + task.id]}
+                      on:click={() => doTaskStatus(task.id, 'done')}>✓</button>
+                    <button class="action-btn" title={$t('home.tasks.action.start_working')}
+                      disabled={actionLoading['task-' + task.id]}
+                      on:click={() => doTaskStatus(task.id, 'in_progress')}>▶</button>
                   </div>
                 </div>
               {/each}
             {/if}
             {#if taskDueSoon.length > 0}
-              <div class="hp-section-label" style="margin-top:8px">Due soon</div>
-              {#each taskDueSoon.slice(0, 4) as t}
+              <div class="hp-section-label" style="margin-top:8px">{$t('home.tasks.section.due_soon')}</div>
+              {#each taskDueSoon.slice(0, 4) as task}
                 <div class="hp-row">
-                  <span class="hp-time">{fmtTime(t.due_date)}</span>
-                  <span class="hp-text">{t.title}</span>
+                  <span class="hp-time">{fmtTime(task.due_date)}</span>
+                  <span class="hp-text">{task.title}</span>
                   <div class="hp-actions">
-                    <button class="action-btn done-btn" title="Mark done"
-                      disabled={actionLoading['task-' + t.id]}
-                      on:click={() => doTaskStatus(t.id, 'done')}>✓</button>
-                    <button class="action-btn" title="Start"
-                      disabled={actionLoading['task-' + t.id]}
-                      on:click={() => doTaskStatus(t.id, 'in_progress')}>▶</button>
+                    <button class="action-btn done-btn" title={$t('home.tasks.action.done')}
+                      disabled={actionLoading['task-' + task.id]}
+                      on:click={() => doTaskStatus(task.id, 'done')}>✓</button>
+                    <button class="action-btn" title={$t('home.tasks.action.start')}
+                      disabled={actionLoading['task-' + task.id]}
+                      on:click={() => doTaskStatus(task.id, 'in_progress')}>▶</button>
                   </div>
                 </div>
               {/each}
             {/if}
             {#if tasks.inProgressTasks?.length > 0}
-              <div class="hp-section-label" style="margin-top:8px">In progress</div>
-              {#each tasks.inProgressTasks.slice(0, 3) as t}
+              <div class="hp-section-label" style="margin-top:8px">{$t('home.tasks.status.in_progress')}</div>
+              {#each tasks.inProgressTasks.slice(0, 3) as task}
                 <div class="hp-row">
-                  <span class="hp-text">{t.title}</span>
+                  <span class="hp-text">{task.title}</span>
                   <div class="hp-actions">
-                    <button class="action-btn done-btn" title="Mark done"
-                      disabled={actionLoading['task-' + t.id]}
-                      on:click={() => doTaskStatus(t.id, 'done')}>✓</button>
-                    <button class="action-btn block-btn" title="Block"
-                      disabled={actionLoading['task-' + t.id]}
-                      on:click={() => doTaskStatus(t.id, 'blocked')}>⊘</button>
+                    <button class="action-btn done-btn" title={$t('home.tasks.action.done')}
+                      disabled={actionLoading['task-' + task.id]}
+                      on:click={() => doTaskStatus(task.id, 'done')}>✓</button>
+                    <button class="action-btn block-btn" title={$t('home.tasks.action.block')}
+                      disabled={actionLoading['task-' + task.id]}
+                      on:click={() => doTaskStatus(task.id, 'blocked')}>⊘</button>
                   </div>
                 </div>
               {/each}
@@ -467,38 +515,38 @@
         <div class="hp anim" style="animation-delay:{i * 60}ms">
           <div class="hp-head">
             <span class="hp-dot" style="background:var(--teal)"></span>
-            <span class="hp-title">{lf?.city ?? 'Weather'}</span>
+            <span class="hp-title">{lf?.city ?? $t('home.panel.weather')}</span>
           </div>
           <div class="hp-body">
             {#if !wCurrent}
-              <div class="hp-empty">No weather data</div>
+              <div class="hp-empty">{$t('home.weather.empty')}</div>
             {:else}
               <div class="weather-hero">
                 <span class="wh-emoji">{weatherEmoji(wCurrent.weatherCode ?? 0)}</span>
                 <span class="wh-temp">{Math.round(wCurrent.temperature ?? 0)}°C</span>
-                <span class="wh-feels">Feels {Math.round(wCurrent.feelsLike ?? 0)}°</span>
+                <span class="wh-feels">{$t('home.weather.feels', { n: Math.round(wCurrent.feelsLike ?? 0) })}</span>
               </div>
               <div class="weather-grid">
                 <div class="wg-item">
-                  <span class="wg-label">Humidity</span>
+                  <span class="wg-label">{$t('home.weather.humidity')}</span>
                   <span class="wg-val">{wCurrent.humidity ?? '—'}%</span>
                 </div>
                 <div class="wg-item">
-                  <span class="wg-label">Wind</span>
+                  <span class="wg-label">{$t('home.weather.wind')}</span>
                   <span class="wg-val">{Math.round(wCurrent.windSpeed ?? 0)} km/h</span>
                 </div>
                 {#if airQuality}
                   {@const aq = aqLabel(airQuality.europeanAqi ?? 0)}
                   <div class="wg-item">
-                    <span class="wg-label">Air</span>
-                    <span class="wg-val" style="color:{aq.c}">{aq.t}</span>
+                    <span class="wg-label">{$t('home.weather.air')}</span>
+                    <span class="wg-val" style="color:{aq.c}">{aqText(aq.t, $t)}</span>
                   </div>
                 {/if}
                 {#if wCurrent.uvIndex != null}
                   {@const uv = uvLabel(wCurrent.uvIndex)}
                   <div class="wg-item">
-                    <span class="wg-label">UV</span>
-                    <span class="wg-val" style="color:{uv.c}">{uv.t}</span>
+                    <span class="wg-label">{$t('home.weather.uv')}</span>
+                    <span class="wg-val" style="color:{uv.c}">{uvText(uv.t, $t)}</span>
                   </div>
                 {/if}
               </div>
@@ -516,7 +564,7 @@
                 <div class="mini-forecast">
                   {#each wDaily.slice(0, 5) as day}
                     <div class="mf-day">
-                      <span class="mf-name">{new Date(day.date).toLocaleDateString('en', { weekday: 'short' })}</span>
+                      <span class="mf-name">{new Date(day.date).toLocaleDateString($dateLocale, { weekday: 'short' })}</span>
                       <span class="mf-icon">{weatherEmoji(day.weatherCode ?? 0)}</span>
                       <span class="mf-temps">
                         <span class="mf-hi">{Math.round(day.tempMax ?? 0)}°</span>
@@ -535,24 +583,24 @@
         <div class="hp anim" style="animation-delay:{i * 60}ms">
           <div class="hp-head">
             <span class="hp-dot" style="background:var(--orange)"></span>
-            <span class="hp-title">Reminders</span>
+            <span class="hp-title">{$t('home.panel.reminders')}</span>
             {#if remOverdue.length > 0}
-              <span class="hp-alert">{remOverdue.length} overdue</span>
+              <span class="hp-alert">{$t(`home.reminders.overdue_n.${plural(remOverdue.length)}`, { n: remOverdue.length })}</span>
             {/if}
           </div>
           <div class="hp-body">
             {#if !remUpcoming.length && !remOverdue.length}
-              <div class="hp-empty">All clear</div>
+              <div class="hp-empty">{$t('home.reminders.empty')}</div>
             {:else}
               {#each remOverdue.slice(0, 4) as r}
                 <div class="hp-row overdue-row">
                   <span class="hp-time">{fmtTime(r.trigger_at)}</span>
                   <span class="hp-text">{r.title}</span>
                   <div class="hp-actions">
-                    <button class="action-btn done-btn" title="Dismiss"
+                    <button class="action-btn done-btn" title={$t('home.reminders.dismiss')}
                       disabled={actionLoading['rem-' + r.id]}
                       on:click={() => doDismissReminder(r.id)}>✓</button>
-                    <button class="action-btn snooze-btn" title="Snooze 30m"
+                    <button class="action-btn snooze-btn" title={$t('home.reminders.snooze', { n: SNOOZE_MINUTES })}
                       disabled={actionLoading['rem-snz-' + r.id]}
                       on:click={() => doSnoozeReminder(r.id)}>⏳</button>
                   </div>
@@ -563,7 +611,7 @@
                   <span class="hp-time">{fmtTime(r.trigger_at)}</span>
                   <span class="hp-text">{r.title}</span>
                   <div class="hp-actions">
-                    <button class="action-btn" title="Dismiss"
+                    <button class="action-btn" title={$t('home.reminders.dismiss')}
                       disabled={actionLoading['rem-' + r.id]}
                       on:click={() => doDismissReminder(r.id)}>✕</button>
                     {#if r.repeat && r.repeat !== 'none'}
@@ -581,26 +629,26 @@
         <div class="hp anim" style="animation-delay:{i * 60}ms">
           <div class="hp-head">
             <span class="hp-dot" style="background:var(--green)"></span>
-            <span class="hp-title">Finance</span>
+            <span class="hp-title">{$t('home.panel.finance')}</span>
           </div>
           <div class="hp-body">
             {#if !fi}
-              <div class="hp-empty">No finance data</div>
+              <div class="hp-empty">{$t('home.finance.empty')}</div>
             {:else}
               <div class="finance-hero">
                 <div class="fh-block">
-                  <span class="fh-label">Balance</span>
+                  <span class="fh-label">{$t('home.finance.balance')}</span>
                   <span class="fh-val" class:positive={totalBalance >= 0} class:negative={totalBalance < 0}>{formatCents(totalBalance)}</span>
                 </div>
                 {#if monthExpenses}
                   <div class="fh-block">
-                    <span class="fh-label">This month</span>
+                    <span class="fh-label">{$t('home.finance.this_month')}</span>
                     <span class="fh-val negative">-{formatCents(monthExpenses)}</span>
                   </div>
                 {/if}
               </div>
               {#if accounts.length > 0}
-                <div class="hp-section-label">Accounts</div>
+                <div class="hp-section-label">{$t('home.finance.accounts')}</div>
                 {#each accounts.slice(0, 5) as acc}
                   <div class="hp-row">
                     <span class="hp-text">{acc.name ?? acc.label}</span>
@@ -609,10 +657,10 @@
                 {/each}
               {/if}
               {#if activeSubs.length > 0}
-                <div class="hp-section-label" style="margin-top:10px">Subscriptions</div>
+                <div class="hp-section-label" style="margin-top:10px">{$t('home.finance.subscriptions')}</div>
                 <div class="hp-row">
-                  <span class="hp-text">{activeSubs.length} active</span>
-                  <span class="hp-val-right">{formatCents(monthlySubsCost)}/mo</span>
+                  <span class="hp-text">{$t(`home.finance.active_n.${plural(activeSubs.length)}`, { n: activeSubs.length })}</span>
+                  <span class="hp-val-right">{$t('home.finance.per_month', { amount: formatCents(monthlySubsCost) })}</span>
                 </div>
               {/if}
             {/if}
@@ -624,31 +672,31 @@
         <div class="hp anim" style="animation-delay:{i * 60}ms">
           <div class="hp-head">
             <span class="hp-dot" style="background:var(--purple)"></span>
-            <span class="hp-title">Communications</span>
+            <span class="hp-title">{$t('home.comms.title')}</span>
             {#if drafts.length > 0}
-              <span class="hp-count">{drafts.length} drafts</span>
+              <span class="hp-count">{$t(`home.comms.drafts_n.${plural(drafts.length)}`, { n: drafts.length })}</span>
             {/if}
           </div>
           <div class="hp-body">
             {#if drafts.length === 0 && recentSent.length === 0}
-              <div class="hp-empty">No recent activity</div>
+              <div class="hp-empty">{$t('home.comms.empty')}</div>
             {:else}
               {#if drafts.length > 0}
-                <div class="hp-section-label">Drafts</div>
+                <div class="hp-section-label">{$t('home.comms.drafts')}</div>
                 {#each drafts.slice(0, 3) as c}
                   <div class="hp-row">
-                    <span class="hp-text">{c.subject || '(no subject)'}</span>
+                    <span class="hp-text">{c.subject || $t('home.comms.no_subject')}</span>
                     <Badge text={c.channel ?? 'email'} />
                   </div>
                 {/each}
               {/if}
               {#if recentSent.length > 0}
-                <div class="hp-section-label" style="margin-top:8px">Recent</div>
+                <div class="hp-section-label" style="margin-top:8px">{$t('home.recent')}</div>
                 {#each recentSent.slice(0, 4) as c}
                   <div class="hp-row">
-                    <span class="hp-time">{timeAgo(c.sent_at ?? c.updated_at)}</span>
-                    <span class="hp-text">{c.subject || '(no subject)'}</span>
-                    <Badge text="sent" />
+                    <span class="hp-time">{ago(c.sent_at ?? c.updated_at, $t)}</span>
+                    <span class="hp-text">{c.subject || $t('home.comms.no_subject')}</span>
+                    <Badge text={$t('home.comms.sent')} variant="sent" />
                   </div>
                 {/each}
               {/if}
@@ -661,34 +709,34 @@
         <div class="hp anim" style="animation-delay:{i * 60}ms">
           <div class="hp-head">
             <span class="hp-dot" style="background:var(--gold)"></span>
-            <span class="hp-title">AI Suggestions</span>
+            <span class="hp-title">{$t('home.panel.suggestions')}</span>
             {#if suggestionsTotal > 0}
               <span class="hp-count">{suggestionsTotal}</span>
             {/if}
-            <button class="hp-link" title="Open full view"
+            <button class="hp-link" title={$t('home.suggestions.open_full')}
               on:click={() => goto('/mail/suggestions')}>↗</button>
           </div>
           <div class="hp-body">
             {#if suggestionsLoading && suggestionsList.length === 0}
-              <div class="hp-empty">Loading…</div>
+              <div class="hp-empty">{$t('home.suggestions.loading')}</div>
             {:else if suggestionsList.length === 0}
-              <div class="hp-empty">No pending suggestions</div>
+              <div class="hp-empty">{$t('home.suggestions.empty')}</div>
             {:else}
               <div class="sug-chips">
-                {#if suggestionsCounts.task > 0}<span class="sug-chip">✓ {suggestionsCounts.task} tasks</span>{/if}
-                {#if suggestionsCounts.reminder > 0}<span class="sug-chip">⏰ {suggestionsCounts.reminder} reminders</span>{/if}
-                {#if suggestionsCounts.contact > 0}<span class="sug-chip">👤 {suggestionsCounts.contact} contacts</span>{/if}
+                {#if suggestionsCounts.task > 0}<span class="sug-chip">✓ {$t(`home.suggestions.chip.tasks.${plural(suggestionsCounts.task)}`, { n: suggestionsCounts.task })}</span>{/if}
+                {#if suggestionsCounts.reminder > 0}<span class="sug-chip">⏰ {$t(`home.suggestions.chip.reminders.${plural(suggestionsCounts.reminder)}`, { n: suggestionsCounts.reminder })}</span>{/if}
+                {#if suggestionsCounts.contact > 0}<span class="sug-chip">👤 {$t(`home.suggestions.chip.contacts.${plural(suggestionsCounts.contact)}`, { n: suggestionsCounts.contact })}</span>{/if}
                 {#if suggestionsCounts.shopping > 0}<span class="sug-chip">🛒 {suggestionsCounts.shopping}</span>{/if}
               </div>
               {#each suggestionsList.slice(0, 5) as s (s.id)}
                 <div class="hp-row sug-row" title={s.subject ?? ''}>
                   <span class="sug-icon">{suggestionIcon(s.type)}</span>
-                  <span class="hp-text">{suggestionTitle(s)}</span>
+                  <span class="hp-text">{suggestionTitle(s, $t)}</span>
                   <div class="hp-actions">
-                    <button class="action-btn done-btn" title="Approve"
+                    <button class="action-btn done-btn" title={$t('home.suggestions.approve')}
                       disabled={actionLoading['sug-' + s.id]}
                       on:click={() => doApproveSuggestion(s)}>✓</button>
-                    <button class="action-btn" title="Dismiss"
+                    <button class="action-btn" title={$t('home.suggestions.dismiss')}
                       disabled={actionLoading['sug-' + s.id]}
                       on:click={() => doDismissSuggestion(s)}>✕</button>
                   </div>
@@ -696,7 +744,7 @@
               {/each}
               {#if suggestionsTotal > 5}
                 <button class="sug-more" on:click={() => goto('/mail/suggestions')}>
-                  See all {suggestionsTotal} →
+                  {$t('home.suggestions.see_all', { n: suggestionsTotal })}
                 </button>
               {/if}
             {/if}
@@ -708,7 +756,7 @@
         <div class="hp anim" style="animation-delay:{i * 60}ms">
           <div class="hp-head">
             <span class="hp-dot" style="background:var(--teal)"></span>
-            <span class="hp-title">People</span>
+            <span class="hp-title">{$t('home.panel.crm')}</span>
             <span class="hp-count">{crm.total ?? kpis.contacts?.total ?? 0}</span>
           </div>
           <div class="hp-body">
@@ -723,10 +771,10 @@
               </div>
             {/if}
             {#if crm.recentInteractions?.length}
-              <div class="hp-section-label" style="margin-top:10px">Recent</div>
+              <div class="hp-section-label" style="margin-top:10px">{$t('home.recent')}</div>
               {#each crm.recentInteractions.slice(0, 5) as ix}
                 <div class="hp-row">
-                  <span class="hp-time">{timeAgo(ix.date)}</span>
+                  <span class="hp-time">{ago(ix.date, $t)}</span>
                   <span class="hp-text">{ix.contact_name ?? ix.contact_id}</span>
                   <Badge text={ix.type} />
                 </div>
@@ -740,31 +788,31 @@
         <div class="hp anim" style="animation-delay:{i * 60}ms">
           <div class="hp-head">
             <span class="hp-dot" style="background:var(--orange)"></span>
-            <span class="hp-title">House</span>
+            <span class="hp-title">{$t('home.panel.house')}</span>
             {#if overdueMaintenanceList.length > 0}
-              <span class="hp-alert">{overdueMaintenanceList.length} overdue</span>
+              <span class="hp-alert">{$t(`home.house.overdue_n.${plural(overdueMaintenanceList.length)}`, { n: overdueMaintenanceList.length })}</span>
             {/if}
           </div>
           <div class="hp-body">
             {#if !ho}
-              <div class="hp-empty">No house data</div>
+              <div class="hp-empty">{$t('home.house.empty')}</div>
             {:else}
               <div class="house-stats">
                 <div class="hs-item">
                   <span class="hs-num">{overdueMaintenanceList.length}</span>
-                  <span class="hs-lbl">Maintenance</span>
+                  <span class="hs-lbl">{$t('home.house.maintenance')}</span>
                 </div>
                 <div class="hs-item">
                   <span class="hs-num">{activeProjects.length}</span>
-                  <span class="hs-lbl">Projects</span>
+                  <span class="hs-lbl">{$t('home.house.projects')}</span>
                 </div>
                 <div class="hs-item">
                   <span class="hs-num" style={openIncidents.length > 0 ? 'color:var(--red)' : ''}>{openIncidents.length}</span>
-                  <span class="hs-lbl">Incidents</span>
+                  <span class="hs-lbl">{$t('home.house.incidents')}</span>
                 </div>
               </div>
               {#if overdueMaintenanceList.length}
-                <div class="hp-section-label">Overdue maintenance</div>
+                <div class="hp-section-label">{$t('home.house.overdue_maintenance')}</div>
                 {#each overdueMaintenanceList.slice(0, 4) as m}
                   <div class="hp-row overdue-row">
                     <span class="hp-text">{m.name}</span>
@@ -773,7 +821,7 @@
                 {/each}
               {/if}
               {#if openIncidents.length}
-                <div class="hp-section-label" style="margin-top:8px">Open incidents</div>
+                <div class="hp-section-label" style="margin-top:8px">{$t('home.house.open_incidents')}</div>
                 {#each openIncidents.slice(0, 3) as inc}
                   <div class="hp-row {(inc.severity === 'emergency' || inc.severity === 'urgent') ? 'overdue-row' : ''}">
                     <span class="hp-text">{inc.title}</span>
@@ -790,11 +838,11 @@
         <div class="hp anim" style="animation-delay:{i * 60}ms">
           <div class="hp-head">
             <span class="hp-dot" style="background:var(--gold)"></span>
-            <span class="hp-title">Shopping</span>
+            <span class="hp-title">{$t('home.panel.shopping')}</span>
           </div>
           <div class="hp-body">
             {#if shopping.activeLists?.length}
-              <div class="hp-section-label">Active lists</div>
+              <div class="hp-section-label">{$t('home.shopping.active_lists')}</div>
               {#each shopping.activeLists.slice(0, 3) as list}
                 <div class="hp-row">
                   <span class="hp-text">{list.name}</span>
@@ -809,7 +857,7 @@
                 {#if list.items?.length}
                   {#each list.items.filter(it => !it.checked).slice(0, 4) as item}
                     <div class="hp-row shop-item">
-                      <button class="shop-check" title="Check off"
+                      <button class="shop-check" title={$t('home.shopping.check_off')}
                         disabled={actionLoading['shop-' + item.id]}
                         on:click={() => doCheckItem(item.id, true)}>○</button>
                       <span class="hp-text">{item.name}</span>
@@ -822,14 +870,14 @@
               {/each}
             {/if}
             {#if shopping.lowStock?.length}
-              <div class="hp-section-label" style="margin-top:10px">Low stock ({shopping.lowStock.length})</div>
+              <div class="hp-section-label" style="margin-top:10px">{$t('home.shopping.low_stock', { n: shopping.lowStock.length })}</div>
               <div class="tag-cloud">
                 {#each shopping.lowStock.slice(0, 12) as p}
                   <span class="tag tag-orange">{p.name}</span>
                 {/each}
               </div>
             {:else if !shopping.activeLists?.length}
-              <div class="hp-empty">All stocked up</div>
+              <div class="hp-empty">{$t('home.shopping.empty')}</div>
             {/if}
           </div>
         </div>
@@ -839,11 +887,11 @@
         <div class="hp anim" style="animation-delay:{i * 60}ms">
           <div class="hp-head">
             <span class="hp-dot" style="background:var(--red)"></span>
-            <span class="hp-title">Health</span>
+            <span class="hp-title">{$t('home.panel.health')}</span>
           </div>
           <div class="hp-body">
             {#if !he}
-              <div class="hp-empty">No health data</div>
+              <div class="hp-empty">{$t('home.health.empty')}</div>
             {:else}
               {#if he.todayMetrics?.length || lastMetrics.length}
                 <div class="health-metrics">
@@ -855,10 +903,10 @@
                   {/each}
                 </div>
               {:else}
-                <div class="hp-empty">No recent metrics</div>
+                <div class="hp-empty">{$t('home.health.no_metrics')}</div>
               {/if}
               {#if he.upcomingAppointments?.length}
-                <div class="hp-section-label" style="margin-top:10px">Upcoming</div>
+                <div class="hp-section-label" style="margin-top:10px">{$t('home.health.upcoming')}</div>
                 {#each he.upcomingAppointments.slice(0, 3) as apt}
                   <div class="hp-row">
                     <span class="hp-time">{fmtDate(apt.date ?? apt.appointment_date)}</span>
@@ -875,14 +923,14 @@
         <div class="hp anim" style="animation-delay:{i * 60}ms">
           <div class="hp-head">
             <span class="hp-dot" style="background:var(--purple)"></span>
-            <span class="hp-title">Agent Results</span>
+            <span class="hp-title">{$t('home.agents.title')}</span>
             {#if widgets.length > 0}
               <span class="hp-count">{widgets.length}</span>
             {/if}
           </div>
           <div class="hp-body">
             {#if widgets.length === 0}
-              <div class="hp-empty">No agent results</div>
+              <div class="hp-empty">{$t('home.agents.empty')}</div>
             {:else}
               <div class="agents-grid">
                 {#each widgets.slice(0, 4) as w}

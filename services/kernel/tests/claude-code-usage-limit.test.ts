@@ -535,7 +535,29 @@ describe("claude_code agent run across several accounts", () => {
     expect(result.result).toBe(`hola desde ${FABLE}`);
   }, 30_000);
 
-  it("handles a dead session on the primary exactly as before", async () => {
+  it("leaves the primary when its session is dead before any work and a backup can take the run", async () => {
+    deadDirs.add(A);
+    const { service, agent, run } = setup();
+    const result = await new ClaudeCodeExecutor().execute({ agent, goal: "x", run, service, allowProviderFallback: true });
+    expect(tried()).toEqual(["A/" + OPUS, "B/" + OPUS]);
+    expect(result.status).toBe("completed");
+    expect(result.result).toBe(`hola desde ${OPUS}`);
+    expect(limits.isClaudeAccountDown("A")).toBe(true);
+    expect(runEvents(service, run.id).find((e) => e.subtype === "claude_account_down")?.raw).toMatchObject({ account: "Work" });
+  }, 30_000);
+
+  it("hands off a dead primary session when the backup's session is dead too", async () => {
+    deadDirs.add(A);
+    deadDirs.add(B);
+    const { service, agent, run } = setup();
+    await expect(
+      new ClaudeCodeExecutor().execute({ agent, goal: "x", run, service, allowProviderFallback: true }),
+    ).rejects.toBeInstanceOf((await import("../src/sdk/claude-access.js")).ClaudeAccessError);
+    expect(tried()).toEqual(["A/" + OPUS, "B/" + OPUS]);
+  }, 30_000);
+
+  it("handles a dead session on a single account exactly as before", async () => {
+    setClaudeAccountResolver(() => [{ id: "A", label: "Work" }]);
     deadDirs.add(A);
     const first = setup();
     await expect(
@@ -820,7 +842,9 @@ describe("claude_code agent passes in the LIVE pill", () => {
   }, 30_000);
 
   it("clears the entry when the pass throws", async () => {
+    // Both sessions dead: no account takes the run, so the last pass throws.
     deadDirs.add(A);
+    deadDirs.add(B);
     const { service, agent, run } = setup();
     await expect(
       new ClaudeCodeExecutor().execute({ agent, goal: "x", run, service, allowProviderFallback: true }),

@@ -857,6 +857,28 @@ export class CinemaService {
     const subject = JSON.stringify(asArray(row.subject).map(String));
     const collection = JSON.stringify(cleanCollections(row.collection));
 
+    // Same column order in both statements, excluding user-managed fields.
+    const metadata = [
+      title,
+      date,
+      year,
+      asString(row.creator),
+      description,
+      subject,
+      collection,
+      asString(row.language),
+      asString(row.licenseurl),
+      parseRuntimeSec(row.runtime),
+      row.downloads ?? 0,
+      row.week ?? 0,
+      row.avg_rating ?? 0,
+      row.num_reviews ?? 0,
+      detectHasTorrent(row.format) ? 1 : 0,
+      posterUrlFor(identifier),
+      row.addeddate ?? "",
+      row.publicdate ?? "",
+    ] as const;
+
     const existing = this.db
       .prepare("SELECT description, description_es FROM cinema_titles WHERE identifier = ?")
       .get(identifier) as { description: string; description_es: string } | undefined;
@@ -892,24 +914,7 @@ export class CinemaService {
           WHERE identifier = ?
         `)
         .run(
-          title,
-          date,
-          year,
-          asString(row.creator),
-          description,
-          subject,
-          collection,
-          asString(row.language),
-          asString(row.licenseurl),
-          parseRuntimeSec(row.runtime),
-          row.downloads ?? 0,
-          row.week ?? 0,
-          row.avg_rating ?? 0,
-          row.num_reviews ?? 0,
-          detectHasTorrent(row.format) ? 1 : 0,
-          posterUrlFor(identifier),
-          row.addeddate ?? "",
-          row.publicdate ?? "",
+          ...metadata,
           descChanged ? 1 : 0,
           now,
           identifier,
@@ -939,24 +944,7 @@ export class CinemaService {
       `)
       .run(
         identifier,
-        title,
-        date,
-        year,
-        asString(row.creator),
-        description,
-        subject,
-        collection,
-        asString(row.language),
-        asString(row.licenseurl),
-        parseRuntimeSec(row.runtime),
-        row.downloads ?? 0,
-        row.week ?? 0,
-        row.avg_rating ?? 0,
-        row.num_reviews ?? 0,
-        detectHasTorrent(row.format) ? 1 : 0,
-        posterUrlFor(identifier),
-        row.addeddate ?? "",
-        row.publicdate ?? "",
+        ...metadata,
         now,
         now,
       );

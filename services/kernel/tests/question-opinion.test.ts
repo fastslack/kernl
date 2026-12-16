@@ -1,5 +1,6 @@
 import { describe, it, expect } from "bun:test";
 import {
+  withHelpLink, GITLAB_TOKEN_URL,
   buildInvestigationGoal, failureOf, forgeProjectOf, parseOpinion, INVESTIGATOR_PROMPT,
 } from "../src/modules/agents/question-opinion.js";
 import { parseQuestionRefs } from "../src/modules/agents/question-refs.js";
@@ -134,5 +135,28 @@ describe("failureOf", () => {
     expect(failureOf("Not logged in · Please run /login")).toBe("unavailable");
     expect(failureOf("Claude AI usage limit reached|429")).toBe("unavailable");
     expect(failureOf("error_max_turns")).toBe("no_answer");
+  });
+});
+
+describe("needs_human links", () => {
+  it("asks the investigator for a link in each item", () => {
+    expect(INVESTIGATOR_PROMPT.es).toContain("termina con el link completo (https://…)");
+    expect(INVESTIGATOR_PROMPT.en).toContain("ends with the full link (https://…)");
+  });
+
+  it("adds the GitLab token page to an expired-token item without a link", () => {
+    const item = "Renovar el token de GitLab (heural-gitlab devuelve 401 invalid_token)";
+    expect(withHelpLink(item)).toBe(`${item} → ${GITLAB_TOKEN_URL}`);
+  });
+
+  it("keeps the investigator's own link and leaves other items alone", () => {
+    expect(withHelpLink("Renovar el token de GitLab: https://gitlab.example.com/-/profile")).toBe("Renovar el token de GitLab: https://gitlab.example.com/-/profile");
+    expect(withHelpLink("Correr la query en PROD")).toBe("Correr la query en PROD");
+    expect(withHelpLink("Revisar el MR en GitLab")).toBe("Revisar el MR en GitLab");
+  });
+
+  it("parseOpinion applies it", () => {
+    const o = parseOpinion(JSON.stringify({ answer: "x", needs_human: ["Renovar el token de GitLab"] }), 4);
+    expect(o?.needs_human).toEqual([`Renovar el token de GitLab → ${GITLAB_TOKEN_URL}`]);
   });
 });

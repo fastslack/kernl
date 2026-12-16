@@ -51,18 +51,18 @@ const RESEARCHER_PROMPT =
 const MANAGER_TOOLS = ["kernel_agents_run", "kernel_agents_list", "kernel_notes_create"];
 
 export function builtinTemplates(language: KernelLanguage): OfficeTemplate[] {
-  const lead = pick({ es: "Tech Lead", en: "Tech Lead" }, language);
-  const builder = pick({ es: "Builder", en: "Builder" }, language);
-  const qa = pick({ es: "QA", en: "QA" }, language);
-  const curator = pick({ es: "Curador", en: "Curator" }, language);
-  const researcher = pick({ es: "Investigador", en: "Researcher" }, language);
+  const lead = pick({ es: "Tech Lead", en: "Tech Lead", nl: "Tech Lead" }, language);
+  const builder = pick({ es: "Builder", en: "Builder", nl: "Builder" }, language);
+  const qa = pick({ es: "QA", en: "QA", nl: "QA" }, language);
+  const curator = pick({ es: "Curador", en: "Curator", nl: "Curator" }, language);
+  const researcher = pick({ es: "Investigador", en: "Researcher", nl: "Onderzoeker" }, language);
 
   return [
     {
       id: "builtin:blank",
       source: "builtin",
-      name: pick({ es: "En blanco", en: "Blank" }, language),
-      description: pick({ es: "Una sala vacía. Sumás los agentes vos.", en: "An empty room. You add the agents." }, language),
+      name: pick({ es: "En blanco", en: "Blank", nl: "Leeg" }, language),
+      description: pick({ es: "Una sala vacía. Sumás los agentes vos.", en: "An empty room. You add the agents.", nl: "Een lege ruimte. Jij voegt de agents toe." }, language),
       kind: "general",
       color: "#2563eb",
       agents: [],
@@ -71,14 +71,14 @@ export function builtinTemplates(language: KernelLanguage): OfficeTemplate[] {
     {
       id: "builtin:builder",
       source: "builtin",
-      name: pick({ es: "Constructora", en: "Builder" }, language),
-      description: pick({ es: "Planifica, construye y prueba sobre un repo.", en: "Plans, builds and tests on a repo." }, language),
+      name: pick({ es: "Constructora", en: "Builder", nl: "Bouwteam" }, language),
+      description: pick({ es: "Planifica, construye y prueba sobre un repo.", en: "Plans, builds and tests on a repo.", nl: "Plant, bouwt en test op een repo." }, language),
       kind: "devops",
       color: "#16a34a",
       agents: [
-        { name: lead, role: "manager", summary: pick({ es: "Elige una tarea y la reparte", en: "Picks one task and hands it out" }, language) },
-        { name: builder, role: "worker", summary: pick({ es: "Implementa la tarea", en: "Implements the task" }, language) },
-        { name: qa, role: "worker", summary: pick({ es: "Verifica y responde PASS o FAIL", en: "Verifies and answers PASS or FAIL" }, language) },
+        { name: lead, role: "manager", summary: pick({ es: "Elige una tarea y la reparte", en: "Picks one task and hands it out", nl: "Kiest één taak en verdeelt die" }, language) },
+        { name: builder, role: "worker", summary: pick({ es: "Implementa la tarea", en: "Implements the task", nl: "Voert de taak uit" }, language) },
+        { name: qa, role: "worker", summary: pick({ es: "Verifica y responde PASS o FAIL", en: "Verifies and answers PASS or FAIL", nl: "Controleert en antwoordt PASS of FAIL" }, language) },
       ],
       definition: {
         name: "",
@@ -93,13 +93,13 @@ export function builtinTemplates(language: KernelLanguage): OfficeTemplate[] {
     {
       id: "builtin:research",
       source: "builtin",
-      name: pick({ es: "Research", en: "Research" }, language),
-      description: pick({ es: "Investiga un tema y te deja informes con fuentes.", en: "Researches a topic and leaves you sourced reports." }, language),
+      name: pick({ es: "Research", en: "Research", nl: "Research" }, language),
+      description: pick({ es: "Investiga un tema y te deja informes con fuentes.", en: "Researches a topic and leaves you sourced reports.", nl: "Onderzoekt een onderwerp en levert je rapporten met bronnen." }, language),
       kind: "general",
       color: "#7c3aed",
       agents: [
-        { name: curator, role: "manager", summary: pick({ es: "Decide qué investigar y resume", en: "Decides what to research and sums up" }, language) },
-        { name: researcher, role: "worker", summary: pick({ es: "Busca y verifica fuentes", en: "Searches and verifies sources" }, language) },
+        { name: curator, role: "manager", summary: pick({ es: "Decide qué investigar y resume", en: "Decides what to research and sums up", nl: "Bepaalt wat er onderzocht wordt en vat samen" }, language) },
+        { name: researcher, role: "worker", summary: pick({ es: "Busca y verifica fuentes", en: "Searches and verifies sources", nl: "Zoekt en controleert bronnen" }, language) },
       ],
       definition: {
         name: "",

@@ -36,6 +36,7 @@
   let filter: Filter = null;
 
   $: en = $locale.startsWith('en');
+  $: nl = $locale.startsWith('nl');
   $: fields = view.fields ?? Object.keys(rows[0] ?? {}).filter((k) => !k.startsWith('_')).slice(0, 6).map((key) => ({ key, label: humanize(key), sub: undefined as string | undefined }));
   const cell = (v: unknown) => (v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v));
   // A column's kind comes from its first filled value, so every cell of it reads the same way.
@@ -108,8 +109,8 @@
   $: busy = showAgent ? shown.filter((r) => cell(r.agent) !== '') : [];
   $: groups = busy.length
     ? [
-        { id: 'now', label: en ? 'Working now' : 'Trabajando ahora', rows: busy },
-        { id: 'queue', label: en ? 'Queued' : 'En cola', rows: shown.filter((r) => cell(r.agent) === '') },
+        { id: 'now', label: nl ? 'Nu aan het werk' : en ? 'Working now' : 'Trabajando ahora', rows: busy },
+        { id: 'queue', label: nl ? 'In de wachtrij' : en ? 'Queued' : 'En cola', rows: shown.filter((r) => cell(r.agent) === '') },
       ]
     : [{ id: 'all', label: '', rows: shown }];
   $: cols = tableFields.length + (canDrag ? 1 : 0) + (rowActions.length ? 1 : 0);
@@ -141,14 +142,14 @@
 <div class="pt-bar">
   <label class="pt-q">
     <Icon name="search" size={13} />
-    <input placeholder={en ? 'Search…' : 'Buscar…'} bind:value={q} aria-label={en ? 'Search' : 'Buscar'} />
-    <span class="pt-n" title={en ? 'Rows shown' : 'Filas a la vista'}>{shown.length}{#if shown.length !== rows.length}<small>/{rows.length}</small>{/if}</span>
+    <input placeholder={nl ? 'Zoeken…' : en ? 'Search…' : 'Buscar…'} bind:value={q} aria-label={nl ? 'Zoeken' : en ? 'Search' : 'Buscar'} />
+    <span class="pt-n" title={nl ? 'Zichtbare rijen' : en ? 'Rows shown' : 'Filas a la vista'}>{shown.length}{#if shown.length !== rows.length}<small>/{rows.length}</small>{/if}</span>
   </label>
   {#if facets.length || noEmail}
     <label class="pt-filter" class:on={!!filter} style="--tone:{filter && 'value' in filter ? tone(filter.value) : filter ? RED : '#A78BFA'}">
       <i aria-hidden="true"></i>
-      <select value={filterValue} on:change={pick} aria-label={en ? 'Filter' : 'Filtrar'}>
-        <option value="">{en ? 'All' : 'Todos'} · {rows.length}</option>
+      <select value={filterValue} on:change={pick} aria-label={nl ? 'Filteren' : en ? 'Filter' : 'Filtrar'}>
+        <option value="">{nl ? 'Alle' : en ? 'All' : 'Todos'} · {rows.length}</option>
         {#each facets as fc (fc.key)}
           {#if facets.length > 1}<option disabled>── {humanize(fc.key)}</option>{/if}
           {#each fc.values as [v, n] (v)}
@@ -156,12 +157,12 @@
           {/each}
         {/each}
         {#if noEmail && emailField}
-          <option value={JSON.stringify({ missing: emailField.key })}>{en ? 'No email' : 'Sin email'} · {noEmail}</option>
+          <option value={JSON.stringify({ missing: emailField.key })}>{nl ? 'Geen e-mail' : en ? 'No email' : 'Sin email'} · {noEmail}</option>
         {/if}
       </select>
     </label>
     {#if filter}
-      <button type="button" class="pt-clear" on:click={() => (filter = null)} aria-label={en ? 'Clear filter' : 'Quitar filtro'} title={en ? 'Clear filter' : 'Quitar filtro'}><Icon name="x" size={11} /></button>
+      <button type="button" class="pt-clear" on:click={() => (filter = null)} aria-label={nl ? 'Filter wissen' : en ? 'Clear filter' : 'Quitar filtro'} title={nl ? 'Filter wissen' : en ? 'Clear filter' : 'Quitar filtro'}><Icon name="x" size={11} /></button>
     {/if}
   {/if}
 </div>
@@ -170,8 +171,8 @@
 <div class="pt-wrap" bind:clientWidth={wrapWidth}>
   <table class="pt" class:pt--open={!!view.detail}>
     <colgroup>{#if canDrag}<col style="width:26px" />{/if}{#each tableFields as f, i (f.key)}<col style="width:{width(f.key, i)}" />{/each}{#if rowActions.length}<col style="width:{showMoves ? rowActions.length * 30 + 12 : 92}px" />{/if}</colgroup>
-    <thead><tr>{#if canDrag}<th aria-label={en ? 'Drag' : 'Arrastrar'}></th>{/if}{#each tableFields as f (f.key)}<th>{textOf(f.label, $locale) || humanize(f.key)}</th>{/each}{#if rowActions.length}<th class="pt-moves-h"><button type="button" class="pt-moves-toggle" class:on={showMoves} aria-expanded={showMoves}
-      on:click={() => (showMoves = !showMoves)}><Icon name="move" size={11} />{showMoves ? (en ? 'Done' : 'Listo') : (en ? 'Reorder' : 'Ordenar')}</button></th>{/if}</tr></thead>
+    <thead><tr>{#if canDrag}<th aria-label={nl ? 'Slepen' : en ? 'Drag' : 'Arrastrar'}></th>{/if}{#each tableFields as f (f.key)}<th>{textOf(f.label, $locale) || humanize(f.key)}</th>{/each}{#if rowActions.length}<th class="pt-moves-h"><button type="button" class="pt-moves-toggle" class:on={showMoves} aria-expanded={showMoves}
+      on:click={() => (showMoves = !showMoves)}><Icon name="move" size={11} />{showMoves ? (nl ? 'Klaar' : en ? 'Done' : 'Listo') : (nl ? 'Herschikken' : en ? 'Reorder' : 'Ordenar')}</button></th>{/if}</tr></thead>
     {#each groups as grp (grp.id)}
     <tbody class="pt-grp pt-grp--{grp.id}">
       {#if grp.label}
@@ -188,7 +189,7 @@
           on:dragleave={() => { if (overKey === String(r.key ?? '')) overKey = ''; }}
           on:drop|preventDefault={() => drop(r)}
           on:dragend={() => { dragKey = ''; overKey = ''; }}>
-          {#if canDrag}<td class="pt-grip" title={en ? 'Drag to reorder' : 'Arrastrá para reordenar'} aria-hidden="true">⠿</td>{/if}
+          {#if canDrag}<td class="pt-grip" title={nl ? 'Sleep om te herschikken' : en ? 'Drag to reorder' : 'Arrastrá para reordenar'} aria-hidden="true">⠿</td>{/if}
           {#each tableFields as f, fi (f.key)}
             {@const text = cell(r[f.key])}
             {@const kind = text ? kindOf(f.key, r[f.key]) : kinds[f.key]}
@@ -197,7 +198,7 @@
             <td title={sub ? `${text}\n${sub}` : text} class:pt-first={fi === 0}>
               <div class="pt-main">
                 {#if !text && kind === 'email'}
-                  <span class="pt-chip" style="--tone:{RED}">{en ? 'no email' : 'sin email'}</span>
+                  <span class="pt-chip" style="--tone:{RED}">{nl ? 'geen e-mail' : en ? 'no email' : 'sin email'}</span>
                 {:else if !text}
                   <span class="pt-none">—</span>
                 {:else if kind === 'status'}
@@ -211,7 +212,7 @@
                 {/if}
               </div>
               {#if showAgent && f.key === mainKey && cell(r.agent)}
-                <div class="pt-sub"><span class="pt-agent" title={en ? 'Working on it now' : 'Lo está trabajando ahora'}><i aria-hidden="true"></i>{cell(r.agent)}</span>{sub}</div>
+                <div class="pt-sub"><span class="pt-agent" title={nl ? 'Werkt er nu aan' : en ? 'Working on it now' : 'Lo está trabajando ahora'}><i aria-hidden="true"></i>{cell(r.agent)}</span>{sub}</div>
               {:else if sub}
                 <div class="pt-sub" class:pt-sub--alert={/vencid|overdue|lost|perdid/i.test(sub)}>{sub}</div>
               {/if}
@@ -232,7 +233,7 @@
         {#if grp.id !== 'now'}
           <tr><td colspan={cols || 1} class="pt-empty">
             <Icon name="inbox" size={22} />
-            <span>{q || filter ? (en ? 'Nothing matches.' : 'Nada coincide.') : grp.id === 'queue' ? (en ? 'Nothing else queued.' : 'No queda nada más en cola.') : (en ? 'Nothing here yet.' : 'Todavía no hay nada.')}</span>
+            <span>{q || filter ? (nl ? 'Geen resultaten.' : en ? 'Nothing matches.' : 'Nada coincide.') : grp.id === 'queue' ? (nl ? 'Verder niets in de wachtrij.' : en ? 'Nothing else queued.' : 'No queda nada más en cola.') : (nl ? 'Hier is nog niets.' : en ? 'Nothing here yet.' : 'Todavía no hay nada.')}</span>
           </td></tr>
         {/if}
       {/each}

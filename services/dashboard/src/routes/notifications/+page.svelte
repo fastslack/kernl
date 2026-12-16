@@ -4,6 +4,7 @@
   import type { DashboardNotification } from '$lib/stores.js';
   import { miniMd } from '$lib/mini-md.js';
   import { timeAgo } from '$shared/utils';
+  import { t, dateLocale, type Translate } from '$lib/i18n/index.js';
   import { rpcOrCall } from '$lib/ws.js';
   import Skeleton from '$shared/components/Skeleton.svelte';
   import ErrorState from '$shared/components/ErrorState.svelte';
@@ -68,7 +69,9 @@
   });
 
   // ── Time grouping ──
-  interface TimeGroup { label: string; key: string; items: DashboardNotification[] }
+  // The label is resolved at render (`notifications.group.<key>`) so it follows the language.
+  type GroupKey = 'now' | '1h' | 'today' | 'yesterday' | 'week' | 'older';
+  interface TimeGroup { key: GroupKey; items: DashboardNotification[] }
   $: groups = groupByTime(filtered);
 
   function groupByTime(items: DashboardNotification[]): TimeGroup[] {
@@ -76,14 +79,14 @@
     const buckets: Record<string, TimeGroup & {order: number}> = {};
     for (const n of items) {
       const age = now - new Date(n.created_at).getTime();
-      let key: string, label: string, order: number;
-      if (age < 5 * 60_000)        { key = 'now'; label = 'Just Now'; order = 0; }
-      else if (age < 60 * 60_000)  { key = '1h'; label = 'Last Hour'; order = 1; }
-      else if (age < 24 * 60 * 60_000) { key = 'today'; label = 'Today'; order = 2; }
-      else if (age < 48 * 60 * 60_000) { key = 'yesterday'; label = 'Yesterday'; order = 3; }
-      else if (age < 7 * 24 * 60 * 60_000) { key = 'week'; label = 'This Week'; order = 4; }
-      else { key = 'older'; label = 'Older'; order = 5; }
-      if (!buckets[key]) buckets[key] = { key, label, order, items: [] };
+      let key: GroupKey, order: number;
+      if (age < 5 * 60_000)        { key = 'now'; order = 0; }
+      else if (age < 60 * 60_000)  { key = '1h'; order = 1; }
+      else if (age < 24 * 60 * 60_000) { key = 'today'; order = 2; }
+      else if (age < 48 * 60 * 60_000) { key = 'yesterday'; order = 3; }
+      else if (age < 7 * 24 * 60 * 60_000) { key = 'week'; order = 4; }
+      else { key = 'older'; order = 5; }
+      if (!buckets[key]) buckets[key] = { key, order, items: [] };
       buckets[key].items.push(n);
     }
     return Object.values(buckets).sort((a, b) => a.order - b.order);
@@ -124,6 +127,11 @@
   const priorityIcon: Record<string, string> = { high: '🔴', normal: '🔵', low: '⚪' };
   const priorityColor: Record<string, string> = { high: '#ef4444', normal: '#3dd6c8', low: 'var(--text-3)' };
 
+  // Known priorities get a translated tag; anything else shows as it arrives.
+  function priorityLabel(p: string, tr: Translate): string {
+    return p === 'high' || p === 'normal' || p === 'low' ? tr(`notifications.priority.${p}`) : p;
+  }
+
   // ── API ──
   async function fetchChannels() {
     try { const d = await rpcOrCall('channels.list', {}, () => fetch('/api/channels').then(r => r.json())) as any; channels = d.channels ?? []; } catch {}
@@ -154,16 +162,17 @@
   }
 
   // ── Helpers ──
-  function timeFull(iso: string): string {
-    return new Date(iso).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+  // Takes the tag as an argument so the markup re-renders when the language changes.
+  function timeFull(iso: string, tag: string): string {
+    return new Date(iso).toLocaleString(tag, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   }
 
   // ── Keyboard ──
   let selectedIndex = -1;
   function onKey(e: KeyboardEvent) {
     // Typing in the search box (or any field) must never trigger shortcuts.
-    const t = e.target as HTMLElement | null;
-    if (t && (['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName) || t.isContentEditable)) return;
+    const target = e.target as HTMLElement | null;
+    if (target && (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable)) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === 'j') { selectedIndex = Math.min(selectedIndex + 1, filtered.length - 1); selectByIndex(); }
     else if (e.key === 'k') { selectedIndex = Math.max(selectedIndex - 1, 0); selectByIndex(); }
@@ -213,14 +222,14 @@
   <!-- ═══ HEADER ═══ -->
   <div class="N-header">
     <div class="N-h-left">
-      <h1 class="N-title">Notifications</h1>
+      <h1 class="N-title">{$t('notifications.title')}</h1>
       <div class="N-h-counts">
         <span class="N-h-total">{allNotifs.length}</span>
         {#if $unreadCount > 0}
-          <span class="N-h-unread">{$unreadCount} unread</span>
+          <span class="N-h-unread">{$t($unreadCount === 1 ? 'notifications.count.unread.one' : 'notifications.count.unread.other', { n: $unreadCount })}</span>
         {/if}
         {#if byPriority.high > 0}
-          <span class="N-h-high">{byPriority.high} urgent</span>
+          <span class="N-h-high">{$t(byPriority.high === 1 ? 'notifications.count.urgent.one' : 'notifications.count.urgent.other', { n: byPriority.high })}</span>
         {/if}
       </div>
     </div>
@@ -228,19 +237,19 @@
     <!-- Search -->
     <div class="N-search">
       <span class="N-search-icon">⌕</span>
-      <input type="text" bind:value={searchQuery} placeholder="Search notifications..." class="N-search-input" />
+      <input type="text" bind:value={searchQuery} placeholder={$t('notifications.search.placeholder')} class="N-search-input" />
       {#if searchQuery}<button class="N-search-clear" on:click={() => searchQuery = ''}>×</button>{/if}
     </div>
 
     <div class="N-h-actions">
       {#if $unreadCount > 0}
-        <button class="N-act N-act-teal" on:click={markAllRead}>Mark All Read</button>
+        <button class="N-act N-act-teal" on:click={markAllRead}>{$t('notifications.action.mark_all_read')}</button>
       {/if}
       {#if !confirmPurge}
-        <button class="N-act N-act-ghost" on:click={() => confirmPurge = true}>Purge 7d+</button>
+        <button class="N-act N-act-ghost" on:click={() => confirmPurge = true}>{$t('notifications.action.purge')}</button>
       {:else}
-        <button class="N-act N-act-red" on:click={purgeOld}>Confirm Purge</button>
-        <button class="N-act N-act-ghost" on:click={() => confirmPurge = false}>Cancel</button>
+        <button class="N-act N-act-red" on:click={purgeOld}>{$t('notifications.action.purge_confirm')}</button>
+        <button class="N-act N-act-ghost" on:click={() => confirmPurge = false}>{$t('action.cancel')}</button>
       {/if}
     </div>
   </div>
@@ -248,34 +257,34 @@
   <!-- ═══ FILTERS ═══ -->
   <div class="N-filters">
     <div class="N-pills">
-      <button class="N-pill" class:on={filter === 'all'} on:click={() => filter = 'all'}>All</button>
+      <button class="N-pill" class:on={filter === 'all'} on:click={() => filter = 'all'}>{$t('notifications.filter.all')}</button>
       <button class="N-pill" class:on={filter === 'unread'} on:click={() => filter = 'unread'}>
-        Unread
+        {$t('notifications.filter.unread')}
         {#if $unreadCount > 0}<span class="N-pill-c">{$unreadCount}</span>{/if}
       </button>
       <button class="N-pill N-pill-high" class:on={filter === 'high'} on:click={() => filter = 'high'}>
-        Urgent
+        {$t('notifications.filter.urgent')}
         {#if byPriority.high > 0}<span class="N-pill-c">{byPriority.high}</span>{/if}
       </button>
 
       <span class="N-pill-sep"></span>
 
       <!-- Source filters -->
-      <button class="N-pill N-pill-src" class:on={!sourceFilter} on:click={() => sourceFilter = ''}>All Sources</button>
+      <button class="N-pill N-pill-src" class:on={!sourceFilter} on:click={() => sourceFilter = ''}>{$t('notifications.filter.all_sources')}</button>
       {#each sources.slice(0, 8) as src}
         <button class="N-pill N-pill-src" class:on={sourceFilter === src} on:click={() => sourceFilter = sourceFilter === src ? '' : src}>{src}</button>
       {/each}
     </div>
 
     <div class="N-kbd-hint">
-      <kbd>j</kbd><kbd>k</kbd> navigate &middot; <kbd>r</kbd> read &middot; <kbd>d</kbd> delete
+      <kbd>j</kbd><kbd>k</kbd> {$t('notifications.kbd.navigate')} &middot; <kbd>r</kbd> {$t('notifications.kbd.read')} &middot; <kbd>d</kbd> {$t('notifications.kbd.delete')}
     </div>
   </div>
 
   <div class="N-body">
     <!-- ═══ LEFT: Channel Pulse ═══ -->
     <div class="N-sidebar">
-      <div class="N-ch-title">CHANNELS</div>
+      <div class="N-ch-title">{$t('notifications.channels.title')}</div>
       <div class="N-ch-list">
         {#each channels as ch}
           {@const color = channelColors[ch.id] ?? 'var(--text-3)'}
@@ -290,7 +299,7 @@
               <span class="N-ch-name" title={ch.name}>{ch.name}</span>
               <div class="N-ch-sub" title={(ch.capabilities ?? []).join(' · ')}>
                 <span class="N-ch-status" style="color:{ch.running && ch.connected ? '#22c55e' : 'var(--text-3)'}">
-                  {ch.running && ch.connected ? 'LIVE' : ch.running ? 'STARTING' : 'OFF'}
+                  {$t(ch.running && ch.connected ? 'notifications.channels.status.live' : ch.running ? 'notifications.channels.status.starting' : 'notifications.channels.status.off')}
                 </span>
                 {#each (ch.capabilities ?? []).slice(0, 2) as cap}
                   <span class="N-ch-cap">{cap}</span>
@@ -298,11 +307,11 @@
               </div>
             </div>
             <div class="N-ch-btns">
-              <button class="N-ch-btn" on:click={() => toggleChannel(ch.id, ch.running)} title={ch.running ? 'Stop' : 'Start'}>
+              <button class="N-ch-btn" on:click={() => toggleChannel(ch.id, ch.running)} title={$t(ch.running ? 'settings.channels.stop' : 'settings.channels.start')}>
                 {ch.running ? '■' : '▶'}
               </button>
               {#if ch.running && ch.connected}
-                <button class="N-ch-btn N-ch-btn-test" on:click={() => testChannel(ch.id)} title="Test">⚡</button>
+                <button class="N-ch-btn N-ch-btn-test" on:click={() => testChannel(ch.id)} title={$t('settings.channels.test')}>⚡</button>
               {/if}
             </div>
           </div>
@@ -311,14 +320,14 @@
 
       <!-- Sidebar stats -->
       <div class="N-side-stats">
-        <div class="N-ss-title">24H VOLUME</div>
+        <div class="N-ss-title">{$t('notifications.stats.volume')}</div>
         <div class="N-sparkline">
           {#each volumeByHour as v, i}
             {@const max = Math.max(1, ...volumeByHour)}
-            <div class="N-spark-bar" style="height:{Math.max(2, (v / max) * 100)}%; opacity:{0.3 + (i / 24) * 0.7}" title="{24 - i}h ago: {v}"></div>
+            <div class="N-spark-bar" style="height:{Math.max(2, (v / max) * 100)}%; opacity:{0.3 + (i / 24) * 0.7}" title={$t('notifications.stats.hour_bar', { h: 24 - i, n: v })}></div>
           {/each}
         </div>
-        <div class="N-ss-title" style="margin-top:8px">BY SOURCE</div>
+        <div class="N-ss-title" style="margin-top:8px">{$t('notifications.stats.by_source')}</div>
         <div class="N-source-bars">
           {#each bySource.slice(0, 6) as s}
             {@const max = Math.max(1, bySource[0]?.count ?? 1)}
@@ -344,13 +353,13 @@
       {:else if filtered.length === 0}
         <div class="N-empty">
           <div class="N-empty-icon">🔕</div>
-          <div class="N-empty-text">{searchQuery ? 'No matches' : filter === 'unread' ? 'All caught up!' : 'No notifications'}</div>
+          <div class="N-empty-text">{$t(searchQuery ? 'notifications.empty.no_matches' : filter === 'unread' ? 'notifications.empty.caught_up' : 'notifications.empty.none')}</div>
         </div>
       {:else}
         {#each groups as group}
           <div class="N-group">
             <div class="N-group-head">
-              <span class="N-group-label">{group.label}</span>
+              <span class="N-group-label">{$t(`notifications.group.${group.key}`)}</span>
               <span class="N-group-count">{group.items.length}</span>
               <span class="N-group-line"></span>
             </div>
@@ -375,7 +384,7 @@
                       {#if n.priority === 'high'}<span class="N-card-urgent-dot"></span>{/if}
                       {n.title}
                     </span>
-                    <span class="N-card-time" title={timeFull(n.created_at)}>{timeAgo(n.created_at)}</span>
+                    <span class="N-card-time" title={timeFull(n.created_at, $dateLocale)}>{timeAgo(n.created_at)}</span>
                   </div>
 
                   {#if n.body}
@@ -386,7 +395,7 @@
                     {#if n.source}
                       <span class="N-card-source">{n.source}</span>
                     {/if}
-                    <span class="N-card-pri-tag" style="color:{priorityColor[n.priority]}">{n.priority}</span>
+                    <span class="N-card-pri-tag" style="color:{priorityColor[n.priority]}">{priorityLabel(n.priority, $t)}</span>
                     {#if !n.read}
                       <span class="N-card-unread-dot"></span>
                     {/if}
@@ -394,9 +403,9 @@
                     <!-- Inline actions -->
                     <div class="N-card-actions">
                       {#if !n.read}
-                        <button class="N-card-act" on:click|stopPropagation={() => markRead(n.id)} title="Mark read">✓</button>
+                        <button class="N-card-act" on:click|stopPropagation={() => markRead(n.id)} title={$t('notifications.action.mark_read')}>✓</button>
                       {/if}
-                      <button class="N-card-act N-card-act-del" on:click|stopPropagation={() => deleteNotif(n.id)} title="Delete">×</button>
+                      <button class="N-card-act N-card-act-del" on:click|stopPropagation={() => deleteNotif(n.id)} title={$t('action.delete')}>×</button>
                     </div>
                   </div>
                 </div>

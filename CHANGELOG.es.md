@@ -7,6 +7,97 @@ y el proyecto sigue [Versionado Semántico](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-16
+
+### Actualizar desde 0.6.0
+
+- **Tu grafo se copia antes de convertirlo.** El grafo integrado pasa a
+  Relate 1.7.0, que lo convierte la primera vez que lo abre, y Kernl 0.6.0
+  no puede abrir un grafo convertido. Por eso el primer arranque copia
+  `data/graph` a `data/graph.before-relate-1.7.0`: para volver a la 0.6.0,
+  poné esa copia en su lugar. La copia necesita tanto espacio libre como
+  ocupa el grafo, y la próxima actualización de Relate la reemplaza por una
+  nueva.
+- **La base de datos se actualiza sola en el primer arranque**: un nivel de
+  confianza por extensión instalada, por qué se apagó una extensión y una
+  caché de las extensiones de la comunidad revocadas. Hacé un backup antes
+  de actualizar, como siempre.
+
+### Agregado
+
+- **Extensiones de la comunidad.** El marketplace lista extensiones de
+  terceros que Kernl revisó, con quién las publica y qué permisos piden.
+  Instalar una te pide aceptar cada permiso, y una actualización vuelve a
+  preguntar solo por los nuevos. Cada descarga trae una firma de revisión
+  para esa versión y esos permisos exactos, o se rechaza. Kernl busca
+  versiones revocadas al arrancar y en cada pasada de actualización: una
+  revocada se apaga y te avisa por qué, sin borrar nada.
+- **Holandés**, como tercer idioma junto al inglés y el español, en el
+  dashboard, las extensiones incluidas, los prompts de los agentes y las
+  notificaciones. Las páginas que hablaban un solo idioma (bandeja, correo,
+  proyectos, inicio, notificaciones, arquitectura, commander y veinte
+  extensiones) ahora siguen el idioma que elijas.
+- **Conexiones MCP, rehechas.** Agregá un servidor por URL o pegando el
+  comando o el bloque JSON que da su README, y Kernl lo corre en tu
+  máquina. Un catálogo de 22 servidores mantenidos completa el formulario
+  para que lo revises. La página ya no muestra los valores de las claves de
+  un servidor, solo cuáles están puestas, y tiene su entrada en el menú, en
+  IA.
+- **Los paneles dibujan grafos, líneas de tiempo como tarjetas y tableros
+  como un pipeline.** Un tablero también se puede ver como una pista 3D que
+  muestra dónde espera el trabajo, el recorrido de cada tarjeta y cada
+  movimiento cuando pasa. Queda quieta mientras nadie trabaja.
+- **La Bandeja manda un borrador a cualquier oficina o proyecto**, con los
+  destinos como tarjetas y teclas para elegirlos. Podés abrir el agente, la
+  oficina o el proyecto detrás de cualquier nombre, seguir en vivo un pedido
+  que mandaste y filtrar por proyecto, solicitante o repositorio.
+- **Actualizar las listas de modelos cuando quieras** desde Configuración →
+  IA y el popover en vivo. Claude Code en macOS ahora lee los modelos que
+  conoce su CLI en lugar de una lista fija.
+- **X lee las métricas y las menciones solo** cada 6 horas, para posts de
+  hasta 30 días (`TWITTER_SWEEP_HOURS`; 0 lo apaga).
+- **El token de una forja se renueva en el lugar** desde la pantalla del
+  proyecto: primero se prueba el token nuevo, y la conexión conserva su
+  nombre.
+
+### Cambiado
+
+- **El grafo integrado usa Relate 1.7.0.** La búsqueda de texto es más
+  rápida, los grafos con embeddings ocupan menos en disco y en memoria, y sus
+  errores dicen qué falló en lugar de "internal error".
+- **Las oficinas cargan más rápido** y hasta cuatro extensiones
+  independientes trabajan a la vez, mientras el trabajo de una misma
+  extensión o agente sigue en orden.
+- **El investigador de preguntas corre en Claude Code** cuando tu cadena de
+  modelos empieza ahí, y pasa la corrida al siguiente modelo si se acaba la
+  cuota.
+
+### Corregido
+
+- **La voz en Macs con Apple Silicon usa un Piper nativo.** El build de
+  upstream era para Intel, así que sin Rosetta cada locución terminaba en un
+  motor pago. Un Piper compilado para otro procesador ahora se rechaza con
+  un mensaje que lo dice.
+- **Una corrida de Claude Code cuya cuenta se desconecta a mitad de camino
+  sigue en otra cuenta** en lugar de fallar y perder su trabajo.
+- **`kernel_repos_search`** respeta los globs con carpetas, saltea
+  `node_modules` y otras carpetas de dependencias, y limita el total de
+  resultados.
+- **Duplicados del CRM**: dos perfiles en un mismo sitio compartido (un
+  directorio, una página de links) ya no se toman por la misma persona.
+- **La conexión de forja de un proyecto** se encuentra aunque su URL no
+  tenga esquema, y no se elige una con el token vencido mientras haya otra
+  que funcione.
+- **Las preguntas de una oficina que te necesitan** enlazan a la página
+  exacta donde actuar, y piden un token de GitLab con el alcance `api` que
+  la oficina necesita.
+- **La lista del gestor de X** muestra los posts enteros en lugar de los
+  primeros 140 caracteres.
+- **Los builds de dependencias (Piper, Whisper, FFmpeg) ya no quedan como el
+  último release del repositorio**, y `install.sh` elige él mismo el release
+  más nuevo de Kernl. Entre el 29 de noviembre y la 0.6.0, el sitio y el
+  chequeo de actualizaciones no encontraban ningún build de Kernl por eso.
+
 ## [0.6.0] - 2026-12-01
 
 ### Actualizar desde 0.5.2

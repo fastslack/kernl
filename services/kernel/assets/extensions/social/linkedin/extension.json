@@ -3,7 +3,7 @@
   "id": "com.kernl.linkedin",
   "slug": "linkedin",
   "name": "LinkedIn",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "type": "module",
   "description": "LinkedIn posting from your profile: text, images and video, through the official API. Connect it on its page through LinkedIn's consent page with your own LinkedIn app; Kernl renews the token when LinkedIn allows it and warns you a week before it has to be reconnected. Promo Studio can send it videos to publish once you approve them.",
   "author": "Kernl",
@@ -43,7 +43,8 @@
       "id": "linkedin",
       "label": {
         "es": "LinkedIn",
-        "en": "LinkedIn"
+        "en": "LinkedIn",
+        "nl": "LinkedIn"
       },
       "icon": "in"
     },
@@ -53,11 +54,13 @@
         "type": "string",
         "label": {
           "es": "Cuenta para publicaciones de otras extensiones",
-          "en": "Account for posts from other extensions"
+          "en": "Account for posts from other extensions",
+          "nl": "Account voor berichten van andere extensies"
         },
         "description": {
           "es": "Nombre o id de la cuenta que publica lo que llega de Promo Studio. Vacío = la única cuenta conectada, o la de rol brand.",
-          "en": "Name or id of the account that posts what Promo Studio sends. Empty = the only connected account, or the brand one."
+          "en": "Name or id of the account that posts what Promo Studio sends. Empty = the only connected account, or the brand one.",
+          "nl": "Naam of id van het account dat plaatst wat Promo Studio aanlevert. Leeg = het enige gekoppelde account, of het account met de rol brand."
         },
         "default": ""
       },
@@ -66,11 +69,13 @@
         "type": "string",
         "label": {
           "es": "Versión de la API de LinkedIn",
-          "en": "LinkedIn API version"
+          "en": "LinkedIn API version",
+          "nl": "Versie van de LinkedIn-API"
         },
         "description": {
           "es": "YYYYMM para la API /rest (videos y posts). Vacío = 202610. LinkedIn retira cada versión al año.",
-          "en": "YYYYMM for the /rest API (videos and posts). Empty = 202610. LinkedIn retires each version after a year."
+          "en": "YYYYMM for the /rest API (videos and posts). Empty = 202610. LinkedIn retires each version after a year.",
+          "nl": "YYYYMM voor de /rest-API (video's en posts). Leeg = 202610. LinkedIn trekt elke versie na een jaar in."
         },
         "default": ""
       }

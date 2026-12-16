@@ -3,7 +3,7 @@
   "id": "com.kernl.books",
   "slug": "books",
   "name": "Books",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "type": "module",
   "description": "archive.org books search and library.",
   "author": "Kernl",

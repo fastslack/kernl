@@ -579,7 +579,7 @@ export const agentsMigrations: Migration[] = [
   },
   {
     // v33 — per-agent language override. Empty string = inherit
-    // KernelConfig.language. Valid values today: "es" | "en". The executor
+    // KernelConfig.language. Valid values today: "es" | "en" | "nl". The executor
     // resolves the effective language via resolveAgentLanguage(agent, config)
     // so a single agent can be pinned to a language regardless of the global
     // default (e.g., an English-speaking client-facing agent in an es fleet).

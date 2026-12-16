@@ -12,47 +12,18 @@
   blanking the page. One viewport, no page scroll.
 -->
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, onDestroy } from 'svelte';
   import DirectoryStrip from '$shared/components/DirectoryStrip.svelte';
-  import { timeAgo } from '$shared/utils';
+  import { createI18n, bcp47 } from '$shared/i18n';
+  import { dicts, codeLabel, timeAgo } from './i18n/index.js';
   import type { ExtPageContext } from '$shared/types';
 
   export let ctx: ExtPageContext;
 
-  const es = (ctx.locale || 'es').startsWith('es');
-  const T = es
-    ? {
-        title: '¿Qué te espera hoy?', eyebrow: 'Social · correo, contactos e IRC',
-        mailNeeds: 'mails piden atención', critical: 'críticos', high: 'altos',
-        drafts: 'respuestas listas', draftsSub: 'borradores para revisar',
-        quiet: 'contactos para retomar', quietSub: 'sin noticias hace +30 días',
-        ircToday: 'mensajes hoy en IRC', ircIdle: 'sin actividad desde', ircNever: 'todavía sin mensajes',
-        channels: 'canales', networks: 'redes',
-        toAnswer: 'Para responder', allMail: 'Ver en Correo', nothingToAnswer: 'Nada pendiente: el correo está al día.',
-        open: 'Abrir', archive: 'Archivar', dismiss: 'Quitar de atención',
-        followUp: 'Contactos para retomar', allContacts: 'Ver contactos',
-        noFollowUp: 'Nadie para retomar. Aparece acá quien tuvo trato con vos y lleva más de 30 días sin novedades.',
-        interactions: 'interacciones',
-        irc: 'IRC · últimos mensajes', openIrc: 'Abrir IRC', noIrc: 'No hay mensajes en los canales.',
-        accounts: 'Cuentas', unavailable: 'No disponible', retry: 'Reintentar', actions: 'Acciones',
-        accOk: (n: number, t: number) => `${n} de ${t} al día`, syncOk: 'sincronizada', syncGoogle: 'vía Google', syncErr: 'con error', syncNever: 'sin sincronizar',
-      }
-    : {
-        title: 'What is waiting for you?', eyebrow: 'Social · mail, contacts and IRC',
-        mailNeeds: 'emails need attention', critical: 'critical', high: 'high',
-        drafts: 'replies ready', draftsSub: 'drafts to review',
-        quiet: 'contacts to follow up', quietSub: 'quiet for 30+ days',
-        ircToday: 'IRC messages today', ircIdle: 'no activity since', ircNever: 'no messages yet',
-        channels: 'channels', networks: 'networks',
-        toAnswer: 'To answer', allMail: 'Open Mail', nothingToAnswer: 'Nothing pending: mail is up to date.',
-        open: 'Open', archive: 'Archive', dismiss: 'Remove from attention',
-        followUp: 'Contacts to follow up', allContacts: 'All contacts',
-        noFollowUp: 'Nobody to follow up. People you talked to show up here after 30 quiet days.',
-        interactions: 'interactions',
-        irc: 'IRC · latest messages', openIrc: 'Open IRC', noIrc: 'No messages in the channels.',
-        accounts: 'Accounts', unavailable: 'Unavailable', retry: 'Retry', actions: 'Actions',
-        accOk: (n: number, t: number) => `${n} of ${t} up to date`, syncOk: 'synced', syncGoogle: 'via Google', syncErr: 'failing', syncNever: 'never synced',
-      };
+  const i18n = createI18n({ initial: ctx.locale || 'es', dicts, events: ctx.events });
+  const t = i18n.t;
+  const uiLocale = i18n.locale;
+  onDestroy(i18n.destroy);
 
   // ── Data, one block per source ─────────────────────────────────
   type Load<D> = { state: 'loading' | 'ok' | 'error'; data: D | null };
@@ -132,27 +103,27 @@
   $: ircLine = (() => {
     const d = irc.data;
     if (!d) return '';
-    if (d.today > 0) return `${d.today} ${T.ircToday}`;
-    return d.lastActivity ? `${T.ircIdle} ${new Date(d.lastActivity).toLocaleDateString(ctx.locale, { day: 'numeric', month: 'short' })}` : T.ircNever;
+    if (d.today > 0) return $t('so.irc.today', { n: d.today });
+    return d.lastActivity ? $t('so.irc.idle', { date: new Date(d.lastActivity).toLocaleDateString(bcp47($uiLocale), { day: 'numeric', month: 'short' }) }) : $t('so.irc.never');
   })();
   $: netsUp = (irc.data?.networks ?? []).filter((n) => n.state === 'connected' || n.state === 'registered').length;
 
-  function accountState(a: Account): { cls: string; text: string } {
-    if (!a.fetch) return a.provider === 'gmail' ? { cls: 'ok', text: T.syncGoogle } : { cls: 'idle', text: T.syncNever };
-    if (a.fetch.state === 'ok') return { cls: 'ok', text: `${T.syncOk} ${timeAgo(a.fetch.last_success_at)}` };
+  $: accountState = (a: Account): { cls: string; text: string } => {
+    if (!a.fetch) return a.provider === 'gmail' ? { cls: 'ok', text: $t('so.sync.google') } : { cls: 'idle', text: $t('so.sync.never') };
+    if (a.fetch.state === 'ok') return { cls: 'ok', text: $t('so.sync.ok', { ago: timeAgo(a.fetch.last_success_at, $t) }) };
     if (a.fetch.state === 'running') return { cls: 'ok', text: '…' };
-    return { cls: 'bad', text: T.syncErr };
-  }
+    return { cls: 'bad', text: $t('so.sync.err') };
+  };
 
   const go = (path: string) => ctx.navigate(path);
   const KPI_PATH: Record<string, string> = { mail: '/mail?folder=attention', drafts: '/mail?folder=attention', quiet: '/people', irc: '/irc' };
   $: kpis = [
     { key: 'mail', n: attention.state === 'error' ? '—' : attentionTotal, color: attentionTotal ? '#FB923C' : '#34D399', live: (triage.data?.critical ?? 0) > 0,
-      label: triage.data ? `${T.mailNeeds} · ${triage.data.critical} ${T.critical}` : T.mailNeeds },
-    { key: 'drafts', n: triage.data?.drafts_pending ?? '—', color: '#A78BFA', label: T.drafts },
-    { key: 'quiet', n: followUp.data?.count ?? '—', color: '#22D3EE', label: T.quiet },
+      label: triage.data ? $t('so.kpi.mail.critical', { n: triage.data.critical }) : $t('so.kpi.mail') },
+    { key: 'drafts', n: triage.data?.drafts_pending ?? '—', color: '#A78BFA', label: $t('so.kpi.drafts') },
+    { key: 'quiet', n: followUp.data?.count ?? '—', color: '#22D3EE', label: $t('so.kpi.quiet') },
     { key: 'irc', n: irc.data ? irc.data.today : '—', color: '#34D399', live: (irc.data?.today ?? 0) > 0,
-      label: irc.state === 'error' ? T.unavailable : irc.data ? `${ircLine} · ${netsUp}/${irc.data.networks.length} ${T.networks}` : T.ircToday },
+      label: irc.state === 'error' ? $t('so.unavailable') : irc.data ? $t('so.kpi.irc.nets', { line: ircLine, up: netsUp, total: irc.data.networks.length }) : $t('so.kpi.irc') },
   ];
   /** Initials and a stable hue per name, like the office marks. */
   const initials = (n: string) => (n.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('') || '?').toUpperCase();
@@ -163,21 +134,21 @@
 <svelte:window on:click={onWindowClick} on:keydown={onKey} />
 
 <div class="so">
-  <DirectoryStrip eyebrow={T.eyebrow} title={T.title} kpis={kpis} on:pick={(e) => go(KPI_PATH[e.detail.key])} />
+  <DirectoryStrip eyebrow={$t('so.eyebrow')} title={$t('so.title')} kpis={kpis} on:pick={(e) => go(KPI_PATH[e.detail.key])} />
 
   <div class="so-grid">
     <!-- ── To answer ── -->
     <section class="so-card so-main" style="--oc: #FB923C" aria-labelledby="so-answer">
       <div class="so-card-h">
-        <h2 id="so-answer"><i class="so-dot"></i>{T.toAnswer}{#if attentionTotal}<span class="so-n">{attentionTotal}</span>{/if}</h2>
-        <button class="so-link" on:click={() => go('/mail?folder=attention')}>{T.allMail}</button>
+        <h2 id="so-answer"><i class="so-dot"></i>{$t('so.answer.title')}{#if attentionTotal}<span class="so-n">{attentionTotal}</span>{/if}</h2>
+        <button class="so-link" on:click={() => go('/mail?folder=attention')}>{$t('so.answer.all')}</button>
       </div>
       {#if attention.state === 'loading'}
         {#each Array(5) as _, i (i)}<div class="so-skel"></div>{/each}
       {:else if attention.state === 'error'}
-        <p class="so-empty">{T.unavailable} · <button class="so-link" on:click={loadMail}>{T.retry}</button></p>
+        <p class="so-empty">{$t('so.unavailable')} · <button class="so-link" on:click={loadMail}>{$t('so.retry')}</button></p>
       {:else if rows.length === 0}
-        <p class="so-empty">{T.nothingToAnswer}</p>
+        <p class="so-empty">{$t('so.answer.empty')}</p>
       {:else}
         <ul class="so-rows">
           {#each rows as r (r.gmail_id)}
@@ -188,16 +159,16 @@
                   <span class="so-row-top"><strong>{sender(r)}</strong> · {r.subject}</span>
                   <span class="so-row-sub">{r.ai_summary}</span>
                 </span>
-                <span class="so-meta"><span class="so-urg {r.urgency}">{r.urgency}</span><span class="so-time">{timeAgo(r.date)}</span></span>
+                <span class="so-meta"><span class="so-urg {r.urgency}">{codeLabel($t, 'urgency.', r.urgency)}</span><span class="so-time">{timeAgo(r.date, $t)}</span></span>
               </button>
               <div class="so-menu-wrap">
-                <button class="so-dots" aria-label={T.actions} aria-haspopup="menu" aria-expanded={menuFor === r.gmail_id}
+                <button class="so-dots" aria-label={$t('so.actions')} aria-haspopup="menu" aria-expanded={menuFor === r.gmail_id}
                   on:click={() => (menuFor = menuFor === r.gmail_id ? null : r.gmail_id)}>⋯</button>
                 {#if menuFor === r.gmail_id}
                   <div class="so-menu" role="menu">
-                    <button role="menuitem" on:click={() => go('/mail?folder=attention')}>{T.open}</button>
-                    <button role="menuitem" on:click={() => act('/api/emails/archive', r.gmail_id)}>{T.archive}</button>
-                    <button role="menuitem" on:click={() => act('/api/emails/dismiss-draft', r.gmail_id)}>{T.dismiss}</button>
+                    <button role="menuitem" on:click={() => go('/mail?folder=attention')}>{$t('so.menu.open')}</button>
+                    <button role="menuitem" on:click={() => act('/api/emails/archive', r.gmail_id)}>{$t('so.menu.archive')}</button>
+                    <button role="menuitem" on:click={() => act('/api/emails/dismiss-draft', r.gmail_id)}>{$t('so.menu.dismiss')}</button>
                   </div>
                 {/if}
               </div>
@@ -211,15 +182,15 @@
       <!-- ── People gone quiet ── -->
       <section class="so-card" style="--oc: #22D3EE" aria-labelledby="so-follow">
         <div class="so-card-h">
-          <h2 id="so-follow"><i class="so-dot"></i>{T.followUp}{#if followUp.data?.count}<span class="so-n">{followUp.data.count}</span>{/if}</h2>
-          <button class="so-link" on:click={() => go('/people')}>{T.allContacts}</button>
+          <h2 id="so-follow"><i class="so-dot"></i>{$t('so.follow.title')}{#if followUp.data?.count}<span class="so-n">{followUp.data.count}</span>{/if}</h2>
+          <button class="so-link" on:click={() => go('/people')}>{$t('so.follow.all')}</button>
         </div>
         {#if followUp.state === 'loading'}
           {#each Array(3) as _, i (i)}<div class="so-skel short"></div>{/each}
         {:else if followUp.state === 'error'}
-          <p class="so-empty">{T.unavailable}</p>
+          <p class="so-empty">{$t('so.unavailable')}</p>
         {:else if !followUp.data?.items.length}
-          <p class="so-empty">{T.noFollowUp}</p>
+          <p class="so-empty">{$t('so.follow.empty')}</p>
         {:else}
           <ul class="so-rows">
             {#each followUp.data.items as c (c.id)}
@@ -228,9 +199,9 @@
                   <span class="so-mark" style="--h: {hue(c.name)}" aria-hidden="true">{initials(c.name)}</span>
                   <span class="so-row-text">
                     <span class="so-row-top"><strong>{c.name}</strong>{c.company ? ` · ${c.company}` : ''}</span>
-                    <span class="so-row-sub">{c.interactions} {T.interactions}</span>
+                    <span class="so-row-sub">{$t(c.interactions === 1 ? 'so.follow.interactions.one' : 'so.follow.interactions.other', { n: c.interactions })}</span>
                   </span>
-                  <span class="so-time">{timeAgo(c.last_interaction)}</span>
+                  <span class="so-time">{timeAgo(c.last_interaction, $t)}</span>
                 </button>
               </li>
             {/each}
@@ -241,15 +212,15 @@
       <!-- ── IRC ── -->
       <section class="so-card" style="--oc: #34D399" aria-labelledby="so-irc">
         <div class="so-card-h">
-          <h2 id="so-irc"><i class="so-dot"></i>{T.irc}</h2>
-          <button class="so-link" on:click={() => go('/irc')}>{T.openIrc}</button>
+          <h2 id="so-irc"><i class="so-dot"></i>{$t('so.irc.title')}</h2>
+          <button class="so-link" on:click={() => go('/irc')}>{$t('so.irc.open')}</button>
         </div>
         {#if irc.state === 'loading'}
           {#each Array(3) as _, i (i)}<div class="so-skel short"></div>{/each}
         {:else if irc.state === 'error'}
-          <p class="so-empty">{T.unavailable}</p>
+          <p class="so-empty">{$t('so.unavailable')}</p>
         {:else if !irc.data?.recent.length}
-          <p class="so-empty">{T.noIrc}</p>
+          <p class="so-empty">{$t('so.irc.empty')}</p>
         {:else}
           <ul class="so-rows">
             {#each irc.data.recent as m (m.ts + m.channel + m.sender)}
@@ -257,7 +228,7 @@
                 <button class="so-row-main" on:click={() => go('/irc')}>
                   <span class="so-chan">{m.channel}</span>
                   <span class="so-row-text"><span class="so-row-top"><strong>{m.sender}</strong> {m.text}</span></span>
-                  <span class="so-time">{timeAgo(m.ts)}</span>
+                  <span class="so-time">{timeAgo(m.ts, $t)}</span>
                 </button>
               </li>
             {/each}
@@ -269,11 +240,11 @@
 
   <!-- ── Health, one line ── -->
   <footer class="so-foot">
-    <span class="so-foot-l">{T.accounts}</span>
+    <span class="so-foot-l">{$t('so.accounts')}</span>
     {#if accounts.data}
       {@const states = accounts.data.map((a) => ({ a, st: accountState(a) }))}
       {@const ok = states.filter((x) => x.st.cls === 'ok')}
-      <span class="so-acc ok" title={ok.map((x) => x.a.email).join('\n')}><i></i>{T.accOk(ok.length, states.length)}</span>
+      <span class="so-acc ok" title={ok.map((x) => x.a.email).join('\n')}><i></i>{$t('so.accounts.ok', { n: ok.length, t: states.length })}</span>
       {#each states.filter((x) => x.st.cls !== 'ok') as { a, st } (a.account_id)}
         <span class="so-acc {st.cls}" title="{a.label} — {st.text}"><i></i>{a.email}</span>
       {/each}

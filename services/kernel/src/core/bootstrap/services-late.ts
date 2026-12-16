@@ -13,6 +13,7 @@
 
 import { log } from "../logger.js";
 import type { KernelConfig } from "../config.js";
+import { isKernelLanguage } from "../../sdk/lang.js";
 import type { SqliteDb } from "../db/sqlite.js";
 import type { Neo4jClient } from "../db/neo4j.js";
 import type { EventBus } from "../event-bus.js";
@@ -115,7 +116,7 @@ export async function wireServicesLate(args: {
       return /^https?:\/\//.test(base) ? `${base}/agents-flow` : null;
     },
     language: () => config.language,
-    hint: (q) => (agentService as AgentService).decisions.hint(q, config.language === "en" ? "en" : "es"),
+    hint: (q) => (agentService as AgentService).decisions.hint(q, isKernelLanguage(config.language) ? config.language : "es"),
   }) : null;
 
   // Wire all channel providers (Telegram, WhatsApp, Slack, Discord, WebChat) to Orchestrator.

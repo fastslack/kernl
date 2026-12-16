@@ -99,9 +99,12 @@ export class MarketplaceService {
     return this.catalog.getItem(idOrSlug);
   }
 
-  async installFromCatalog(idOrSlug: string): Promise<InstalledExtension> {
+  async installFromCatalog(
+    idOrSlug: string,
+    opts?: { acceptedPermissions?: readonly string[] },
+  ): Promise<InstalledExtension> {
     if (!this.catalog) throw new Error("Catalog registry not initialized");
-    const row = await this.catalog.install(idOrSlug);
+    const row = await this.catalog.install(idOrSlug, opts);
     this.events.emit("data.changed", { module: "marketplace", action: "catalog_installed" });
     return row;
   }

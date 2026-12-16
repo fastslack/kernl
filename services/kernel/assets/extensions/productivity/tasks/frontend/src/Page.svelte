@@ -3,11 +3,54 @@
   // (Fase 2b). The shell keeps hydrating the "data" store (dashboard channel)
   // for this path; mutations go through ctx.rpc with HTTP fallbacks
   // (rpcOrCall semantics preserved).
-  import { onMount } from 'svelte';
-  import { fmtTime, timeAgo } from '$shared/utils';
+  import { onMount, onDestroy } from 'svelte';
   import type { ExtPageContext } from '$shared/types';
+  import { createI18n, bcp47, type Translate } from '$shared/i18n';
+  import { dicts } from './i18n/index.js';
 
   export let ctx: ExtPageContext;
+
+  // ── i18n ──
+  const i18n = createI18n({ initial: ctx.locale, dicts, events: ctx.events });
+  const t = i18n.t;
+  const uiLocale = i18n.locale;
+  onDestroy(i18n.destroy);
+
+  // Local, translated counterparts of $shared/utils fmtTime / timeAgo.
+  function fmtTime(iso: string | undefined | null, loc: string): string {
+    if (!iso) return '?';
+    try {
+      return new Date(iso).toLocaleString(bcp47(loc), {
+        month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
+      });
+    } catch {
+      return iso;
+    }
+  }
+
+  function timeAgo(iso: string | undefined | null, tr: Translate): string {
+    if (!iso) return '?';
+    try {
+      const diff = Date.now() - new Date(iso).getTime();
+      const secs = Math.floor(diff / 1000);
+      if (secs < 60) return tr('time.now');
+      const mins = Math.floor(secs / 60);
+      if (mins < 60) return tr('time.minutes', { n: mins });
+      const hours = Math.floor(mins / 60);
+      if (hours < 24) return tr('time.hours', { n: hours });
+      const days = Math.floor(hours / 24);
+      return tr('time.days', { n: days });
+    } catch {
+      return '?';
+    }
+  }
+
+  // Display label for a status/priority code; an unknown code shows as-is.
+  function codeLabel(tr: Translate, group: 'status' | 'priority', code: string): string {
+    const key = group + '.' + code;
+    const text = tr(key);
+    return text === key ? String(code ?? '').replace('_', ' ') : text;
+  }
 
   const data = ctx.getStore('data') as any;
 
@@ -176,16 +219,16 @@
 </script>
 
 {#if loading && !d}
-  <div class="loading-view">Loading tasks...</div>
+  <div class="loading-view">{$t('state.loading')}</div>
 {:else}
   <!-- ═══ HEADER ═══ -->
   <div class="tasks-header">
     <div class="th-left">
-      <h1 class="th-title">Tasks</h1>
-      <p class="th-sub">{allTasks.length} total · {totalActive} active</p>
+      <h1 class="th-title">{$t('header.title')}</h1>
+      <p class="th-sub">{$t('header.sub', { total: allTasks.length, active: totalActive })}</p>
     </div>
     <button class="add-btn" on:click={() => showNewForm = !showNewForm}>
-      {showNewForm ? '✕ Cancel' : '+ New Task'}
+      {showNewForm ? '✕ ' + $t('header.cancel') : '+ ' + $t('header.new')}
     </button>
   </div>
 
@@ -193,16 +236,16 @@
   {#if showNewForm}
     <div class="new-form anim">
       <div class="nf-row">
-        <input class="nf-input nf-title" bind:value={newTitle} placeholder="Task title..." on:keydown={e => e.key === 'Enter' && addTask()} />
+        <input class="nf-input nf-title" bind:value={newTitle} placeholder={$t('form.title.placeholder')} on:keydown={e => e.key === 'Enter' && addTask()} />
         <select class="nf-select" bind:value={newPriority}>
           {#each PRIORITY_OPTIONS as p}
-            <option value={p}>{p}</option>
+            <option value={p}>{$t('priority.' + p)}</option>
           {/each}
         </select>
-        <input class="nf-input nf-ctx" bind:value={newContext} placeholder="@context" />
+        <input class="nf-input nf-ctx" bind:value={newContext} placeholder={$t('form.context.placeholder')} />
         <input class="nf-input nf-date" type="date" bind:value={newDueDate} />
         <button class="nf-submit" disabled={!newTitle.trim() || actionLoading['new']} on:click={addTask}>
-          {actionLoading['new'] ? '...' : 'Add'}
+          {actionLoading['new'] ? '...' : $t('form.add')}
         </button>
       </div>
     </div>
@@ -211,40 +254,40 @@
   <!-- ═══ STATUS PILLS ═══ -->
   <div class="status-pills anim">
     <button class="sp" class:active={filter === 'active'} on:click={() => filter = 'active'}>
-      Active <span class="sp-count">{totalActive}</span>
+      {$t('filter.active')} <span class="sp-count">{totalActive}</span>
     </button>
     {#each STATUS_OPTIONS as s}
       <button class="sp" class:active={filter === s} style="--accent:{statusColor(s)}" on:click={() => filter = s}>
-        {s.replace('_', ' ')} <span class="sp-count">{countByStatus[s] ?? 0}</span>
+        {$t('status.' + s)} <span class="sp-count">{countByStatus[s] ?? 0}</span>
       </button>
     {/each}
     <button class="sp" class:active={filter === 'all'} on:click={() => filter = 'all'}>
-      All <span class="sp-count">{allTasks.length}</span>
+      {$t('filter.all')} <span class="sp-count">{allTasks.length}</span>
     </button>
   </div>
 
   <!-- ═══ TOOLBAR ═══ -->
   <div class="toolbar anim">
-    <input class="search-input" bind:value={search} placeholder="Search tasks..." style="max-width:300px" />
+    <input class="search-input" bind:value={search} placeholder={$t('search.placeholder')} style="max-width:300px" />
     <select class="nf-select" bind:value={priorityFilter}>
-      <option value="all">All priorities</option>
+      <option value="all">{$t('filter.priority.all')}</option>
       {#each PRIORITY_OPTIONS as p}
-        <option value={p}>{p}</option>
+        <option value={p}>{$t('priority.' + p)}</option>
       {/each}
     </select>
     <select class="nf-select" bind:value={sortBy}>
-      <option value="priority">Sort: Priority</option>
-      <option value="status">Sort: Status</option>
-      <option value="due">Sort: Due date</option>
-      <option value="recent">Sort: Recent</option>
+      <option value="priority">{$t('sort.priority')}</option>
+      <option value="status">{$t('sort.status')}</option>
+      <option value="due">{$t('sort.due')}</option>
+      <option value="recent">{$t('sort.recent')}</option>
     </select>
-    <span class="toolbar-count">{filtered.length} shown</span>
+    <span class="toolbar-count">{$t('toolbar.shown', { n: filtered.length })}</span>
   </div>
 
   <!-- ═══ TASK LIST ═══ -->
   <div class="task-list">
     {#if !filtered.length}
-      <div class="tl-empty">No tasks match your filters</div>
+      <div class="tl-empty">{$t('empty.filtered')}</div>
     {/if}
     {#each filtered as task, i (task.id)}
       <div class="task-card" class:is-done={task.status === 'done'} class:is-blocked={task.status === 'blocked'} style="--pc:{priorityColor(task.priority)}; --d:{Math.min(i, 24) * 25}ms">
@@ -255,7 +298,7 @@
             class="tc-check"
             class:checked={task.status === 'done'}
             disabled={actionLoading['s-' + task.id]}
-            title={task.status === 'done' ? 'Reopen' : 'Mark done'}
+            title={task.status === 'done' ? $t('action.reopen') : $t('action.markdone')}
             on:click={() => setStatus(task.id, task.status === 'done' ? 'todo' : 'done')}
           >
             {#if task.status === 'done'}✓{:else if task.status === 'blocked'}⊘{:else}&nbsp;{/if}
@@ -266,7 +309,7 @@
             <div class="tc-title" class:strikethrough={task.status === 'done'}>{task.title}</div>
             <div class="tc-meta">
               {#if task.due_date}
-                <span class="tc-due" class:overdue={task.status !== 'done' && task.due_date < new Date().toISOString().split('T')[0]}>{fmtTime(task.due_date)}</span>
+                <span class="tc-due" class:overdue={task.status !== 'done' && task.due_date < new Date().toISOString().split('T')[0]}>{fmtTime(task.due_date, $uiLocale)}</span>
               {/if}
               {#if task.context}<span class="tc-ctx">{task.context}</span>{/if}
               {#if task.tags}<span class="tc-tags">{task.tags}</span>{/if}
@@ -277,20 +320,20 @@
           </div>
 
           <!-- Priority dot -->
-          <div class="tc-priority" style="background:{priorityColor(task.priority)}" title={task.priority}></div>
+          <div class="tc-priority" style="background:{priorityColor(task.priority)}" title={codeLabel($t, 'priority', task.priority)}></div>
 
           <!-- Quick actions -->
           <div class="tc-actions">
             {#if task.status !== 'in_progress' && task.status !== 'done'}
-              <button class="tc-btn" title="Start" disabled={actionLoading['s-' + task.id]}
+              <button class="tc-btn" title={$t('action.start')} disabled={actionLoading['s-' + task.id]}
                 on:click={() => setStatus(task.id, 'in_progress')}>▶</button>
             {/if}
             {#if task.status === 'in_progress'}
-              <button class="tc-btn tc-btn-done" title="Done" disabled={actionLoading['s-' + task.id]}
+              <button class="tc-btn tc-btn-done" title={$t('action.done')} disabled={actionLoading['s-' + task.id]}
                 on:click={() => setStatus(task.id, 'done')}>✓</button>
             {/if}
             {#if task.status === 'blocked'}
-              <button class="tc-btn" title="Unblock → todo" disabled={actionLoading['s-' + task.id]}
+              <button class="tc-btn" title={$t('action.unblock')} disabled={actionLoading['s-' + task.id]}
                 on:click={() => setStatus(task.id, 'todo')}>↩</button>
             {/if}
           </div>
@@ -309,49 +352,49 @@
             <div class="tce-grid">
               <!-- Status -->
               <div class="tce-field">
-                <span class="tce-label">Status</span>
+                <span class="tce-label">{$t('field.status')}</span>
                 <div class="tce-btns">
                   {#each STATUS_OPTIONS as s}
                     <button class="tce-btn" class:active={task.status === s}
                       style="--c:{statusColor(s)}"
                       disabled={actionLoading['s-' + task.id]}
-                      on:click={() => setStatus(task.id, s)}>{s.replace('_', ' ')}</button>
+                      on:click={() => setStatus(task.id, s)}>{$t('status.' + s)}</button>
                   {/each}
                 </div>
               </div>
               <!-- Priority -->
               <div class="tce-field">
-                <span class="tce-label">Priority</span>
+                <span class="tce-label">{$t('field.priority')}</span>
                 <div class="tce-btns">
                   {#each PRIORITY_OPTIONS as p}
                     <button class="tce-btn" class:active={task.priority === p}
                       style="--c:{priorityColor(p)}"
                       disabled={actionLoading['p-' + task.id]}
-                      on:click={() => setPriority(task.id, p)}>{p}</button>
+                      on:click={() => setPriority(task.id, p)}>{$t('priority.' + p)}</button>
                   {/each}
                 </div>
               </div>
               <!-- Context -->
               <div class="tce-field">
-                <span class="tce-label">Context</span>
-                <input class="tce-input" value={task.context ?? ''} placeholder="@home, @work..."
+                <span class="tce-label">{$t('field.context')}</span>
+                <input class="tce-input" value={task.context ?? ''} placeholder={$t('field.context.placeholder')}
                   on:change={e => setField(task.id, 'context', e.currentTarget.value)} />
               </div>
               <!-- Due date -->
               <div class="tce-field">
-                <span class="tce-label">Due date</span>
+                <span class="tce-label">{$t('field.due')}</span>
                 <input class="tce-input" type="date" value={task.due_date ?? ''}
                   on:change={e => setField(task.id, 'due_date', e.currentTarget.value || null)} />
               </div>
               <!-- Tags -->
               <div class="tce-field">
-                <span class="tce-label">Tags</span>
-                <input class="tce-input" value={task.tags ?? ''} placeholder="tag1, tag2"
+                <span class="tce-label">{$t('field.tags')}</span>
+                <input class="tce-input" value={task.tags ?? ''} placeholder={$t('field.tags.placeholder')}
                   on:change={e => setField(task.id, 'tags', e.currentTarget.value)} />
               </div>
               <!-- Progress -->
               <div class="tce-field">
-                <span class="tce-label">Progress</span>
+                <span class="tce-label">{$t('field.progress')}</span>
                 <div class="tce-slider-row">
                   <input type="range" min="0" max="100" step="5" value={task.progress ?? 0}
                     class="tce-slider"
@@ -364,10 +407,10 @@
               <div class="tce-desc">{task.description}</div>
             {/if}
             <div class="tce-footer">
-              <span class="tce-ts">Created {timeAgo(task.created_at)}</span>
-              {#if task.started_at}<span class="tce-ts">Started {timeAgo(task.started_at)}</span>{/if}
-              {#if task.completed_at}<span class="tce-ts">Completed {timeAgo(task.completed_at)}</span>{/if}
-              <button class="tce-delete" on:click={() => removeTask(task.id)}>Delete</button>
+              <span class="tce-ts">{$t('footer.created', { ago: timeAgo(task.created_at, $t) })}</span>
+              {#if task.started_at}<span class="tce-ts">{$t('footer.started', { ago: timeAgo(task.started_at, $t) })}</span>{/if}
+              {#if task.completed_at}<span class="tce-ts">{$t('footer.completed', { ago: timeAgo(task.completed_at, $t) })}</span>{/if}
+              <button class="tce-delete" on:click={() => removeTask(task.id)}>{$t('action.delete')}</button>
             </div>
           </div>
         {/if}
@@ -380,44 +423,44 @@
     <!-- Velocity -->
     {#if velocity.length}
       <div class="stat-card">
-        <div class="sc-title">Velocity (8 weeks)</div>
+        <div class="sc-title">{$t('stats.velocity')}</div>
         <div class="vel-chart">
           {#each velocity as week}
             <div class="vel-col">
               <div class="vel-bars">
-                <div class="vel-bar vel-created" style="height:{Math.max(2, (week.created / velMax(velocity)) * 50)}px" title="{week.created} created"></div>
-                <div class="vel-bar vel-completed" style="height:{Math.max(2, (week.completed / velMax(velocity)) * 50)}px" title="{week.completed} completed"></div>
+                <div class="vel-bar vel-created" style="height:{Math.max(2, (week.created / velMax(velocity)) * 50)}px" title={$t('stats.velocity.created', { n: week.created })}></div>
+                <div class="vel-bar vel-completed" style="height:{Math.max(2, (week.completed / velMax(velocity)) * 50)}px" title={$t('stats.velocity.completed', { n: week.completed })}></div>
               </div>
               <span class="vel-label">{week.week.split('-W')[1]}</span>
             </div>
           {/each}
         </div>
         <div class="vel-legend">
-          <span><span class="vel-dot vel-created"></span> Created</span>
-          <span><span class="vel-dot vel-completed"></span> Completed</span>
+          <span><span class="vel-dot vel-created"></span> {$t('stats.legend.created')}</span>
+          <span><span class="vel-dot vel-completed"></span> {$t('stats.legend.completed')}</span>
         </div>
       </div>
     {/if}
 
     <!-- Completion stats -->
     <div class="stat-card">
-      <div class="sc-title">Completion</div>
+      <div class="sc-title">{$t('stats.completion')}</div>
       <div class="stat-nums">
         <div class="sn-item">
           <span class="sn-val">{completionStats.completedLast7 ?? 0}</span>
-          <span class="sn-label">Last 7 days</span>
+          <span class="sn-label">{$t('stats.last7')}</span>
         </div>
         <div class="sn-item">
           <span class="sn-val">{completionStats.completedLast30 ?? 0}</span>
-          <span class="sn-label">Last 30 days</span>
+          <span class="sn-label">{$t('stats.last30')}</span>
         </div>
         <div class="sn-item">
-          <span class="sn-val">{kpis.avgCompletionDays ?? 0}d</span>
-          <span class="sn-label">Avg duration</span>
+          <span class="sn-val">{$t('stats.days', { n: kpis.avgCompletionDays ?? 0 })}</span>
+          <span class="sn-label">{$t('stats.avgduration')}</span>
         </div>
         <div class="sn-item">
           <span class="sn-val">{kpis.onTrackPct ?? 100}%</span>
-          <span class="sn-label">On track</span>
+          <span class="sn-label">{$t('stats.ontrack')}</span>
         </div>
       </div>
     </div>
@@ -425,7 +468,7 @@
     <!-- By context -->
     {#if tasks.byContext && Object.keys(tasks.byContext).length}
       <div class="stat-card">
-        <div class="sc-title">By Context</div>
+        <div class="sc-title">{$t('stats.bycontext')}</div>
         <div class="ctx-bars">
           {#each Object.entries(tasks.byContext).sort((a, b) => Number(b[1]) - Number(a[1])) as [ctx, count]}
             <div class="ctx-row">

@@ -36,6 +36,11 @@ export function forgeConnectionRpc<C extends ForgeConnectionRow, I>(spec: {
   provider: ForgeRepoProvider<C>;
   /** The add input out of the dashboard's form fields. */
   addInput: (args: Record<string, unknown>) => I;
+  /**
+   * The add input for a stand-in that carries a new token for `target` (same host…), named `name`. Throw when
+   * the connection has no token to renew (a GitHub App). Without it there is no `.connections.rotate`.
+   */
+  rotateInput?: (target: C, token: string, name: string) => I;
   /** Kernel db, to find a project's repos; without it nothing is checked. */
   db?: SqliteDb;
   /** The connection's host as a git remote names it ("github.com", "gitlab.com"). */
@@ -64,7 +69,19 @@ export function forgeConnectionRpc<C extends ForgeConnectionRow, I>(spec: {
     `El token de ${label} es válido pero no llega a ${missing.join(", ")}: ` +
     (spec.fixHint?.(c, missing) ?? `dale acceso a ${missing.length > 1 ? "esos repos" : "ese repo"} y probá de nuevo.`);
 
-  return [
+  /** The names are unique for good (a removed connection keeps its row): say so instead of the SQL error. */
+  const addNamed = (input: I, name: string): C => {
+    try {
+      return connections.add(input);
+    } catch (err) {
+      if (/UNIQUE/i.test(String(err))) {
+        throw new Error(`Ya hay una conexión de ${label} llamada «${name}»: poné otro nombre, o usá «Cambiar token» en la cuenta vinculada para renovar el suyo.`);
+      }
+      throw err;
+    }
+  };
+
+  const actions: RpcAction[] = [
     {
       name: `${prefix}.connections.list`,
       handler: async () => ({ connections: provider.listConnections() }),
@@ -72,7 +89,7 @@ export function forgeConnectionRpc<C extends ForgeConnectionRow, I>(spec: {
     {
       name: `${prefix}.connections.add`,
       handler: async (args) => {
-        const c = connections.add(spec.addInput(args));
+        const c = addNamed(spec.addInput(args), str(args.name));
         const test = await provider.testConnection(c.id);
         if (!test.ok) {
           connections.discard(c.id);
@@ -98,4 +115,32 @@ export function forgeConnectionRpc<C extends ForgeConnectionRow, I>(spec: {
       },
     },
   ];
+
+  const rotateInput = spec.rotateInput;
+  if (rotateInput) {
+    actions.push({
+      // A new token for the same connection: id and name stay, so whatever points at it keeps working. The token
+      // is tried on a stand-in first; the connection takes it only once it answers and reaches the project's repos.
+      name: `${prefix}.connections.rotate`,
+      handler: async (args) => {
+        const target = connections.get(str(args.id));
+        if (!target) throw new Error(`No existe esa conexión de ${label}`);
+        const token = str(args.token);
+        if (!token) throw new Error("Falta el token nuevo");
+        const standIn = connections.add(rotateInput(target, token, `${target.name}~renovando-${Date.now()}`));
+        try {
+          const test = await provider.testConnection(standIn.id);
+          if (!test.ok) throw new Error(test.detail);
+          const missing = await unreachable(standIn, str(args.project_id));
+          if (missing.length) throw new Error(refusal(standIn, missing));
+          connections.adoptCredentials(target.id, standIn.id);
+          connections.recordTest(target.id, true, "");
+          return { id: target.id, name: target.name, detail: test.detail };
+        } finally {
+          connections.discard(standIn.id);
+        }
+      },
+    });
+  }
+  return actions;
 }

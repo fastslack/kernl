@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'bun:test';
 import enDict from '../i18n/en.js';
 import esDict from '../i18n/es.js';
+import nlDict from '../i18n/nl.js';
 import {
 	PREVIEW_MAX,
 	SUMMARY_MAX,
@@ -16,6 +17,7 @@ import {
 // Looked up by computed keys below; the dictionaries' own types only admit known keys.
 const en: Record<string, string> = enDict;
 const es: Record<string, string> = esDict;
+const nl: Record<string, string> = nlDict;
 
 const meeting = (over: Partial<MeetingInput> = {}): MeetingInput => ({
 	id: 'm1',
@@ -45,11 +47,12 @@ describe('meetingRow', () => {
 		expect(row.summary).toBe(`${'x'.repeat(SUMMARY_MAX)}…`);
 	});
 
-	it('every status key exists in both languages', () => {
+	it('every status key exists in every language', () => {
 		for (const status of ['requested', 'started', 'completed', 'failed'] as const) {
 			const key = meetingRow(meeting({ status })).statusKey;
 			expect(en[key]).toBeDefined();
 			expect(es[key]).toBeDefined();
+			expect(nl[key]).toBeDefined();
 		}
 	});
 });
@@ -87,11 +90,12 @@ describe('mgmtRows', () => {
 		expect(rows[0].key).not.toBe(rows[1].key);
 	});
 
-	it('every label key exists in both languages', () => {
+	it('every label key exists in every language', () => {
 		for (const kind of ['edit', 'directive', 'escalation'] as const) {
 			const key = mgmtRows([entry({ kind })])[0].labelKey;
 			expect(en[key]).toBeDefined();
 			expect(es[key]).toBeDefined();
+			expect(nl[key]).toBeDefined();
 		}
 	});
 });

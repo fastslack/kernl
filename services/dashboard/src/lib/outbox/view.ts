@@ -1,4 +1,6 @@
 /** How a draft reads on screen: its channel, its text, its title, and the one-line glance a row and a detail share. */
+import { get } from 'svelte/store';
+import { dateLocale, type Translate } from '../i18n/index.js';
 import { requesterOf, cleanTitle, intentOf } from './review.js';
 
 export type OutboxStatus = 'draft' | 'approved' | 'sending' | 'sent' | 'rejected' | 'failed';
@@ -8,25 +10,19 @@ export interface OutboxItem {
   sent_ref: string; error: string; created_at: string; sent_at?: string | null;
   preview: { title: string; body: string; meta?: Record<string, string>;
     /** A decision on the draft before approving it (where a request goes): written to payload[field]. */
-    choice?: { field: string; label: string; value: string; options: Array<{ value: string; label: string; hint?: string }> } };
+    choice?: { field: string; label: string; value: string; options: Array<{ value: string; label: string; hint?: string; ready?: boolean }> } };
 }
-export interface OutboxProject { id: string; slug: string; name: string; offices?: Array<{ flow_id: string; name: string; active?: number | boolean }> }
+export interface OutboxProject { id: string; slug: string; name: string; home_flow_id?: string | null; offices?: Array<{ flow_id: string; name: string; active?: number | boolean }> }
 
 export type ChannelKind = 'post' | 'mail' | 'chat';
-const CHANNELS: Record<string, { label: string; kind: ChannelKind }> = {
-  x_post: { label: 'Post en X', kind: 'post' },
-  linkedin_post: { label: 'Post en LinkedIn', kind: 'post' },
-  tiktok_post: { label: 'Video en TikTok', kind: 'post' },
-  reddit_post: { label: 'Post en Reddit', kind: 'post' },
-  social_post: { label: 'Post', kind: 'post' },
-  web_change: { label: 'Pedido a Desarrollo', kind: 'post' },
-  site_publish: { label: 'Publicar el sitio', kind: 'post' },
-  email: { label: 'Mail', kind: 'mail' },
-  email_campaign: { label: 'Campaña de mail', kind: 'mail' },
-  whatsapp: { label: 'WhatsApp', kind: 'chat' },
+const CHANNELS: Record<string, ChannelKind> = {
+  x_post: 'post', linkedin_post: 'post', tiktok_post: 'post', reddit_post: 'post', social_post: 'post', web_change: 'post', site_publish: 'post',
+  email: 'mail', email_campaign: 'mail', whatsapp: 'chat',
 };
-export const channel = (c: string): { label: string; kind: ChannelKind } =>
-  CHANNELS[c] ?? { label: c.replace(/_/g, ' '), kind: c.includes('mail') ? 'mail' : c.includes('whatsapp') ? 'chat' : 'post' };
+export const channel = (c: string, t: Translate): { label: string; kind: ChannelKind } =>
+  CHANNELS[c]
+    ? { label: c === 'whatsapp' ? 'WhatsApp' : t(`inbox.channel.${c}`), kind: CHANNELS[c] }
+    : { label: c.replace(/_/g, ' '), kind: c.includes('mail') ? 'mail' : c.includes('whatsapp') ? 'chat' : 'post' };
 export const CHANNEL_HUE: Record<ChannelKind, string> = { mail: '#FBBF24', chat: '#34D399', post: '#38BDF8' };
 
 /** A draft whose payload carries its own text; a request with none (a publish) shows its preview instead of an empty box. */
@@ -37,32 +33,47 @@ export function bodyOf(it: OutboxItem): string {
   const own = typeof it.payload.text === 'string' ? it.payload.text : typeof it.payload.body === 'string' ? it.payload.body : '';
   return own || it.preview?.body || it.preview?.title || '';
 }
-const firstLine = (it: OutboxItem) => bodyOf(it).split('\n').find((l) => l.trim()) ?? '(sin texto)';
+const firstLine = (it: OutboxItem, t: Translate) => bodyOf(it).split('\n').find((l) => l.trim()) ?? t('inbox.draft.no_text');
 
 /** A mail reads by its subject, a draft with a title of its own by it, the rest by the first line of its text. */
-export function rowTitle(it: OutboxItem): string {
+export function rowTitle(it: OutboxItem, t: Translate): string {
   if (typeof it.payload.title === 'string' && it.payload.title.trim()) return it.payload.title.trim();
-  return channel(it.channel).kind === 'mail' && it.preview?.title && it.preview.title !== it.channel ? it.preview.title : firstLine(it);
+  return channel(it.channel, t).kind === 'mail' && it.preview?.title && it.preview.title !== it.channel ? it.preview.title : firstLine(it, t);
 }
 
 /** Who asks, what (without the requester's tag) and what approving it does. */
-export function glance(it: OutboxItem, agent: string) {
-  const who = requesterOf(it, agent);
-  const ch = channel(it.channel);
-  return { who, title: cleanTitle(rowTitle(it), who), intent: intentOf(it, ch.label, ch.kind), ch };
+export function glance(it: OutboxItem, agent: string, t: Translate) {
+  const who = requesterOf(it, agent, t);
+  const ch = channel(it.channel, t);
+  return { who, title: cleanTitle(rowTitle(it, t), who), intent: intentOf(it, ch.label, ch.kind, t), ch };
 }
 
-export const INTENT_LABEL: Record<string, string> = { draft: 'Al aprobar', failed: 'Al reintentar', approved: 'Al salir', sending: 'Saliendo', sent: 'Salió', rejected: 'Iba a' };
+/** The label in front of a draft's intent, by its status (the status is never shown: only this label). */
+const INTENT_STATUSES = ['draft', 'failed', 'approved', 'sending', 'sent', 'rejected'] as const;
+export const intentLabel = (status: string, t: Translate): string =>
+  t(`inbox.outcome.${INTENT_STATUSES.find((s) => s === status) ?? 'draft'}`);
 
-export function ago(iso: string): string {
+export function ago(iso: string, t: Translate): string {
   const m = Math.round((Date.now() - Date.parse(iso)) / 60000);
   if (Number.isNaN(m)) return '';
-  const span = (n: number) => (n < 1 ? 'recién' : n < 60 ? `${n} min` : n < 1440 ? `${Math.round(n / 60)} h` : `${Math.round(n / 1440)} d`);
-  if (m < 0) return `en ${span(-m)}`;
-  return m < 1 ? 'recién' : `hace ${span(m)}`;
+  const n = Math.abs(m);
+  if (n < 1) return t('inbox.ago.now');
+  const when = m < 0 ? 'future' : 'past';
+  return n < 60 ? t(`inbox.ago.${when}.min`, { n }) : n < 1440 ? t(`inbox.ago.${when}.h`, { n: Math.round(n / 60) }) : t(`inbox.ago.${when}.d`, { n: Math.round(n / 1440) });
 }
 export const fmtDate = (iso: string) =>
-  new Date(iso).toLocaleString('es-AR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  new Date(iso).toLocaleString(get(dateLocale), { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+/**
+ * A translated sentence cut at its `{placeholders}`, so the markup can set the values in bold:
+ * `{#each rich($t('key'), { n }) as p}{#if p.b}<b>{p.s}</b>{:else}{p.s}{/if}{/each}`.
+ */
+export function rich(text: string, vals: Record<string, string | number>): Array<{ s: string; b: boolean }> {
+  return text.split(/(\{\w+\})/).filter(Boolean).map((p) => {
+    const m = /^\{(\w+)\}$/.exec(p);
+    return m && m[1] in vals ? { s: String(vals[m[1]]), b: true } : { s: p, b: false };
+  });
+}
 
 export const initials = (s: string) => s.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '·';
 

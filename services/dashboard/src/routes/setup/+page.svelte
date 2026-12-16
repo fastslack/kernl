@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * First-run setup wizard — 7 steps (indexes live in `S` below):
-   *   language (ES / EN, persisted via setUserLocale)
+   *   language (ES / EN / NL, persisted via setUserLocale)
    *   edition  (personal or business: which free extensions start active)
    *   AI provider: pick one from the kernel catalog, then connect it
    *       (tested with a real tool call before anything is saved)
@@ -37,9 +37,9 @@
   let step = 0;
 
   // Step 0 — language
-  type Lang = 'es' | 'en';
+  type Lang = 'es' | 'en' | 'nl';
   let chosenLang: Lang = 'es';
-  $: chosenLangLabel = chosenLang === 'es' ? $t('setup.lang_es') : $t('setup.lang_en');
+  $: chosenLangLabel = chosenLang === 'es' ? $t('setup.lang_es') : chosenLang === 'nl' ? $t('setup.lang_nl') : $t('setup.lang_en');
   async function pickLang(l: Lang): Promise<void> {
     chosenLang = l;
     await setUserLocale(l as Locale); // persists in localStorage immediately
@@ -168,7 +168,7 @@
   }
 
   onMount(() => {
-    chosenLang = $locale === 'en' ? 'en' : 'es';
+    chosenLang = $locale === 'en' ? 'en' : $locale === 'nl' ? 'nl' : 'es';
     whoReady = Promise.all([loadSession(), loadLlmReady()]);
     // The provider catalog is a system read; only load it for whoever may
     // configure the AI (a null session is the pre-users install: everyone).
@@ -240,9 +240,14 @@
         on:click={() => pickLang('es')}>ES</button>
       <button
         type="button"
-        class:active={$locale !== 'es'}
-        aria-pressed={$locale !== 'es'}
+        class:active={$locale !== 'es' && $locale !== 'nl'}
+        aria-pressed={$locale !== 'es' && $locale !== 'nl'}
         on:click={() => pickLang('en')}>EN</button>
+      <button
+        type="button"
+        class:active={$locale === 'nl'}
+        aria-pressed={$locale === 'nl'}
+        on:click={() => pickLang('nl')}>NL</button>
     </div>
   </header>
 
@@ -265,7 +270,7 @@
         <h2>{$t('setup.lang_title')}</h2>
         <p class="step-lede">{$t('setup.lang_lede')}</p>
 
-        <div class="option-grid two">
+        <div class="option-grid three">
           <button
             type="button"
             class="option-card"
@@ -290,6 +295,19 @@
               <div class="opt-desc">{$t('setup.lang_en_desc')}</div>
             </div>
             <span class="opt-flag" aria-hidden="true">EN</span>
+          </button>
+
+          <button
+            type="button"
+            class="option-card"
+            class:selected={chosenLang === 'nl'}
+            on:click={() => pickLang('nl')}>
+            <span class="opt-radio" aria-hidden="true"></span>
+            <div class="opt-body">
+              <div class="opt-title">{$t('setup.lang_nl')}</div>
+              <div class="opt-desc">{$t('setup.lang_nl_desc')}</div>
+            </div>
+            <span class="opt-flag" aria-hidden="true">NL</span>
           </button>
         </div>
 
@@ -553,11 +571,10 @@
     display: grid;
     gap: 10px;
   }
-  /* Two-choice steps stay narrow and centred — stretching two cards across a
-     1040px shell reads as a mistake. */
-  .option-grid.two { grid-template-columns: 1fr 1fr; max-width: 720px; }
-  @media (max-width: 600px) {
-    .option-grid.two { grid-template-columns: 1fr; }
+  /* The language step: three cards side by side, stacked on a narrow screen. */
+  .option-grid.three { grid-template-columns: repeat(3, 1fr); }
+  @media (max-width: 760px) {
+    .option-grid.three { grid-template-columns: 1fr; }
   }
   .option-card {
     display: flex;

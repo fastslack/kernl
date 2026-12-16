@@ -36,8 +36,17 @@
       linked: 'Google conectado', failed: 'No se completó la entrada a Google. Probá de nuevo.', noLink: 'Google no devolvió el enlace para entrar',
       guide: 'Guía paso a paso',
     },
+    nl: {
+      title: 'Google-account', connected: 'Verbonden', needs_reauth: 'Verlopen', disconnected: 'Niet verbonden',
+      what: 'Contacten, Agenda, Taken en Gmail synchroniseren via dit account.',
+      connect: 'Google verbinden', reconnect: 'Google opnieuw verbinden', switch: 'Ander account',
+      noCreds: 'Maak eerst een OAuth-client aan in Google Cloud en plak de ID en het secret hieronder bij “Integratiesleutels”.',
+      redirect: 'Redirect-URI om in Google Cloud te registreren', copy: 'Kopiëren', copiedTx: 'Gekopieerd',
+      linked: 'Google verbonden', failed: 'Inloggen bij Google is niet afgerond. Probeer het opnieuw.', noLink: 'Google gaf geen inloglink terug',
+      guide: 'Stapsgewijze handleiding',
+    },
   } as const;
-  $: tx = TX[$locale === 'es' ? 'es' : 'en'];
+  $: tx = TX[$locale === 'es' ? 'es' : $locale === 'nl' ? 'nl' : 'en'];
   $: guideUrl = $locale === 'es' ? 'https://lifekernl.com/es/docs/connect-google' : 'https://lifekernl.com/docs/connect-google';
   $: tone = st?.status === 'connected' ? 'var(--teal)' : st?.status === 'needs_reauth' ? 'var(--red)' : 'var(--gold)';
 

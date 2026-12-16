@@ -9,6 +9,7 @@
  * the commander flow, but never overwrite operator-tuned `variables`.
  */
 
+import { commanderFlowId } from "./seed-flow.js";
 import type { SqliteDb } from "../../core/db/sqlite.js";
 import type { AgentService } from "./service.js";
 import { isoNow } from "../../core/helpers.js";
@@ -26,37 +27,7 @@ const DEFAULT_VARS: Record<string, unknown> = {
 };
 
 export function seedSkillSuggester(db: SqliteDb, service: AgentService): void {
-  // Resolve the top agent's flow. Strategy mirrors top-agent-seeder.ts:
-  //  1. Find the top agent (highest rank) and reuse its flow_id.
-  //  2. Fallback: look for the default management/executive flow by name.
-  // If neither exists, skip the seed and warn — the top-agent seeder hasn't
-  // run yet and we don't want to spawn the suggester in an orphan flow.
-  type RankRow = { id: string; level: number; created_at?: string };
-  const ranks = service.listRanks() as RankRow[];
-  let flowId: string | null = null;
-
-  if (ranks.length > 0) {
-    const topRank = [...ranks].sort((a, b) => {
-      if (b.level !== a.level) return b.level - a.level;
-      return (a.created_at ?? "").localeCompare(b.created_at ?? "");
-    })[0];
-    const topAgent = db
-      .prepare("SELECT flow_id FROM agents WHERE rank_id = ? LIMIT 1")
-      .get(topRank.id) as { flow_id: string } | undefined;
-    if (topAgent?.flow_id) flowId = topAgent.flow_id;
-  }
-
-  if (!flowId) {
-    // Fallback when the top agent hasn't been seeded yet (or its row
-    // doesn't carry a flow_id for some reason). The dedicated "Executive
-    // Office" was retired in favor of putting the top agent into
-    // Management, so we look there first and only fall back to it.
-    const flow = db
-      .prepare("SELECT id FROM agent_flows WHERE LOWER(name) IN (LOWER('Management'), LOWER('Executive Office')) AND active = 1 ORDER BY (LOWER(name) = LOWER('Management')) DESC LIMIT 1")
-      .get() as { id: string } | undefined;
-    if (flow) flowId = flow.id;
-  }
-
+  const flowId = commanderFlowId(db, service.listRanks());
   if (!flowId) {
     log.warn("Skill Suggester seeder: no top-agent flow found — top-agent-seeder must run first. Skipping.");
     return;

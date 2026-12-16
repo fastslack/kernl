@@ -58,6 +58,7 @@ describe("isClaudeAccessError", () => {
     expect(access.isClaudeAccessError("Claude Code returned an error result: Failed to authenticate. API Error: 401")).toBe(true);
     expect(access.isClaudeAccessError("Invalid API key · Please run /login")).toBe(true);
     expect(access.isClaudeAccessError("OAuth token has expired and could not be refreshed")).toBe(true);
+    expect(access.isClaudeAccessError("OAuth token revoked. Please log in again.")).toBe(true);
   });
 
   it("is an auth failure for provider health, so the chain shows it as such", async () => {

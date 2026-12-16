@@ -2,14 +2,38 @@
   // /news — migrated from services/dashboard/src/routes/news/+page.svelte
   // (Fase 3). The news store stays shell-owned (ctx.getStore); RPC keeps
   // rpcOrCall semantics via ctx.rpc; HTTP fallbacks use ctx.fetchRaw.
-  import { onMount } from 'svelte';
-  import { timeAgo } from '$shared/utils';
+  import { onMount, onDestroy } from 'svelte';
   import { sanitizeHtml } from '$shared/sanitize';
   import Empty from '$shared/components/Empty.svelte';
   import type { ExtPageContext } from '$shared/types';
   import { toast, confirm, ask, describeError } from '$shared/feedback';
+  import { createI18n, type Translate } from '$shared/i18n';
+  import { dicts } from './i18n/index.js';
 
   export let ctx: ExtPageContext;
+
+  const i18n = createI18n({ initial: ctx.locale, dicts, events: ctx.events });
+  const t = i18n.t;
+  onDestroy(i18n.destroy);
+
+  // Local, translated port of timeAgo from $shared/utils (which is English-only).
+  // Takes the translate function so markup re-renders on a language switch.
+  function timeAgo(tr: Translate, iso: string | undefined | null): string {
+    if (!iso) return '?';
+    try {
+      const diff = Date.now() - new Date(iso).getTime();
+      const secs = Math.floor(diff / 1000);
+      if (secs < 60) return tr('time.now');
+      const mins = Math.floor(secs / 60);
+      if (mins < 60) return tr('time.minutes', { n: mins });
+      const hours = Math.floor(mins / 60);
+      if (hours < 24) return tr('time.hours', { n: hours });
+      const days = Math.floor(hours / 24);
+      return tr('time.days', { n: days });
+    } catch {
+      return '?';
+    }
+  }
 
   const news = ctx.getStore('news') as any;
   const rpcOrCall = (action: string, params: Record<string, unknown>, fallback: () => Promise<any>) =>
@@ -167,7 +191,7 @@
   }
 
   async function deleteColumn(id: string) {
-    if (!(await confirm({ title: 'Delete this column?', body: 'The column is removed; its feeds stay available.', confirmLabel: 'Delete', danger: true }))) return;
+    if (!(await confirm({ title: $t('confirm.delete.title'), body: $t('confirm.delete.body'), confirmLabel: $t('confirm.delete.label'), danger: true }))) return;
     await rpcOrCall('news.columns.delete', { id }, async () => {
       const res = await ctx.fetchRaw(`/api/news/columns/${id}`, { method: 'DELETE' });
       return res.json();
@@ -228,14 +252,14 @@
 
 <div class="news-page">
   {#if !n}
-    <div class="news-loading">Loading news…</div>
+    <div class="news-loading">{$t('loading')}</div>
   {:else if columns.length === 0}
     <div class="news-empty">
       <Empty
         icon="📰"
-        title="Build your news wall"
-        hint="Group RSS feeds into colored columns — tech, world, a favorite blog — and read them side by side. Add your first stream to begin."
-        cta="+ Add a stream"
+        title={$t('empty.title')}
+        hint={$t('empty.hint')}
+        cta={$t('empty.cta')}
         on:cta={openConfig}
       />
     </div>
@@ -252,8 +276,8 @@
           <div class="news-col-body">
             {#if articles.length === 0}
               <div class="news-col-empty">
-                No articles<br>
-                <button on:click={openConfig}>Configure</button>
+                {$t('column.empty')}<br>
+                <button on:click={openConfig}>{$t('action.configure')}</button>
               </div>
             {:else}
               {#each articles as a (a.id)}
@@ -272,7 +296,7 @@
                     {/if}
                     <div class="news-item-meta">
                       <span class="news-item-source">{a.feedName}</span>
-                      <span class="news-item-time">{timeAgo(a.pubDate)}</span>
+                      <span class="news-item-time">{timeAgo($t, a.pubDate)}</span>
                     </div>
                   </div>
                 </button>
@@ -286,10 +310,10 @@
 
   <!-- Floating buttons -->
   <div class="news-fab-group">
-    <button class="news-fab" on:click={doRefresh} disabled={refreshing} title="Refresh">
+    <button class="news-fab" on:click={doRefresh} disabled={refreshing} title={$t('action.refresh')}>
       {#if refreshing}<span class="news-fab-spin"></span>{:else}↻{/if}
     </button>
-    <button class="news-fab news-fab-config" on:click={openConfig} title="Configure">⚙</button>
+    <button class="news-fab news-fab-config" on:click={openConfig} title={$t('action.configure')}>⚙</button>
   </div>
 </div>
 
@@ -299,8 +323,8 @@
     <div class="news-modal">
       <div class="news-modal-head">
         <div class="news-modal-tabs">
-          <button class:active={configTab === 'columns'} on:click={() => configTab = 'columns'}>Streams</button>
-          <button class:active={configTab === 'feeds'} on:click={() => configTab = 'feeds'}>Feeds</button>
+          <button class:active={configTab === 'columns'} on:click={() => configTab = 'columns'}>{$t('tab.streams')}</button>
+          <button class:active={configTab === 'feeds'} on:click={() => configTab = 'feeds'}>{$t('tab.feeds')}</button>
         </div>
         <button class="news-modal-close" on:click={() => showConfig = false}>×</button>
       </div>
@@ -309,13 +333,13 @@
         {#if configTab === 'columns'}
           <div class="news-cfg-section">
             <div class="news-cfg-row">
-              <input type="text" placeholder="Stream name..." bind:value={newColumnName} />
+              <input type="text" placeholder={$t('config.name.placeholder')} bind:value={newColumnName} />
               <div class="news-cfg-colors">
                 {#each COLORS as c}
                   <button class:active={newColumnColor === c} style="background:{c}" on:click={() => newColumnColor = c}></button>
                 {/each}
               </div>
-              <button class="news-cfg-add" on:click={createColumn} disabled={!newColumnName.trim()}>Add</button>
+              <button class="news-cfg-add" on:click={createColumn} disabled={!newColumnName.trim()}>{$t('action.add')}</button>
             </div>
           </div>
 
@@ -330,12 +354,12 @@
                       <button class:active={editingColumn?.color === c} style="background:{c}" on:click={() => { if(editingColumn) editingColumn.color = c; }}></button>
                     {/each}
                   </div>
-                  <button class="news-cfg-save" on:click={() => { if(editingColumn) updateColumn(editingColumn); }}>Save</button>
-                  <button class="news-cfg-cancel" on:click={() => editingColumn = null}>Cancel</button>
+                  <button class="news-cfg-save" on:click={() => { if(editingColumn) updateColumn(editingColumn); }}>{$t('action.save')}</button>
+                  <button class="news-cfg-cancel" on:click={() => editingColumn = null}>{$t('action.cancel')}</button>
                 {:else}
                   <span class="news-cfg-col-name">{col.name}</span>
                   <span class="news-cfg-col-cnt">{col.feed_ids.length}</span>
-                  <button class="news-cfg-btn" on:click={() => editingColumn = {...col}}>Edit</button>
+                  <button class="news-cfg-btn" on:click={() => editingColumn = {...col}}>{$t('action.edit')}</button>
                   <button class="news-cfg-btn news-cfg-btn-del" on:click={() => deleteColumn(col.id)}>×</button>
                 {/if}
               </div>
@@ -379,7 +403,7 @@
           <span class="article-modal-dot"></span>
           {selectedArticle.feedName}
         </div>
-        <span class="article-modal-time">{timeAgo(selectedArticle.pubDate)}</span>
+        <span class="article-modal-time">{timeAgo($t, selectedArticle.pubDate)}</span>
         <button class="article-modal-close" on:click={closeArticle}>×</button>
       </div>
 
@@ -391,21 +415,21 @@
         <h1 class="article-modal-title">{selectedArticle.title}</h1>
 
         {#if selectedArticle.author}
-          <div class="article-modal-author">By {selectedArticle.author}</div>
+          <div class="article-modal-author">{$t('article.by', { author: selectedArticle.author })}</div>
         {/if}
 
         <div class="article-modal-content">
           {#if selectedArticle.description}
             <p>{@html sanitizeHtml(selectedArticle.description)}</p>
           {:else}
-            <p class="article-modal-no-content">No preview available for this article.</p>
+            <p class="article-modal-no-content">{$t('article.nopreview')}</p>
           {/if}
         </div>
       </div>
 
       <div class="article-modal-footer">
         <a href={selectedArticle.link} target="_blank" rel="noopener" class="article-modal-link">
-          Read full article ↗
+          {$t('article.readfull')}
         </a>
       </div>
     </div>

@@ -16,6 +16,7 @@ const ACCESS_PATTERNS = [
   /failed to authenticate/i,
   /oauth (?:session|token) (?:has )?expired/i,
   /could not be refreshed/i,
+  /oauth token (?:has been )?revoked/i,
   /not logged in/i,
   /please run \/login/i,
   /invalid api key/i,

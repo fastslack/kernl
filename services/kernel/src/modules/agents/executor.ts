@@ -1,3 +1,4 @@
+import { saveRunResult } from "./run-result.js";
 import { log } from "../../core/logger.js";
 import { runWithContext } from "../../core/request-context.js";
 import { mustDraft } from "../../core/outbound-guard.js";
@@ -1335,6 +1336,13 @@ export class AgentExecutor {
             (targetGoalTemplate
               ? `Tu tarea: ${resolveGoal(targetGoalTemplate, { previous: sourceResult })}`
               : "Continuá con tu tarea asignada basándote en el contexto anterior.");
+        } else if (chainLang === "nl") {
+          targetGoal =
+            `Doorgegeven door agent "${sourceAgent.name}".\n\n` +
+            `Vorig resultaat:\n${sourceResult.result}\n\n` +
+            (targetGoalTemplate
+              ? `Jouw taak: ${resolveGoal(targetGoalTemplate, { previous: sourceResult })}`
+              : "Ga verder met je toegewezen taak op basis van de bovenstaande context.");
         } else {
           targetGoal =
             `Chained from agent "${sourceAgent.name}".\n\n` +
@@ -1347,7 +1355,9 @@ export class AgentExecutor {
         targetGoal = resolveGoal(targetGoalTemplate, {}) || (
           chainLang === "es"
             ? `Encadenado desde "${sourceAgent.name}"`
-            : `Chained from "${sourceAgent.name}"`
+            : chainLang === "nl"
+              ? `Doorgegeven door "${sourceAgent.name}"`
+              : `Chained from "${sourceAgent.name}"`
         );
       }
 
@@ -1410,14 +1420,7 @@ export class AgentExecutor {
           depth: depth + 1,
         })
           .then((result) => {
-            service.updateRun(targetRun.id, {
-              status: result.status,
-              result: result.result,
-              error: result.error,
-              steps_count: result.steps_count,
-              tokens_used: result.tokens_used,
-              completed_at: isoNow(),
-            });
+            saveRunResult(service, targetRun.id, result);
             // (chain completion already visible via the target run's DONE event)
           })
           .catch((err) => {

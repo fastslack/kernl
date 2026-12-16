@@ -260,6 +260,25 @@ describe.skipIf(!relateClientInstalled())("RelateGraphDriver against the real en
     expect((r.records[0].get("c") as RelateInteger).toNumber()).toBe(2);
   });
 
+  it("stores text cut in the middle of an emoji instead of failing the write", async () => {
+    const driver = await startMemory();
+    const cut = "Reunión 🎉".slice(0, -1); // half a surrogate pair
+    expect(cut.charCodeAt(cut.length - 1)).toBe(0xd83c);
+    const row = { title: cut, tags: ["ok", cut], meta: { note: cut } };
+    await driver.run("CREATE (n:Note {title: $row.title, tags: $row.tags, note: $row.meta.note})", { row });
+    const r = await driver.run("MATCH (n:Note) RETURN n.title AS title, n.tags AS tags, n.note AS note");
+    expect(r.records[0].get("title")).toBe("Reunión \ufffd");
+    expect(r.records[0].get("tags")).toEqual(["ok", "Reunión \ufffd"]);
+    expect(r.records[0].get("note")).toBe("Reunión \ufffd");
+    // The caller's own values are left as they were.
+    expect(row.title).toBe(cut);
+    await driver.withSession(async (s) => { await s.run("CREATE (:Note {title: $t})", { t: cut }); });
+    await driver.withTransaction(async (tx) => { await tx.run("CREATE (:Note {title: $t})", { t: cut }); });
+    const n = await driver.run("MATCH (n:Note) RETURN count(n) AS c");
+    expect((n.records[0].get("c") as RelateInteger).toNumber()).toBe(3);
+    await driver.stop();
+  });
+
   it("creates the chat schema on first use when the graph came up after init", async () => {
     // Bootstrap order: the chat module initializes against the no-op driver,
     // and the real driver starts afterwards.

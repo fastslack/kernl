@@ -24,5 +24,6 @@ export function renderText(tpl: string, row: Record<string, unknown>): string {
 export function textOf(t: Text | undefined, locale: string): string {
   if (t === undefined) return '';
   if (typeof t === 'string') return t;
+  if (locale.startsWith('nl')) return t.nl ?? t.en ?? t.es ?? '';
   return (locale.startsWith('en') ? t.en ?? t.es : t.es ?? t.en) ?? '';
 }

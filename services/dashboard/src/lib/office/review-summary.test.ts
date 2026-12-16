@@ -12,6 +12,7 @@ describe('joinNames', () => {
 		expect(joinNames(['A'], 'es')).toBe('A');
 		expect(joinNames(['A', 'B'], 'es')).toBe('A y B');
 		expect(joinNames(['A', 'B', 'C'], 'en')).toBe('A, B and C');
+		expect(joinNames(['A', 'B', 'C'], 'nl')).toBe('A, B en C');
 		expect(joinNames([], 'en')).toBe('');
 	});
 });
@@ -27,6 +28,15 @@ describe('reviewSummary', () => {
 		expect(
 			reviewSummary({ officeName: 'Code Review', agents: team, chain: true, every: null, repoName: 'kernl', isolation: 'host', language: 'en' }),
 		).toBe('You are creating Code Review with 3 agents. Lead hands out the work to Reviewer and QA. They work on kernl directly on the host.');
+	});
+
+	it('reads in Dutch', () => {
+		expect(
+			reviewSummary({ officeName: 'Code Review', agents: team, chain: true, every: '1h', repoName: 'kernl', isolation: 'sandbox', language: 'nl' }),
+		).toBe('Je maakt Code Review aan met 3 agents. Lead verdeelt het werk elk uur over Reviewer en QA. Ze werken aan kernl in een sandbox.');
+		expect(
+			reviewSummary({ officeName: 'Research', agents: team.slice(0, 1), chain: false, every: '1d', repoName: null, isolation: 'host', language: 'nl' }),
+		).toBe('Je maakt Research aan met 1 agent. Lead draait zelfstandig elke dag.');
 	});
 
 	it('describes a lead that only runs on a cadence when there is no chain', () => {

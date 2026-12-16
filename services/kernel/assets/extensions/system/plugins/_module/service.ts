@@ -136,6 +136,13 @@ export class PluginManagerService {
 
   // ── Install / Uninstall ──────────────────────────────────
 
+  private repoToken(repoId: string): string | undefined {
+    if (!repoId) return undefined;
+    const repo = this.db.prepare("SELECT token FROM plugin_repos WHERE id = ?")
+      .get(repoId) as Pick<PluginRepo, "token"> | undefined;
+    return repo?.token || undefined;
+  }
+
   async install(input: {
     clone_url?: string;
     registry_id?: string;
@@ -156,72 +163,11 @@ export class PluginManagerService {
 
     if (!cloneUrl) throw new Error("No clone_url or registry_id provided");
 
-    // Get token from repo if available
-    let token = "";
-    if (repoId) {
-      const repo = this.db.prepare("SELECT token FROM plugin_repos WHERE id = ?").get(repoId) as { token: string } | undefined;
-      if (repo) token = repo.token;
-    }
-
     // Clone to temp directory
     const tempDir = resolve("data", "plugins", `.tmp-${Date.now()}`);
-    await clonePlugin(cloneUrl, tempDir, token || undefined);
+    await clonePlugin(cloneUrl, tempDir, this.repoToken(repoId));
 
-    // Read and validate manifest
-    let manifest: PluginManifest;
-    try {
-      manifest = await readManifest(tempDir);
-    } catch (err) {
-      await rm(tempDir, { recursive: true, force: true });
-      throw err;
-    }
-
-    // Check if already installed
-    const existing = this.db
-      .prepare("SELECT id FROM installed_plugins WHERE name = ?")
-      .get(manifest.name);
-    if (existing) {
-      await rm(tempDir, { recursive: true, force: true });
-      throw new Error(`Plugin "${manifest.name}" is already installed. Use update instead.`);
-    }
-
-    // Move to final location
-    const installDir = resolve(PLUGINS_DIR, manifest.name);
-    await rm(installDir, { recursive: true, force: true });
-    await mkdir(resolve(PLUGINS_DIR), { recursive: true });
-
-    // Rename temp to final
-    await renameWithRetry(tempDir, installDir);
-
-    // Save to database
-    const now = isoNow();
-    const plugin: InstalledPlugin = {
-      id: newId(),
-      name: manifest.name,
-      version: manifest.version,
-      description: manifest.description,
-      author: manifest.author,
-      repo_id: repoId,
-      clone_url: cloneUrl,
-      install_path: installDir,
-      status: "active",
-      manifest_json: JSON.stringify(manifest),
-      installed_at: now,
-      updated_at: now,
-    };
-
-    this.db
-      .prepare(
-        `INSERT INTO installed_plugins (id, name, version, description, author, repo_id, clone_url, install_path, status, manifest_json, installed_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        plugin.id, plugin.name, plugin.version, plugin.description, plugin.author,
-        plugin.repo_id, plugin.clone_url, plugin.install_path, plugin.status,
-        plugin.manifest_json, plugin.installed_at, plugin.updated_at,
-      );
-
-    return plugin;
+    return this.finalizeInstall(tempDir, repoId, cloneUrl);
   }
 
   /** Install from a local archive file (.zip, .tar.gz, .tar) */
@@ -256,13 +202,7 @@ export class PluginManagerService {
     repoId: string,
     sourceUrl: string,
   ): Promise<InstalledPlugin> {
-    let manifest: PluginManifest;
-    try {
-      manifest = await readManifest(tempDir);
-    } catch (err) {
-      await rm(tempDir, { recursive: true, force: true });
-      throw err;
-    }
+    const manifest = await readStagedManifest(tempDir);
 
     const existing = this.db
       .prepare("SELECT id FROM installed_plugins WHERE name = ?")
@@ -330,24 +270,11 @@ export class PluginManagerService {
     if (!existing) throw new Error(`Plugin not found: ${name}`);
     if (!existing.clone_url) throw new Error(`No clone URL for plugin: ${name}`);
 
-    // Get token
-    let token = "";
-    if (existing.repo_id) {
-      const repo = this.db.prepare("SELECT token FROM plugin_repos WHERE id = ?").get(existing.repo_id) as { token: string } | undefined;
-      if (repo) token = repo.token;
-    }
-
     // Clone fresh copy
     const tempDir = resolve("data", "plugins", `.tmp-update-${Date.now()}`);
-    await clonePlugin(existing.clone_url, tempDir, token || undefined);
+    await clonePlugin(existing.clone_url, tempDir, this.repoToken(existing.repo_id));
 
-    let manifest: PluginManifest;
-    try {
-      manifest = await readManifest(tempDir);
-    } catch (err) {
-      await rm(tempDir, { recursive: true, force: true });
-      throw err;
-    }
+    const manifest = await readStagedManifest(tempDir);
 
     // Replace install directory
     await rm(existing.install_path, { recursive: true, force: true });
@@ -420,5 +347,14 @@ export class PluginManagerService {
     } catch {
       return null;
     }
+  }
+}
+
+async function readStagedManifest(tempDir: string): Promise<PluginManifest> {
+  try {
+    return await readManifest(tempDir);
+  } catch (err) {
+    await rm(tempDir, { recursive: true, force: true });
+    throw err;
   }
 }

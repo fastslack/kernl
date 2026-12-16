@@ -32,14 +32,14 @@
   import { toast } from '$shared/feedback';
   import UpdateProgress from '$lib/components/UpdateProgress.svelte';
   import { initMusicBridge } from '$lib/music-bridge.js';
-  import { initLocale, t, locale } from '$lib/i18n/index.js';
+  import { initLocale, t, locale, dateLocale } from '$lib/i18n/index.js';
   import { get } from 'svelte/store';
   import {
     updateInfo, updating, updateError, updateHint, updateNotice, showUpdateBanner,
     canApplyUpdate, initUpdateStore, refreshUpdateInfo, applyUpdate, dismissUpdate,
   } from '$lib/update.js';
   import { installAuthFetch } from '$lib/auth-fetch.js';
-  import { safeFetch, fetchInitialData } from '$lib/bootstrap-data.js';
+  import { safeFetch, startInitialData } from '$lib/bootstrap-data.js';
   import { fetchNotifications, markNotifRead, markAllNotifsRead } from '$lib/notifications.js';
   import { handleShellKeydown } from '$lib/hotkeys.js';
   import { applyTheme } from '$lib/theme.js';
@@ -72,12 +72,12 @@
 
   function updateClock() {
     const now = new Date();
-    const time = now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: serverTimezone });
-    const date = now.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: serverTimezone });
+    const time = now.toLocaleTimeString($dateLocale, { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23', timeZone: serverTimezone });
+    const date = now.toLocaleDateString($dateLocale, { weekday: 'short', month: 'short', day: 'numeric', timeZone: serverTimezone });
     clock = date + '  ' + time;
 
-    railTime = now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: serverTimezone });
-    railDate = now.toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', month: 'short', timeZone: serverTimezone });
+    railTime = now.toLocaleTimeString($dateLocale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: serverTimezone });
+    railDate = now.toLocaleDateString($dateLocale, { weekday: 'short', day: 'numeric', month: 'short', timeZone: serverTimezone });
   }
 
   // ── Navigation ───────────────────────────────────────────────────
@@ -144,7 +144,9 @@
     if (out !== key) return out;
     // A module may still hand a { locale: text } map; never print "[object Object]".
     if (fallback && typeof fallback === 'object') {
-      return fallback[get(locale)] ?? fallback.es ?? fallback.en ?? Object.values(fallback)[0] ?? key;
+      const loc = get(locale);
+      // Dutch falls back to English; every other locale keeps the Spanish-first order.
+      return fallback[loc] ?? (loc === 'nl' ? fallback.en : undefined) ?? fallback.es ?? fallback.en ?? Object.values(fallback)[0] ?? key;
     }
     return fallback;
   }
@@ -204,7 +206,8 @@
   $: if ($page.url.pathname) subscribePageChannels();
 
   // Re-subscribe page channels when WS (re)connects
-  onWsConnected(() => subscribePageChannels());
+  const unsubscribeChannels = onWsConnected(subscribePageChannels);
+  let unsubscribeInitial: (() => void) | undefined;
   // Settings → General → Menu: which groups show at the top of the sidebar and
   // in what order (DASHBOARD_NAV_LAYOUT). Tools is hidden unless turned on
   // (DASHBOARD_SHOW_TOOLS_MENU). A hidden group's pages still open by URL.
@@ -507,22 +510,20 @@
       else if (s?.liveSocket) wsConnectAsUser(onWsRefresh);
       else wsStartHttpOnly(onWsRefresh);
     });
-    // Re-fetch init data on every WS (re)connect — covers restart/502 scenarios
-    onWsConnected(() => {
+    const refreshInitial = startInitialData(fetchNotifications);
+    unsubscribeInitial = onWsConnected(() => {
       // Re-apply the manifest too: if the very first fetch failed (kernel not
       // ready on first install), this self-heals the sidebar the moment the
       // kernel comes up, without waiting for a manual refresh.
       if (!manifestReady) refreshManifest();
-      fetchInitialData();
-      fetchNotifications();
+      void refreshInitial();
     });
-    // Also try immediately (works when HTTP is already up)
-    fetchInitialData();
-    fetchNotifications();
   }
 
   onDestroy(() => {
     clearInterval(clockInterval);
+    unsubscribeChannels();
+    unsubscribeInitial?.();
     wsDisconnect();
     if (typeof window !== 'undefined' && onManifestChangeRef) {
       window.removeEventListener('manifest:refresh', onManifestChangeRef);

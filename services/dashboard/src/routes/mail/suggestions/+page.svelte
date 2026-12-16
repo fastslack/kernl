@@ -7,6 +7,7 @@
     approveEmailSuggestion,
     dismissEmailSuggestion,
   } from '$lib/api';
+  import { t, dateLocale } from '$lib/i18n';
 
   type SuggestionType = 'task' | 'reminder' | 'contact' | 'shopping';
   type Tab = 'all' | SuggestionType;
@@ -29,6 +30,10 @@
   let toast = '';
   let toastKind: 'ok' | 'err' = 'ok';
   let activeTab: Tab = 'all';
+
+  const TYPES: SuggestionType[] = ['task', 'reminder', 'contact', 'shopping'];
+  const PRIORITIES = ['urgent', 'high', 'medium', 'low'];
+  $: typeName = (type?: string) => (TYPES.includes(type as SuggestionType) ? $t('mailsug.type.' + type) : type ?? '');
 
   $: filtered = activeTab === 'all'
     ? suggestions
@@ -55,11 +60,11 @@
     try {
       const r = await approveEmailSuggestion(s.id) as { ok?: boolean; error?: string; type?: string };
       if (r?.ok) {
-        flash(`Approved → created ${r.type}`);
+        flash($t('mailsug.toast.approved', { type: typeName(r.type ?? s.type) }));
         suggestions = suggestions.filter((x) => x.id !== s.id);
         if (counts[s.type] > 0) counts[s.type]--;
       } else {
-        flash(r?.error ?? 'Approve failed', 'err');
+        flash(r?.error ?? $t('mailsug.toast.approve_failed'), 'err');
       }
     } catch (err) {
       flash(err instanceof Error ? err.message : String(err), 'err');
@@ -72,7 +77,7 @@
     busyId = s.id;
     try {
       await dismissEmailSuggestion(s.id);
-      flash('Dismissed');
+      flash($t('mailsug.toast.dismissed'));
       suggestions = suggestions.filter((x) => x.id !== s.id);
       if (counts[s.type] > 0) counts[s.type]--;
     } catch (err) {
@@ -95,8 +100,8 @@
     const now = new Date();
     const sameDay = d.toDateString() === now.toDateString();
     return sameDay
-      ? d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-      : d.toLocaleDateString();
+      ? d.toLocaleTimeString($dateLocale, { hour: '2-digit', minute: '2-digit' })
+      : d.toLocaleDateString($dateLocale);
   }
 
   function priorityColor(p?: string): string {
@@ -109,8 +114,8 @@
     }
   }
 
-  function typeIcon(t: SuggestionType): string {
-    switch (t) {
+  function typeIcon(type: SuggestionType): string {
+    switch (type) {
       case 'task': return '✓';
       case 'reminder': return '⏰';
       case 'contact': return '👤';
@@ -121,51 +126,52 @@
   function summarize(s: Suggestion): { title: string; meta: string } {
     const p = s.payload as Record<string, string>;
     if (s.type === 'task') {
-      const due = p.due_date ? ` · due ${p.due_date}` : '';
+      const due = p.due_date ? ` · ${$t('mailsug.due', { date: p.due_date })}` : '';
       const ctx = p.context ? ` · ${p.context}` : '';
-      return { title: p.title ?? '(no title)', meta: `${p.priority ?? 'medium'}${ctx}${due}` };
+      const priority = p.priority ?? 'medium';
+      return { title: p.title ?? $t('mailsug.no_title'), meta: `${PRIORITIES.includes(priority) ? $t('mailsug.priority.' + priority) : priority}${ctx}${due}` };
     }
     if (s.type === 'reminder') {
-      return { title: p.title ?? '(no title)', meta: `${p.trigger_at ?? '?'}${p.repeat && p.repeat !== 'none' ? ` · ${p.repeat}` : ''}` };
+      return { title: p.title ?? $t('mailsug.no_title'), meta: `${p.trigger_at ?? '?'}${p.repeat && p.repeat !== 'none' ? ` · ${p.repeat}` : ''}` };
     }
     if (s.type === 'contact') {
-      return { title: p.name ?? '(no name)', meta: `${p.email ?? ''}${p.company ? ` · ${p.company}` : ''}` };
+      return { title: p.name ?? $t('mailsug.no_name'), meta: `${p.email ?? ''}${p.company ? ` · ${p.company}` : ''}` };
     }
-    return { title: p.name ?? '(no name)', meta: `${p.quantity ?? 1} ${p.unit ?? ''}` };
+    return { title: p.name ?? $t('mailsug.no_name'), meta: `${p.quantity ?? 1} ${p.unit ?? ''}` };
   }
 
   onMount(load);
 </script>
 
-<svelte:head><title>Email Suggestions · Kernl</title></svelte:head>
+<svelte:head><title>{$t('mailsug.title')} · Kernl</title></svelte:head>
 
 <div class="page">
  <div class="inner">
   <header class="head">
-    <button class="back" on:click={() => goto('/mail')}>← Mail</button>
-    <h1>Email Suggestions</h1>
-    <button class="reload" on:click={load} disabled={loading}>{loading ? 'Loading…' : '↻ Reload'}</button>
+    <button class="back" on:click={() => goto('/mail')}>{$t('mailsug.back')}</button>
+    <h1>{$t('mailsug.title')}</h1>
+    <button class="reload" on:click={load} disabled={loading}>{loading ? $t('mailsug.loading') : $t('mailsug.reload')}</button>
   </header>
 
   <p class="hint">
-    AI-extracted action items from your inbox. Approve to create the entity in the kernel; dismiss to drop it.
+    {$t('mailsug.hint')}
   </p>
 
   <nav class="tabs">
     <button class="tab" class:active={activeTab === 'all'} on:click={() => (activeTab = 'all')}>
-      All <span class="badge">{suggestions.length}</span>
+      {$t('mailsug.tab.all')} <span class="badge">{suggestions.length}</span>
     </button>
     <button class="tab" class:active={activeTab === 'task'} on:click={() => (activeTab = 'task')}>
-      ✓ Tasks <span class="badge">{counts.task}</span>
+      ✓ {$t('mailsug.tab.task')} <span class="badge">{counts.task}</span>
     </button>
     <button class="tab" class:active={activeTab === 'reminder'} on:click={() => (activeTab = 'reminder')}>
-      ⏰ Reminders <span class="badge">{counts.reminder}</span>
+      ⏰ {$t('mailsug.tab.reminder')} <span class="badge">{counts.reminder}</span>
     </button>
     <button class="tab" class:active={activeTab === 'contact'} on:click={() => (activeTab = 'contact')}>
-      👤 Contacts <span class="badge">{counts.contact}</span>
+      👤 {$t('mailsug.tab.contact')} <span class="badge">{counts.contact}</span>
     </button>
     <button class="tab" class:active={activeTab === 'shopping'} on:click={() => (activeTab = 'shopping')}>
-      🛒 Shopping <span class="badge">{counts.shopping}</span>
+      🛒 {$t('mailsug.tab.shopping')} <span class="badge">{counts.shopping}</span>
     </button>
   </nav>
 
@@ -178,9 +184,9 @@
   {:else if filtered.length === 0}
     <div class="empty">
       {#if suggestions.length === 0}
-        No pending suggestions. The kernel will populate this list as new emails arrive.
+        {$t('mailsug.empty.none')}
       {:else}
-        Nothing in this category.
+        {$t('mailsug.empty.category')}
       {/if}
     </div>
   {:else}
@@ -188,7 +194,7 @@
       {#each filtered as s (s.id)}
         {@const view = summarize(s)}
         <li class="card" class:busy={busyId === s.id}>
-          <div class="card-icon" title={s.type}>{typeIcon(s.type)}</div>
+          <div class="card-icon" title={typeName(s.type)}>{typeIcon(s.type)}</div>
           <div class="card-body">
             <div class="card-top">
               <span class="card-title">{view.title}</span>
@@ -206,12 +212,12 @@
               </div>
             {/if}
             <div class="card-source">
-              ↳ from “{s.subject || '(no subject)'}”{s.from_email ? ` · ${s.from_email}` : ''}
+              {$t('mailsug.source', { subject: s.subject || $t('mailsug.no_subject') })}{s.from_email ? ` · ${s.from_email}` : ''}
             </div>
           </div>
           <div class="card-actions">
-            <button class="btn approve" disabled={!!busyId} on:click={() => approve(s)}>✓ Approve</button>
-            <button class="btn dismiss" disabled={!!busyId} on:click={() => dismiss(s)}>✕ Dismiss</button>
+            <button class="btn approve" disabled={!!busyId} on:click={() => approve(s)}>{$t('mailsug.approve')}</button>
+            <button class="btn dismiss" disabled={!!busyId} on:click={() => dismiss(s)}>{$t('mailsug.dismiss')}</button>
           </div>
         </li>
       {/each}

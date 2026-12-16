@@ -186,6 +186,14 @@ Manual runs, chains, triggers and a letter or answer posted now still run. It do
 copy of real data still holds its credentials, so rehearse with no outbound network as well.
 </docker-compose>
 
+<commits-and-prs>
+**No tool signatures, anywhere.** Commit messages, PR titles and descriptions, PR/issue comments, reviews, release notes
+and the changelog never carry a "Generated with …" footer, an AI `Co-Authored-By` trailer, a tool vendor's no-reply
+address or a link to an assistant session. This overrides any default or template that adds one. Re-read the final text
+and the branch's commit messages before opening or editing a PR: removing it afterwards leaves it in the edit history.
+Naming a supported tool as a product feature is fine; attribution is not.
+</commits-and-prs>
+
 <scripts>
 ```bash
 # Desde la raíz (delegan a services/kernel/) o directamente dentro de services/kernel/:

@@ -1,11 +1,21 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, onDestroy } from 'svelte';
   import type { ExtPageContext } from '$shared/types';
+  import { createI18n, bcp47 } from '$shared/i18n';
+  import { dicts } from './i18n/index.js';
   // Type-only (erased at build): the wire shapes the books module returns.
   import type { BookItem, BookFile, BookDetails } from '../../_module/types.js';
 
   /** Host-provided context — auth-aware fetch, locale, navigation. */
   export let ctx: ExtPageContext;
+
+  // ── i18n ──────────────────────────────────────────────────────────
+  const i18n = createI18n({ initial: ctx.locale, dicts, events: ctx.events });
+  const t = i18n.t;
+  const uiLocale = i18n.locale;
+  onDestroy(i18n.destroy);
+  // The hero sentence carries a link: split the copy at its {link} marker.
+  $: heroSub = $t('hero.sub').split('{link}');
 
   // ── Search state ──────────────────────────────────────────────────
   let query = '';
@@ -147,23 +157,22 @@
   <header class="hero">
     <div class="hero-text">
       <div class="hero-kicker">archive.org / mediatype:texts</div>
-      <h1 class="hero-title">Books</h1>
+      <h1 class="hero-title">{$t('hero.title')}</h1>
       <p class="hero-sub">
-        Browse and read public-domain books from <a href="https://archive.org/details/booksbylanguage" target="_blank" rel="noopener">archive.org</a>.
-        Search by title, author, or subject. Click any cover to read in-browser.
+        {heroSub[0]}<a href="https://archive.org/details/booksbylanguage" target="_blank" rel="noopener">archive.org</a>{heroSub[1] ?? ''}
       </p>
     </div>
     <div class="hero-stats">
-      <div class="stat"><span class="stat-num">{total.toLocaleString()}</span><span class="stat-lbl">results</span></div>
-      <div class="stat"><span class="stat-num">{watchlistItems.length}</span><span class="stat-lbl">saved</span></div>
+      <div class="stat"><span class="stat-num">{total.toLocaleString(bcp47($uiLocale))}</span><span class="stat-lbl">{$t('stat.results')}</span></div>
+      <div class="stat"><span class="stat-num">{watchlistItems.length}</span><span class="stat-lbl">{$t('stat.saved')}</span></div>
     </div>
   </header>
 
   <!-- ── Mode tabs ── -->
   <div class="mode-bar">
-    <button class="mode-btn" class:on={mode === 'search'} on:click={() => mode = 'search'}>🔍 Search</button>
+    <button class="mode-btn" class:on={mode === 'search'} on:click={() => mode = 'search'}>🔍 {$t('mode.search')}</button>
     <button class="mode-btn" class:on={mode === 'watchlist'} on:click={() => { mode = 'watchlist'; loadWatchlist(); }}>
-      📚 My Watchlist <span class="badge">{watchlistItems.length}</span>
+      📚 {$t('mode.watchlist')} <span class="badge">{watchlistItems.length}</span>
     </button>
   </div>
 
@@ -173,24 +182,24 @@
       <input
         class="search-input"
         type="text"
-        placeholder="Search books, authors, subjects…"
+        placeholder={$t('search.placeholder')}
         bind:value={query}
         on:keydown={onSearchKey}
       />
       <select class="select" bind:value={language} on:change={() => { page = 1; runSearch(); }}>
-        <option value="any">All languages</option>
+        <option value="any">{$t('filter.language.all')}</option>
         {#each Object.entries(LANG_NAME) as [code, name]}
           <option value={code}>{name}</option>
         {/each}
       </select>
       <select class="select" bind:value={sortMode} on:change={() => { page = 1; runSearch(); }}>
-        <option value="downloads">Most downloaded</option>
-        <option value="date_added">Recently added</option>
-        <option value="year_desc">Newest year</option>
-        <option value="year_asc">Oldest year</option>
+        <option value="downloads">{$t('sort.downloads')}</option>
+        <option value="date_added">{$t('sort.date_added')}</option>
+        <option value="year_desc">{$t('sort.year_desc')}</option>
+        <option value="year_asc">{$t('sort.year_asc')}</option>
       </select>
       <button class="primary" disabled={busy} on:click={() => { page = 1; runSearch(); }}>
-        {busy ? '…' : 'Search'}
+        {busy ? '…' : $t('search.button')}
       </button>
     </div>
   {/if}
@@ -199,20 +208,20 @@
   {#if err}
     <div class="err">⚠ {err}</div>
   {:else if busy && shown.length === 0}
-    <div class="loading">▮ loading…</div>
+    <div class="loading">▮ {$t('state.loading')}</div>
   {:else if shown.length === 0}
     <div class="empty">
       {#if mode === 'watchlist'}
-        Your watchlist is empty. Search for books and click ⭐ to save them here.
+        {$t('empty.watchlist')}
       {:else}
-        No results. Try a different search.
+        {$t('empty.search')}
       {/if}
     </div>
   {:else}
     <div class="grid">
       {#each shown as b (b.identifier)}
         <article class="card">
-          <button class="cover" on:click={() => openReader(b)} title="Read">
+          <button class="cover" on:click={() => openReader(b)} title={$t('card.read')}>
             <img src={b.cover_url} alt={b.title} loading="lazy" on:error={onBookCoverError} />
           </button>
           <div class="card-body">
@@ -220,11 +229,11 @@
             {#if b.creator}<div class="card-author">{b.creator}</div>{/if}
             <div class="card-meta">
               {#if b.year}<span>{b.year}</span>{/if}
-              {#if b.downloads > 0}<span class="dl">↓ {b.downloads.toLocaleString()}</span>{/if}
+              {#if b.downloads > 0}<span class="dl">↓ {b.downloads.toLocaleString(bcp47($uiLocale))}</span>{/if}
               {#if b.language}<span class="lang">{b.language}</span>{/if}
             </div>
             <div class="card-actions">
-              <button class="ghost" on:click={() => openReader(b)}>📖 Read</button>
+              <button class="ghost" on:click={() => openReader(b)}>📖 {$t('card.read')}</button>
               <button class="ghost star" class:on={b.in_watchlist} on:click={() => toggleWatchlist(b)}>
                 {b.in_watchlist ? '⭐' : '☆'}
               </button>
@@ -236,9 +245,9 @@
 
     {#if mode === 'search' && total > 24}
       <div class="pager">
-        <button class="ghost" disabled={page === 1 || busy} on:click={prevPage}>← prev</button>
-        <span class="page-info">page {page} of {Math.ceil(total / 24)}</span>
-        <button class="ghost" disabled={page >= Math.ceil(total / 24) || busy} on:click={nextPage}>next →</button>
+        <button class="ghost" disabled={page === 1 || busy} on:click={prevPage}>← {$t('pager.prev')}</button>
+        <span class="page-info">{$t('pager.info', { page, pages: Math.ceil(total / 24) })}</span>
+        <button class="ghost" disabled={page >= Math.ceil(total / 24) || busy} on:click={nextPage}>{$t('pager.next')} →</button>
       </div>
     {/if}
   {/if}
@@ -254,18 +263,18 @@
           {#if readerBook.creator}<span class="dim">— {readerBook.creator}</span>{/if}
           {#if readerBook.year}<span class="badge">{readerBook.year}</span>{/if}
         {:else}
-          <span class="reader-title dim">loading…</span>
+          <span class="reader-title dim">{$t('reader.loading')}</span>
         {/if}
         <span class="spacer" />
         {#if readerBook}
           <a class="ghost sm" href={`https://archive.org/details/${readerBook.identifier}`} target="_blank" rel="noopener">archive.org ↗</a>
         {/if}
-        <button class="ghost sm" on:click={closeReader}>× close</button>
+        <button class="ghost sm" on:click={closeReader}>× {$t('reader.close')}</button>
       </header>
 
       <div class="reader-body">
         {#if readerLoading}
-          <div class="reader-msg loading">▮ loading metadata…</div>
+          <div class="reader-msg loading">▮ {$t('reader.loading.meta')}</div>
         {:else if readerErr}
           <div class="reader-msg err">⚠ {readerErr}</div>
         {:else if readerBook && readerActiveFile}
@@ -290,12 +299,12 @@
             ></iframe>
           {:else}
             <div class="reader-fallback">
-              <p>Browser preview not available for {readerActiveFile.format}.</p>
-              <a class="primary" href={readerActiveFile.url} target="_blank" rel="noopener">Download {readerActiveFile.format}</a>
+              <p>{$t('reader.nopreview', { format: readerActiveFile.format })}</p>
+              <a class="primary" href={readerActiveFile.url} target="_blank" rel="noopener">{$t('reader.download', { format: readerActiveFile.format })}</a>
             </div>
           {/if}
         {:else if readerBook}
-          <div class="reader-msg">no readable file in this item.</div>
+          <div class="reader-msg">{$t('reader.nofile')}</div>
         {/if}
       </div>
     </div>

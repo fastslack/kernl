@@ -85,6 +85,9 @@ export function parseForgeProject(input: string): { host: string; path: string }
     path = path.replace(/\/+$/, "");
     return path ? { host: u.hostname.toLowerCase(), path } : null;
   }
+  // "gitlab.com/group/project" (an agent drops the scheme): a dotted first segment followed by at least two more is a
+  // host. Read as a path it matched no registered repo and named a project that does not exist.
+  if (/^[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?\/[^/]+\/[^/]/i.test(s)) return parseForgeProject(`https://${s}`);
   if (/^[\w.-]+(\/[\w.-]+)+$/.test(s)) return { host: "", path: s.replace(/\.git$/, "") };
   return null;
 }
@@ -167,9 +170,14 @@ export function pickConnection<C extends ForgeConnectionRow>(
     return c ? { ok: true, conn: c } : { ok: false, error: `No ${label} connection "${wanted}". Configured: ${all.map((x) => x.name).join(", ")}` };
   }
   if (all.length === 1) return { ok: true, conn: all[0] };
-  const byHost = host ? all.filter((c) => hostOf(c) === host) : [];
+  // Chosen by itself, a connection whose last test failed (an expired token) is left out while another is left: an
+  // agent offered two dead ones beside the live one tried them, got three errors in a row and gave up.
+  const live = all.filter((c) => c.last_test_ok !== 0);
+  const pool = live.length ? live : all;
+  if (pool.length === 1) return { ok: true, conn: pool[0] };
+  const byHost = host ? pool.filter((c) => hostOf(c) === host) : [];
   if (byHost.length === 1) return { ok: true, conn: byHost[0] };
-  return { ok: false, error: `Several ${label} connections (${all.map((x) => x.name).join(", ")}): pass \`connection\`.` };
+  return { ok: false, error: `Several ${label} connections (${pool.map((x) => x.name).join(", ")}): pass \`connection\`.` };
 }
 
 export function forgeReadTools<C extends ForgeConnectionRow & { host?: string }>(spec: ForgeReadToolsSpec<C>): ToolDefinition[] {

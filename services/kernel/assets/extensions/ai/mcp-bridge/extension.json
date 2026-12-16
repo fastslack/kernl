@@ -3,9 +3,9 @@
   "id": "com.kernl.mcp-bridge",
   "slug": "mcp-bridge",
   "name": "MCP Connections",
-  "version": "2.0.1",
+  "version": "2.1.1",
   "type": "module",
-  "description": "Connect Kernl to external MCP servers and use their tools from chat and your agents. Paste a URL and it works out the transport, the auth scheme and the OAuth endpoints on its own; sign in from the dashboard, see each connection's real status, and hand a server's tools to a specific agent. Connections reconnect without restarting the kernel.",
+  "description": "Connect Kernl to external MCP servers and use their tools from chat and your agents. Paste a URL and it works out the transport, the auth scheme and the OAuth endpoints on its own, or paste the command a local server's README gives and the kernel runs it; sign in from the dashboard, see each connection's real status, and hand a server's tools to a specific agent. Connections reconnect without restarting the kernel.",
   "author": "Kernl",
   "license": "Apache-2.0",
   "category": "ai",
@@ -31,11 +31,21 @@
     }
   },
   "frontend": {
+    "navItems": [
+      {
+        "id": "mcp-bridge",
+        "group": "ai",
+        "label": "MCP",
+        "icon": "🔌",
+        "order": 9
+      }
+    ],
     "pages": [
       {
         "view": "mcp-bridge",
         "entry": "frontend/entry.js",
         "title": "MCP",
+        "fullBleed": true,
         "channels": []
       }
     ]

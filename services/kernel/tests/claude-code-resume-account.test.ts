@@ -55,6 +55,21 @@ const NOT_LOGGED_IN = "Not logged in · Please run /login";
 // Each result message carries this much usage (per model) when set.
 let resultUsage: { inputTokens: number; outputTokens: number } | null = null;
 const DEAD_SESSION = "OAuth token has expired and could not be refreshed";
+// Account dirs whose session dies in the middle of a fresh (not resumed) pass:
+// the pass does real work (a tool call and its result), then the CLI reports
+// the dead session, by throwing ("throw", what the SDK does) or only in its
+// result ("result").
+const midRunDeadDirs = new Map<string, "throw" | "result">();
+const REVOKED =
+  "Failed to authenticate. API Error: 401 {\"type\":\"error\",\"error\":{\"type\":\"authentication_error\",\"message\":\"OAuth token revoked. Please log in again.\"}}";
+const toolTurn = {
+  type: "assistant",
+  message: { content: [{ type: "tool_use", id: "tu1", name: "Bash", input: { command: "ls" } }] },
+};
+const toolResult = {
+  type: "user",
+  message: { content: [{ type: "tool_result", tool_use_id: "tu1", content: "file-a\nfile-b" }] },
+};
 // Called once a query has streamed all its messages, e.g. to cancel the run.
 let onQueryEnd: (() => void) | null = null;
 
@@ -98,6 +113,29 @@ mock.module("@anthropic-ai/claude-agent-sdk", () => ({
           yield { type: "assistant", error: "authentication_failed", message: { content: [{ type: "text", text: NOT_LOGGED_IN }] } };
           yield { type: "result", subtype: "success", is_error: true, result: NOT_LOGGED_IN };
           if (throws) throw new Error(`Claude Code returned an error result: ${NOT_LOGGED_IN}`);
+        },
+        close() {},
+      };
+    }
+    if (!options.resume && dir && midRunDeadDirs.has(dir)) {
+      const throws = midRunDeadDirs.get(dir) === "throw";
+      const dying: unknown[] = [
+        init(sid),
+        toolTurn,
+        toolResult,
+        { type: "assistant", error: "authentication_failed", message: { content: [{ type: "text", text: REVOKED }] } },
+        { type: "result", subtype: "success", is_error: true, result: REVOKED },
+      ];
+      return {
+        async *[Symbol.asyncIterator]() {
+          for (const m of dying) {
+            if (persist && writeTranscripts && projects) {
+              mkdirSync(join(projects, slug), { recursive: true });
+              writeFileSync(file(sid), JSON.stringify(m) + "\n", { flag: "a" });
+            }
+            yield m;
+          }
+          if (throws) throw new Error(`Claude Code returned an error result: ${REVOKED}`);
         },
         close() {},
       };
@@ -234,6 +272,7 @@ describe("claude_code run resumed on the next account", () => {
     onQueryEnd = null;
     resumeFails = null;
     signedOutDirs.clear();
+    midRunDeadDirs.clear();
     resultUsage = null;
     process.env.CLAUDE_CODE_PATH = "/bin/sh";
     xdg = mkdtempSync(join(tmpdir(), "claude-resume-"));
@@ -544,4 +583,91 @@ describe("claude_code run resumed on the next account", () => {
     expect(result.status).toBe("failed");
     expect(tried()).toEqual(["A/" + OPUS]);
   }, 30_000);
+  describe("when the session dies in the middle of the run", () => {
+    it("resumes the conversation on the next account and completes there", async () => {
+      midRunDeadDirs.set(A, "throw");
+      const { service, agent, run } = setup();
+      const bus = new EventBus();
+      const switches: Array<Record<string, unknown>> = [];
+      bus.on("agent:flow:model_fallback", (p) => { switches.push(p as Record<string, unknown>); });
+      const result = await new ClaudeCodeExecutor().execute({ agent, goal: "x", run, service, events: bus, allowProviderFallback: true });
+
+      expect(tried()).toEqual(["A/" + OPUS, "B/" + OPUS]);
+      expect(calls[1]!.resume).toBe(SESSION);
+      expect(calls[1]!.transcriptFound).toBe(true);
+      expect(calls[1]!.cwd).toBe(calls[0]!.cwd);
+      expect(calls[1]!.prompt).not.toBe("x");
+      expect(result.status).toBe("completed");
+      expect(result.error ?? "").toBe("");
+      expect(result.result).toBe(`hola desde ${OPUS}`);
+      expect(limits.isClaudeAccountDown("A")).toBe(true);
+      expect(runEvents(service, run.id).find((e) => e.subtype === "claude_account_down")?.raw)
+        .toMatchObject({ account: "Work" });
+      expect(switches).toHaveLength(1);
+      expect(switches[0]).toMatchObject({ from_account: "Work", to_account: "b@example.com", from_model: OPUS, to_model: OPUS, resumed: true });
+      expect(transcriptsLeft(A)).toEqual([]);
+      expect(transcriptsLeft(B)).toEqual([]);
+    }, 30_000);
+
+    it("resumes too when the CLI reports the dead session only in its result", async () => {
+      midRunDeadDirs.set(A, "result");
+      const { service, agent, run } = setup();
+      const result = await new ClaudeCodeExecutor().execute({ agent, goal: "x", run, service });
+      expect(tried()).toEqual(["A/" + OPUS, "B/" + OPUS]);
+      expect(calls[1]!.resume).toBe(SESSION);
+      expect(result.status).toBe("completed");
+      expect(result.result).toBe(`hola desde ${OPUS}`);
+    }, 30_000);
+
+    it("fails with a clear error naming the account when it is the only one", async () => {
+      setClaudeAccountResolver(() => [{ id: "A", label: "Work" }]);
+      midRunDeadDirs.set(A, "throw");
+      const { service, agent, run } = setup();
+      const result = await new ClaudeCodeExecutor().execute({ agent, goal: "x", run, service, allowProviderFallback: true });
+      expect(tried()).toEqual(["A/" + OPUS]);
+      expect(result.status).toBe("failed");
+      expect(result.error).toContain("Work");
+      expect(result.error).toContain("Settings → AI");
+      expect(result.error).toContain("OAuth token revoked");
+      // Only the failing pass's error: no diagnostic probe output glued to it.
+      expect(result.error).not.toContain("ping");
+      // One account: nothing to rotate away from, so it is not set aside.
+      expect(limits.isClaudeAccountDown("A")).toBe(false);
+    }, 30_000);
+
+    it("fails with the clear error when the transcript cannot be handed over", async () => {
+      midRunDeadDirs.set(A, "throw");
+      writeTranscripts = false;
+      const { service, agent, run } = setup();
+      const result = await new ClaudeCodeExecutor().execute({ agent, goal: "x", run, service, allowProviderFallback: true });
+      expect(tried()).toEqual(["A/" + OPUS]);
+      expect(result.status).toBe("failed");
+      expect(result.error).toContain("Work");
+      expect(result.error).toContain("Settings → AI");
+    }, 30_000);
+
+    it("keeps rotating when the resumed account is signed out too, and finishes on the one after", async () => {
+      const C = addAccountC();
+      midRunDeadDirs.set(A, "throw");
+      signedOutDirs.set(B, "throw");
+      const { service, agent, run } = setup();
+      const result = await new ClaudeCodeExecutor().execute({ agent, goal: "x", run, service, allowProviderFallback: true });
+      expect(calls.map((c) => c.dir)).toEqual([A, B, C]);
+      expect(calls[2]!.resume).toBe(SESSION);
+      expect(result.status).toBe("completed");
+      expect(limits.isClaudeAccountDown("A")).toBe(true);
+      expect(limits.isClaudeAccountDown("B")).toBe(true);
+    }, 30_000);
+
+    it("ends with the dead session, not a limit, when every account left is signed out", async () => {
+      midRunDeadDirs.set(A, "throw");
+      signedOutDirs.set(B, "throw");
+      const { service, agent, run } = setup();
+      const result = await new ClaudeCodeExecutor().execute({ agent, goal: "x", run, service, allowProviderFallback: true });
+      expect(tried()).toEqual(["A/" + OPUS, "B/" + OPUS]);
+      expect(result.status).toBe("failed");
+      expect(result.error).toContain("Settings → AI");
+      expect(result.error).not.toContain("429");
+    }, 30_000);
+  });
 });

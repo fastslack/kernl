@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
+  import { t } from '$lib/i18n/index.js';
 
   export let value: string = '';
   export let onChange: (accountId: string) => void = () => {};
@@ -65,7 +66,7 @@
   });
 
   $: current = accounts.find((a) => a.id === value);
-  $: currentLabel = current ? current.label : (value === '' ? 'All accounts' : 'Select account');
+  $: currentLabel = current ? current.label : (value === '' ? $t('mail.switcher.all') : $t('mail.switcher.select'));
   $: currentEmail = current ? current.email : '';
 </script>
 
@@ -89,14 +90,14 @@
         <button class="switcher-item" class:selected={value === ''} on:click={() => choose('')}>
           <span class="provider-chip all">✱</span>
           <div class="switcher-item-main">
-            <div class="switcher-item-label">All accounts</div>
-            <div class="switcher-item-email">Show everything</div>
+            <div class="switcher-item-label">{$t('mail.switcher.all')}</div>
+            <div class="switcher-item-email">{$t('mail.switcher.show_all')}</div>
           </div>
         </button>
       {/if}
 
       {#if accounts.length === 0 && !loading}
-        <div class="switcher-empty">No accounts yet — add one in Settings</div>
+        <div class="switcher-empty">{$t('mail.switcher.empty')}</div>
       {/if}
 
       {#each accounts as acc (acc.id)}
@@ -105,7 +106,7 @@
           <div class="switcher-item-main">
             <div class="switcher-item-label">
               {acc.label}
-              {#if acc.is_default}<span class="default-tag">default</span>{/if}
+              {#if acc.is_default}<span class="default-tag">{$t('mail.switcher.default')}</span>{/if}
             </div>
             <div class="switcher-item-email">{acc.email}</div>
           </div>
@@ -116,8 +117,8 @@
       <button class="switcher-item manage" on:click={() => { open = false; goto('/mail/accounts'); }}>
         <span class="provider-chip manage-chip">⚙</span>
         <div class="switcher-item-main">
-          <div class="switcher-item-label">Manage accounts</div>
-          <div class="switcher-item-email">Add, edit, test connections</div>
+          <div class="switcher-item-label">{$t('mail.switcher.manage')}</div>
+          <div class="switcher-item-email">{$t('mail.switcher.manage_hint')}</div>
         </div>
       </button>
     </div>

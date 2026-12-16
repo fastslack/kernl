@@ -42,22 +42,22 @@ describe.skipIf(!relateClientInstalled())("Relate's memory limit", () => {
     const d = await start("16mib");
     const r = await fill(d, 200_000);
     expect(r.error).toContain("capacity exceeded");
-    expect(r.n).toBeLessThan(60_000);
+    expect(r.n).toBeLessThan(120_000);
   }, 60_000);
 
   it("without one, the graph is not capped (as before): an install never stops writing because of a default", async () => {
     delete process.env.RELATE_LOGICAL_GRAPH_SIZE_LIMIT;
     const d = await start();
     expect(process.env.RELATE_LOGICAL_GRAPH_SIZE_LIMIT).toBeUndefined();
-    // Past what 16 MiB holds (about 33k of these nodes).
-    expect((await fill(d, 50_000)).error).toBe("");
+    // Past what 16 MiB holds (about 60k of these nodes on Relate 1.7; 33k before).
+    expect((await fill(d, 100_000)).error).toBe("");
   }, 60_000);
 
   it("none (or empty) means no cap: the variable is removed, since the engine refuses \"none\"", async () => {
     process.env.RELATE_LOGICAL_GRAPH_SIZE_LIMIT = "none";
     const d = await start("none");
     expect(d.isReady()).toBe(true);
-    expect((await fill(d, 50_000)).error).toBe("");
+    expect((await fill(d, 100_000)).error).toBe("");
   }, 60_000);
 
   it("the operator's environment wins over memoryLimit, and is told apart from what the driver left", async () => {
@@ -72,6 +72,6 @@ describe.skipIf(!relateClientInstalled())("Relate's memory limit", () => {
     const d2 = await start("8gib");
     expect(process.env.RELATE_LOGICAL_GRAPH_SIZE_LIMIT as string | undefined).toBe("8gib");
     expect(operatorGraphCap()).toBe("");
-    expect((await fill(d2, 50_000)).error).toBe("");
+    expect((await fill(d2, 100_000)).error).toBe("");
   }, 60_000);
 });

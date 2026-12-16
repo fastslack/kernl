@@ -35,14 +35,22 @@ interface Rule {
 }
 
 /**
- * Allowlist global: matchea el branch EN de un ternario `lang === "es" ? "X" : "Y"`.
- * Esos branches son legítimos — el helper bilingüe que llamamos justamente
- * tiene los dos textos. El linter solo cazó la mitad EN.
+ * Allowlist global: matchea el branch EN de un ternario `lang === "es" ? "X" : "Y"`
+ * y las entradas `en:` / `es:` / `nl:` de un `byLang(lang, { … })`.
+ * Esos branches son legítimos — el helper multilingüe que llamamos justamente
+ * tiene todos los textos. El linter solo cazó la mitad EN.
  */
 const GLOBAL_ALLOWLIST: RegExp[] = [
   /^\s*:\s*[`"']/,         // "    : `English text..."
   /\?\s*[`"'].*[`"']\s*:/, // "lang === 'es' ? '...' : ..." en una sola línea
+  /(^|[\s{,])(en|es|nl):\s*[`"']/, // "    en: `English text..." / "byLang(lang, { es: "…", en: "…" })"
 ];
+
+/**
+ * Igual que arriba, pero cuando el formateador partió la entrada y el texto
+ * arranca en la línea siguiente a `en:` — se mira la línea anterior.
+ */
+const OBJECT_ENTRY_OPENER = /(^|[\s{,])(en|es|nl):\s*$/;
 
 const RULES: Rule[] = [
   // ── Native executor — Fase 2 ──────────────────────────────────────
@@ -156,7 +164,8 @@ function check(): { ok: boolean; failures: string[] } {
         // Allowlist line?
         const allowedByRule = rule.allowlist?.some((re) => re.test(line)) ?? false;
         const allowedGlobally = GLOBAL_ALLOWLIST.some((re) => re.test(line));
-        if (allowedByRule || allowedGlobally) continue;
+        const allowedByOpener = i > 0 && OBJECT_ENTRY_OPENER.test(lines[i - 1]);
+        if (allowedByRule || allowedGlobally || allowedByOpener) continue;
         failures.push(`${rule.file}:${i + 1}  forbidden literal: ${JSON.stringify(f)}\n    line: ${line.trim().slice(0, 120)}`);
       }
     }

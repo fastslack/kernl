@@ -15,6 +15,10 @@ import { basename, dirname, join, resolve } from "node:path";
 export const RESUME_PROMPT =
   "The previous attempt was interrupted by a usage limit. Continue the task from where it stopped. Do not repeat steps that already completed.";
 
+/** Same, for a pass whose account's session died (revoked, expired) mid-way. */
+export const SESSION_RESUME_PROMPT =
+  "The previous attempt was interrupted because its account's session ended. Continue the task from where it stopped. Do not repeat steps that already completed.";
+
 // The CLI caps the dir name and appends a hash of the full path past it.
 const MAX_SLUG = 200;
 

@@ -3,14 +3,19 @@
   // (Fase 2b). The shell keeps hydrating data/analytics/comms for this path;
   // contact CRUD goes through ctx.rpc with HTTP fallbacks (rpcOrCall
   // semantics preserved).
-  import { onMount } from 'svelte';
+  import { onMount, onDestroy } from 'svelte';
   import Badge from '$shared/components/Badge.svelte';
   import DirectoryStrip from '$shared/components/DirectoryStrip.svelte';
   import SearchBox from '$shared/components/SearchBox.svelte';
-  import { timeAgo } from '$shared/utils';
+  import { createI18n } from '$shared/i18n';
+  import { dicts, codeLabel, timeAgo } from './i18n/index.js';
   import type { ExtPageContext } from '$shared/types';
 
   export let ctx: ExtPageContext;
+
+  const i18n = createI18n({ initial: ctx.locale || 'es', dicts, events: ctx.events });
+  const t = i18n.t;
+  onDestroy(i18n.destroy);
 
   const data = ctx.getStore('data') as any;
   const analytics = ctx.getStore('analytics') as any;
@@ -169,20 +174,10 @@
   $: pages = Math.ceil(total / 50);
 
   // ── Directory look (the Oficinas pattern) ──
-  const es = (ctx.locale || 'es').startsWith('es');
-  const L = es
-    ? { eyebrow: 'Social · contactos', title: '¿Con quién querés hablar?', all: 'contactos', search: 'Buscar por nombre, email o empresa',
-        shown: (n: number) => `${n} ${n === 1 ? 'contacto' : 'contactos'}`, add: 'Contacto', clear: 'Ver todos', close: 'Cerrar',
-        rel: { personal: 'personales', professional: 'profesionales', family: 'familia', acquaintance: 'conocidos' } as Record<string, string>,
-        never: 'sin trato', loading: 'Cargando…', none: 'No hay contactos con ese filtro.' }
-    : { eyebrow: 'Social · contacts', title: 'Who do you want to talk to?', all: 'contacts', search: 'Search name, email or company',
-        shown: (n: number) => `${n} ${n === 1 ? 'contact' : 'contacts'}`, add: 'Contact', clear: 'Show all', close: 'Close',
-        rel: { personal: 'personal', professional: 'professional', family: 'family', acquaintance: 'acquaintances' } as Record<string, string>,
-        never: 'no contact yet', loading: 'Loading…', none: 'No contacts match.' };
   const REL_HEX: Record<string, string> = { personal: '#60A5FA', professional: '#34D399', family: '#A78BFA', acquaintance: '#94A3B8' };
   $: kpis = [
-    { key: '', n: totalContacts, label: L.all, color: '#22D3EE', on: !relFilter },
-    ...RELATIONSHIPS.map((r) => ({ key: r, n: byRel[r] ?? 0, label: L.rel[r], color: REL_HEX[r], on: relFilter === r })),
+    { key: '', n: totalContacts, label: $t('people.kpi.all'), color: '#22D3EE', on: !relFilter },
+    ...RELATIONSHIPS.map((r) => ({ key: r, n: byRel[r] ?? 0, label: $t('rel.many.' + r), color: REL_HEX[r], on: relFilter === r })),
   ];
   function pickRel(r: string) { relFilter = relFilter === r ? '' : r; doSearch(); }
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
@@ -195,14 +190,14 @@
 </script>
 
 <div class="crm-page">
-  <DirectoryStrip eyebrow={L.eyebrow} title={L.title} {kpis} on:pick={(e) => pickRel(e.detail.key)}>
+  <DirectoryStrip eyebrow={$t('people.eyebrow')} title={$t('people.title')} {kpis} on:pick={(e) => pickRel(e.detail.key)}>
     <button slot="aside" class="k-btn k-btn--primary cl-add" on:click={() => { showNew = !showNew; selectedId = null; detail = null; }}>
-      <span aria-hidden="true">{showNew ? '✕' : '+'}</span> {L.add}
+      <span aria-hidden="true">{showNew ? '✕' : '+'}</span> {$t('people.add')}
     </button>
     <svelte:fragment slot="tools">
-      <SearchBox bind:value={search} placeholder={L.search} on:input={onSearchInput} on:keydown={(e) => e.key === 'Enter' && doSearch()} />
-      <span class="cl-count">{L.shown(total)}</span>
-      {#if relFilter || search}<button class="cl-clear" on:click={() => { relFilter = ''; search = ''; doSearch(); }}>{L.clear}</button>{/if}
+      <SearchBox bind:value={search} placeholder={$t('people.search')} on:input={onSearchInput} on:keydown={(e) => e.key === 'Enter' && doSearch()} />
+      <span class="cl-count">{$t(total === 1 ? 'people.shown.one' : 'people.shown.other', { n: total })}</span>
+      {#if relFilter || search}<button class="cl-clear" on:click={() => { relFilter = ''; search = ''; doSearch(); }}>{$t('people.clear')}</button>{/if}
       {#if pages > 1}
         <span class="cl-pagination">
           <button disabled={page <= 1} on:click={prevPage} aria-label="‹">‹</button>
@@ -217,9 +212,9 @@
   <!-- ═══ LEFT: THE DIRECTORY ═══ -->
   <div class="crm-grid" aria-busy={loading}>
     {#if loading && !contacts.length}
-      <p class="cl-empty">{L.loading}</p>
+      <p class="cl-empty">{$t('people.loading')}</p>
     {:else if !contacts.length}
-      <p class="cl-empty">{L.none}</p>
+      <p class="cl-empty">{$t('people.none')}</p>
     {:else}
       {#each contacts as c (c.id)}
         {@const col = REL_HEX[c.relationship] ?? '#94A3B8'}
@@ -227,9 +222,9 @@
           <span class="ct-mark" aria-hidden="true">{initials(c.name)}</span>
           <span class="ct-name">{c.name}</span>
           <span class="ct-who">{[c.company, c.email].filter(Boolean).join(' · ')}</span>
-          <span class="ct-st"><i aria-hidden="true"></i>{L.rel[c.relationship] ?? c.relationship}</span>
+          <span class="ct-st"><i aria-hidden="true"></i>{codeLabel($t, 'rel.many.', c.relationship)}</span>
           <span class="ct-meter" aria-hidden="true"><i style="width: {freshness(c.last_interaction) * 100}%"></i></span>
-          <span class="ct-time">{c.last_interaction ? timeAgo(c.last_interaction) : L.never}</span>
+          <span class="ct-time">{c.last_interaction ? timeAgo(c.last_interaction, $t) : $t('people.never')}</span>
         </button>
       {/each}
     {/if}
@@ -238,44 +233,44 @@
   <!-- ═══ RIGHT: DETAIL / NEW FORM ═══ -->
   {#if open}
   <div class="crm-detail">
-    <button class="cd-close" on:click={closePane} aria-label={L.close} title={L.close}>✕</button>
+    <button class="cd-close" on:click={closePane} aria-label={$t('people.close')} title={$t('people.close')}>✕</button>
     <!-- New contact form -->
     {#if showNew}
       <div class="cd-section">
-        <h2 class="cd-title">New Contact</h2>
+        <h2 class="cd-title">{$t('new.title')}</h2>
         <div class="cd-form">
           <div class="cdf-row">
-            <label>Name *</label>
-            <input bind:value={newName} placeholder="Full name" on:keydown={e => e.key === 'Enter' && addContact()} />
+            <label>{$t('field.name')}</label>
+            <input bind:value={newName} placeholder={$t('field.name.placeholder')} on:keydown={e => e.key === 'Enter' && addContact()} />
           </div>
           <div class="cdf-grid">
             <div class="cdf-row">
-              <label>Email</label>
+              <label>{$t('field.email')}</label>
               <input bind:value={newEmail} placeholder="email@example.com" type="email" />
             </div>
             <div class="cdf-row">
-              <label>Phone</label>
+              <label>{$t('field.phone')}</label>
               <input bind:value={newPhone} placeholder="+31 6..." />
             </div>
           </div>
           <div class="cdf-grid">
             <div class="cdf-row">
-              <label>Company</label>
-              <input bind:value={newCompany} placeholder="Company name" />
+              <label>{$t('field.company')}</label>
+              <input bind:value={newCompany} placeholder={$t('field.company.placeholder')} />
             </div>
             <div class="cdf-row">
-              <label>Relationship</label>
+              <label>{$t('field.relationship')}</label>
               <select bind:value={newRelationship}>
-                {#each RELATIONSHIPS as r}<option value={r}>{r}</option>{/each}
+                {#each RELATIONSHIPS as r}<option value={r}>{$t('rel.one.' + r)}</option>{/each}
               </select>
             </div>
           </div>
           <div class="cdf-row">
-            <label>Notes</label>
-            <textarea bind:value={newNotes} rows="2" placeholder="Notes..."></textarea>
+            <label>{$t('field.notes')}</label>
+            <textarea bind:value={newNotes} rows="2" placeholder={$t('field.notes.placeholder')}></textarea>
           </div>
           <button class="cd-primary-btn" disabled={!newName.trim() || actionLoading['new']} on:click={addContact}>
-            {actionLoading['new'] ? 'Creating...' : 'Create Contact'}
+            {actionLoading['new'] ? $t('new.creating') : $t('new.create')}
           </button>
         </div>
       </div>
@@ -293,23 +288,23 @@
           <div class="cd-rel">
             {#if editMode}
               <select bind:value={editData.relationship}>
-                {#each RELATIONSHIPS as r}<option value={r}>{r}</option>{/each}
+                {#each RELATIONSHIPS as r}<option value={r}>{$t('rel.one.' + r)}</option>{/each}
               </select>
             {:else}
-              <Badge text={detail.relationship} />
+              <Badge text={codeLabel($t, 'rel.one.', detail.relationship)} variant={detail.relationship} />
             {/if}
             {#if detail.last_interaction}
-              <span class="cd-last-ix">Last: {timeAgo(detail.last_interaction)}</span>
+              <span class="cd-last-ix">{$t('detail.last', { ago: timeAgo(detail.last_interaction, $t) })}</span>
             {/if}
           </div>
         </div>
         <div class="cd-header-actions">
           {#if editMode}
-            <button class="cd-btn save" on:click={saveEdit} disabled={actionLoading['save']}>Save</button>
-            <button class="cd-btn" on:click={() => { editMode = false; editData = { ...detail }; }}>Cancel</button>
+            <button class="cd-btn save" on:click={saveEdit} disabled={actionLoading['save']}>{$t('action.save')}</button>
+            <button class="cd-btn" on:click={() => { editMode = false; editData = { ...detail }; }}>{$t('action.cancel')}</button>
           {:else}
-            <button class="cd-btn" on:click={() => editMode = true}>Edit</button>
-            <button class="cd-btn" on:click={() => showInteraction = !showInteraction}>+ Interaction</button>
+            <button class="cd-btn" on:click={() => editMode = true}>{$t('action.edit')}</button>
+            <button class="cd-btn" on:click={() => showInteraction = !showInteraction}>{$t('action.interaction')}</button>
           {/if}
         </div>
       </div>
@@ -319,21 +314,21 @@
         <div class="cd-fields">
           {#if editMode}
             <div class="cdf-grid">
-              <div class="cdf-row"><label>Email</label><input bind:value={editData.email} /></div>
-              <div class="cdf-row"><label>Phone</label><input bind:value={editData.phone} /></div>
+              <div class="cdf-row"><label>{$t('field.email')}</label><input bind:value={editData.email} /></div>
+              <div class="cdf-row"><label>{$t('field.phone')}</label><input bind:value={editData.phone} /></div>
             </div>
-            <div class="cdf-row"><label>Company</label><input bind:value={editData.company} /></div>
-            <div class="cdf-row"><label>Notes</label><textarea bind:value={editData.notes} rows="3"></textarea></div>
+            <div class="cdf-row"><label>{$t('field.company')}</label><input bind:value={editData.company} /></div>
+            <div class="cdf-row"><label>{$t('field.notes')}</label><textarea bind:value={editData.notes} rows="3"></textarea></div>
           {:else}
             <div class="cd-info-grid">
               {#if detail.email}
-                <div class="cd-info-item"><span class="cd-info-label">Email</span><span class="cd-info-val">{detail.email}</span></div>
+                <div class="cd-info-item"><span class="cd-info-label">{$t('field.email')}</span><span class="cd-info-val">{detail.email}</span></div>
               {/if}
               {#if detail.phone}
-                <div class="cd-info-item"><span class="cd-info-label">Phone</span><span class="cd-info-val">{detail.phone}</span></div>
+                <div class="cd-info-item"><span class="cd-info-label">{$t('field.phone')}</span><span class="cd-info-val">{detail.phone}</span></div>
               {/if}
               {#if detail.company}
-                <div class="cd-info-item"><span class="cd-info-label">Company</span><span class="cd-info-val">{detail.company}</span></div>
+                <div class="cd-info-item"><span class="cd-info-label">{$t('field.company')}</span><span class="cd-info-val">{detail.company}</span></div>
               {/if}
             </div>
             {#if detail.notes}
@@ -346,34 +341,34 @@
       <!-- Log interaction form -->
       {#if showInteraction}
         <div class="cd-section ix-form">
-          <h3 class="cd-section-title">Log Interaction</h3>
+          <h3 class="cd-section-title">{$t('ix.title')}</h3>
           <div class="cdf-grid">
             <div class="cdf-row">
-              <label>Type</label>
+              <label>{$t('ix.type')}</label>
               <select bind:value={ixType}>
-                {#each IX_TYPES as t}<option value={t}>{t}</option>{/each}
+                {#each IX_TYPES as kind}<option value={kind}>{$t('ix.kind.' + kind)}</option>{/each}
               </select>
             </div>
             <div class="cdf-row">
-              <label>Date</label>
+              <label>{$t('ix.date')}</label>
               <input type="date" bind:value={ixDate} />
             </div>
           </div>
           <div class="cdf-row">
-            <label>Summary</label>
-            <input bind:value={ixSummary} placeholder="What happened?" on:keydown={e => e.key === 'Enter' && addInteraction()} />
+            <label>{$t('ix.summary')}</label>
+            <input bind:value={ixSummary} placeholder={$t('ix.summary.placeholder')} on:keydown={e => e.key === 'Enter' && addInteraction()} />
           </div>
           <button class="cd-primary-btn" disabled={!ixSummary.trim() || actionLoading['ix']} on:click={addInteraction}>
-            {actionLoading['ix'] ? 'Saving...' : 'Log Interaction'}
+            {actionLoading['ix'] ? $t('ix.saving') : $t('ix.log')}
           </button>
         </div>
       {/if}
 
       <!-- Interaction history -->
       <div class="cd-section">
-        <h3 class="cd-section-title">Interactions ({detailInteractions.length})</h3>
+        <h3 class="cd-section-title">{$t('ix.history', { n: detailInteractions.length })}</h3>
         {#if !detailInteractions.length}
-          <div class="cd-empty">No interactions logged</div>
+          <div class="cd-empty">{$t('ix.empty')}</div>
         {:else}
           <div class="ix-list">
             {#each detailInteractions as ix}
@@ -381,7 +376,7 @@
                 <div class="ix-dot" style="background:{ix.type === 'email' ? 'var(--blue)' : ix.type === 'call' ? 'var(--green)' : ix.type === 'meeting' ? 'var(--purple)' : 'var(--text-3)'}"></div>
                 <div class="ix-body">
                   <div class="ix-top">
-                    <Badge text={ix.type} />
+                    <Badge text={codeLabel($t, 'ix.kind.', ix.type)} variant={ix.type} />
                     <span class="ix-date">{ix.date}</span>
                   </div>
                   {#if ix.summary}<div class="ix-summary">{ix.summary}</div>{/if}
@@ -396,7 +391,7 @@
       {#if editMode}
         <div class="cd-section cd-danger">
           <button class="cd-delete" on:click={removeContact} disabled={actionLoading['del']}>
-            {actionLoading['del'] ? 'Deleting...' : 'Delete Contact'}
+            {actionLoading['del'] ? $t('delete.deleting') : $t('delete.action')}
           </button>
         </div>
       {/if}

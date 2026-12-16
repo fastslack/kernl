@@ -395,6 +395,12 @@ jobs:
         with:
           files: dist/*.tar.gz
           tag_name: ${{ github.ref_name }}
+          # A build input for the packages, not a Kernl release. Left to the
+          # default, GitHub marks the newest release "latest", and everything
+          # that asks for /releases/latest (site, installers, updater) is handed
+          # one with no Kernl in it. piper-v2023.11.14-2-1 did that on
+          # 2026-11-29 and downloads were broken until v0.6.0.
+          make_latest: "false"
           body: |
             whisper.cpp `${{ env.WHISPER_REF }}` built with `GGML_BACKEND_DL`
             + `GGML_CPU_ALL_VARIANTS`, consumed by `packaging/stage-payload.sh`.

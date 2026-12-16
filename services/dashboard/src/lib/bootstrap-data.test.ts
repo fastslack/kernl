@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'bun:test';
-import { safeFetch } from './bootstrap-data.js';
+import { safeFetch, startShellReads } from './bootstrap-data.js';
 
 const realFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = realFetch; });
@@ -22,5 +22,32 @@ describe('safeFetch', () => {
     expect(await safeFetch('/api/x')).toBeNull();
     stub(async () => new Response('<html>', { status: 200 }));
     expect(await safeFetch('/api/x')).toBeNull();
+  });
+});
+
+describe('shell startup reads', () => {
+  it('shares pending reads with the first connection and refreshes on reconnection', async () => {
+    let calls = 0;
+    let finish!: (ok: boolean) => void;
+    const pending = new Promise<boolean>(resolve => { finish = resolve; });
+    const connect = startShellReads([async () => { calls++; return pending; }]);
+    const first = connect();
+    expect(calls).toBe(1);
+    finish(true);
+    await first;
+    expect(calls).toBe(1);
+    await connect();
+    expect(calls).toBe(2);
+  });
+
+  it('only retries the startup reads that failed', async () => {
+    const calls = [0, 0, 0];
+    const connect = startShellReads([
+      async () => { calls[0]++; return true; },
+      async () => { calls[1]++; return false; },
+      async () => { calls[2]++; throw new Error('offline'); },
+    ]);
+    await connect();
+    expect(calls).toEqual([1, 2, 2]);
   });
 });

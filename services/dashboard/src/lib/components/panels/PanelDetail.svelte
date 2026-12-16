@@ -55,7 +55,8 @@
   type Field = { key: string; label: string; value: unknown; text: string; kind: Kind };
   const present = (v: unknown) => v !== undefined && v !== null && v !== '' && !(Array.isArray(v) && v.length === 0);
   $: en = $locale.startsWith('en');
-  $: lang = en ? 'en' : 'es';
+  $: nl = $locale.startsWith('nl');
+  $: lang = nl ? 'nl' : en ? 'en' : 'es';
   $: labelOf = (key: string) => {
     const f = view.fields?.find((x) => x.key === key);
     return (f?.label && textOf(f.label, $locale)) || humanize(key);
@@ -135,7 +136,7 @@
     if (!Number.isFinite(t)) return iso;
     const m = Math.max(0, Math.round((Date.now() - t) / 60_000));
     const v = m < 60 ? `${m} min` : m < 2880 ? `${Math.floor(m / 60)} h` : `${Math.floor(m / 1440)} d`;
-    return en ? `${v} ago` : `hace ${v}`;
+    return nl ? `${v} geleden` : en ? `${v} ago` : `hace ${v}`;
   }
   const when = (iso: string) => {
     const t = Date.parse(iso);
@@ -194,7 +195,7 @@
     busy = x.id;
     try {
       const r = await runAction(flowId, x.id, { key: rowKey });
-      say(r.ok !== false, `${textOf(x.a.label, $locale)} · ${r.result || (en ? 'done' : 'listo')}`);
+      say(r.ok !== false, `${textOf(x.a.label, $locale)} · ${r.result || (nl ? 'klaar' : en ? 'done' : 'listo')}`);
     } catch (e) {
       say(false, e instanceof Error ? e.message : String(e));
     } finally {
@@ -251,10 +252,10 @@
     {#if rowKey || headChips.length || flags.length || links.length}
       <div class="pd-line">
         {#if rowKey}
-          <button class="pd-back" type="button" on:click={() => dispatch('back')} aria-label={en ? 'Back' : 'Volver'} title={en ? 'Back (Esc)' : 'Volver (Esc)'}>
+          <button class="pd-back" type="button" on:click={() => dispatch('back')} aria-label={nl ? 'Terug' : en ? 'Back' : 'Volver'} title={nl ? 'Terug (Esc)' : en ? 'Back (Esc)' : 'Volver (Esc)'}>
             <Icon name="arrow-l" size={14} />
           </button>
-          <button class="pd-key" type="button" on:click={() => copy(rowKey ?? '', '__key')} title={en ? 'Copy' : 'Copiar'}>
+          <button class="pd-key" type="button" on:click={() => copy(rowKey ?? '', '__key')} title={nl ? 'Kopiëren' : en ? 'Copy' : 'Copiar'}>
             <span>{rowKey}</span>{#if copied === '__key'}<Icon name="check" size={11} />{/if}
           </button>
         {/if}
@@ -271,9 +272,9 @@
         {/each}
         {#if rowKey && siblings.length > 1 && at >= 0}
           <div class="pd-walk">
-            <button type="button" disabled={!prevKey} on:click={() => go(prevKey)} aria-label={en ? 'Previous' : 'Anterior'} title="←"><Icon name="arrow-l" size={12} /></button>
+            <button type="button" disabled={!prevKey} on:click={() => go(prevKey)} aria-label={nl ? 'Vorige' : en ? 'Previous' : 'Anterior'} title="←"><Icon name="arrow-l" size={12} /></button>
             <span>{at + 1}<small>/{siblings.length}</small></span>
-            <button type="button" class="pd-next" disabled={!nextKey} on:click={() => go(nextKey)} aria-label={en ? 'Next' : 'Siguiente'} title="→"><Icon name="arrow-l" size={12} /></button>
+            <button type="button" class="pd-next" disabled={!nextKey} on:click={() => go(nextKey)} aria-label={nl ? 'Volgende' : en ? 'Next' : 'Siguiente'} title="→"><Icon name="arrow-l" size={12} /></button>
           </div>
         {/if}
       </div>
@@ -287,8 +288,8 @@
           {@const order = view.order ?? []}
           <!-- The compact stepper opens its full, labelled view on click (or Enter/Space). -->
           <div class="pd-stage" style="--tone:{tone(stageField.text)}" role="button" tabindex="0"
-            aria-label={`${stageField.label}: ${humanize(stageField.text)} (${stageAt + 1}/${order.length}). ${en ? 'Show every stage' : 'Ver todas las etapas'}`}
-            title={en ? 'Show every stage' : 'Ver todas las etapas'}
+            aria-label={`${stageField.label}: ${humanize(stageField.text)} (${stageAt + 1}/${order.length}). ${nl ? 'Alle fasen tonen' : en ? 'Show every stage' : 'Ver todas las etapas'}`}
+            title={nl ? 'Alle fasen tonen' : en ? 'Show every stage' : 'Ver todas las etapas'}
             on:click={() => (zoom = true)} on:keydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); zoom = true; } }}>
             <span class="pd-stage-now"><i aria-hidden="true"></i>{humanize(stageField.text)}<small>{stageAt + 1}/{order.length}</small></span>
             <ol class="pd-steps" aria-hidden="true">
@@ -306,7 +307,7 @@
                 <header class="pd-zoom-head">
                   <h4>{stageField.label}</h4>
                   <span class="pd-stage-now" style="--tone:{tone(stageField.text)}"><i aria-hidden="true"></i>{humanize(stageField.text)}<small>{stageAt + 1}/{order.length}</small></span>
-                  <button type="button" class="pd-zoom-x" on:click={() => (zoom = false)} aria-label={en ? 'Close' : 'Cerrar'} title={en ? 'Close (Esc)' : 'Cerrar (Esc)'}>
+                  <button type="button" class="pd-zoom-x" on:click={() => (zoom = false)} aria-label={nl ? 'Sluiten' : en ? 'Close' : 'Cerrar'} title={nl ? 'Sluiten (Esc)' : en ? 'Close (Esc)' : 'Cerrar (Esc)'}>
                     <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
                   </button>
                 </header>
@@ -321,9 +322,9 @@
                   </ol>
                 </div>
                 <footer class="pd-zoom-legend">
-                  <span><i class="lg-past"></i>{en ? 'Done' : 'Hecha'}</span>
-                  <span><i class="lg-now" style="--tone:{tone(stageField.text)}"></i>{en ? 'Now' : 'Ahora'}</span>
-                  <span><i class="lg-next"></i>{en ? 'Next' : 'Pendiente'}</span>
+                  <span><i class="lg-past"></i>{nl ? 'Klaar' : en ? 'Done' : 'Hecha'}</span>
+                  <span><i class="lg-now" style="--tone:{tone(stageField.text)}"></i>{nl ? 'Nu' : en ? 'Now' : 'Ahora'}</span>
+                  <span><i class="lg-next"></i>{nl ? 'Nog te doen' : en ? 'Next' : 'Pendiente'}</span>
                 </footer>
               </div>
             </div>
@@ -331,7 +332,7 @@
         {/if}
 
         {#if acts.length}
-          <div class="pd-bar-acts" role="toolbar" aria-label={en ? 'Actions' : 'Acciones'}>
+          <div class="pd-bar-acts" role="toolbar" aria-label={nl ? 'Acties' : en ? 'Actions' : 'Acciones'}>
             {#each groups as g, gi (gi)}
               <div class="pd-grp">
                 {#each g as x (x.id)}
@@ -339,9 +340,9 @@
                   <button type="button" class="pd-act" class:icon={GROUP[x.verb] === 0 && confirming !== x.id} class:on={openAction === x.id} class:ask={confirming === x.id} class:busy={busy === x.id}
                     disabled={x.disabled || (!!busy && busy !== x.id)} style="--hue:{actHue(x)}" on:click={() => act(x)}
                     aria-label={label} aria-keyshortcuts={x.hotkey ? String(x.hotkey) : undefined}
-                    title={x.disabled ? `${label} · ${en ? 'does nothing on this one now' : 'no aplica ahora'}` : x.hotkey ? `${label} (${x.hotkey})` : label}>
+                    title={x.disabled ? `${label} · ${nl ? 'nu niet van toepassing' : en ? 'does nothing on this one now' : 'no aplica ahora'}` : x.hotkey ? `${label} (${x.hotkey})` : label}>
                     <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d={GLYPH[x.verb] ?? 'M12 3l2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z'} /></svg>
-                    <span class="pd-act-l">{confirming === x.id ? textOf(x.a.confirm, $locale) || (en ? 'Sure?' : '¿Seguro?') : shortLabel(x, label)}</span>
+                    <span class="pd-act-l">{confirming === x.id ? textOf(x.a.confirm, $locale) || (nl ? 'Zeker weten?' : en ? 'Sure?' : '¿Seguro?') : shortLabel(x, label)}</span>
                     {#if x.hotkey && !x.disabled}<kbd aria-hidden="true">{x.hotkey}</kbd>{/if}
                   </button>
                 {/each}
@@ -371,10 +372,10 @@
         <section class="pd-card pd-alert" style="--hue:{alertTone(f.key)}">
           <h4 class="pd-h">
             <Icon name={/error|fail/i.test(f.key) ? 'alert' : 'help'} size={13} />{f.label}
-            <button type="button" class="pd-mini" on:click={() => copy(f.text, f.key)}>{copied === f.key ? (en ? 'Copied' : 'Copiado') : (en ? 'Copy' : 'Copiar')}</button>
+            <button type="button" class="pd-mini" on:click={() => copy(f.text, f.key)}>{copied === f.key ? (nl ? 'Gekopieerd' : en ? 'Copied' : 'Copiado') : (nl ? 'Kopiëren' : en ? 'Copy' : 'Copiar')}</button>
           </h4>
           <pre class:folded>{f.text}</pre>
-          {#if long(f.text)}<button type="button" class="pd-more" on:click={() => toggleFold(f.key)}>{folded ? (en ? 'Show all' : 'Ver todo') : (en ? 'Show less' : 'Ver menos')}</button>{/if}
+          {#if long(f.text)}<button type="button" class="pd-more" on:click={() => toggleFold(f.key)}>{folded ? (nl ? 'Alles tonen' : en ? 'Show all' : 'Ver todo') : (nl ? 'Minder tonen' : en ? 'Show less' : 'Ver menos')}</button>{/if}
         </section>
       {/each}
 
@@ -424,7 +425,7 @@
         <section class="pd-card pd-note" style="--hue:{hueOf(f.key)}">
           <h4 class="pd-h">{f.label}</h4>
           <p class:folded>{f.text}</p>
-          {#if long(f.text)}<button type="button" class="pd-more" on:click={() => toggleFold(f.key)}>{folded ? (en ? 'Show all' : 'Ver todo') : (en ? 'Show less' : 'Ver menos')}</button>{/if}
+          {#if long(f.text)}<button type="button" class="pd-more" on:click={() => toggleFold(f.key)}>{folded ? (nl ? 'Alles tonen' : en ? 'Show all' : 'Ver todo') : (nl ? 'Minder tonen' : en ? 'Show less' : 'Ver menos')}</button>{/if}
         </section>
       {/each}
 
@@ -434,10 +435,13 @@
           <ol class="pd-hist">
             {#each items(f) as it, i (i)}
               {@const k = s(it.kind || it.type)}
-              <li style="--tone:{tone(k || 'x')}">
+              {@const txt = s(it.text || it.summary || it.title)}
+              <!-- A step with no text of its own ({s|state, at}: the path a ticket took) reads by its state. -->
+              {@const st = txt ? '' : s(it.state || it.status || it.stage || it.s)}
+              <li style="--tone:{tone(k || st || 'x')}">
                 <i aria-hidden="true"></i>
                 <div>
-                  <p>{#if k}<span class="pd-hk">{humanize(k)}</span>{/if}{s(it.text || it.summary || it.title)}</p>
+                  <p>{#if k}<span class="pd-hk">{humanize(k)}</span>{/if}{#if st}<span class="pd-chip pd-chip--sm" style="--tone:{tone(st)}">{humanize(st)}</span>{/if}{txt}</p>
                   <time datetime={s(it.at)} title={when(s(it.at))}>{ago(s(it.at))}</time>
                 </div>
               </li>
@@ -490,7 +494,7 @@
                   {:else}
                     <span class:mono={code(f.text)}>{f.text}</span>
                   {/if}
-                  <button type="button" class="pd-cp" on:click={() => copy(f.text, f.key)} aria-label={en ? `Copy ${f.label}` : `Copiar ${f.label}`}>
+                  <button type="button" class="pd-cp" on:click={() => copy(f.text, f.key)} aria-label={nl ? `${f.label} kopiëren` : en ? `Copy ${f.label}` : `Copiar ${f.label}`}>
                     {#if copied === f.key}<Icon name="check" size={11} />{:else}<svg viewBox="0 0 24 24" width="11" height="11" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3" /></svg>{/if}
                   </button>
                 </dd>

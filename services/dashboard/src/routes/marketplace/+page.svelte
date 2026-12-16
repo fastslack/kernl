@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CardDetails from './CardDetails.svelte';
   import { goto } from '$app/navigation';
   import { marketplace, activeTheme } from '$lib/stores.js';
   import { rpcOrCall } from '$lib/ws.js';
@@ -170,10 +171,6 @@
     return '★'.repeat(Math.round(rating)) + '☆'.repeat(5 - Math.round(rating));
   }
 
-  function parseTags(tags: string): string[] {
-    try { return JSON.parse(tags); } catch { return []; }
-  }
-
   function fmtPrice(cents: number, currency: string): string {
     return cents === 0 ? 'FREE' : `${(cents / 100).toFixed(2)} ${currency}`;
   }
@@ -296,7 +293,6 @@
         </div>
         <div class="mp-grid">
           {#each filteredInstalled as item}
-            {@const tags = parseTags(item.tags)}
             <div class="mp-card mp-card-installed" class:mp-card-active={item.status === 'active'} class:mp-card-disabled={item.status === 'disabled'}>
               <!-- Status indicator -->
               <div class="mp-installed-indicator">
@@ -327,27 +323,7 @@
               <!-- Description -->
               <div class="mp-card-desc">{item.description}</div>
 
-              <!-- Tags -->
-              {#if tags.length > 0}
-                <div class="mp-card-tags">
-                  {#each tags.slice(0, 5) as tag}
-                    <span class="badge badge-teal" style="font-size:9px">{tag}</span>
-                  {/each}
-                </div>
-              {/if}
-
-              <!-- Theme swatch -->
-              {#if item.type === 'theme'}
-                {@const themeRow = themes.find(t => t.item_id === item.id)}
-                {#if themeRow}
-                  {@const previewColors = JSON.parse(themeRow.preview_colors ?? '[]')}
-                  <div class="mp-swatch-strip">
-                    {#each previewColors as color}
-                      <div class="mp-swatch-mini" style="background:{color}"></div>
-                    {/each}
-                  </div>
-                {/if}
-              {/if}
+              <CardDetails {item} {themes} />
 
               <!-- Actions -->
               <div class="mp-card-actions">
@@ -408,7 +384,6 @@
         </div>
         <div class="mp-grid">
           {#each filteredAvailable as item}
-            {@const tags = parseTags(item.tags)}
             <div class="mp-card mp-card-available">
               <!-- Header -->
               <div class="mp-card-header">
@@ -439,27 +414,7 @@
                 <span>by {item.author}</span>
               </div>
 
-              <!-- Tags -->
-              {#if tags.length > 0}
-                <div class="mp-card-tags">
-                  {#each tags.slice(0, 5) as tag}
-                    <span class="badge badge-teal" style="font-size:9px">{tag}</span>
-                  {/each}
-                </div>
-              {/if}
-
-              <!-- Theme swatch -->
-              {#if item.type === 'theme'}
-                {@const themeRow = themes.find(t => t.item_id === item.id)}
-                {#if themeRow}
-                  {@const previewColors = JSON.parse(themeRow.preview_colors ?? '[]')}
-                  <div class="mp-swatch-strip">
-                    {#each previewColors as color}
-                      <div class="mp-swatch-mini" style="background:{color}"></div>
-                    {/each}
-                  </div>
-                {/if}
-              {/if}
+              <CardDetails {item} {themes} />
 
               <!-- Actions -->
               <div class="mp-card-actions">
@@ -760,12 +715,6 @@
   }
   .mp-stars { color: var(--gold); }
 
-  .mp-card-tags {
-    display: flex;
-    gap: 4px;
-    flex-wrap: wrap;
-  }
-
   .mp-card-actions {
     display: flex;
     gap: 6px;
@@ -830,20 +779,6 @@
   }
   .mp-action-msg.ok { color: var(--green); }
   .mp-action-msg.err { color: var(--red); }
-
-  /* ── Swatches ─────────────────────────────── */
-  .mp-swatch-strip {
-    display: flex;
-    gap: 2px;
-    margin-top: 4px;
-    height: 6px;
-    border-radius: 3px;
-    overflow: hidden;
-  }
-  .mp-swatch-mini {
-    flex: 1;
-    min-width: 0;
-  }
 
   /* ── Theme picker ─────────────────────────── */
   .mp-theme-picker {

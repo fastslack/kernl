@@ -17,6 +17,7 @@ import { CatalogRegistry } from "./catalog/registry.js";
 import { BundledProvider } from "./catalog/bundled-provider.js";
 import { RemoteProvider, type RemoteProviderOptions } from "./catalog/remote-provider.js";
 import { StoreProvider } from "./catalog/store-provider.js";
+import { CommunityProvider } from "./catalog/community-provider.js";
 import { installFromStore, DEFAULT_STORE_URL } from "../store/install.js";
 import { CatalogReposService } from "./catalog-repos-service.js";
 import type { ExtensionService } from "../extensions/service.js";
@@ -40,6 +41,8 @@ export interface MarketplaceModule extends ExtensibleModule {
   getReposService(): CatalogReposService | null;
   /** The paid-shelf provider, or null when the store is disabled/unavailable. */
   getStoreProvider(): StoreProvider | null;
+  /** The community shelf, or null when the store is disabled. */
+  getCommunityProvider(): CommunityProvider | null;
 }
 
 export function createMarketplaceModule(
@@ -50,6 +53,7 @@ export function createMarketplaceModule(
   let service: MarketplaceService | null = null;
   let reposService: CatalogReposService | null = null;
   let storeProvider: StoreProvider | null = null;
+  let communityProvider: CommunityProvider | null = null;
   // Captured at initialize() so attachCatalog() — called later, from bootstrap
   // — can decide whether a store item is owned or still for sale.
   let license: LicenseService | null = null;
@@ -117,6 +121,16 @@ export function createMarketplaceModule(
         });
       }
 
+      // The community shelf: third-party extensions Kernl reviewed. Free and
+      // unauthenticated, so it does not wait for a license. Same opt-out as
+      // the paid shelf.
+      if (process.env.KERNEL_STORE_DISABLED !== "1") {
+        communityProvider = new CommunityProvider({
+          storeUrl: process.env.KERNEL_STORE_URL ?? DEFAULT_STORE_URL,
+        });
+        registry.registerProvider(communityProvider);
+      }
+
       service.setCatalogRegistry(registry);
       if (options?.identity !== undefined) {
         service.setIdentity(options.identity);
@@ -145,6 +159,10 @@ export function createMarketplaceModule(
 
     getStoreProvider() {
       return storeProvider;
+    },
+
+    getCommunityProvider() {
+      return communityProvider;
     },
 
     getTools() {

@@ -248,14 +248,18 @@ export class OutboxService {
     office: { flow_id: string; name: string },
     note: string,
     deliver: (letter: { flow_id: string; agent_id: string; project_id: string | null; subject: string; body: string }) => { ok: boolean; error?: string },
+    /** The project the office works it for, when the operator picks one other than the draft's own. */
+    project?: { id: string; name: string },
   ): OutboxItem {
     const it = this.mustGet(id);
+    const moved = project && project.id !== it.project_id ? project : undefined;
     if (it.status !== "draft" && it.status !== "failed") throw new Error(`Only a draft or a failed item can be handed to an office (item is ${it.status})`);
     let pv: OutboxPreview;
     try { pv = this.preview(id); } catch { pv = { title: it.channel, body: JSON.stringify(it.payload, null, 2) } as OutboxPreview; }
     const body = [
       "El operador te pasa este pedido de Aprobaciones para que lo resuelvas.",
       ...(note.trim() ? ["", `Nota del operador: ${note.trim()}`] : []),
+      ...(moved ? ["", `Trabajalo para el proyecto ${moved.name}: el operador lo pasó ahí (el borrador era de otro proyecto).`] : []),
       "",
       `Pedido ${it.id} · canal ${it.channel} · sale desde ${it.account_ref} · estado ${it.status === "failed" ? "falló al enviarse" : "borrador sin aprobar"}`,
       ...(it.status === "failed" && it.error ? [`Error: ${it.error}`] : []),
@@ -266,10 +270,11 @@ export class OutboxService {
       "",
       "Si para resolverlo hace falta mandar algo afuera, proponé un borrador nuevo (kernel_outbox_propose): este ya salió de la cola.",
     ].join("\n");
-    const r = deliver({ flow_id: office.flow_id, agent_id: it.agent_id, project_id: it.project_id, subject: `Aprobaciones: ${pv.title}`.slice(0, 300), body });
+    const r = deliver({ flow_id: office.flow_id, agent_id: it.agent_id, project_id: project?.id ?? it.project_id, subject: `Aprobaciones: ${pv.title}`.slice(0, 300), body });
     if (!r.ok) throw new Error(r.error || `The letter to ${office.name} did not go out`);
     const now = isoNow();
-    const reviewNote = note.trim() ? `Pasado a ${office.name}: ${note.trim()}` : `Pasado a ${office.name}`;
+    const to = moved ? `${office.name} (proyecto ${moved.name})` : office.name;
+    const reviewNote = note.trim() ? `Pasado a ${to}: ${note.trim()}` : `Pasado a ${to}`;
     this.db.prepare("UPDATE outbox_items SET status = 'rejected', review_note = ?, decided_at = ?, updated_at = ? WHERE id = ? AND status IN ('draft', 'failed')")
       .run(reviewNote, now, now, id);
     const out = this.mustGet(id);

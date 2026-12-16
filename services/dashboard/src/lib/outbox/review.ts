@@ -1,4 +1,6 @@
 /** Pure helpers for Aprobaciones: filters, batch summary, edits and previews of sequence emails. */
+import type { Translate } from '../i18n/index.js';
+
 export interface ReviewItem { id: string; status: string; channel: string; payload: Record<string, unknown> }
 export interface ReviewFilter { paso: string; perfil: string; especialidad: string }
 
@@ -60,9 +62,9 @@ export interface GlanceItem extends ReviewItem {
 }
 
 /** Who asks for it: the area the draft says it comes from (`from`), else the agent that wrote it. */
-export function requesterOf(it: GlanceItem, agent: string): string {
+export function requesterOf(it: GlanceItem, agent: string, t: Translate): string {
   const from = typeof it.payload.from === 'string' ? it.payload.from.trim() : '';
-  return from || agent || 'Un agente';
+  return from || agent || t('inbox.requester.agent');
 }
 
 /** The ask without the requester's tag in front of it ("[Seguridad] web: …" reads "web: …" under a Seguridad mark). */
@@ -73,7 +75,7 @@ export function cleanTitle(title: string, requester: string): string {
 }
 
 /** What approving it does, in one line: the destination chosen on the draft, its channel's own note, or where it goes out. */
-export function intentOf(it: GlanceItem, channelLabel: string, kind: 'post' | 'mail' | 'chat'): string {
+export function intentOf(it: GlanceItem, channelLabel: string, kind: 'post' | 'mail' | 'chat', t: Translate): string {
   const c = it.preview?.choice;
   const opt = c?.options.find((o) => o.value === c.value);
   if (opt) return opt.hint ? `${opt.label}: ${opt.hint}` : opt.label;
@@ -81,15 +83,16 @@ export function intentOf(it: GlanceItem, channelLabel: string, kind: 'post' | 'm
   if (note) return note.charAt(0).toUpperCase() + note.slice(1);
   const meta = it.preview?.meta ?? {};
   const to = Array.isArray(it.payload.to) ? (it.payload.to as unknown[]).map(String).join(', ') : meta.Para ?? meta.para ?? '';
-  const from = it.account_ref ? ` desde ${it.account_ref}` : '';
-  if (kind === 'mail') return to ? `Sale un mail a ${to}${from}` : `Sale un mail${from}`;
-  if (kind === 'chat') return to ? `Sale un mensaje a ${to}${from}` : `Sale un mensaje${from}`;
-  return `${channelLabel}${from}`;
+  const from = it.account_ref ?? '';
+  if (kind === 'post') return from ? t('inbox.goes.post.from', { channel: channelLabel, from }) : channelLabel;
+  if (to && from) return t(`inbox.goes.${kind}.to_from`, { to, from });
+  if (to) return t(`inbox.goes.${kind}.to`, { to });
+  return from ? t(`inbox.goes.${kind}.from`, { from }) : t(`inbox.goes.${kind}`);
 }
 
-/** How many items each project has (key '' = all of them): the project filter shows them, so an empty one reads as empty. */
-export function countByProject(items: Array<{ project_id: string | null }>): Record<string, number> {
-  const out: Record<string, number> = { '': items.length };
-  for (const i of items) { const k = i.project_id ?? ''; if (k) out[k] = (out[k] ?? 0) + 1; }
-  return out;
+/** The values of a filter with how many items each has, the biggest first; the chosen one stays listed even at zero. */
+export function valueCounts(values: string[], chosen = ''): Array<{ value: string; n: number }> {
+  const by = new Map<string, number>(chosen ? [[chosen, 0]] : []);
+  for (const v of values) if (v) by.set(v, (by.get(v) ?? 0) + 1);
+  return [...by].map(([value, n]) => ({ value, n })).sort((a, b) => b.n - a.n || a.value.localeCompare(b.value));
 }

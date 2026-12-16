@@ -756,7 +756,8 @@
   function loadTemplates() {
     templatesResponse = null;
     templatesError = false;
-    const language = get(locale) === 'es' ? 'es' : 'en';
+    const loc = get(locale);
+    const language = loc === 'es' || loc === 'nl' ? loc : 'en';
     fetchOfficeTemplates(language)
       .then((res) => { templatesResponse = res; templatesError = false; })
       .catch(() => { templatesResponse = null; templatesError = true; });

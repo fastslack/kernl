@@ -13,7 +13,7 @@
  * hierarchy makes per-mesh animation easier to reason about.
  */
 
-import { computeSittingPose, SITTING_LEG_FLEX, type SittingMode } from './anim/poses/sitting.js';
+import { createSeatedPool, instanceFactory, paint } from './seated-pool.js';
 import { applyPBR } from './office/_materials.js';
 import { rt } from './runtime.js';
 
@@ -56,28 +56,6 @@ const O = {
 } as const;
 
 type Vec3 = [number, number, number];
-
-interface SlotState {
-  inUse: boolean;
-  hidden: boolean;     // walker checked-out: matrix is zero-scale
-  worldX: number;
-  worldY: number;
-  worldZ: number;
-  rotY: number;        // facing direction
-  scale: number;
-  phase: number;       // animation desync per slot
-  // Anim state — drives idle / running / spoken-to / stretching vs sitting still
-  isRunning: boolean;
-  isBeingSpokenTo: boolean;
-  isStretching: boolean;
-  // Colors per slot
-  clothesColor: any;   // THREE.Color
-  skinColor: any;
-  hairColor: any;
-  pantsColor: any;
-  tieColor: any;
-  shoeColor: any;
-}
 
 export interface SittingHumanoidPool {
   capacity: number;
@@ -151,21 +129,7 @@ export function createSittingHumanoidPool(scene: any, capacity: number): Sitting
   applyPBR(matTie, 'cloth');
 
   // ── Build the 13 InstancedMesh slots ──────────────────────────────────
-  function inst(geo: any, mat: any, withColor = true) {
-    const m = new THREE.InstancedMesh(geo, mat, capacity);
-    m.frustumCulled = false;          // we manage visibility ourselves
-    m.castShadow = true;
-    m.receiveShadow = false;          // bodies don't need to receive their own shadows
-    if (withColor) {
-      // Per-instance color attribute. THREE handles vertexColors-aware shading
-      // when the material can use it; with InstancedMesh + setColorAt, the
-      // color buffer wins for instance tinting on Standard materials.
-      m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
-    }
-    scene.add(m);
-    return m;
-  }
-
+  const inst = instanceFactory(THREE, scene, capacity);
   const torsoIM = inst(torsoGeo, matClothes);
   const headIM  = inst(headGeo,  matSkin);
   const hairIM  = inst(hairGeo,  matHair);
@@ -184,262 +148,16 @@ export function createSittingHumanoidPool(scene: any, capacity: number): Sitting
   const rEyeIM  = inst(eyeGeo,   matEye, false);
   const tieIM   = inst(tieGeo,   matTie);
 
-  const allParts = [
-    torsoIM, headIM, hairIM, neckIM,
-    lArmIM, rArmIM, lHandIM, rHandIM,
-    pantsIM, lLegIM, rLegIM, lShoeIM, rShoeIM,
-    lEyeIM, rEyeIM, tieIM,
-  ];
-
-  const slots: SlotState[] = new Array(capacity);
-  for (let i = 0; i < capacity; i++) slots[i] = emptySlot();
-
-  // Hide everything to start (scale-zero matrix everywhere).
-  const tmpHidden = new THREE.Matrix4().makeScale(0, 0, 0);
-  for (const im of allParts) {
-    for (let i = 0; i < capacity; i++) im.setMatrixAt(i, tmpHidden);
-    im.instanceMatrix.needsUpdate = true;
-  }
-
-  // Reusable temporaries — avoid per-frame allocation.
-  const m4 = new THREE.Matrix4();
-  const m4eye = new THREE.Matrix4();   // eye position composes against the head transform
-  const tParent = new THREE.Matrix4();
-  const tLocal  = new THREE.Matrix4();
-  const tRot    = new THREE.Matrix4();
-  const tPivot  = new THREE.Matrix4();
-  const tArmRot = new THREE.Matrix4();
-  const tLegRot = new THREE.Matrix4();
-  const tHeadRot= new THREE.Matrix4();
-  const tHead   = new THREE.Matrix4();   // composed head transform (translation+rotation)
-  const eulHead = new THREE.Euler();
-  const v3      = new THREE.Vector3();
-  const hidden  = new THREE.Matrix4().makeScale(0, 0, 0);
-
-  function setColorOnInstance(im: any, slot: number, color: any) {
-    if (!im.instanceColor) return;
-    const arr = im.instanceColor.array as Float32Array;
-    const off = slot * 3;
-    arr[off]     = color.r;
-    arr[off + 1] = color.g;
-    arr[off + 2] = color.b;
-    im.instanceColor.needsUpdate = true;
-  }
-
-  let nextFreeHint = 0;
-
-  function findFreeSlot(): number {
-    // Linear scan from nextFreeHint; rolls over once.
-    for (let k = 0; k < capacity; k++) {
-      const i = (nextFreeHint + k) % capacity;
-      if (!slots[i].inUse) {
-        nextFreeHint = (i + 1) % capacity;
-        return i;
-      }
-    }
-    return -1;
-  }
-
-  function emptySlot(): SlotState {
-    return {
-      inUse: false, hidden: true,
-      worldX: 0, worldY: 0, worldZ: 0, rotY: 0, scale: 1, phase: 0,
-      isRunning: false, isBeingSpokenTo: false, isStretching: false,
-      clothesColor: new THREE.Color(0x888888),
-      skinColor: new THREE.Color(0xe8d5c0),
-      hairColor: new THREE.Color(0x222222),
-      pantsColor: new THREE.Color(0x2a2d3a),
-      tieColor: new THREE.Color(0x442222),
-      shoeColor: new THREE.Color(0x1a1a1a),
-    };
-  }
-
-  return {
-    capacity,
-
-    add(opts) {
-      const slot = findFreeSlot();
-      if (slot < 0) throw new Error('humanoid pool full');
-      const s = slots[slot];
-      s.inUse = true; s.hidden = false;
-      s.worldX = opts.pos[0]; s.worldY = opts.pos[1]; s.worldZ = opts.pos[2];
-      s.rotY = opts.rotY;
-      s.scale = opts.scale ?? 1;
-      s.phase = opts.phase ?? 0;
-      s.isRunning = false;
-      s.isBeingSpokenTo = false;
-      s.isStretching = false;
-      s.clothesColor.set(opts.color);
-      // Hair: explicit override (from per-agent palette) > clothes×0.3 fallback.
-      if (opts.hairColor !== undefined) s.hairColor.set(opts.hairColor);
-      else s.hairColor.copy(s.clothesColor).multiplyScalar(0.3);
-      s.skinColor.set(opts.skinColor ?? 0xe8d5c0);
-      s.pantsColor.set(opts.pantsColor ?? 0x2a2d3a);
-      // Tie: tinted from clothes so it stays color-coded (×0.45 = darker shade).
-      s.tieColor.copy(s.clothesColor).multiplyScalar(0.45);
-      // Static colors: paint once on add. Animation only writes matrices.
-      setColorOnInstance(torsoIM, slot, s.clothesColor);
-      setColorOnInstance(headIM,  slot, s.skinColor);
-      setColorOnInstance(hairIM,  slot, s.hairColor);
-      setColorOnInstance(neckIM,  slot, s.skinColor);
-      // Arms use clothes×0.8 (matches old logic)
-      const armCol = s.clothesColor.clone().multiplyScalar(0.8);
-      setColorOnInstance(lArmIM, slot, armCol);
-      setColorOnInstance(rArmIM, slot, armCol);
-      setColorOnInstance(lHandIM, slot, s.skinColor);
-      setColorOnInstance(rHandIM, slot, s.skinColor);
-      setColorOnInstance(pantsIM, slot, s.pantsColor);
-      setColorOnInstance(lLegIM,  slot, s.pantsColor);
-      setColorOnInstance(rLegIM,  slot, s.pantsColor);
-      setColorOnInstance(tieIM,   slot, s.tieColor);
-      return slot;
+  return createSeatedPool(THREE, scene, capacity, {
+    offsets: O,
+    torsoIM, headIM, neckIM, lArmIM, rArmIM, lHandIM, rHandIM, pantsIM, lLegIM, rLegIM, lShoeIM, rShoeIM, lEyeIM, rEyeIM,
+    fullError: 'humanoid pool full',
+    pantsColor: 0x2a2d3a,
+    fixedExtras: [[hairIM, O.hair], [tieIM, O.tie]],
+    headExtras: [],
+    paintExtras(slot, clothes, hairColor) {
+      paint(hairIM, slot, hairColor === undefined ? clothes.clone().multiplyScalar(0.3) : new THREE.Color(hairColor));
+      paint(tieIM, slot, clothes.clone().multiplyScalar(0.45));
     },
-
-    remove(slot) {
-      if (slot < 0 || slot >= capacity) return;
-      slots[slot].inUse = false;
-      slots[slot].hidden = true;
-      for (const im of allParts) {
-        im.setMatrixAt(slot, hidden);
-        im.instanceMatrix.needsUpdate = true;
-      }
-    },
-
-    setHidden(slot, isHidden) {
-      if (slot < 0 || slot >= capacity) return;
-      slots[slot].hidden = isHidden;
-    },
-
-    setSlotVisible(slot, visible) {
-      this.setHidden(slot, !visible);
-    },
-
-    setAnimMode(slot, isRunning, isBeingSpokenTo, isStretching = false) {
-      const s = slots[slot];
-      if (!s) return;
-      s.isRunning = isRunning;
-      s.isBeingSpokenTo = isBeingSpokenTo;
-      s.isStretching = isStretching;
-    },
-
-    update(timeSec, frustum, cullRadius = 2.5) {
-      const tmpV = v3;
-      // Per-frame matrix updates for every in-use slot. Hidden slots (or
-      // off-frustum slots, when a frustum is provided) get a zero-scale
-      // matrix so they consume zero raster cost AND we skip the heavy
-      // matrix math below.
-      for (let i = 0; i < capacity; i++) {
-        const s = slots[i];
-        if (!s.inUse || s.hidden) {
-          if (s.inUse && s.hidden) {
-            for (const im of allParts) im.setMatrixAt(i, hidden);
-          }
-          continue;
-        }
-        if (frustum) {
-          // Cheap point-in-frustum check at the humanoid's torso. The
-          // cullRadius parameter trades pop-in for skip count: 2.5u is
-          // enough that the humanoid never disappears mid-screen.
-          tmpV.set(s.worldX, s.worldY + 1.05, s.worldZ);
-          if (!frustum.containsPoint(tmpV)) {
-            for (const im of allParts) im.setMatrixAt(i, hidden);
-            continue;
-          }
-        }
-
-        // Parent transform: position + Y rotation + uniform scale.
-        // Rotation Y → cos/sin once.
-        const cy = Math.cos(s.rotY), sy = Math.sin(s.rotY);
-        // We compose tParent manually instead of compose() to avoid Quaternion
-        // allocation — the parent only has Y rotation.
-        const sc = s.scale;
-        tParent.set(
-          cy * sc, 0,        sy * sc, s.worldX,
-          0,       sc,       0,       s.worldY,
-          -sy * sc, 0,       cy * sc, s.worldZ,
-          0,       0,        0,       1,
-        );
-
-        // Body part rotations — single source of truth in anim/poses/sitting.ts.
-        // Both this pool path and the per-mesh path in humanoid.ts call the
-        // same function; tweak the cadence/curve there and both update.
-        // Priority: spoken-to > stretching > running > idle.
-        const mode: SittingMode =
-          s.isBeingSpokenTo ? 'spoken-to' :
-          s.isStretching   ? 'stretching' :
-          s.isRunning      ? 'running' :
-          'idle';
-        const pose = computeSittingPose(mode, timeSec, s.phase);
-        const armLR = pose.armL;
-        const armRR = pose.armR;
-        const headRX = pose.headX;
-        const headRY = pose.headY;
-        // Constant flex for the seated pose (mirrors furniture.ts).
-        const legR = SITTING_LEG_FLEX;
-
-        // Static parts (no per-frame rotation): torso, hair, neck, pants, tie
-        torsoIM.setMatrixAt(i, m4.makeTranslation(O.torso[0], O.torso[1], O.torso[2]).premultiply(tParent));
-        hairIM.setMatrixAt (i, m4.makeTranslation(O.hair[0],  O.hair[1],  O.hair[2]).premultiply(tParent));
-        neckIM.setMatrixAt (i, m4.makeTranslation(O.neck[0],  O.neck[1],  O.neck[2]).premultiply(tParent));
-        pantsIM.setMatrixAt(i, m4.makeTranslation(O.pants[0], O.pants[1], O.pants[2]).premultiply(tParent));
-        tieIM.setMatrixAt  (i, m4.makeTranslation(O.tie[0],   O.tie[1],   O.tie[2]).premultiply(tParent));
-
-        // Head with X+Y rotation. Save the composed head transform so the eyes
-        // can compose against it (eyes follow head look-around for free).
-        eulHead.set(headRX, headRY, 0);
-        tHeadRot.makeRotationFromEuler(eulHead);
-        tHead.makeTranslation(O.head[0], O.head[1], O.head[2]).multiply(tHeadRot);
-        headIM.setMatrixAt(i, m4.copy(tHead).premultiply(tParent));
-
-        // Eyes — head-local position composed against the head transform,
-        // then against the parent. Two tiny dots that turn with the head.
-        m4eye.makeTranslation(O.leftEye[0], O.leftEye[1], O.leftEye[2]).premultiply(tHead);
-        lEyeIM.setMatrixAt(i, m4eye.premultiply(tParent));
-        m4eye.makeTranslation(O.rightEye[0], O.rightEye[1], O.rightEye[2]).premultiply(tHead);
-        rEyeIM.setMatrixAt(i, m4eye.premultiply(tParent));
-
-        // Arm pivots: rotate around X, then place arm and hand offsets
-        tArmRot.makeRotationX(armLR);
-        // Left arm
-        tPivot.makeTranslation(O.leftArmPivot[0], O.leftArmPivot[1], O.leftArmPivot[2]).multiply(tArmRot);
-        tLocal.makeTranslation(O.arm[0], O.arm[1], O.arm[2]).premultiply(tPivot);
-        lArmIM.setMatrixAt(i, m4.copy(tLocal).premultiply(tParent));
-        tLocal.makeTranslation(O.hand[0], O.hand[1], O.hand[2]).premultiply(tPivot);
-        lHandIM.setMatrixAt(i, m4.copy(tLocal).premultiply(tParent));
-        // Right arm
-        tArmRot.makeRotationX(armRR);
-        tPivot.makeTranslation(O.rightArmPivot[0], O.rightArmPivot[1], O.rightArmPivot[2]).multiply(tArmRot);
-        tLocal.makeTranslation(O.arm[0], O.arm[1], O.arm[2]).premultiply(tPivot);
-        rArmIM.setMatrixAt(i, m4.copy(tLocal).premultiply(tParent));
-        tLocal.makeTranslation(O.hand[0], O.hand[1], O.hand[2]).premultiply(tPivot);
-        rHandIM.setMatrixAt(i, m4.copy(tLocal).premultiply(tParent));
-
-        // Leg pivots: same idea but legR is constant for sitting pose
-        tLegRot.makeRotationX(legR);
-        // Left leg + shoe
-        tPivot.makeTranslation(O.leftLegPivot[0], O.leftLegPivot[1], O.leftLegPivot[2]).multiply(tLegRot);
-        tLocal.makeTranslation(O.leg[0], O.leg[1], O.leg[2]).premultiply(tPivot);
-        lLegIM.setMatrixAt(i, m4.copy(tLocal).premultiply(tParent));
-        tLocal.makeTranslation(O.shoe[0], O.shoe[1], O.shoe[2]).premultiply(tPivot);
-        lShoeIM.setMatrixAt(i, m4.copy(tLocal).premultiply(tParent));
-        // Right leg + shoe
-        tPivot.makeTranslation(O.rightLegPivot[0], O.rightLegPivot[1], O.rightLegPivot[2]).multiply(tLegRot);
-        tLocal.makeTranslation(O.leg[0], O.leg[1], O.leg[2]).premultiply(tPivot);
-        rLegIM.setMatrixAt(i, m4.copy(tLocal).premultiply(tParent));
-        tLocal.makeTranslation(O.shoe[0], O.shoe[1], O.shoe[2]).premultiply(tPivot);
-        rShoeIM.setMatrixAt(i, m4.copy(tLocal).premultiply(tParent));
-      }
-
-      for (const im of allParts) im.instanceMatrix.needsUpdate = true;
-    },
-
-    dispose() {
-      for (const im of allParts) {
-        scene.remove(im);
-        im.dispose();
-      }
-      // Geometries and materials are shared module-level — disposed only
-      // if you want to fully tear down; for now leave them GC-managed.
-    },
-  };
+  });
 }
