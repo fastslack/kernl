@@ -14,7 +14,7 @@
   import HandoffForm from './HandoffForm.svelte';
   import { isTemplated, isRehearsal, editedPayload, previewDoc } from './review.js';
   import { glance, hasOwnText, bodyOf, ago, fmtDate, initials, INTENT_LABEL, CHANNEL_HUE, type OutboxItem, type OutboxProject } from './view.js';
-  import { destinationsOf, defaultDest, primaryLabel, isConfidential, type Dest } from './destinations.js';
+  import { destinationsOf, defaultDest, primaryLabel, isConfidential, officeRoute, officeFlows, issueOption, withNote, type Dest, type OfficeFlow } from './destinations.js';
 
   export let item: OutboxItem;
   export let projects: OutboxProject[] = [];
@@ -40,7 +40,7 @@
   let handFlow = '';
   let handNote = '';
   let handProject = item.project_id ?? '';
-  let flows: Array<{ id: string; name: string }> = [];
+  let flows: OfficeFlow[] = [];
   let scheduling = false;
   let scheduleAt = '';
   let testTo = '';
@@ -62,16 +62,19 @@
   $: dest = dests.find((d) => d.id === destId);
   $: handing = dest?.kind === 'handoff';
   $: handOffice = flows.find((f) => f.id === handFlow)?.name ?? '';
+  $: handRoute = ((f) => (f ? officeRoute(f, projects, handProject, item) : 'none'))(flows.find((f) => f.id === handFlow));
   $: handProjectName = projects.find((p) => p.id === handProject)?.name ?? '';
   $: secret = isConfidential(item.payload);
   /** What the main button does now, in one line («Al aprobar …»). */
-  $: outcome = handing
+  $: outcome = handing && handRoute === 'issue'
+    ? `${handOffice} trabaja con issues. Se aprueba como «${issueOption(item)?.label ?? 'Issue'}»: ${issueOption(item)?.hint ?? ''}`
+    : handing
     ? (handOffice ? `Le llega a ${handOffice}${handProjectName ? ` para ${handProjectName}` : ''} con tu nota; sale de la Bandeja como «Pasado a ${handOffice}».` : 'Elegí el proyecto y la oficina.')
     : dest?.kind === 'option' ? (dest.hint ? `${dest.label}: ${dest.hint}` : dest.label)
     : g.intent;
   $: outcomeLabel = handing ? 'Al pasarlo' : (INTENT_LABEL[item.status] ?? 'Al aprobar');
   $: mainLabel = primaryLabel(dest, g.ch.kind, handOffice);
-  $: mainBlocked = !dest || !dest.ready || (handing && !handFlow) || (dest.kind !== 'handoff' && isRehearsal(item) && item.status === 'draft');
+  $: mainBlocked = !dest || !dest.ready || (handing && handRoute === 'none') || (dest.kind !== 'handoff' && isRehearsal(item) && item.status === 'draft');
 
   async function call(path: string, init: RequestInit = {}): Promise<any> { // eslint-disable-line @typescript-eslint/no-explicit-any
     const r = await apiFetchRaw(path, { ...init, headers: { 'Content-Type': 'application/json', ...(init.headers ?? {}) } });
@@ -129,7 +132,7 @@
   async function loadFlows() {
     if (flows.length) return;
     const fl = await call('/api/agents/flows').catch(() => null);
-    flows = ((Array.isArray(fl) ? fl : fl?.flows) ?? []).filter((f: { active?: number }) => f.active !== 0).map((f: { id: string; name: string }) => ({ id: f.id, name: f.name }));
+    flows = officeFlows(fl);
   }
 
   /** Pick a card: a channel destination is saved on the draft at once; the hand-off only opens its picker. */
@@ -150,11 +153,26 @@
     dispatch('done', { notice: `Pasado a ${name}${handProjectName && handProject !== item.project_id ? ` (proyecto ${handProjectName})` : ''}: su líder lo tiene en su inbox.` });
   });
 
+  /** An office that takes its work from issues: the draft goes out as its own issue, with the note in its text. */
+  const handoffAsIssue = () => act(async () => {
+    const c = item.preview.choice;
+    const opt = issueOption(item);
+    if (!c || !opt) throw new Error('Este pedido no puede salir como issue: elegí otra oficina.');
+    const base = dirty ? editedPayload(item.payload, textKey(item), text) : item.payload;
+    await call(`/api/outbox/${item.id}`, { method: 'PUT', body: JSON.stringify({ payload: { ...withNote(base, handNote), [c.field]: opt.value } }) });
+    const res = await call(`/api/outbox/${item.id}/approve`, { method: 'POST', body: '{}' });
+    if (res?.item?.status === 'failed') {
+      dispatch('changed');
+      throw new Error(`No se pudo abrir el issue: ${res.item.error || 'el canal lo rechazó'}. Queda en «Con error» para reintentar.`);
+    }
+    dispatch('done', { notice: `Pasado a ${handOffice} como issue${res?.item?.sent_ref ? ` (${res.item.sent_ref})` : ''}` });
+  });
+
   /** The main button: what the chosen card says. */
   function main() {
     disarm();
     if (mainBlocked || busy) return;
-    if (handing) void handoff();
+    if (handing) void (handRoute === 'issue' ? handoffAsIssue() : handoff());
     else if (item.status === 'failed') void retry();
     else void approve();
   }
@@ -255,7 +273,7 @@
       </div>
 
       {#if handing}
-        <HandoffForm inline {projects} {flows} avoid={item.flow_id} bind:project={handProject} bind:flow={handFlow} bind:note={handNote} {busy} onSubmit={main} />
+        <HandoffForm inline {item} {projects} {flows} avoid={item.flow_id} bind:project={handProject} bind:flow={handFlow} bind:note={handNote} {busy} onSubmit={main} />
       {/if}
 
       {#if rejecting}

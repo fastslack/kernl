@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'bun:test';
-import { destinationsOf, defaultDest, primaryLabel, officeChoices, officeFor, isConfidential, optionReady } from './destinations.js';
+import { destinationsOf, defaultDest, primaryLabel, officeChoices, officeFor, isConfidential, optionReady, officeRoute, issueOption, withNote } from './destinations.js';
 import type { OutboxItem } from './view.js';
 
 const item = (over: Partial<OutboxItem> = {}): OutboxItem => ({
@@ -46,6 +46,38 @@ describe('destinations', () => {
     // The office that asked is not offered back by default.
     const two = officeChoices([{ id: 'P', slug: 'p', name: 'P', offices: [{ flow_id: 'a', name: 'A' }, { flow_id: 'b', name: 'B' }] }], flows, 'P');
     expect(officeFor(two, '', 'a')).toBe('b');
+  });
+
+  it('an office without a lead takes the draft as an issue when it works from them, or cannot be picked', () => {
+    const projects = [{ id: 'P1', slug: 'p1', name: 'Uno', offices: [{ flow_id: 'eng', name: 'Motor' }, { flow_id: 'gen', name: 'General' }] }, { id: 'P2', slug: 'p2', name: 'Dos', offices: [{ flow_id: 'eng', name: 'Motor' }] }];
+    const eng = { id: 'eng', name: 'Motor', kind: 'devops', has_lead: false };
+    const gen = { id: 'gen', name: 'General', kind: 'general', has_lead: false };
+    const dev = { id: 'dev', name: 'Dev', kind: 'devops', has_lead: true };
+    const withIssue = item({ preview: { title: 't', body: 'b', choice: { ...choice, options: [{ value: 'issue', label: 'Issue en GitLab', hint: '', ready: true }] } } });
+    expect(issueOption(withIssue)?.value).toBe('issue');
+    expect(officeRoute(eng, projects, 'P1', withIssue)).toBe('issue');
+    // Another project's work, a general office, a closed issue option, a failed send or a task: no way in.
+    expect(officeRoute(eng, projects, 'P2', withIssue)).toBe('none');
+    expect(officeRoute(gen, projects, 'P1', withIssue)).toBe('none');
+    expect(officeRoute(eng, projects, 'P1', item({ preview: { title: 't', body: 'b', choice } }))).toBe('none');
+    expect(officeRoute(eng, projects, 'P1', { ...withIssue, status: 'failed' })).toBe('none');
+    expect(officeRoute(eng, projects, 'P1')).toBe('none');
+    expect(officeRoute(dev, projects, 'P1', withIssue)).toBe('lead');
+    // A kernel that does not say who has a lead: the letter is tried, as before.
+    expect(officeRoute({ id: 'x', name: 'X' }, projects, 'P1')).toBe('lead');
+  });
+
+  it('does not preselect an office that cannot take the item', () => {
+    const c = { own: [{ id: 'a' }, { id: 'b' }], rest: [{ id: 'c' }] };
+    expect(officeFor(c, 'a', '', (id) => id !== 'a')).toBe('b');
+    expect(officeFor(c, '', '', (id) => id === 'c')).toBe('c');
+    expect(officeFor(c, '', '', () => false)).toBe('');
+  });
+
+  it("puts the operator's note at the end of the issue's text", () => {
+    expect(withNote({ title: 't', body: 'b' }, 'en una branch ')).toEqual({ title: 't', body: 'b\n\nNota del operador: en una branch' });
+    expect(withNote(withNote({ body: 'b' }, 'n'), 'n')).toEqual({ body: 'b\n\nNota del operador: n' });
+    expect(withNote({ body: 'b' }, ' ')).toEqual({ body: 'b' });
   });
 
   it('reads the confidential flag and the availability however they come', () => {

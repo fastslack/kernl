@@ -65,13 +65,47 @@ export function officeChoices(projects: OutboxProject[], flows: Array<{ id: stri
   return { own, rest: flows.filter((f) => !own.some((o) => o.id === f.id)) };
 }
 
+/** An office as the pickers need it. `has_lead` is absent on a kernel that does not report it. */
+export interface OfficeFlow { id: string; name: string; kind?: string; has_lead?: boolean }
+
+/** Keep only what the pickers use from GET /api/agents/flows, active offices only. */
+export const officeFlows = (res: unknown): OfficeFlow[] =>
+  ((Array.isArray(res) ? res : (res as { flows?: unknown[] } | null)?.flows) ?? [])
+    .filter((f): f is OfficeFlow & { active?: number } => (f as { active?: number }).active !== 0)
+    .map((f) => ({ id: f.id, name: f.name, kind: f.kind, has_lead: f.has_lead }));
+
+/** The draft's own «open an issue» destination, when it can be used now. */
+export const issueOption = (it: OutboxItem | undefined) =>
+  it?.status === 'draft' ? it.preview?.choice?.options.find((o) => o.value === 'issue' && optionReady(o)) : undefined;
+
+/**
+ * How an item reaches an office: a letter to its lead, or, for a development office with no lead (its engine takes
+ * work from the board), the draft's own issue, only when the office serves the draft's project. `none`: nobody there
+ * would receive it, so it cannot be picked.
+ */
+export function officeRoute(f: OfficeFlow, projects: OutboxProject[], projectId: string, it?: OutboxItem): 'lead' | 'issue' | 'none' {
+  if (f.has_lead !== false) return 'lead';
+  const serves = !!it && it.project_id === projectId && officeChoices(projects, [f], projectId).own.some((o) => o.id === f.id);
+  return f.kind === 'devops' && serves && issueOption(it) ? 'issue' : 'none';
+}
+
+/** The payload with the operator's note at the end of its text: an issue has no other place for it. Added once, so a retry is safe. */
+export function withNote(payload: Record<string, unknown>, note: string): Record<string, unknown> {
+  const tail = `\n\nNota del operador: ${note.trim()}`;
+  const body = String(payload.body ?? '');
+  return note.trim() && !body.endsWith(tail) ? { ...payload, body: body + tail } : payload;
+}
+
 /**
  * The office to preselect when the project changes: keep the current one if it serves the project, else the project's
- * first office that is not `avoid` (the office that asked: handing it back to itself is rarely the point).
+ * first office that is not `avoid` (the office that asked: handing it back to itself is rarely the point). `can` leaves
+ * out the offices that cannot take the item; '' when none can.
  */
-export function officeFor(choices: { own: Array<{ id: string }>; rest: Array<{ id: string }> }, current: string, avoid = ''): string {
-  if (current && current !== avoid && choices.own.some((o) => o.id === current)) return current;
-  const own = choices.own.find((o) => o.id !== avoid) ?? choices.own[0];
+export function officeFor(choices: { own: Array<{ id: string }>; rest: Array<{ id: string }> }, current: string, avoid = '', can: (id: string) => boolean = () => true): string {
+  const mine = choices.own.filter((o) => can(o.id));
+  const others = choices.rest.filter((o) => can(o.id));
+  if (current && current !== avoid && mine.some((o) => o.id === current)) return current;
+  const own = mine.find((o) => o.id !== avoid) ?? mine[0];
   if (own) return own.id;
-  return choices.rest.some((o) => o.id === current) ? current : (choices.rest.find((o) => o.id !== avoid) ?? choices.rest[0])?.id ?? '';
+  return others.some((o) => o.id === current) ? current : (others.find((o) => o.id !== avoid) ?? others[0])?.id ?? '';
 }

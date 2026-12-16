@@ -1233,6 +1233,14 @@ export class AgentService {
     return r.message ? { ok: true, to_agent_id: lead.id } : { ok: false, error: r.error ?? "La carta no salió" };
   }
 
+  /** The offices postToOffice can deliver to: the ones with an active lead that is not the headquarters agent. */
+  officesWithLead(): Set<string> {
+    const rows = this.db.prepare(
+      `SELECT DISTINCT flow_id FROM agents WHERE flow_id <> '' AND role = 'manager' AND active = 1 AND COALESCE(rank_id, '') NOT IN (${TOP_RANK_IDS_SQL})`,
+    ).all() as Array<{ flow_id: string }>;
+    return new Set(rows.map((r) => r.flow_id));
+  }
+
   postToColleague(input: {
     from_agent_id: string;
     to_agent_id: string;

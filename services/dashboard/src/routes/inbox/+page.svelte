@@ -14,6 +14,7 @@
   import { confirm as confirmDialog } from '$shared/feedback';
   import Skeleton from '$shared/components/Skeleton.svelte';
   import HandoffForm from '$lib/outbox/HandoffForm.svelte';
+  import { officeFlows, type OfficeFlow } from '$lib/outbox/destinations.js';
   import DraftDetail from '$lib/outbox/DraftDetail.svelte';
   import OfficeQuestions from '$lib/components/office/OfficeQuestions.svelte';
   import { buildInbox, matches, type InboxItem } from '$lib/inbox/inbox';
@@ -37,7 +38,7 @@
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let src: { outbox: OutboxItem[]; questions: any[]; tasks: any[] } = { outbox: [], questions: [], tasks: [] };
   let agentNames: Record<string, string> = {};
-  let flows: Array<{ id: string; name: string }> = [];
+  let flows: OfficeFlow[] = [];
   let projects: OutboxProject[] = [];
   let loading = true;
   let error = '';
@@ -95,7 +96,7 @@
         tasks: tk ?? [],
       };
       if (ag) agentNames = Object.fromEntries((ag.agents ?? []).map((a: { id: string; name: string }) => [a.id, a.name]));
-      if (fl) flows = ((Array.isArray(fl) ? fl : fl.flows) ?? []).filter((f: { active?: number }) => f.active !== 0).map((f: { id: string; name: string }) => ({ id: f.id, name: f.name }));
+      if (fl) flows = officeFlows(fl);
       if (pr) {
         projects = pr.projects ?? [];
         // ?project= may name the project by its slug.
