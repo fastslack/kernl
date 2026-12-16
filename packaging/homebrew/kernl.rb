@@ -33,9 +33,9 @@
 cask "kernl" do
   arch arm: "arm64", intel: "x64"
 
-  version "0.6.0"
-  sha256 arm:   "0f18babd1c89d1f91304b5da693a580dd76a2fd635ad2656d0ba521670a9e97a",
-         intel: "52d27bbb8193a1820cc248b065e79e1df096010e43ae6d0203fb8530557da924"
+  version "0.6.1"
+  sha256 arm:   "7663e52ba9c46bab87ed4b32fed3ba94e7cfed797edf62370ccd122240b62375",
+         intel: "6b667e26335e0048fe71f3e1ee6e9ecc7873bc8b3e679a9b354bd098c6015fac"
 
   # Through lifekernl.com, which counts the download (?ref=homebrew) and
   # redirects to the same .dmg on GitHub; the sha256 above is still checked
