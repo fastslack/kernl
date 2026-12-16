@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { createEventDispatcher, onMount } from 'svelte';
+	import { t } from '$lib/i18n/index.js';
 
 	export let initial = '';
 
@@ -27,13 +28,13 @@
 	});
 </script>
 
-<div class="cmd-prompt" role="dialog" aria-label="Command">
+<div class="cmd-prompt" role="dialog" aria-label={$t('commander.ops.cmd')}>
 	<span class="colon">:</span>
 	<input
 		bind:this={inputEl}
 		bind:value
-		placeholder="cd /path · mkdir name · find query · goto ~/Downloads"
+		placeholder={$t('commander.cmdbar.placeholder')}
 		on:keydown={onKey}
 	/>
-	<span class="hint">Esc to cancel · Enter to run</span>
+	<span class="hint">{$t('commander.cmdbar.hint')}</span>
 </div>

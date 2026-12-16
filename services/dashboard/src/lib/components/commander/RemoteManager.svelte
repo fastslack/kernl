@@ -8,6 +8,7 @@
 	import { onMount } from 'svelte';
 	import { createEventDispatcher } from 'svelte';
 	import { toast, confirm as confirmDialog } from '$shared/feedback';
+	import { t } from '$lib/i18n/index.js';
 
 	export let onClose: () => void;
 
@@ -99,7 +100,7 @@
 				body: JSON.stringify({ kind, label: label.trim(), config: buildConfig() })
 			});
 			const data = (await r.json()) as { item?: { provider_id: string }; error?: string };
-			if (!r.ok || !data.item) throw new Error(data.error ?? 'Failed');
+			if (!r.ok || !data.item) throw new Error(data.error ?? $t('commander.rm.failed'));
 			dispatch('added', { providerId: data.item.provider_id });
 			label = '';
 			resetForms();
@@ -116,16 +117,16 @@
 			method: 'POST'
 		});
 		const data = (await r.json()) as { ok: boolean; error?: string };
-		if (data.ok) toast.success('Connected');
-		else toast.error('Could not connect to this remote', { detail: data.error ?? undefined, action: { label: 'Retry', run: () => { void testRemote(id); } } });
+		if (data.ok) toast.success($t('commander.rm.toast.connected'));
+		else toast.error($t('commander.rm.toast.failed'), { detail: data.error ?? undefined, action: { label: $t('action.retry'), run: () => { void testRemote(id); } } });
 	}
 
 	async function removeRemote(id: string): Promise<void> {
 		const name = remotes.find((x) => x.id === id)?.label ?? '';
 		const ok = await confirmDialog({
-			title: name ? `Remove "${name}"?` : 'Remove this remote?',
-			body: 'Commander forgets this connection and its saved credentials. The files on the remote are not touched.',
-			confirmLabel: 'Remove remote',
+			title: name ? $t('commander.rm.remove.title', { name }) : $t('commander.rm.remove.title_unnamed'),
+			body: $t('commander.rm.remove.body'),
+			confirmLabel: $t('commander.rm.remove.confirm'),
 			danger: true,
 			...(name ? { typeToConfirm: name } : {})
 		});
@@ -175,25 +176,25 @@
 <div class="rm-overlay" on:click|self={onClose} role="dialog" aria-modal="true">
 	<div class="rm-dialog">
 		<div class="rm-header">
-			<span class="rm-title">REMOTE FILESYSTEMS</span>
-			<button class="rm-close" on:click={onClose} aria-label="Close">×</button>
+			<span class="rm-title">{$t('commander.rm.title')}</span>
+			<button class="rm-close" on:click={onClose} aria-label={$t('action.close')}>×</button>
 		</div>
 
 		<div class="rm-body">
 			<!-- Existing remotes -->
 			<section class="rm-section">
-				<h3>Configured</h3>
+				<h3>{$t('commander.rm.configured')}</h3>
 				{#if loading}
-					<div class="rm-muted">Loading…</div>
+					<div class="rm-muted">{$t('commander.loading')}</div>
 				{:else if remotes.length === 0}
-					<div class="rm-muted">No remotes yet.</div>
+					<div class="rm-muted">{$t('commander.rm.none')}</div>
 				{:else}
 					<table class="rm-table">
 						<thead>
 							<tr>
-								<th>Kind</th>
-								<th>Label</th>
-								<th>Provider ID</th>
+								<th>{$t('commander.rm.kind')}</th>
+								<th>{$t('commander.label')}</th>
+								<th>{$t('commander.rm.provider_id')}</th>
 								<th></th>
 							</tr>
 						</thead>
@@ -204,8 +205,8 @@
 									<td>{r.label}</td>
 									<td><code>{r.provider_id}</code></td>
 									<td class="rm-actions">
-										<button on:click={() => testRemote(r.id)}>Test</button>
-										<button class="rm-danger" on:click={() => removeRemote(r.id)}>Remove</button>
+										<button on:click={() => testRemote(r.id)}>{$t('commander.rm.test')}</button>
+										<button class="rm-danger" on:click={() => removeRemote(r.id)}>{$t('commander.remove')}</button>
 									</td>
 								</tr>
 							{/each}
@@ -216,49 +217,49 @@
 
 			<!-- New remote form -->
 			<section class="rm-section">
-				<h3>Add new</h3>
+				<h3>{$t('commander.rm.add_new')}</h3>
 				<div class="rm-row">
 					<label>
-						Kind
+						{$t('commander.rm.kind')}
 						<select bind:value={kind}>
 							<option value="sftp">SFTP</option>
-							<option value="s3">S3 (or compat)</option>
+							<option value="s3">{$t('commander.rm.kind.s3')}</option>
 							<option value="webdav">WebDAV</option>
 						</select>
 					</label>
 					<label>
-						Label
-						<input bind:value={label} placeholder="prod-server, backup-bucket, …" />
+						{$t('commander.label')}
+						<input bind:value={label} placeholder={$t('commander.rm.label_placeholder')} />
 					</label>
 				</div>
 
 				{#if kind === 'sftp'}
 					<div class="rm-grid">
-						<label>Host <input bind:value={sftp.host} placeholder="example.com" /></label>
-						<label>Port <input type="number" bind:value={sftp.port} /></label>
-						<label>Username <input bind:value={sftp.username} /></label>
-						<label>Password <input type="password" bind:value={sftp.password} /></label>
-						<label class="wide">Private key (PEM) <textarea bind:value={sftp.privateKey} rows="3" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----…" /></label>
-						<label>Passphrase <input type="password" bind:value={sftp.passphrase} /></label>
+						<label>{$t('commander.rm.field.host')} <input bind:value={sftp.host} placeholder="example.com" /></label>
+						<label>{$t('commander.rm.field.port')} <input type="number" bind:value={sftp.port} /></label>
+						<label>{$t('commander.rm.field.username')} <input bind:value={sftp.username} /></label>
+						<label>{$t('commander.rm.field.password')} <input type="password" bind:value={sftp.password} /></label>
+						<label class="wide">{$t('commander.rm.field.private_key')} <textarea bind:value={sftp.privateKey} rows="3" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----…" /></label>
+						<label>{$t('commander.rm.field.passphrase')} <input type="password" bind:value={sftp.passphrase} /></label>
 					</div>
 				{:else if kind === 's3'}
 					<div class="rm-grid">
-						<label>Region <input bind:value={s3.region} /></label>
-						<label>Bucket <input bind:value={s3.bucket} /></label>
-						<label>Access Key ID <input bind:value={s3.accessKeyId} /></label>
-						<label>Secret Access Key <input type="password" bind:value={s3.secretAccessKey} /></label>
-						<label>Endpoint (optional, for MinIO/R2/B2) <input bind:value={s3.endpoint} placeholder="https://…" /></label>
+						<label>{$t('commander.rm.field.region')} <input bind:value={s3.region} /></label>
+						<label>{$t('commander.rm.field.bucket')} <input bind:value={s3.bucket} /></label>
+						<label>{$t('commander.rm.field.access_key')} <input bind:value={s3.accessKeyId} /></label>
+						<label>{$t('commander.rm.field.secret_key')} <input type="password" bind:value={s3.secretAccessKey} /></label>
+						<label>{$t('commander.rm.field.endpoint')} <input bind:value={s3.endpoint} placeholder="https://…" /></label>
 						<label class="inline">
 							<input type="checkbox" bind:checked={s3.forcePathStyle} />
-							Force path-style
+							{$t('commander.rm.field.path_style')}
 						</label>
 					</div>
 				{:else}
 					<div class="rm-grid">
-						<label class="wide">Base URL <input bind:value={webdav.baseUrl} placeholder="https://dav.example.com/remote.php/dav/files/user" /></label>
-						<label>Username <input bind:value={webdav.username} /></label>
-						<label>Password <input type="password" bind:value={webdav.password} /></label>
-						<label class="wide">Bearer token (alt) <input type="password" bind:value={webdav.token} /></label>
+						<label class="wide">{$t('commander.rm.field.base_url')} <input bind:value={webdav.baseUrl} placeholder="https://dav.example.com/remote.php/dav/files/user" /></label>
+						<label>{$t('commander.rm.field.username')} <input bind:value={webdav.username} /></label>
+						<label>{$t('commander.rm.field.password')} <input type="password" bind:value={webdav.password} /></label>
+						<label class="wide">{$t('commander.rm.field.token')} <input type="password" bind:value={webdav.token} /></label>
 					</div>
 				{/if}
 
@@ -268,7 +269,7 @@
 
 				<div class="rm-foot">
 					<button disabled={!canSubmit || submitting} on:click={addRemote}>
-						{submitting ? 'Adding…' : 'Add remote'}
+						{submitting ? $t('commander.rm.adding') : $t('commander.rm.add')}
 					</button>
 				</div>
 			</section>

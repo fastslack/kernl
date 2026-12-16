@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, onDestroy } from 'svelte';
-  import { dateLocale } from '$lib/i18n/index.js';
+  import { t, dateLocale, type Translate } from '$lib/i18n/index.js';
+  import { rich } from '$lib/outbox/view.js';
   import { archEvents } from '$lib/stores.js';
   import { rpcOrCall } from '$lib/ws.js';
 
@@ -18,28 +19,17 @@
     avgLatencyMs: number; status: 'healthy' | 'degraded' | 'error' | 'inactive';
   }
 
-  const NEIGHBORHOODS: Record<string, { label: string; color: string; row: number; col: number }> = {
-    core:      { label: 'CORE',      color: '#3dd6c8', row: 0, col: 1 },
-    data:      { label: 'DATA',      color: '#8b7cf6', row: 0, col: 0 },
-    work:      { label: 'WORK',      color: '#5b9bf7', row: 1, col: 0 },
-    people:    { label: 'PEOPLE',    color: '#f0883e', row: 1, col: 1 },
-    finance:   { label: 'FINANCE',   color: '#3dd68c', row: 1, col: 2 },
-    wellness:  { label: 'WELLNESS',  color: '#ef4444', row: 2, col: 0 },
-    ai:        { label: 'AI',        color: '#d4a84b', row: 2, col: 1 },
-    system:    { label: 'SYSTEM',    color: '#6e738a', row: 2, col: 2 },
-    scheduler: { label: 'SCHEDULERS',color: '#3dd68c', row: 0, col: 2 },
-  };
-
-  const HOOD_DESCRIPTIONS: Record<string, string> = {
-    core: 'Central nervous system: MCP server, EventBus, databases, mtwRequest',
-    data: 'Data layer: SQLite, Neo4j, persistent storage engines',
-    work: 'Task management, planning, reminders, time tracking',
-    people: 'CRM, communications, Google sync, chat, events, social',
-    finance: 'Finance, subscriptions, shopping, trading, markets',
-    wellness: 'Health tracking, training, nutrition, wearables, meals',
-    ai: 'AI agents, web intelligence, graph analytics, skills, learning',
-    system: 'Dashboard, home, vehicles, documents, notes, goals, config',
-    scheduler: 'Background schedulers, periodic tasks, cron-like processes',
+  // Display names live in the dictionary: arch.hood.<id> and arch.hood.<id>.desc.
+  const NEIGHBORHOODS: Record<string, { color: string; row: number; col: number }> = {
+    core:      { color: '#3dd6c8', row: 0, col: 1 },
+    data:      { color: '#8b7cf6', row: 0, col: 0 },
+    work:      { color: '#5b9bf7', row: 1, col: 0 },
+    people:    { color: '#f0883e', row: 1, col: 1 },
+    finance:   { color: '#3dd68c', row: 1, col: 2 },
+    wellness:  { color: '#ef4444', row: 2, col: 0 },
+    ai:        { color: '#d4a84b', row: 2, col: 1 },
+    system:    { color: '#6e738a', row: 2, col: 2 },
+    scheduler: { color: '#3dd68c', row: 0, col: 2 },
   };
 
   const MOD_NEIGHBORHOOD: Record<string, string> = {
@@ -73,17 +63,11 @@
     notify: '#f0883e', graph: '#8b7cf6', ws: '#6e738a', rpc: '#c084fc',
   };
 
-  const LAYER_LABELS: Record<string, string> = {
-    beams: 'Beams', heatmap: 'Heatmap',
-    health: 'Health Status', deps: 'Dependencies', metrics: 'Metrics Overlay',
-    minimap: 'Minimap', alerts: 'Alert Beacons', timeline: 'Timeline',
-    tour: 'Auto Tour',
-  };
-
   let canvasEl: HTMLDivElement;
   let graphData: ArchData | null = null;
   let loading = true;
   let error = '';
+  let initError = '';
   let eventLog: Array<{ event: string; source: string; target: string; label: string; ts: string }> = [];
   let hoverLabel = '';
   let hoverInfo = '';
@@ -156,7 +140,7 @@
   let tourActive = false;
   let tourStep = 0;
   let tourTimer: ReturnType<typeof setTimeout> | null = null;
-  let tourTooltip = '';
+  let tourHood: string | null = null;
 
   // ── Original building materials (for restoring after heatmap/health) ──
   let originalMaterials: Map<string, { color: any; emissive: any; emissiveIntensity: number; opacity: number }> = new Map();
@@ -232,12 +216,12 @@
     for (let i = activePulses.length - 1; i >= 0; i--) {
       const p = activePulses[i];
       const elapsed = frameCount - p.startFrame;
-      const t = Math.min(1, elapsed / p.durationFrames);
-      const ease = t * t;
+      const k = Math.min(1, elapsed / p.durationFrames);
+      const ease = k * k;
       p.mesh.material.emissiveIntensity = p.origEmissive + (0.8 - p.origEmissive) * (1 - ease);
       const s = 1 + 0.1 * (1 - ease);
       p.mesh.scale.set(s, 1 + 0.06 * (1 - ease), s);
-      if (t >= 1) { p.mesh.material.emissive.copy(p.origColor); p.mesh.material.emissiveIntensity = p.origEmissive; p.mesh.scale.set(1, 1, 1); activePulses.splice(i, 1); }
+      if (k >= 1) { p.mesh.material.emissive.copy(p.origColor); p.mesh.material.emissiveIntensity = p.origEmissive; p.mesh.scale.set(1, 1, 1); activePulses.splice(i, 1); }
     }
   }
 
@@ -273,7 +257,7 @@
     beamBatchTimer = null;
     for (const [, batch] of beamBatchBuffer) {
       const label = batch.count > 1
-        ? `${batch.labels[0]} (+${batch.count - 1} more)`
+        ? $t('arch.beam.more', { label: batch.labels[0], n: batch.count - 1 })
         : batch.labels[0] ?? '';
       fireBeam(batch.source, batch.target, batch.color, { event: batch.event, label }, batch.count);
     }
@@ -311,10 +295,10 @@
     const points: any[] = [];
     const steps = 24;
     for (let i = 0; i <= steps; i++) {
-      const t = i / steps;
+      const f = i / steps;
       // Asymmetric arc — peaks slightly toward the source for visual dynamism
-      const arcT = Math.sin(t * Math.PI) * (1 - 0.15 * Math.sin(t * Math.PI * 2));
-      points.push(new THREE.Vector3(from.x + (to.x - from.x) * t, Math.max(from.y, to.y) + arcHeight * arcT, from.z + (to.z - from.z) * t));
+      const arcT = Math.sin(f * Math.PI) * (1 - 0.15 * Math.sin(f * Math.PI * 2));
+      points.push(new THREE.Vector3(from.x + (to.x - from.x) * f, Math.max(from.y, to.y) + arcHeight * arcT, from.z + (to.z - from.z) * f));
     }
     const curve = new THREE.CatmullRomCurve3(points);
     const tubeGeo = new THREE.TubeGeometry(curve, 20, tubeRadius, 5, false);
@@ -551,16 +535,15 @@
   }
 
   function startTour() { tourActive = true; tourStep = 0; layers.tour = true; advanceTour(); }
-  function stopTour() { tourActive = false; tourTooltip = ''; layers.tour = false; if (tourTimer) { clearTimeout(tourTimer); tourTimer = null; } }
+  function stopTour() { tourActive = false; tourHood = null; layers.tour = false; if (tourTimer) { clearTimeout(tourTimer); tourTimer = null; } }
   function advanceTour() {
     if (!tourActive) return;
     const hoodKeys = Object.keys(NEIGHBORHOODS);
     if (tourStep >= hoodKeys.length) { stopTour(); return; }
     const hoodId = hoodKeys[tourStep];
-    const hood = NEIGHBORHOODS[hoodId];
     const pos = buildingPositions.get(hoodId);
     if (pos && camera && controls) { controls.target.set(pos.x, 5, pos.z); camera.position.set(pos.x + 40, 60, pos.z + 40); }
-    tourTooltip = `${hood.label}: ${HOOD_DESCRIPTIONS[hoodId] || ''}`;
+    tourHood = hoodId;
     tourStep++;
     tourTimer = setTimeout(() => advanceTour(), 4000);
   }
@@ -663,6 +646,11 @@
     if (highlightTimeout) clearTimeout(highlightTimeout);
     highlightTimeout = setTimeout(() => { highlightedEvt = null; }, 3000);
   }
+
+  // The neighborhood names drawn in the scene, so a language switch can rewrite them.
+  const hoodLabelEls: Map<string, HTMLDivElement> = new Map();
+  function relabelHoods(tr: Translate) { for (const [id, el] of hoodLabelEls) el.textContent = tr(`arch.hood.${id}`); }
+  $: relabelHoods($t);
 
   async function initCity() {
     if (!canvasEl || !graphData) return;
@@ -860,7 +848,7 @@
         }
 
         // Neighborhood label
-        const bld = document.createElement('div'); bld.textContent = hoodConfig.label;
+        const bld = document.createElement('div'); bld.textContent = $t(`arch.hood.${hoodId}`); hoodLabelEls.set(hoodId, bld);
         bld.style.cssText = `font:700 10px 'JetBrains Mono',monospace;color:${hoodConfig.color};opacity:0.55;letter-spacing:3px;text-shadow:0 0 12px ${hoodConfig.color}66;background:rgba(6,6,16,0.4);padding:2px 8px;border-radius:3px;`;
         const blo = new CSS2DObject(bld); blo.position.set(cx, 0.5, cz + BLOCK_SIZE / 2 - 3); scene.add(blo);
         buildingPositions.set(hoodId, { x: cx, y: 10, z: cz });
@@ -922,7 +910,7 @@
             const hits = raycaster.intersectObjects(meshArray);
             if (hits.length > 0) {
               const n = hits[0].object.userData.node as ArchNode;
-              if (n) { hoverLabel = n.label; const p: string[] = [n.type.toUpperCase()]; if (n.toolCount) p.push(`${n.toolCount} tools`); if (n.status) p.push(n.status); if (n.intervalMs) p.push(`${n.intervalMs}ms`); hoverInfo = p.join(' | '); }
+              if (n) { hoverLabel = n.label; const p: string[] = [n.type.toUpperCase()]; if (n.toolCount) p.push($t(n.toolCount === 1 ? 'arch.hover.tools.one' : 'arch.hover.tools.other', { n: n.toolCount })); if (n.status) p.push(n.status); if (n.intervalMs) p.push(`${n.intervalMs}ms`); hoverInfo = p.join(' | '); }
               renderer.domElement.style.cursor = 'pointer';
             } else { hoverLabel = ''; hoverInfo = ''; renderer.domElement.style.cursor = 'default'; }
           });
@@ -989,7 +977,7 @@
         renderer.setSize(w, h); labelRenderer.setSize(w, h);
       });
       ro.observe(canvasEl);
-    } catch (e: any) { error = `City init failed: ${e.message || e}`; console.error(e); }
+    } catch (e: any) { initError = String(e.message || e); console.error(e); }
   }
 
   function handleArchEvent(evt: { event: string; data: Record<string, unknown> }) {
@@ -1013,7 +1001,6 @@
 
   type Verbosity = 'debug' | 'normal' | 'important';
   let verbosity: Verbosity = 'normal';
-  const VERBOSITY_LABELS_MAP: Record<Verbosity, string> = { debug: 'DEBUG - all internals', normal: 'NORMAL - activity', important: 'FOCUS - key events' };
   const VERBOSITY_CYCLE: Verbosity[] = ['debug', 'normal', 'important'];
 
   function getEventPriority(event: string, _label: string): number {
@@ -1057,44 +1044,48 @@
   function topView() { if (camera && controls) { camera.position.set(0, 180, 1); controls.target.set(0, 0, 0); } }
   function fmtTs(ts: string) { return new Date(ts).toLocaleTimeString($dateLocale, { hourCycle: 'h23', hour: '2-digit', minute: '2-digit', second: '2-digit' }); }
   function getModuleHood(label: string): string { return MOD_NEIGHBORHOOD[label] || 'system'; }
+  const STATUS_KEYS: Record<string, 'arch.status.healthy' | 'arch.status.degraded' | 'arch.status.error' | 'arch.status.inactive'> = {
+    healthy: 'arch.status.healthy', degraded: 'arch.status.degraded', error: 'arch.status.error', inactive: 'arch.status.inactive',
+  };
+  $: shownError = initError ? $t('arch.error.init', { error: initError }) : error;
   function getModuleHoodColor(label: string): string { const hood = getModuleHood(label); return NEIGHBORHOODS[hood]?.color || '#6e738a'; }
 </script>
 
 <div class="arch-page">
   <div class="hud tl">
-    <div class="hud-title">Kernl CITY</div>
+    <div class="hud-title">{$t('arch.title')}</div>
     {#if graphData}
-      <div class="hud-stat"><b>{graphData.meta.modules}</b> modules</div>
-      <div class="hud-stat"><b>{graphData.meta.tools}</b> tools</div>
-      <div class="hud-stat"><b>{graphData.meta.processes}</b> processes</div>
+      <div class="hud-stat">{#each rich($t(graphData.meta.modules === 1 ? 'arch.stat.modules.one' : 'arch.stat.modules.other'), { n: graphData.meta.modules ?? '' }) as p}{#if p.b}<b>{p.s}</b>{:else}{p.s}{/if}{/each}</div>
+      <div class="hud-stat">{#each rich($t(graphData.meta.tools === 1 ? 'arch.stat.tools.one' : 'arch.stat.tools.other'), { n: graphData.meta.tools ?? '' }) as p}{#if p.b}<b>{p.s}</b>{:else}{p.s}{/if}{/each}</div>
+      <div class="hud-stat">{#each rich($t(graphData.meta.processes === 1 ? 'arch.stat.processes.one' : 'arch.stat.processes.other'), { n: graphData.meta.processes ?? '' }) as p}{#if p.b}<b>{p.s}</b>{:else}{p.s}{/if}{/each}</div>
       {#if graphData.meta.mtwRequest}
-        <div class="hud-stat"><b>{graphData.meta.mtwRequest.rpcActions}</b> RPC actions</div>
+        <div class="hud-stat">{#each rich($t(graphData.meta.mtwRequest.rpcActions === 1 ? 'arch.stat.rpc_actions.one' : 'arch.stat.rpc_actions.other'), { n: graphData.meta.mtwRequest.rpcActions ?? '' }) as p}{#if p.b}<b>{p.s}</b>{:else}{p.s}{/if}{/each}</div>
         <div class="hud-stat" style="color: {graphData.meta.mtwRequest.connected ? '#3dd68c' : '#ef4444'}">mtwRequest {graphData.meta.mtwRequest.connected ? '●' : '○'}</div>
       {/if}
-      <div class="hud-stat"><b>{beamCount}</b> active beams</div>
+      <div class="hud-stat">{#each rich($t(beamCount === 1 ? 'arch.stat.beams.one' : 'arch.stat.beams.other'), { n: beamCount }) as p}{#if p.b}<b>{p.s}</b>{:else}{p.s}{/if}{/each}</div>
     {/if}
     {#if followTarget}
-      <div class="hud-stat follow-badge">FOLLOWING: <b>{followTarget}</b></div>
+      <div class="hud-stat follow-badge">{#each rich($t('arch.following'), { module: followTarget }) as p}{#if p.b}<b>{p.s}</b>{:else}{p.s}{/if}{/each}</div>
     {/if}
     {#if activeHood}
-      <div class="hud-stat hood-badge">FILTER: <b>{NEIGHBORHOODS[activeHood]?.label}</b></div>
+      <div class="hud-stat hood-badge">{#each rich($t('arch.filter'), { hood: $t(`arch.hood.${activeHood}`) }) as p}{#if p.b}<b>{p.s}</b>{:else}{p.s}{/if}{/each}</div>
     {/if}
   </div>
 
   <div class="hud tr">
-    <button class="hud-btn verbosity-btn" class:v-debug={verbosity === 'debug'} class:v-normal={verbosity === 'normal'} class:v-important={verbosity === 'important'} on:click={cycleVerbosity} title={VERBOSITY_LABELS_MAP[verbosity]}>
-      {#if verbosity === 'debug'}●●● DEBUG{:else if verbosity === 'normal'}●●○ NORMAL{:else}●○○ FOCUS{/if}
+    <button class="hud-btn verbosity-btn" class:v-debug={verbosity === 'debug'} class:v-normal={verbosity === 'normal'} class:v-important={verbosity === 'important'} on:click={cycleVerbosity} title={$t(`arch.verbosity.${verbosity}.title`)}>
+      {#if verbosity === 'debug'}●●●{:else if verbosity === 'normal'}●●○{:else}●○○{/if} {$t(`arch.verbosity.${verbosity}`)}
     </button>
-    <button class="hud-btn" on:click={resetCamera}>Perspective</button>
-    <button class="hud-btn" on:click={topView}>Top</button>
+    <button class="hud-btn" on:click={resetCamera}>{$t('arch.view.perspective')}</button>
+    <button class="hud-btn" on:click={topView}>{$t('arch.view.top')}</button>
   </div>
 
   {#if hoverLabel && !selectedModule}
     <div class="hud hover-tip"><div class="hover-name">{hoverLabel}</div><div class="hover-detail">{hoverInfo}</div></div>
   {/if}
 
-  {#if tourActive && tourTooltip}
-    <div class="tour-tooltip">{tourTooltip}</div>
+  {#if tourActive && tourHood}
+    <div class="tour-tooltip">{$t(`arch.hood.${tourHood}`)}: {$t(`arch.hood.${tourHood}.desc`)}</div>
   {/if}
 
   {#if selectedModule}
@@ -1103,20 +1094,20 @@
         <div class="sp-title" style="color:{getModuleHoodColor(selectedModule.label)}">{selectedModule.label}</div>
         <button class="sp-close" on:click={closePanel}>X</button>
       </div>
-      <div class="sp-row"><span class="sp-label">Type</span><span class="sp-val">{selectedModule.type.toUpperCase()}</span></div>
-      <div class="sp-row"><span class="sp-label">Neighborhood</span><span class="sp-val" style="color:{getModuleHoodColor(selectedModule.label)}">{NEIGHBORHOODS[getModuleHood(selectedModule.label)]?.label || 'UNKNOWN'}</span></div>
-      {#if selectedModule.toolCount}<div class="sp-row"><span class="sp-label">Tools</span><span class="sp-val">{selectedModule.toolCount}</span></div>{/if}
-      {#if selectedModule.status}<div class="sp-row"><span class="sp-label">Status</span><span class="sp-val">{selectedModule.status}</span></div>{/if}
-      {#if selectedModule.intervalMs}<div class="sp-row"><span class="sp-label">Interval</span><span class="sp-val">{selectedModule.intervalMs}ms</span></div>{/if}
+      <div class="sp-row"><span class="sp-label">{$t('arch.panel.type')}</span><span class="sp-val">{selectedModule.type.toUpperCase()}</span></div>
+      <div class="sp-row"><span class="sp-label">{$t('arch.panel.neighborhood')}</span><span class="sp-val" style="color:{getModuleHoodColor(selectedModule.label)}">{NEIGHBORHOODS[getModuleHood(selectedModule.label)] ? $t(`arch.hood.${getModuleHood(selectedModule.label)}`) : $t('arch.panel.unknown')}</span></div>
+      {#if selectedModule.toolCount}<div class="sp-row"><span class="sp-label">{$t('arch.panel.tools')}</span><span class="sp-val">{selectedModule.toolCount}</span></div>{/if}
+      {#if selectedModule.status}<div class="sp-row"><span class="sp-label">{$t('arch.panel.status')}</span><span class="sp-val">{selectedModule.status}</span></div>{/if}
+      {#if selectedModule.intervalMs}<div class="sp-row"><span class="sp-label">{$t('arch.panel.interval')}</span><span class="sp-val">{selectedModule.intervalMs}ms</span></div>{/if}
       <div class="sp-actions">
         {#if followTarget === selectedModule.label}
-          <button class="sp-btn sp-btn-active" on:click={exitFollowMode}>Unfollow</button>
+          <button class="sp-btn sp-btn-active" on:click={exitFollowMode}>{$t('arch.panel.unfollow')}</button>
         {:else}
-          <button class="sp-btn" on:click={() => enterFollowMode(selectedModule?.label || '')}>Follow</button>
+          <button class="sp-btn" on:click={() => enterFollowMode(selectedModule?.label || '')}>{$t('arch.panel.follow')}</button>
         {/if}
       </div>
       {#if moduleDeps.length > 0}
-        <div class="sp-section">DEPENDENCIES</div>
+        <div class="sp-section">{$t('arch.section.dependencies')}</div>
         {#each moduleDeps as dep}
           <div class="sp-dep">
             <span class="sp-dep-type" style="color:{DEP_LINK_COLORS[dep.type] || '#5b9bf7'}">{dep.type}</span>
@@ -1126,48 +1117,48 @@
         {/each}
       {/if}
       {#if moduleTools.length > 0}
-        <div class="sp-section">TOOLS</div>
+        <div class="sp-section">{$t('arch.section.tools')}</div>
         <div class="sp-tools">{#each moduleTools as tool}<div class="sp-tool">{tool}</div>{/each}</div>
       {/if}
       {#if moduleMetrics}
-        <div class="sp-section">LIVE METRICS</div>
-        <div class="sp-row"><span class="sp-label">Total Calls</span><span class="sp-val">{moduleMetrics.toolCalls}</span></div>
-        <div class="sp-row"><span class="sp-label">Recent/h</span><span class="sp-val">{moduleMetrics.recentCalls}</span></div>
-        <div class="sp-row"><span class="sp-label">Errors</span><span class="sp-val" class:sp-err={moduleMetrics.errors > 0}>{moduleMetrics.errors}</span></div>
-        <div class="sp-row"><span class="sp-label">Avg Latency</span><span class="sp-val">{moduleMetrics.avgLatencyMs}ms</span></div>
-        <div class="sp-row"><span class="sp-label">Status</span><span class="sp-status" class:st-healthy={moduleMetrics.status === 'healthy'} class:st-degraded={moduleMetrics.status === 'degraded'} class:st-error={moduleMetrics.status === 'error'} class:st-inactive={moduleMetrics.status === 'inactive'}>{moduleMetrics.status}</span></div>
+        <div class="sp-section">{$t('arch.section.metrics')}</div>
+        <div class="sp-row"><span class="sp-label">{$t('arch.metrics.total_calls')}</span><span class="sp-val">{moduleMetrics.toolCalls}</span></div>
+        <div class="sp-row"><span class="sp-label">{$t('arch.metrics.recent')}</span><span class="sp-val">{moduleMetrics.recentCalls}</span></div>
+        <div class="sp-row"><span class="sp-label">{$t('arch.metrics.errors')}</span><span class="sp-val" class:sp-err={moduleMetrics.errors > 0}>{moduleMetrics.errors}</span></div>
+        <div class="sp-row"><span class="sp-label">{$t('arch.metrics.latency')}</span><span class="sp-val">{moduleMetrics.avgLatencyMs}ms</span></div>
+        <div class="sp-row"><span class="sp-label">{$t('arch.panel.status')}</span><span class="sp-status" class:st-healthy={moduleMetrics.status === 'healthy'} class:st-degraded={moduleMetrics.status === 'degraded'} class:st-error={moduleMetrics.status === 'error'} class:st-inactive={moduleMetrics.status === 'inactive'}>{STATUS_KEYS[moduleMetrics.status] ? $t(STATUS_KEYS[moduleMetrics.status]) : moduleMetrics.status}</span></div>
       {/if}
     </div>
   {/if}
 
   <div class="hud bl">
-    <div class="legend-title" style="cursor:pointer" on:click={() => layersPanelOpen = !layersPanelOpen}>LAYERS {layersPanelOpen ? '[-]' : '[+]'}</div>
+    <div class="legend-title" style="cursor:pointer" on:click={() => layersPanelOpen = !layersPanelOpen}>{$t('arch.legend.layers')} {layersPanelOpen ? '[-]' : '[+]'}</div>
     {#if layersPanelOpen}
       <div class="layers-panel">
         {#each Object.entries(layers) as [key, val]}
           <label class="layer-toggle">
             <input type="checkbox" bind:checked={layers[key]} on:change={() => onLayerToggle(key)} />
-            <span class="layer-name">{LAYER_LABELS[key] || key}</span>
+            <span class="layer-name">{$t(`arch.layer.${key}`)}</span>
           </label>
         {/each}
       </div>
     {/if}
-    <div class="legend-title" style="margin-top:8px">NEIGHBORHOODS</div>
+    <div class="legend-title" style="margin-top:8px">{$t('arch.legend.neighborhoods')}</div>
     {#each Object.entries(NEIGHBORHOODS) as [hoodId, h]}
       <div class="legend-item legend-hood" class:legend-hood-active={activeHood === hoodId} on:click={() => toggleHoodFilter(hoodId)} style="cursor:pointer">
-        <span class="legend-dot" style="background:{h.color}"></span>{h.label}
+        <span class="legend-dot" style="background:{h.color}"></span>{$t(`arch.hood.${hoodId}`)}
       </div>
     {/each}
-    <div class="legend-title" style="margin-top:8px">BEAMS</div>
+    <div class="legend-title" style="margin-top:8px">{$t('arch.legend.beams')}</div>
     {#each Object.entries(BEAM_COLORS).filter(([k]) => k !== 'ambient') as [k, c]}
       <div class="legend-item"><span class="legend-line" style="background:{c}"></span>{k.replace('_', ' ')}</div>
     {/each}
-    <div class="legend-item"><span class="legend-line" style="background:#2a4a6e"></span>ambient (bg processes)</div>
+    <div class="legend-item"><span class="legend-line" style="background:#2a4a6e"></span>{$t('arch.beam.ambient')}</div>
   </div>
 
   <div class="hud br">
     {#if layers.timeline}
-      <div class="legend-title">TIMELINE</div>
+      <div class="legend-title">{$t('arch.timeline.title')}</div>
       <div class="timeline-bar">
         <div class="timeline-track">
           {#each timelineData.slice(0, 50) as evt, i}
@@ -1177,12 +1168,12 @@
         </div>
         <input type="range" class="timeline-slider" min="0" max="1" step="0.001" bind:value={timelinePos} />
         <div class="timeline-controls">
-          {#if timelinePlaying}<button class="hud-btn" on:click={stopTimelinePlay}>Pause</button>{:else}<button class="hud-btn" on:click={startTimelinePlay}>Play</button>{/if}
-          <span class="timeline-count">{timelineData.length} events</span>
+          {#if timelinePlaying}<button class="hud-btn" on:click={stopTimelinePlay}>{$t('arch.timeline.pause')}</button>{:else}<button class="hud-btn" on:click={startTimelinePlay}>{$t('arch.timeline.play')}</button>{/if}
+          <span class="timeline-count">{$t(timelineData.length === 1 ? 'arch.timeline.events.one' : 'arch.timeline.events.other', { n: timelineData.length })}</span>
         </div>
       </div>
     {/if}
-    <div class="legend-title">LIVE COMMS</div>
+    <div class="legend-title">{$t('arch.comms.title')}</div>
     <div class="event-log">
       {#each eventLog as evt}
         <div class="ev-row" class:ev-highlighted={highlightedEvt && highlightedEvt.source === evt.source && highlightedEvt.target === evt.target} on:click={() => onEventLogClick(evt)} style="cursor:pointer">
@@ -1193,15 +1184,15 @@
           {#if evt.label}<span class="ev-label">{evt.label}</span>{/if}
         </div>
       {/each}
-      {#if eventLog.length === 0}<div class="ev-empty">Waiting for communications...</div>{/if}
+      {#if eventLog.length === 0}<div class="ev-empty">{$t('arch.comms.empty')}</div>{/if}
     </div>
   </div>
 
   {#if layers.minimap}<div class="minimap-slot"></div>{/if}
 
   <div class="city-canvas" bind:this={canvasEl}>
-    {#if loading}<div class="center-msg">Loading city...</div>{/if}
-    {#if error}<div class="center-msg err">{error}</div>{/if}
+    {#if loading}<div class="center-msg">{$t('arch.loading')}</div>{/if}
+    {#if shownError}<div class="center-msg err">{shownError}</div>{/if}
   </div>
 </div>
 
