@@ -70,10 +70,11 @@ describe("review signature crypto (Ed25519)", () => {
     expect(await verifyReviewSignature(widened, { r1: publicKey })).toBe(false);
   });
 
-  it("fails against the embedded keys, which are empty until the review key exists", async () => {
+  it("fails against the embedded keys when signed by a key Kernl does not hold", async () => {
     const { privateKey } = keypair();
-    const sig = await signReviewPayload(payload, privateKey, "r1");
-    expect(await verifyReviewSignature(sig)).toBe(false);
+    expect(await verifyReviewSignature(await signReviewPayload(payload, privateKey, "r1"))).toBe(false);
+    // Reusing a real key_id does not help: the signature must come from its private half.
+    expect(await verifyReviewSignature(await signReviewPayload(payload, privateKey, "review-2026"))).toBe(false);
   });
 
   it("never throws on a malformed signature or key", async () => {
