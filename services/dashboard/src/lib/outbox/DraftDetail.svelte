@@ -12,16 +12,18 @@
   import { confirm as confirmDialog } from '$shared/feedback';
   import { formatMd } from '$lib/chat-md.js';
   import HandoffForm from './HandoffForm.svelte';
+  import TrackSteps from './TrackSteps.svelte';
+  import { issueOf, trackOf, type EngineTicket } from './track.js';
   import { isTemplated, isRehearsal, editedPayload, previewDoc } from './review.js';
   import { glance, hasOwnText, bodyOf, ago, fmtDate, initials, INTENT_LABEL, CHANNEL_HUE, type OutboxItem, type OutboxProject } from './view.js';
-  import { destinationsOf, defaultDest, primaryLabel, isConfidential, officeRoute, officeFlows, issueOption, withNote, type Dest, type OfficeFlow } from './destinations.js';
+  import { destinationsOf, defaultDest, primaryLabel, isConfidential, officeRoute, officeFlows, issueOffice, withNote, type Dest, type OfficeFlow } from './destinations.js';
 
   export let item: OutboxItem;
   export let projects: OutboxProject[] = [];
   export let agentName = '';
   export let hue = '#22D3EE';
 
-  const dispatch = createEventDispatcher<{ done: { notice: string }; changed: void }>();
+  const dispatch = createEventDispatcher<{ done: { notice: string; sent?: { id: string; office: string; title: string; ref: string } }; changed: void }>();
 
   const REASONS = ['El tono no es el de la marca', 'Tiene un dato incorrecto', 'Promete algo que no ofrecemos', 'No es el momento', 'Muy largo'];
   // A failed send is dropped for what happened around it, not for what it says: the agent learns nothing from these.
@@ -40,7 +42,10 @@
   let handFlow = '';
   let handNote = '';
   let handProject = item.project_id ?? '';
-  let flows: OfficeFlow[] = [];
+  export let flows: OfficeFlow[] = [];
+  /** The development engine's tickets; null while unread or with no engine. */
+  export let tickets: EngineTicket[] | null = null;
+  let officeNote = '';
   let scheduling = false;
   let scheduleAt = '';
   let testTo = '';
@@ -55,26 +60,31 @@
   $: g = glance(item, agentName);
   $: projectName = projects.find((p) => p.id === item.project_id)?.name ?? 'Proyecto';
   $: actionable = item.status === 'draft' || item.status === 'failed';
-  $: dests = destinationsOf(item, g.intent, g.ch.kind);
+  $: viaIssue = issueOffice(item, flows, projects);
+  $: issue = issueOf(item.sent_ref);
+  $: track = item.status === 'sent' ? trackOf(item.sent_ref, item.sent_at, tickets) : null;
+  $: dests = destinationsOf(item, g.intent, g.ch.kind, viaIssue, flows);
   // The chosen card: the draft's own choice until the operator picks another one.
   let destId = '';
   $: if (!dests.some((d) => d.id === destId)) destId = defaultDest(dests, item);
   $: dest = dests.find((d) => d.id === destId);
-  $: handing = dest?.kind === 'handoff';
+  /** The open picker (another project); an office of the list is a plain destination. */
+  $: handing = dest?.kind === 'handoff' && !dest.flowId;
   $: handOffice = flows.find((f) => f.id === handFlow)?.name ?? '';
   $: handRoute = ((f) => (f ? officeRoute(f, projects, handProject, item) : 'none'))(flows.find((f) => f.id === handFlow));
   $: handProjectName = projects.find((p) => p.id === handProject)?.name ?? '';
+  /** A request for work: its destinations are offices, short enough to show them all at once. */
+  $: choosingOffice = dests.some((d) => d.office);
   $: secret = isConfidential(item.payload);
   /** What the main button does now, in one line («Al aprobar …»). */
-  $: outcome = handing && handRoute === 'issue'
-    ? `${handOffice} trabaja con issues. Se aprueba como «${issueOption(item)?.label ?? 'Issue'}»: ${issueOption(item)?.hint ?? ''}`
-    : handing
+  $: outcome = handing
     ? (handOffice ? `Le llega a ${handOffice}${handProjectName ? ` para ${handProjectName}` : ''} con tu nota; sale de la Bandeja como «Pasado a ${handOffice}».` : 'Elegí el proyecto y la oficina.')
+    : dest?.office ? `Va a la oficina ${dest.office}. ${dest.hint}`
     : dest?.kind === 'option' ? (dest.hint ? `${dest.label}: ${dest.hint}` : dest.label)
     : g.intent;
-  $: outcomeLabel = handing ? 'Al pasarlo' : (INTENT_LABEL[item.status] ?? 'Al aprobar');
+  $: outcomeLabel = handing || dest?.office ? 'Al pasarlo' : (INTENT_LABEL[item.status] ?? 'Al aprobar');
   $: mainLabel = primaryLabel(dest, g.ch.kind, handOffice);
-  $: mainBlocked = !dest || !dest.ready || (handing && handRoute === 'none') || (dest.kind !== 'handoff' && isRehearsal(item) && item.status === 'draft');
+  $: mainBlocked = !dest || !dest.ready || (handing && handRoute !== 'lead') || (dest.kind !== 'handoff' && isRehearsal(item) && item.status === 'draft');
 
   async function call(path: string, init: RequestInit = {}): Promise<any> { // eslint-disable-line @typescript-eslint/no-explicit-any
     const r = await apiFetchRaw(path, { ...init, headers: { 'Content-Type': 'application/json', ...(init.headers ?? {}) } });
@@ -101,11 +111,19 @@
 
   const approve = (when: string | null = null) => act(async () => {
     if (isRehearsal(item)) throw new Error('Es un ensayo: no se envía. Usá «Mandarme una prueba» para verlo en tu casilla.');
-    await saveEdit();
+    if (dest?.office && officeNote.trim()) {
+      // The office reads the issue: the note travels in its text.
+      const base = dirty ? editedPayload(item.payload, textKey(item), text) : item.payload;
+      await call(`/api/outbox/${item.id}`, { method: 'PUT', body: JSON.stringify({ payload: withNote(base, officeNote) }) });
+    } else await saveEdit();
     const res = await call(`/api/outbox/${item.id}/approve`, { method: 'POST', body: JSON.stringify(when ? { scheduled_for: new Date(when).toISOString() } : {}) });
     if (res?.item?.status === 'failed') {
       dispatch('changed');
       throw new Error(`No se pudo enviar: ${res.item.error || 'el canal lo rechazó'}. Queda en «Con error» para reintentar.`);
+    }
+    if (dest?.office && !when) {
+      dispatch('done', { notice: '', sent: { id: item.id, office: dest.office, title: g.title, ref: String(res?.item?.sent_ref ?? '') } });
+      return;
     }
     const where = dest?.kind === 'option' ? ` · ${dest.label}` : '';
     dispatch('done', { notice: when ? `Programado para el ${fmtDate(new Date(when).toISOString())}${where}` : `Aprobado${where}${res?.item?.sent_ref ? ` (${res.item.sent_ref})` : ''}` });
@@ -141,7 +159,7 @@
     disarm();
     if (busy || d.id === destId) return;
     destId = d.id;
-    if (d.kind === 'handoff') { await loadFlows(); return; }
+    if (d.kind === 'handoff') { if (!d.flowId) await loadFlows(); return; }
     const c = item.preview.choice;
     if (d.kind === 'option' && c && d.value !== undefined && d.value !== c.value) await choose(c.field, d.value);
   }
@@ -153,26 +171,18 @@
     dispatch('done', { notice: `Pasado a ${name}${handProjectName && handProject !== item.project_id ? ` (proyecto ${handProjectName})` : ''}: su líder lo tiene en su inbox.` });
   });
 
-  /** An office that takes its work from issues: the draft goes out as its own issue, with the note in its text. */
-  const handoffAsIssue = () => act(async () => {
-    const c = item.preview.choice;
-    const opt = issueOption(item);
-    if (!c || !opt) throw new Error('Este pedido no puede salir como issue: elegí otra oficina.');
-    const base = dirty ? editedPayload(item.payload, textKey(item), text) : item.payload;
-    await call(`/api/outbox/${item.id}`, { method: 'PUT', body: JSON.stringify({ payload: { ...withNote(base, handNote), [c.field]: opt.value } }) });
-    const res = await call(`/api/outbox/${item.id}/approve`, { method: 'POST', body: '{}' });
-    if (res?.item?.status === 'failed') {
-      dispatch('changed');
-      throw new Error(`No se pudo abrir el issue: ${res.item.error || 'el canal lo rechazó'}. Queda en «Con error» para reintentar.`);
-    }
-    dispatch('done', { notice: `Pasado a ${handOffice} como issue${res?.item?.sent_ref ? ` (${res.item.sent_ref})` : ''}` });
+  /** A letter to an office of the list, for the draft's own project. */
+  const handTo = (flowId: string, office: string) => act(async () => {
+    await call(`/api/outbox/${item.id}/handoff`, { method: 'POST', body: JSON.stringify({ flow_id: flowId, note: officeNote.trim(), ...(item.project_id ? { project_id: item.project_id } : {}) }) });
+    dispatch('done', { notice: '', sent: { id: item.id, office, title: g.title, ref: '' } });
   });
 
   /** The main button: what the chosen card says. */
   function main() {
     disarm();
     if (mainBlocked || busy) return;
-    if (handing) void (handRoute === 'issue' ? handoffAsIssue() : handoff());
+    if (dest?.flowId) void handTo(dest.flowId, dest.office ?? '');
+    else if (handing) void handoff();
     else if (item.status === 'failed') void retry();
     else void approve();
   }
@@ -206,7 +216,7 @@
     return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
   }
 
-  $: canSchedule = item.status === 'draft' && !handing && !isRehearsal(item) && !!dest?.ready;
+  $: canSchedule = item.status === 'draft' && dest?.kind !== 'handoff' && !isRehearsal(item) && !!dest?.ready;
 
   function onKey(e: KeyboardEvent) {
     const t = e.target as HTMLElement;
@@ -252,28 +262,34 @@
         {#if item.status === 'approved'}<button class="ol-btn ghost sm" disabled={busy} on:click={withdraw}>Volver a borrador</button>{/if}
       </div>
     {:else if item.status === 'sent'}
-      <p class="banner ok">Enviado{item.sent_at ? ` el ${fmtDate(item.sent_at)}` : ''}{item.sent_ref ? ` · ${item.sent_ref}` : ''}.</p>
+      <p class="banner ok">Enviado{item.sent_at ? ` el ${fmtDate(item.sent_at)}` : ''}{#if issue}{' · '}<a href={issue.url} target="_blank" rel="noreferrer">issue {issue.label}</a>{:else if item.sent_ref}{` · ${item.sent_ref}`}{/if}</p>
+      {#if track}<TrackSteps {track} {issue} />{/if}
     {:else if item.status === 'rejected'}
       <p class="banner muted">Rechazado{item.review_note ? `: “${item.review_note}”` : ''}.</p>
     {/if}
 
     {#if actionable}
-      <div class="dests" role="radiogroup" aria-label={item.preview.choice?.label ?? '¿Adónde va?'}>
+      {#if choosingOffice}<p class="dq">¿A quién se lo pasás?</p>{/if}
+      <div class="dests" class:slim={choosingOffice} role="radiogroup" aria-label={item.preview.choice?.label ?? '¿Adónde va?'}>
         {#each dests as d, n (d.id)}
-          <button type="button" role="radio" aria-checked={d.id === destId} class="dcard k-{d.kind}" class:on={d.id === destId} class:off={!d.ready}
+          <button type="button" role="radio" aria-checked={d.id === destId} class="dcard k-{d.flowId ? 'option' : d.kind}" class:on={d.id === destId} class:off={!d.ready}
             disabled={busy} title={d.ready ? d.hint : `No disponible: ${d.hint}`} on:click={() => pickDest(d)}>
             <span class="dot" aria-hidden="true"></span>
             <span class="dtxt">
               <b>{d.label}{#if !d.ready}<em>no disponible</em>{/if}</b>
-              <small>{d.hint}</small>
+              {#if !choosingOffice}<small>{d.hint}</small>{/if}
             </span>
-            {#if n < 9}<kbd class="num" aria-hidden="true">{d.kind === 'handoff' ? 'O' : n + 1}</kbd>{/if}
+            {#if n < 9}<kbd class="num" aria-hidden="true">{d.id === 'handoff' ? 'O' : n + 1}</kbd>{/if}
           </button>
         {/each}
       </div>
 
       {#if handing}
-        <HandoffForm inline {item} {projects} {flows} avoid={item.flow_id} bind:project={handProject} bind:flow={handFlow} bind:note={handNote} {busy} onSubmit={main} />
+        <HandoffForm inline {item} skip={viaIssue?.id ?? ''} {projects} {flows} avoid={item.flow_id} bind:project={handProject} bind:flow={handFlow} bind:note={handNote} {busy} onSubmit={main} />
+      {/if}
+
+      {#if dest?.office && !rejecting}
+        <input class="onote" bind:value={officeNote} placeholder="Nota para {dest.office} (opcional): va al final del pedido" aria-label="Nota para la oficina" />
       {/if}
 
       {#if rejecting}
@@ -306,7 +322,7 @@
       {:else}
         <div class="acts">
           <button class="ol-btn danger sm" on:click={() => { rejecting = true; scheduling = false; disarm(); }}>{item.status === 'failed' ? 'Descartar' : 'Rechazar'} <kbd>R</kbd></button>
-          {#if item.status === 'draft' && g.ch.kind === 'mail' && !handing}
+          {#if item.status === 'draft' && g.ch.kind === 'mail' && dest?.kind !== 'handoff'}
             <input class="testto" type="email" bind:value={testTo} placeholder="tu email de prueba" aria-label="Email de prueba" />
             <button class="ol-btn ghost sm" disabled={busy || !testTo.includes('@')} on:click={sendTest}>Mandarme una prueba</button>
           {/if}
@@ -442,5 +458,12 @@
   .pill:hover, .pill.on { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 14%, var(--surface-1)); }
   .ensayo { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 999px; border: 1px solid #a78bfa; color: #c4b5fd; font-size: 10px; font-weight: 700; vertical-align: 2px; }
   .ensayo-note { color: #c4b5fd; font-size: 12px; font-weight: 600; }
+  .dq { margin: 2px 0 -3px; font-size: 10px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--text-3); }
+  .dests.slim { display: flex; flex-wrap: wrap; gap: 6px; }
+  .dests.slim .dcard { flex: none; align-items: center; padding: 7px 10px; gap: 7px; }
+  .dests.slim .dcard .dot { margin: 0; }
+  .dests.slim .dcard .num { position: static; }
+  .onote { height: 32px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--border-h); background: var(--surface-2); color: var(--text-1); font: inherit; font-size: 13px; }
+  .banner a { color: #93c5fd; }
   input:focus-visible, textarea:focus-visible, .pill:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
 </style>

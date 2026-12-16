@@ -19,12 +19,16 @@
   export let allowNone = false;
   /** An office not to preselect (the one that asked). */
   export let avoid = '';
+  /** The office the draft already reaches by its own card. */
+  export let skip = '';
   export let inline = false;
   export let submitLabel = '';
   export let onSubmit: () => void = () => {};
   export let onCancel: () => void = () => {};
 
-  $: choices = officeChoices(projects, flows, project);
+  // An office that takes the draft through its issue has its own card: the picker leaves it out.
+  $: pickable = skip && project === item?.project_id ? flows.filter((f) => f.id !== skip) : flows;
+  $: choices = officeChoices(projects, pickable, project, project === item?.project_id ? skip : '');
   $: routes = Object.fromEntries(flows.map((f) => [f.id, officeRoute(f, projects, project, item)]));
   // A new project (or the offices arriving) preselects one of its offices; an office the operator picks stays.
   let seen = '\u0000';

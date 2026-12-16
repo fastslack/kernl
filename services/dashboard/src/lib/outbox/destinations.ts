@@ -6,7 +6,7 @@
 import type { OutboxItem, OutboxProject } from './view.js';
 
 export type DestKind = 'option' | 'send' | 'retry' | 'handoff';
-export interface Dest { id: string; kind: DestKind; value?: string; label: string; hint: string; ready: boolean }
+export interface Dest { id: string; kind: DestKind; value?: string; label: string; hint: string; ready: boolean; /** The office this destination reaches, by name. */ office?: string; /** A letter straight to this office. */ flowId?: string }
 
 const NOT_READY = /\s*\(no disponible\)\s*$/i;
 
@@ -18,12 +18,28 @@ export const isConfidential = (p: Record<string, unknown>) =>
   p.confidential === true || (typeof p.confidential === 'string' && p.confidential.trim().toLowerCase() === 'true');
 
 export const HANDOFF: Dest = {
-  id: 'handoff', kind: 'handoff', ready: true, label: 'Otra oficina o proyecto',
-  hint: 'Elegís el proyecto y la oficina: su líder lo recibe con tu nota y el ítem sale de la Bandeja.',
+  id: 'handoff', kind: 'handoff', ready: true, label: 'Otro proyecto…',
+  hint: 'Elegís el proyecto y la oficina, y le llega a su líder con tu nota.',
 };
 
+/**
+ * The office that takes a draft's issue: the one development office of its project that works from the board. The
+ * operator picks the office; the issue is how it gets there. Undefined when there is none, or more than one.
+ */
+export function issueOffice(it: OutboxItem, flows: OfficeFlow[], projects: OutboxProject[]): OfficeFlow | undefined {
+  const by = flows.filter((f) => officeRoute(f, projects, it.project_id, it) === 'issue');
+  return by.length === 1 ? by[0] : undefined;
+}
+
+/** What sending to that office does, in one line: «acme/web» comes from the channel's own hint. */
+export function issueHint(it: OutboxItem): string {
+  const o = issueOption(it);
+  const path = /^[\w.-]+(?:\/[\w.-]+)+(?=[,:]|$)/.exec(o?.hint ?? '')?.[0] ?? '';
+  return `Lo toma su equipo. Queda como ${(o?.label ?? 'issue').replace(/^Issue/, 'issue')}${path ? ` (${path})` : ''}.`;
+}
+
 /** Every destination of a draft (or a failed send), in the order the cards show them. */
-export function destinationsOf(it: OutboxItem, intent: string, kind: 'post' | 'mail' | 'chat'): Dest[] {
+export function destinationsOf(it: OutboxItem, intent: string, kind: 'post' | 'mail' | 'chat', viaIssue?: OfficeFlow, flows: OfficeFlow[] = []): Dest[] {
   const out: Dest[] = [];
   if (it.status === 'failed') {
     out.push({ id: 'retry', kind: 'retry', ready: true, label: 'Reintentar el envío', hint: intent });
@@ -31,12 +47,30 @@ export function destinationsOf(it: OutboxItem, intent: string, kind: 'post' | 'm
     const c = it.preview?.choice;
     if (c?.options.length) {
       for (const o of c.options) {
+        if (viaIssue && o.value === 'issue') {
+          out.push({ id: 'opt:issue', kind: 'option', value: o.value, label: viaIssue.name, hint: issueHint(it), ready: true, office: viaIssue.name });
+          continue;
+        }
+        if (o.value.startsWith('office:')) {
+          const label = o.label.replace(NOT_READY, '').replace(/^Oficina\s+/i, '');
+          out.push({ id: `opt:${o.value}`, kind: 'option', value: o.value, label, hint: o.hint ?? '', ready: optionReady(o), office: label });
+          continue;
+        }
         out.push({ id: `opt:${o.value}`, kind: 'option', value: o.value, label: o.label.replace(NOT_READY, ''), hint: o.hint ?? '', ready: optionReady(o) });
       }
     } else {
-      const label = kind === 'mail' ? 'Enviar el mail' : kind === 'chat' ? 'Enviar el mensaje' : 'Sale como está';
+      const label = kind === 'mail' ? 'Enviar el mail' : kind === 'chat' ? 'Enviar el mensaje' : it.channel === 'web_change' ? 'Lo aplico a mano' : 'Sale como está';
       out.push({ id: 'send', kind: 'send', ready: it.payload.rehearsal !== true, label, hint: it.payload.rehearsal === true ? 'Es un ensayo: no sale, probalo en tu casilla.' : intent });
     }
+  }
+  if (it.channel === 'web_change') {
+    // A request for work can go to any office with a lead, one click each; not back to the one that asked.
+    const listed = new Set(out.map((d) => d.value ?? ''));
+    const offices: Dest[] = flows.filter((f) => f.has_lead && f.id !== it.flow_id && !listed.has(`office:${f.id}`))
+      .map((f) => ({ id: `hand:${f.id}`, kind: 'handoff', ready: true, label: f.name, office: f.name, flowId: f.id,
+        hint: f.paused ? 'Está en pausa: su líder lo lee cuando la enciendas.' : 'Le llega ahora a su líder.' }));
+    const manual = out.findIndex((d) => d.value === 'manual');
+    out.splice(manual < 0 ? out.length : manual, 0, ...offices);
   }
   out.push(HANDOFF);
   return out;
@@ -51,6 +85,7 @@ export function defaultDest(dests: Dest[], it: OutboxItem): string {
 /** What the main button says for the chosen card. */
 export function primaryLabel(d: Dest | undefined, kind: 'post' | 'mail' | 'chat', office = ''): string {
   if (!d) return 'Aprobar';
+  if (d.office) return `Pasar a ${d.office}`;
   if (d.kind === 'handoff') return office ? `Pasar a ${office}` : 'Pasar a la oficina';
   if (d.kind === 'retry') return 'Reintentar';
   if (d.kind === 'option') return `Aprobar · ${d.label}`;
@@ -58,21 +93,21 @@ export function primaryLabel(d: Dest | undefined, kind: 'post' | 'mail' | 'chat'
 }
 
 /** The office choices for a project: its own active offices first, then every other one. */
-export function officeChoices(projects: OutboxProject[], flows: Array<{ id: string; name: string }>, projectId: string) {
+export function officeChoices(projects: OutboxProject[], flows: Array<{ id: string; name: string }>, projectId: string, skip = '') {
   const own = (projects.find((p) => p.id === projectId)?.offices ?? [])
-    .filter((o) => o.active !== 0 && o.active !== false)
+    .filter((o) => o.active !== 0 && o.active !== false && o.flow_id !== skip)
     .map((o) => ({ id: o.flow_id, name: flows.find((f) => f.id === o.flow_id)?.name ?? o.name }));
   return { own, rest: flows.filter((f) => !own.some((o) => o.id === f.id)) };
 }
 
 /** An office as the pickers need it. `has_lead` is absent on a kernel that does not report it. */
-export interface OfficeFlow { id: string; name: string; kind?: string; has_lead?: boolean }
+export interface OfficeFlow { id: string; name: string; kind?: string; has_lead?: boolean; paused?: number }
 
 /** Keep only what the pickers use from GET /api/agents/flows, active offices only. */
 export const officeFlows = (res: unknown): OfficeFlow[] =>
   ((Array.isArray(res) ? res : (res as { flows?: unknown[] } | null)?.flows) ?? [])
     .filter((f): f is OfficeFlow & { active?: number } => (f as { active?: number }).active !== 0)
-    .map((f) => ({ id: f.id, name: f.name, kind: f.kind, has_lead: f.has_lead }));
+    .map((f) => ({ id: f.id, name: f.name, kind: f.kind, has_lead: f.has_lead, paused: f.paused }));
 
 /** The draft's own «open an issue» destination, when it can be used now. */
 export const issueOption = (it: OutboxItem | undefined) =>

@@ -47,7 +47,7 @@ describe('outbox review', () => {
 });
 
 
-import { requesterOf, cleanTitle, intentOf, countByProject } from './review.js';
+import { requesterOf, cleanTitle, intentOf, countByProject, valueCounts } from './review.js';
 
 describe('a draft at a glance', () => {
   const base = { id: '1', status: 'draft', channel: 'web_change' };
@@ -67,5 +67,8 @@ describe('a draft at a glance', () => {
   });
   it('counts per project, with the total under the empty key', () => {
     expect(countByProject([{ project_id: 'a' }, { project_id: 'a' }, { project_id: null }])).toEqual({ '': 3, a: 2 });
+  });
+  it('counts the values of a filter, keeping the chosen one', () => {
+    expect(valueCounts(['web', 'api', 'web', ''], 'docs')).toEqual([{ value: 'web', n: 2 }, { value: 'api', n: 1 }, { value: 'docs', n: 0 }]);
   });
 });

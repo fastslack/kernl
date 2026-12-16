@@ -14,11 +14,14 @@
   import { confirm as confirmDialog } from '$shared/feedback';
   import Skeleton from '$shared/components/Skeleton.svelte';
   import HandoffForm from '$lib/outbox/HandoffForm.svelte';
-  import { officeFlows, type OfficeFlow } from '$lib/outbox/destinations.js';
+  import { officeFlows, issueOffice, type OfficeFlow } from '$lib/outbox/destinations.js';
+  import TrackSteps from '$lib/outbox/TrackSteps.svelte';
+  import { issueOf, trackOf, type EngineTicket } from '$lib/outbox/track.js';
+  import { rpcOrCall } from '$lib/ws.js';
   import DraftDetail from '$lib/outbox/DraftDetail.svelte';
   import OfficeQuestions from '$lib/components/office/OfficeQuestions.svelte';
   import { buildInbox, matches, type InboxItem } from '$lib/inbox/inbox';
-  import { isRehearsal, facets, matchesFilter, batchSummary, countByProject, type ReviewFilter } from '$lib/outbox/review.js';
+  import { isRehearsal, facets, matchesFilter, batchSummary, countByProject, valueCounts, type ReviewFilter } from '$lib/outbox/review.js';
   import { glance, channel, ago, initials, projectHue, type OutboxItem, type OutboxProject } from '$lib/outbox/view.js';
 
   type Kind = 'answer' | 'approve' | 'failed' | 'task' | 'reminder';
@@ -43,10 +46,18 @@
   let loading = true;
   let error = '';
   let notice = '';
+  /** The last request passed to an office: it stays on top, with its progress, until it is closed. */
+  let sent: { id: string; office: string; title: string; ref: string; at: string } | null = null;
+  /** The engine's tickets, what the progress of a sent request reads; null = not read, or no engine here. */
+  let tickets: EngineTicket[] | null = null;
+  let ticketTimer: ReturnType<typeof setInterval> | undefined;
   let busy = false;
   let kind: Kind | '' = '';
   let view: View = 'open';
   let fProject = '';
+  /** Who asks, and the repo it is about: what tells items apart when they all belong to one project. */
+  let fWho = '';
+  let fRepo = '';
   let fChannel = '';
   let search = '';
   let filter: ReviewFilter = { paso: '', perfil: '', especialidad: '' };
@@ -82,7 +93,8 @@
       // once the sent and rejected mails filled it.
       const [open, settled, qp, qo, tk, ag, fl, pr] = await Promise.all([
         Promise.all(['draft', 'failed', 'approved', 'sending'].map((st) => call(`/api/outbox?status=${st}&limit=500`).catch(() => ({ items: [] })))),
-        Promise.all(['sent', 'rejected'].map((st) => call(`/api/outbox?status=${st}&limit=150`).catch(() => ({ items: [] })))),
+        // The list comes by creation date: an old request sent today is past the latest 150, so requests are read on their own.
+        Promise.all(['status=sent', 'status=rejected', 'status=sent&channel=web_change'].map((q) => call(`/api/outbox?${q}&limit=150`).catch(() => ({ items: [] })))),
         call('/api/agents/questions?status=pending&limit=200').catch(() => ({ questions: [] })),
         call('/api/agents/questions?status=owed&limit=200').catch(() => ({ questions: [] })),
         fetchAllTasks().catch(() => []),
@@ -91,7 +103,7 @@
         projects.length ? null : call('/api/projects').catch(() => null),
       ]);
       src = {
-        outbox: [...open, ...settled].flatMap((r) => (r.items ?? []) as OutboxItem[]).sort((a, b) => (a.created_at < b.created_at ? 1 : -1)),
+        outbox: [...new Map([...open, ...settled].flatMap((r) => (r.items ?? []) as OutboxItem[]).map((o) => [o.id, o])).values()].sort((a, b) => (a.created_at < b.created_at ? 1 : -1)),
         questions: [...(qo.questions ?? []), ...(qp.questions ?? [])],
         tasks: tk ?? [],
       };
@@ -107,7 +119,7 @@
         const it = src.outbox.find((o) => `approve:${o.id}` === wantKey);
         if (it) {
           view = it.status === 'draft' || it.status === 'failed' ? 'open' : it.status === 'sending' ? 'approved' : (it.status as View);
-          kind = ''; fProject = ''; fChannel = ''; search = '';
+          kind = ''; fProject = ''; fWho = ''; fRepo = ''; fChannel = ''; search = '';
           selectedKey = wantKey;
         }
         wantKey = '';
@@ -123,6 +135,22 @@
     }
   }
 
+  /** Read the engine's board only while something on screen shows it: it is a big answer. */
+  async function loadTickets() {
+    if (!(sent || view === 'sent') || !src.outbox.some((o) => o.status === 'sent' && issueOf(o.sent_ref))) return;
+    const r = await rpcOrCall<{ tickets?: EngineTicket[] }>('devops.engineTickets', {}, () => call('/api/rpc/devops.engineTickets', { method: 'POST', body: '{}' })).catch(() => null);
+    if (r?.tickets) tickets = r.tickets.map(({ id, parent_id, state, external_url, pr_url, question, last_error, state_since }) => ({ id, parent_id, state, external_url, pr_url, question, last_error, state_since }));
+  }
+  $: sentTrack = sent ? trackOf(sent.ref, sent.at, tickets) : null;
+  /** What was just passed to an office, on its own view. */
+  function showSent() {
+    if (!sent) return;
+    const key = `approve:${sent.id}`;
+    setView('sent'); fProject = ''; fWho = ''; fRepo = ''; fChannel = ''; search = '';
+    selectedKey = key;
+    void scrollToSelected();
+  }
+
   const flowName = (id: string) => flows.find((f) => f.id === id)?.name ?? '';
   const projectName = (id: string | null | undefined) => (id ? projects.find((p) => p.id === id)?.name ?? '' : '');
   const fmt = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleString($locale === 'nl' ? 'nl-NL' : 'es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); };
@@ -131,14 +159,21 @@
   const kindOf = (i: InboxItem): Kind => (i.kind === 'approve' && i.raw.status === 'failed' ? 'failed' : i.kind);
   const projectOf = (i: InboxItem): string => (i.kind === 'approve' ? i.raw.project_id ?? '' : i.kind === 'answer' ? i.raw.project?.id ?? i.raw.project_id ?? '' : '');
 
+  const repoOf = (i: InboxItem): string => (i.kind === 'approve' && typeof i.raw.payload?.repo === 'string' ? i.raw.payload.repo : '');
+
   /** A row: its mark, who asks, what, and what saying yes does. */
   function rowOf(i: InboxItem) {
     const r = i.raw;
     const k = kindOf(i);
     if (i.kind === 'approve') {
       const g = glance(r as OutboxItem, agentNames[r.agent_id] ?? '');
-      return { k, hue: projectHue(projects, r.project_id), mark: initials(g.who), who: g.who, title: g.title, line: g.intent,
-        meta: [typeof r.payload?.repo === 'string' ? r.payload.repo : '', projectName(r.project_id), ago(r.created_at)].filter(Boolean),
+      const office = issueOffice(r as OutboxItem, flows, projects);
+      const issue = r.status === 'sent' ? issueOf(r.sent_ref) : null;
+      const tr = issue ? trackOf(r.sent_ref, r.sent_at, tickets) : null;
+      const line = issue ? `${issue.label}${tr ? ` · ${tr.now}` : ''}`
+        : office && r.preview?.choice?.value === 'issue' ? '' : g.intent;
+      return { k, hue: projectHue(projects, r.project_id), mark: initials(g.who), who: g.who, title: g.title, line, to: office && r.preview?.choice?.value === 'issue' && !issue ? office.name : '', tone: tr?.tone ?? '',
+        meta: [typeof r.payload?.repo === 'string' ? r.payload.repo : '', projectName(r.project_id), r.status === 'sent' && r.sent_at ? `enviado ${ago(r.sent_at)}` : ago(r.created_at)].filter(Boolean),
         lock: r.payload?.confidential === true || r.payload?.confidential === 'true', ch: g.ch };
     }
     if (i.kind === 'answer') {
@@ -157,14 +192,19 @@
       meta: [], lock: false, ch: null };
   }
 
+  /** When it left the queue: the settled views read from the latest decision. */
+  const when = (o: OutboxItem) => o.sent_at ?? (o as { decided_at?: string | null }).decided_at ?? o.created_at;
+
   // Open work, from every source; a settled view shows the drafts of that state alone.
   $: openItems = buildInbox({ ...src, reminders: $data?.reminders ?? null }).map((i) => ({ ...i, sub: '' }));
   $: settledItems = view === 'open' ? [] : src.outbox
     .filter((o) => (view === 'approved' ? o.status === 'approved' || o.status === 'sending' : o.status === view))
+    .sort((a, b) => when(b).localeCompare(when(a)))
     .map((o) => ({ key: `approve:${o.id}`, kind: 'approve' as const, id: o.id, title: o.preview?.title || o.channel, sub: '', at: o.created_at, urgent: false, rank: 9, raw: o }));
   $: base = view === 'open' ? openItems : settledItems;
   // A row's meta never repeats who asks (an office named like its agent).
-  $: rows = new Map(base.map((i) => { const r = rowOf(i); return [i.key, { ...r, meta: r.meta.filter((m) => m !== r.who) }]; }));
+  // (tickets, flows and projects are read inside rowOf: named here so the rows follow them.)
+  $: rows = ((..._deps: unknown[]) => new Map(base.map((i) => { const r = rowOf(i); return [i.key, { tone: '', to: '', ...r, meta: r.meta.filter((m) => m !== r.who) }]; })))(tickets, flows, projects, agentNames);
   $: scoped = base.filter((i) => {
     const r = rows.get(i.key);
     const text = `${r?.title ?? ''} ${r?.who ?? ''} ${r?.line ?? ''} ${i.kind === 'approve' ? String(i.raw.payload?.body ?? i.raw.payload?.text ?? '') : ''}`;
@@ -172,10 +212,21 @@
       && (!fChannel || (i.kind === 'approve' && i.raw.channel === fChannel))
       && (i.kind !== 'approve' || matchesFilter(i.raw, filter));
   });
-  $: counts = Object.fromEntries(KINDS.map((k) => [k.id, scoped.filter((i) => kindOf(i) === k.id && (!fProject || projectOf(i) === fProject)).length])) as Record<Kind, number>;
+  $: unchanneled = base.filter((i) => i.kind !== 'approve' && matches({ ...i, title: `${rows.get(i.key)?.title ?? ''} ${rows.get(i.key)?.who ?? ''} ${rows.get(i.key)?.line ?? ''}` }, search));
+  $: whoOf = (i: InboxItem): string => (i.kind === 'approve' || i.kind === 'answer' ? rows.get(i.key)?.who ?? '' : '');
+  $: ofKind = scoped.filter((i) => (!kind || kindOf(i) === kind) && (!fProject || projectOf(i) === fProject));
+  // Each filter counts what the other one leaves, so a number is what choosing it shows.
+  $: whos = valueCounts(ofKind.filter((i) => !fRepo || repoOf(i) === fRepo).map(whoOf), fWho);
+  $: repos = valueCounts(ofKind.filter((i) => !fWho || whoOf(i) === fWho).map(repoOf), fRepo);
+  $: inFacets = (i: InboxItem) => (!fProject || projectOf(i) === fProject) && (!fWho || whoOf(i) === fWho) && (!fRepo || repoOf(i) === fRepo);
+  $: counts = Object.fromEntries(KINDS.map((k) => [k.id, (fChannel ? [...scoped, ...unchanneled] : scoped).filter((i) => kindOf(i) === k.id && inFacets(i)).length])) as Record<Kind, number>;
   $: perProject = countByProject(scoped.filter((i) => !kind || kindOf(i) === kind).map((i) => ({ project_id: projectOf(i) || null })));
-  $: visible = scoped.filter((i) => (!kind || kindOf(i) === kind) && (!fProject || projectOf(i) === fProject));
+  $: visible = ofKind.filter(inFacets);
   $: selected = visible.find((i) => i.key === selectedKey) ?? (loading ? null : visible[0] ?? null);
+  /** What hides part of the list, said in words on top of it. */
+  $: hiding = [fProject && projectName(fProject), fWho, fRepo, kind && KINDS.find((k) => k.id === kind)?.label, fChannel && channel(fChannel).label, search.trim() && `«${search.trim()}»`,
+    ...Object.values(filter)].filter(Boolean) as string[];
+  function showAll() { kind = ''; fProject = ''; fWho = ''; fRepo = ''; fChannel = ''; search = ''; filter = { paso: '', perfil: '', especialidad: '' }; clearPicks(); }
   $: channelsPresent = [...new Set(src.outbox.map((o) => o.channel))].sort();
   $: seqFacets = facets(visible.filter((i) => i.kind === 'approve').map((i) => i.raw));
   $: pickedItems = visible.filter((i) => picked.has(i.key)).map((i) => i.raw as OutboxItem);
@@ -273,8 +324,8 @@
   const seen = (i: InboxItem) => act(async () => { await dismissReminder(i.id); }, 'Visto');
   const snooze = (i: InboxItem) => act(async () => { await snoozeReminder(i.id, 30); }, 'Te lo recuerdo en 30 minutos');
 
-  function setKind(k: Kind | '') { notice = ''; kind = kind === k ? '' : k; if (k && view !== 'open' && k !== 'approve') view = 'open'; clearPicks(); }
-  function setView(v: View) { notice = ''; view = v; if (v !== 'open') kind = ''; clearPicks(); }
+  function setKind(k: Kind | '') { notice = ''; kind = kind === k ? '' : k; if (kind && kind !== 'approve' && kind !== 'failed') { fChannel = ''; fRepo = ''; } if (k && view !== 'open' && k !== 'approve') view = 'open'; clearPicks(); }
+  function setView(v: View) { notice = ''; view = v; if (v !== 'open') kind = ''; clearPicks(); if (v === 'sent') void loadTickets(); }
 
   function onKey(e: KeyboardEvent) {
     const t = e.target as HTMLElement;
@@ -295,10 +346,11 @@
     fChannel = u.searchParams.get('channel') ?? '';
     const item = u.searchParams.get('item');
     if (item) { wantKey = `approve:${item}`; u.searchParams.delete('item'); history.replaceState(history.state, '', u.toString()); }
-    void load();
+    void load().then(loadTickets);
     timer = setInterval(() => { if (!busy && !handing && !batch && !document.querySelector('.dd textarea, .dd form')) void load(); }, 30_000);
+    ticketTimer = setInterval(() => { if (!document.hidden) void loadTickets(); }, 45_000);
   });
-  onDestroy(() => clearInterval(timer));
+  onDestroy(() => { clearInterval(timer); clearInterval(ticketTimer); });
 </script>
 
 <svelte:window on:keydown={onKey} />
@@ -321,6 +373,7 @@
   </div>
 
   <div class="ol-tools">
+    {#if projects.length > 1}
     <div class="ol-seg" role="radiogroup" aria-label="Proyecto">
       <button role="radio" aria-checked={fProject === ''} class:on={fProject === ''} on:click={() => (fProject = '')}>Todos <em>{perProject[''] ?? 0}</em></button>
       {#each projects as p (p.id)}
@@ -330,7 +383,20 @@
         </button>
       {/each}
     </div>
+    {/if}
     <label class="ol-search"><span aria-hidden="true">⌕</span><input type="search" bind:value={search} placeholder="Buscar en la bandeja…" aria-label="Buscar" /></label>
+    {#if whos.length > 1 || fWho}
+      <select class="mini" class:set={fWho} bind:value={fWho} aria-label="Quién lo pide">
+        <option value="">Quién lo pide: todos</option>
+        {#each whos as w (w.value)}<option value={w.value}>{w.value} ({w.n})</option>{/each}
+      </select>
+    {/if}
+    {#if repos.length > 1 || fRepo}
+      <select class="mini" class:set={fRepo} bind:value={fRepo} aria-label="Repo">
+        <option value="">Todos los repos</option>
+        {#each repos as r (r.value)}<option value={r.value}>{r.value} ({r.n})</option>{/each}
+      </select>
+    {/if}
     {#if channelsPresent.length > 1}
       <select class="mini" bind:value={fChannel} aria-label="Canal">
         <option value="">Todos los canales</option>
@@ -351,8 +417,25 @@
 
   {#if error}<p class="banner err" role="alert">{error}</p>{/if}
 
+  {#if sent}
+    {@const si = issueOf(sent.ref)}
+    <div class="sentbar" role="status">
+      <div class="sent-h">
+        <b>✓ Enviado a {sent.office}</b>
+        <span class="sent-t">{sent.title}</span>
+        {#if si}<a href={si.url} target="_blank" rel="noreferrer">issue {si.label}</a>{/if}
+        {#if sent.ref}<button class="ol-btn ghost sm" on:click={showSent}>Ver en Enviados</button>{:else}<small>Su líder lo tiene en su inbox</small>{/if}
+        <button class="sent-x" aria-label="Cerrar" on:click={() => (sent = null)}>×</button>
+      </div>
+      {#if sentTrack}<TrackSteps track={sentTrack} />{/if}
+    </div>
+  {/if}
+
   <div class="layout">
     <section class="list" aria-label="Bandeja">
+      {#if hiding.length && !loading}
+        <div class="hiding"><span>Viendo <b>{visible.length}</b> de {base.length}: {hiding.join(' · ')}</span><button class="ol-btn ghost sm" on:click={showAll}>Ver todo</button></div>
+      {/if}
       {#if picked.size}
         <div class="bulk" role="toolbar" aria-label="Seleccionados">
           <span class="bulk-n"><b>{picked.size}</b> {picked.size === 1 ? 'elegido' : 'elegidos'}</span>
@@ -402,10 +485,11 @@
               {/if}
               <button class="body" on:click={(e) => onRowClick(e, i)}>
                 <b class="t">{#if i.kind === 'approve' && isRehearsal(i.raw)}<span class="ensayo">Ensayo</span>{/if}{r.title}</b>
-                <small class="line">→ {r.line}</small>
+                {#if r.line}<small class="line {r.tone ? `tn-${r.tone}` : ''}">→ {r.line}</small>{/if}
                 <small class="meta">
                   {#if r.k !== 'approve'}<span class="kind">{KINDS.find((x) => x.id === r.k)?.label}</span>{/if}
                   {#if r.k === 'approve' || r.k === 'failed' || r.k === 'answer'}<span class="who">{r.who}</span>{/if}
+                  {#if r.to}<span class="to">→ {r.to}</span>{/if}
                   {#each r.meta as m}<span>{m}</span>{/each}
                   {#if r.lock}<span class="lock" title="Confidencial" aria-label="Confidencial"><svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg></span>{/if}
                 </small>
@@ -423,8 +507,8 @@
         {@const r = i.raw}
         {#if i.kind === 'approve'}
           {#key i.key}
-            <DraftDetail item={r} {projects} agentName={agentNames[r.agent_id] ?? ''} hue={projectHue(projects, r.project_id)}
-              on:done={(e) => { notice = e.detail.notice; next(); void load(); }} on:changed={() => void load()} />
+            <DraftDetail item={r} {projects} {flows} {tickets} agentName={agentNames[r.agent_id] ?? ''} hue={projectHue(projects, r.project_id)}
+              on:done={(e) => { notice = e.detail.notice; if (e.detail.sent) sent = { ...e.detail.sent, at: new Date().toISOString() }; next(); void load().then(loadTickets); }} on:changed={() => void load()} />
           {/key}
         {:else}
           {@const row = rows.get(i.key)}
@@ -525,8 +609,13 @@
   .meta { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 11px; color: var(--text-3); white-space: nowrap; overflow: hidden; }
   .meta .who { color: var(--text-2); font-weight: 700; }
   .meta .kind { padding: 0 6px; border-radius: 5px; font-size: 9.5px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: color-mix(in srgb, var(--kc) 75%, white); background: color-mix(in srgb, var(--kc) 16%, transparent); }
+  .meta .to { color: color-mix(in srgb, var(--oc) 60%, white); }
   .lock { display: inline-grid; color: #FBBF24; }
   .ensayo { display: inline-block; margin-right: 5px; padding: 0 6px; border-radius: 999px; border: 1px solid #a78bfa; color: #c4b5fd; font-size: 10px; font-weight: 700; vertical-align: 1px; }
+
+  select.mini.set { border-color: #22D3EE; color: #67e8f9; }
+  .hiding { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px 6px 14px; font-size: 12px; color: var(--text-2); background: color-mix(in srgb, #FBBF24 9%, var(--surface-1)); border-bottom: 1px solid color-mix(in srgb, #FBBF24 30%, var(--border)); }
+  .hiding b { color: #fcd34d; }
 
   .bulk {
     position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 8px; padding: 8px 12px;
@@ -537,6 +626,14 @@
   .lnk { border: 0; background: none; padding: 0; color: #93c5fd; font: inherit; font-size: 12px; cursor: pointer; }
   .lnk:hover { text-decoration: underline; }
   @keyframes bx-in { from { opacity: 0; transform: translateY(-4px); } }
+
+  .tn-live { color: #67e8f9; } .tn-wait { color: #fcd34d; } .tn-stuck { color: #fda4af; } .tn-done { color: #6ee7b7; } .tn-closed { color: var(--text-3); }
+  .sentbar { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 14px; animation: bx-in .18s ease-out;
+    background: linear-gradient(90deg, color-mix(in srgb, #34D399 18%, var(--surface-1)), var(--surface-1)); border: 1px solid color-mix(in srgb, #34D399 50%, var(--border)); }
+  .sent-h { display: flex; align-items: center; gap: 10px; font-size: 13px; min-width: 0; }
+  .sent-h b { color: #6ee7b7; white-space: nowrap; } .sent-h a { color: #93c5fd; white-space: nowrap; }
+  .sent-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-1); }
+  .sent-x { width: 28px; height: 28px; border: 0; border-radius: 8px; background: none; color: var(--text-2); font-size: 18px; cursor: pointer; } .sent-x:hover { background: var(--surface-2); color: var(--text-1); }
 
   .detail { position: relative; }
   .note { margin: 10px 14px 0; }
