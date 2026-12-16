@@ -139,4 +139,23 @@ export const extensionsMigrations: Migration[] = [
                AND json_extract(manifest_json, '$.integrity.signature') <> '');
     `,
   },
+  {
+    // v6 — revocation of community versions. `disabled_reason` says the
+    // kernel disabled the row because Kernl revoked its version ('revoked'),
+    // as opposed to the user turning it off (''); `disabled_detail` carries
+    // the reason Kernl gave. `community_revocations` keeps the last list the
+    // store sent, so a kernel that starts without network still applies it.
+    version: 6,
+    sql: `
+      ALTER TABLE installed_extensions
+        ADD COLUMN disabled_reason TEXT NOT NULL DEFAULT '';
+      ALTER TABLE installed_extensions
+        ADD COLUMN disabled_detail TEXT NOT NULL DEFAULT '';
+      CREATE TABLE IF NOT EXISTS community_revocations (
+        id          INTEGER PRIMARY KEY CHECK (id = 1),
+        items_json  TEXT NOT NULL DEFAULT '[]',
+        fetched_at  TEXT NOT NULL DEFAULT ''
+      );
+    `,
+  },
 ];

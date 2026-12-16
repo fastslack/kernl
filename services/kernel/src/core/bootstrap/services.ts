@@ -361,6 +361,12 @@ export async function wireServices(args: {
         },
         licenseHas: (feature: string) => license.has(feature),
         licenseJwt: () => license.jwt(),
+        // Community shelf — the same handler checks revocations and applies
+        // community updates that ask for no new permissions.
+        getCommunityProvider: () => {
+          const mp = registry.getModule("marketplace") as { getCommunityProvider?: () => unknown } | null;
+          return mp?.getCommunityProvider?.() ?? null;
+        },
       },
     });
 

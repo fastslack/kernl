@@ -600,7 +600,8 @@ export class ExtensionService {
       this.db
         .prepare(
           `UPDATE installed_extensions
-              SET version = ?, name = ?, manifest_json = ?, type = ?, install_path = ?, updated_at = ?
+              SET version = ?, name = ?, manifest_json = ?, type = ?, install_path = ?, updated_at = ?,
+                  trust = ?
             WHERE id = ?`,
         )
         .run(
@@ -610,6 +611,7 @@ export class ExtensionService {
           prevRow.type,
           prevRow.install_path,
           prevRow.updated_at,
+          prevRow.trust,
           prevRow.id,
         );
       throw err;
@@ -899,6 +901,19 @@ export class ExtensionService {
     }
 
     this.setStatus(id, "active");
+    // Turning a revoked version back on is the user's call, not Kernl's: it
+    // runs from here on as unverified, and is not disabled again for the
+    // same revocation.
+    if (row.disabled_reason === "revoked") {
+      this.db
+        .prepare(
+          `UPDATE installed_extensions
+              SET trust = 'unverified', disabled_reason = '', disabled_detail = ''
+            WHERE id = ?`,
+        )
+        .run(id);
+      log.warn(`Extension ${row.slug} ${row.version} re-enabled by the user after Kernl revoked it — now unverified`);
+    }
     log.info(`Extension enabled: ${row.slug} (${row.type})`);
 
     // Materialize any office / agents / flows the extension ships. Enabling is
@@ -920,6 +935,30 @@ export class ExtensionService {
     const row = this.mustGet(id);
     this.setStatus(id, "disabled");
     log.info(`Extension disabled: ${row.slug} (${row.type})`);
+  }
+
+  /**
+   * Disable an installed version because Kernl revoked it. Nothing is deleted:
+   * files, settings and data stay, and the user can turn it back on (as
+   * unverified) or update to a version that was not revoked.
+   */
+  revoke(id: string, detail: string): void {
+    const row = this.mustGet(id);
+    this.db
+      .prepare(
+        `UPDATE installed_extensions
+            SET status = 'disabled', disabled_reason = 'revoked', disabled_detail = ?, updated_at = ?
+          WHERE id = ?`,
+      )
+      .run(detail, isoNow(), id);
+    log.warn(`Extension ${row.slug} ${row.version} disabled: revoked by Kernl${detail ? ` (${detail})` : ""}`);
+  }
+
+  /** Forget a revocation — the installed version changed to one that was not revoked. */
+  clearRevocation(id: string): void {
+    this.db
+      .prepare("UPDATE installed_extensions SET disabled_reason = '', disabled_detail = '' WHERE id = ?")
+      .run(id);
   }
 
   async uninstall(id: string, opts?: { force?: boolean }): Promise<void> {
