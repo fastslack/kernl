@@ -44,11 +44,11 @@
  *   see the plain value.
  */
 
-import { existsSync, renameSync, rmSync } from "node:fs";
+import { cpSync, existsSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { engineTap } from "../../graph-engine-tap.js";
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
-import { dirname, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { log } from "../../logger.js";
 import type {
   GraphCapabilities,
@@ -127,6 +127,109 @@ export function relateClientInstalled(): boolean {
     return true;
   } catch {
     return false;
+  }
+}
+
+/**
+ * The Relate client's version from its package.json, or null when it cannot
+ * be read. With RELATE_CLIENT_MODULE, the nearest package.json above that path
+ * that names the client.
+ */
+export function relateClientVersion(): string | null {
+  const read = (file: string): string | null => {
+    try {
+      const pkg = JSON.parse(readFileSync(file, "utf8")) as { name?: string; version?: string };
+      return pkg.name === DEFAULT_CLIENT_MODULE && typeof pkg.version === "string" ? pkg.version : null;
+    } catch {
+      return null;
+    }
+  };
+  const explicit = process.env.RELATE_CLIENT_MODULE?.trim();
+  if (explicit) {
+    let dir = resolve(explicit);
+    for (let i = 0; i < 4; i++) {
+      const v = read(join(dir, "package.json"));
+      if (v) return v;
+      dir = dirname(dir);
+    }
+    return null;
+  }
+  try {
+    return read(createRequire(import.meta.url).resolve(`${DEFAULT_CLIENT_MODULE}/package.json`));
+  } catch {
+    return null;
+  }
+}
+
+/** Beside a file store: the client version that last opened it. */
+export function relateVersionMarker(store: string): string {
+  return `${store}.relate-version`;
+}
+
+/** Beside a file store: the copy taken before the client `version` first opened it. */
+export function relateBackupPath(store: string, version: string): string {
+  return `${store}.before-relate-${version}`;
+}
+
+/**
+ * Copy a file store before a client version that has never opened it does.
+ *
+ * A Relate upgrade can rewrite the store one way (1.6.0 does): once it has
+ * opened a graph, the client that wrote it refuses it. Nothing in the store
+ * says which client wrote it, so the driver keeps that beside it (written by
+ * markRelateVersion once the open succeeds). When that differs from the
+ * client about to open the store, the store is copied first, and the copy
+ * from the upgrade before is removed: one way back is kept, not one per
+ * release. A store with no marker predates the marker and is copied too.
+ *
+ * Returns the copy's path, or null when none was needed or the copy failed.
+ * A failed copy is logged and the open goes on: a kernel with no graph is
+ * worse than a graph without a way back.
+ */
+export function backupBeforeClientChange(store: string, version: string | null): string | null {
+  if (!version || store === ":memory:" || store.startsWith("file://") || !existsSync(store)) return null;
+  let last: string | null = null;
+  try {
+    last = readFileSync(relateVersionMarker(store), "utf8").trim() || null;
+  } catch {
+    // No marker: a store from before the marker existed.
+  }
+  if (last === version) return null;
+  const backup = relateBackupPath(store, version);
+  if (existsSync(backup)) return null;
+  const t0 = Date.now();
+  try {
+    // The lock files belong to whoever had the store open, not to the data.
+    cpSync(store, backup, { recursive: true, filter: (src) => !/[\\/]\.relate\.lock$/.test(src) });
+  } catch (err) {
+    rmSync(backup, { recursive: true, force: true });
+    log.warn(
+      `RelateGraphDriver: could not copy ${store} before Relate ${version} opens it — ` +
+        `opening it without a way back to ${last ? `Relate ${last}` : "the previous version"} ` +
+        `(${err instanceof Error ? err.message : String(err)})`,
+    );
+    return null;
+  }
+  const prefix = `${basename(store)}.before-relate-`;
+  for (const name of readdirSync(dirname(store))) {
+    const older = join(dirname(store), name);
+    if (name.startsWith(prefix) && older !== backup) rmSync(older, { recursive: true, force: true });
+  }
+  log.info(
+    `RelateGraphDriver: copied ${store} to ${backup} before Relate ${version} opens it ` +
+      `(${last ? `last opened by Relate ${last}` : "written by an earlier Kernl"}; ${Date.now() - t0} ms). ` +
+      "To go back to the earlier Kernl, put that copy in its place.",
+  );
+  return backup;
+}
+
+/** Record that `version` opened the file store at `store`. */
+export function markRelateVersion(store: string, version: string | null): void {
+  if (!version || store === ":memory:" || store.startsWith("file://")) return;
+  try {
+    writeFileSync(relateVersionMarker(store), `${version}\n`);
+  } catch (err) {
+    log.warn(`RelateGraphDriver: could not record the Relate version beside ${store} (${err instanceof Error ? err.message : String(err)})`);
   }
 }
 
@@ -600,8 +703,15 @@ export class RelateGraphDriver implements GraphDriver {
       // `:memory:` is per-driver by nature; a file store is shared process-wide.
       let db = path === ":memory:" ? undefined : openStores.get(path);
       if (!db) {
-        db = path === ":memory:" ? mod.Database.open(path) : await openWhenFree(mod, path);
-        if (path !== ":memory:") openStores.set(path, db);
+        if (path === ":memory:") {
+          db = mod.Database.open(path);
+        } else {
+          const version = relateClientVersion();
+          backupBeforeClientChange(path, version);
+          db = await openWhenFree(mod, path);
+          markRelateVersion(path, version);
+          openStores.set(path, db);
+        }
       }
       this.db = db;
       this.openedPath = path;

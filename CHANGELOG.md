@@ -11,9 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Upgrading from 0.6.0
 
-- **Copy `data/graph` first if you may want to go back.** The built-in graph
-  moves to Relate 1.6.0, which converts it the first time it opens it.
-  Kernl 0.6.0 cannot open a converted graph.
+- **Your graph is copied before it is converted.** The built-in graph moves
+  to Relate 1.6.0, which converts it the first time it opens it, and Kernl
+  0.6.0 cannot open a converted graph. So the first start copies
+  `data/graph` to `data/graph.before-relate-1.6.0`: to go back to 0.6.0, put
+  that copy in its place. The copy needs as much free disk as the graph
+  takes, and the next Relate upgrade replaces it with a new one.
 - **The database updates itself on first start**: a trust level per
   installed extension, why an extension was turned off, and a cache of
   revoked community extensions. Back up before upgrading, as always.

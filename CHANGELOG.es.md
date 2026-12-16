@@ -11,9 +11,13 @@ y el proyecto sigue [Versionado Semántico](https://semver.org/spec/v2.0.0.html)
 
 ### Actualizar desde 0.6.0
 
-- **Copiá `data/graph` antes si quizás quieras volver atrás.** El grafo
-  integrado pasa a Relate 1.6.0, que lo convierte la primera vez que lo
-  abre. Kernl 0.6.0 no puede abrir un grafo convertido.
+- **Tu grafo se copia antes de convertirlo.** El grafo integrado pasa a
+  Relate 1.6.0, que lo convierte la primera vez que lo abre, y Kernl 0.6.0
+  no puede abrir un grafo convertido. Por eso el primer arranque copia
+  `data/graph` a `data/graph.before-relate-1.6.0`: para volver a la 0.6.0,
+  poné esa copia en su lugar. La copia necesita tanto espacio libre como
+  ocupa el grafo, y la próxima actualización de Relate la reemplaza por una
+  nueva.
 - **La base de datos se actualiza sola en el primer arranque**: un nivel de
   confianza por extensión instalada, por qué se apagó una extensión y una
   caché de las extensiones de la comunidad revocadas. Hacé un backup antes
