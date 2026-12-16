@@ -1,5 +1,5 @@
 import { describe, it, expect } from "bun:test";
-import { tabViews, firstView } from "./views.js";
+import { tabViews, firstView, isEmptySource } from "./views.js";
 
 const spec = { version: 1 as const, sources: {}, views: [
   { id: "issue", title: "Issue", component: "detail" as const, data: "l:$[{{key}}]" },
@@ -23,5 +23,13 @@ describe("panel views", () => {
     expect(tabViews(withQueue).map((v) => v.id)).toEqual(["orden", "issues", "vigia"]);
     expect(firstView(withQueue, null)).toBe("orden");
     expect(firstView(withQueue, "issues")).toBe("issues");
+  });
+  it("knows a source with nothing from one that has not answered", () => {
+    const board = { component: "board" as const }, graph = { component: "graph" as const };
+    expect(isEmptySource(board, null)).toBe(false);
+    expect(isEmptySource(board, {})).toBe(true);
+    expect(isEmptySource(board, { "app#1": {} })).toBe(false);
+    expect(isEmptySource(graph, { nodes: {}, edges: [], groups: [1] })).toBe(true);
+    expect(isEmptySource(graph, { nodes: { a: {} }, edges: [] })).toBe(false);
   });
 });

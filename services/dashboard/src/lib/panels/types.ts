@@ -22,6 +22,8 @@ export interface PanelView {
   card?: { title: string; subtitle?: string; badges?: string[]; links?: Array<{ label: Text; href: string }> };
   /** The key `detail` opens a row under, when not the row's own ("{{issue}}"). */
   detailKey?: string;
+  /** Said while the source has nothing, with the page of Kernl that changes that. */
+  empty?: { text: Text; link?: { label: Text; href: string } };
   detail?: string; sections?: string[]; actions?: string[]; action?: string; time?: string; text?: string;
 }
 export interface PanelAction { type: 'letter' | 'run' | 'record' | 'schedule'; label: Text; input?: LiteSchema; confirm?: Text; /** record: the key template ("up:{{key}}"). */ key?: string }

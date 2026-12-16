@@ -16,6 +16,13 @@ export function tabViews(spec: Pick<PanelSpec, 'views'>): PanelView[] {
   return [...tabs.filter(isQueue), ...tabs.filter((v) => !isQueue(v))];
 }
 
+/** The source answered and has nothing for this view (a graph: no nodes). Null is not an answer yet. */
+export function isEmptySource(view: Pick<PanelView, 'component'>, data: unknown): boolean {
+  if (data === null || data === undefined) return false;
+  const rows = view.component === 'graph' ? (data as { nodes?: unknown }).nodes ?? {} : data;
+  return typeof rows === 'object' && Object.keys(rows as object).length === 0;
+}
+
 /** The tab to open: the requested one if it is a tab of this spec, else its first tab. */
 export function firstView(spec: Pick<PanelSpec, 'views'>, requested: string | null): string | null {
   const tabs = tabViews(spec);

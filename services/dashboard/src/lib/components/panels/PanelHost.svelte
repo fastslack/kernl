@@ -9,7 +9,7 @@
   import { fetchPanel, pollSource, fetchAudit } from '$lib/panels/client.js';
   import { textOf } from '$lib/panels/template.js';
   import { toRows, joinRows } from '$lib/panels/rows.js';
-  import { tabViews, firstView } from '$lib/panels/views.js';
+  import { tabViews, firstView, isEmptySource } from '$lib/panels/views.js';
   import type { PanelSpec, PanelView } from '$lib/panels/types.js';
   import PanelTable from './PanelTable.svelte';
   import PanelBoard from './PanelBoard.svelte';
@@ -114,6 +114,11 @@
       {#if detailKey && detailView}
         {#key detailView.id}<PanelDetail {flowId} view={detailView} spec={spec} rowKey={detailKey} siblings={view.component === 'table' || view.component === 'board' ? rows.map((r) => String(r.key ?? '')) : []}
           on:back={() => (detailKey = null)} on:open={(e) => (detailKey = e.detail)} />{/key}
+      {:else if view.empty && isEmptySource(view, raw)}
+        <div class="ph-empty">
+          <p>{textOf(view.empty.text, $locale)}</p>
+          {#if view.empty.link}<a href={view.empty.link.href}>{textOf(view.empty.link.label, $locale)} →</a>{/if}
+        </div>
       {:else if view.component === 'kpis'}
         <PanelKpis {rows} />
       {:else if view.component === 'table'}
@@ -168,5 +173,16 @@
   .ph-tabs button.ph-log::before { content: ''; position: absolute; left: -4px; top: 6px; bottom: 6px; width: 1px; background: var(--border); }
   @media (prefers-reduced-motion: reduce) { .ph-tabs button { transition: none; } }
   .ph-extra { padding-top: 2px; }
+  .ph-empty {
+    display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 44px 24px; text-align: center;
+    border: 1px solid color-mix(in srgb, #818CF8 35%, var(--border)); border-radius: 14px;
+    background: radial-gradient(120% 140% at 50% 0%, rgba(129, 140, 248, .16), transparent 65%), var(--surface-1);
+  }
+  .ph-empty p { margin: 0; max-width: 56ch; font: 500 13.5px/1.5 'Manrope', sans-serif; color: var(--text-1); }
+  .ph-empty a {
+    padding: 8px 16px; border-radius: 9px; text-decoration: none; font: 700 12.5px 'Manrope', sans-serif; color: #fff;
+    background: linear-gradient(135deg, #6366F1, #A855F7); box-shadow: 0 4px 18px -6px rgba(129, 140, 248, .8);
+  }
+  .ph-empty a:focus-visible { outline: 2px solid #C4B5FD; outline-offset: 2px; }
   .ph-err { margin: 0; padding: 6px 10px; border-radius: 6px; background: rgba(240, 71, 112, .12); color: #ff9fb5; font: 500 11.5px 'Manrope', sans-serif; }
 </style>

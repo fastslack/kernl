@@ -72,6 +72,11 @@ const View = z.object({
   sections: z.array(z.string().max(64)).max(20).optional(),
   actions: z.array(ID).max(12).optional(),
   action: ID.optional(),
+  // What the view says while its source has nothing, and where to go about it: a page of Kernl, never another site.
+  empty: z.object({
+    text: Text,
+    link: z.object({ label: Text, href: z.string().max(200).regex(/^\/(?![/\\])/, "an empty view links to a page of Kernl (/…)") }).strict().optional(),
+  }).strict().optional(),
   time: z.string().max(64).optional(),
   text: z.string().max(400).optional(),
 }).strict();
