@@ -9,7 +9,10 @@
 <script lang="ts">
   import { onMount, onDestroy, tick } from 'svelte';
   import { apiFetchRaw, readApiError, fetchAllTasks, updateTaskStatus, updateTaskField, deleteTask, dismissReminder, snoozeReminder } from '$lib/api.js';
-  import { data } from '$lib/stores.js';
+  import { data, agentFlowEvents } from '$lib/stores.js';
+  import { goto } from '$app/navigation';
+  import { liveStepSummary } from '$lib/live-steps.js';
+  import type WorldSidePanelsT from '../agents-flow/WorldSidePanels.svelte';
   import { locale } from '$lib/i18n/index.js';
   import { confirm as confirmDialog } from '$shared/feedback';
   import Skeleton from '$shared/components/Skeleton.svelte';
@@ -17,11 +20,13 @@
   import { officeFlows, issueOffice, type OfficeFlow } from '$lib/outbox/destinations.js';
   import TrackSteps from '$lib/outbox/TrackSteps.svelte';
   import { issueOf, trackOf, type EngineTicket } from '$lib/outbox/track.js';
+  import { holderOfLetter, holderOfTickets, intakeOf, knownRuns, leadOf, type AgentRow, type RunRow } from '$lib/outbox/holder.js';
+  import type { Follow, Opener, SentTo } from '$lib/outbox/open.js';
   import { rpcOrCall } from '$lib/ws.js';
   import DraftDetail from '$lib/outbox/DraftDetail.svelte';
   import OfficeQuestions from '$lib/components/office/OfficeQuestions.svelte';
   import { buildInbox, matches, type InboxItem } from '$lib/inbox/inbox';
-  import { isRehearsal, facets, matchesFilter, batchSummary, countByProject, valueCounts, type ReviewFilter } from '$lib/outbox/review.js';
+  import { isRehearsal, facets, matchesFilter, batchSummary, valueCounts, type ReviewFilter } from '$lib/outbox/review.js';
   import { glance, channel, ago, initials, projectHue, type OutboxItem, type OutboxProject } from '$lib/outbox/view.js';
 
   type Kind = 'answer' | 'approve' | 'failed' | 'task' | 'reminder';
@@ -47,14 +52,17 @@
   let error = '';
   let notice = '';
   /** The last request passed to an office: it stays on top, with its progress, until it is closed. */
-  let sent: { id: string; office: string; title: string; ref: string; at: string } | null = null;
+  let sent: (SentTo & { at: string }) | null = null;
   /** The engine's tickets, what the progress of a sent request reads; null = not read, or no engine here. */
   let tickets: EngineTicket[] | null = null;
+  let graphTimer: ReturnType<typeof setInterval> | undefined;
   let ticketTimer: ReturnType<typeof setInterval> | undefined;
   let busy = false;
   let kind: Kind | '' = '';
   let view: View = 'open';
   let fProject = '';
+  /** The project filter's value for items that belong to none. */
+  const NO_PROJECT = '-';
   /** Who asks, and the repo it is about: what tells items apart when they all belong to one project. */
   let fWho = '';
   let fRepo = '';
@@ -112,7 +120,7 @@
       if (pr) {
         projects = pr.projects ?? [];
         // ?project= may name the project by its slug.
-        if (fProject && !projects.some((p) => p.id === fProject)) fProject = projects.find((p) => p.slug === fProject)?.id ?? '';
+        if (fProject && fProject !== NO_PROJECT && !projects.some((p) => p.id === fProject)) fProject = projects.find((p) => p.slug === fProject)?.id ?? '';
       }
       if (wantKey) {
         // ?item=<id> (a link from another screen): that draft, on its own view, whatever the filters.
@@ -137,16 +145,100 @@
 
   /** Read the engine's board only while something on screen shows it: it is a big answer. */
   async function loadTickets() {
-    if (!(sent || view === 'sent') || !src.outbox.some((o) => o.status === 'sent' && issueOf(o.sent_ref))) return;
+    if (sent || view === 'sent') void loadRuns();
+    if (!sent?.ref && !(view === 'sent' && src.outbox.some((o) => o.status === 'sent' && issueOf(o.sent_ref)))) return;
     const r = await rpcOrCall<{ tickets?: EngineTicket[] }>('devops.engineTickets', {}, () => call('/api/rpc/devops.engineTickets', { method: 'POST', body: '{}' })).catch(() => null);
-    if (r?.tickets) tickets = r.tickets.map(({ id, parent_id, state, external_url, pr_url, question, last_error, state_since }) => ({ id, parent_id, state, external_url, pr_url, question, last_error, state_since }));
+    if (r?.tickets) tickets = r.tickets.map(({ id, title, parent_id, state, external_url, pr_url, question, last_error, state_since }) => ({ id, title, parent_id, state, external_url, pr_url, question, last_error, state_since }));
   }
-  $: sentTrack = sent ? trackOf(sent.ref, sent.at, tickets) : null;
+
+  // ── The side panels of IA → Resumen (agent, office), opened here from any name on the page ──
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let graph: any = null;
+  let Panels: typeof WorldSidePanelsT | null = null;
+  let panels: WorldSidePanelsT | null = null;
+  let pendingOpen: ((p: WorldSidePanelsT) => void) | null = null;
+  $: if (panels && pendingOpen) { const f = pendingOpen; pendingOpen = null; f(panels); }
+  let graphBusy: Promise<void> | null = null;
+  const loadGraph = () => (graphBusy ??= call('/api/agents/graph').then((g) => { graph = g; }).catch(() => {}).finally(() => { graphBusy = null; }));
+  function openPanel(f: (p: WorldSidePanelsT) => void) {
+    void loadGraph();
+    if (panels) f(panels); else pendingOpen = f;
+  }
+  const open: Opener = {
+    agent: (id) => { if (id) openPanel((p) => p.openAgent(id)); },
+    office: (id) => { if (id) openPanel((p) => p.openOffice(id)); },
+    // A project opens as the office that is its home, with its panels, issues, team and repo.
+    project: (id) => {
+      const p = projects.find((x) => x.id === id);
+      if (!p) return;
+      const office = p.home_flow_id || p.offices?.find((o) => o.active !== 0 && o.active !== false)?.flow_id;
+      if (office) open.office(office); else void goto(`/projects?project=${encodeURIComponent(p.slug)}`);
+    },
+    busy: () => !!panels?.isOpen(),
+  };
+
+  // ── Who has each sent request, live ──
+  let activeRuns: RunRow[] = [];
+  async function loadRuns() {
+    const r = await call('/api/agents/runs/active').catch(() => null);
+    if (r?.runs) activeRuns = r.runs;
+  }
+  $: graphAgents = (graph?.agents ?? []) as AgentRow[];
+  $: topRanks = (() => {
+    const ranks = (graph?.ranks ?? []) as Array<{ id: string; level: number }>;
+    const top = Math.max(...ranks.map((r) => r.level));
+    return new Set(ranks.filter((r) => r.level === top).map((r) => r.id));
+  })();
+  // The feed is read only while a request is followed on screen.
+  $: following = !!sent || view === 'sent';
+  $: runs = following ? knownRuns(activeRuns, (graph?.recentRuns ?? []) as RunRow[], $agentFlowEvents) : [];
+  $: followOf = (o: { title: string; ref: string; at: string; flowId?: string }): Follow | null => {
+    const track = trackOf(o.ref, o.at, tickets);
+    const holder = o.ref ? holderOfTickets(track?.ids ?? [], runs) : holderOfLetter(leadOf(o.flowId ?? '', graphAgents, topRanks), o.at, runs);
+    if (!track && !holder) return null;
+    const last = holder?.running ? $agentFlowEvents.find((e) => e.event === 'agent:flow:step' && e.data.run_id === holder.runId) : undefined;
+    const q = track?.tone === 'stuck' ? questionOf(track.ids) : null;
+    return {
+      track, step: last ? liveStepSummary(last) : '',
+      holder: holder ? { name: agentNames[holder.agentId] ?? 'Un agente', running: holder.running, since: holder.since } : null,
+      onAgent: holder ? () => open.agent(holder.agentId) : null,
+      onAnswer: q ? () => showItem('open', `answer:${q}`) : null,
+    };
+  };
+  /** The open question of a stuck ticket: it is asked under the ticket's number and title. */
+  $: questionOf = (ids: string[]): string | null => {
+    for (const t of (tickets ?? []).filter((x) => ids.includes(x.id) && x.title)) {
+      const q = src.questions.find((x) => String(x.question ?? '').includes(`: ${t.title}`));
+      if (q) return q.id;
+    }
+    return null;
+  };
+  $: sentFollow = sent ? followOf(sent) : null;
+  // A run that starts or ends moves the board: read it then, not at the next poll.
+  let seenEvent = '';
+  let soon: ReturnType<typeof setTimeout> | undefined;
+  $: if (following) onFeed($agentFlowEvents);
+  function onFeed(events: typeof $agentFlowEvents) {
+    const e = events.find((x) => x.event === 'agent:flow:run_started' || x.event === 'agent:flow:run_completed' || x.event === 'agent:flow:question_asked');
+    const key = e ? `${e.event}:${e.data.run_id ?? e.data.question_id ?? ''}:${e.ts}` : '';
+    if (!key || key === seenEvent) return;
+    seenEvent = key;
+    clearTimeout(soon);
+    soon = setTimeout(() => { void loadTickets(); if (e?.event === 'agent:flow:question_asked') void load(); }, 1200);
+  }
+  /** A request went to an office: show it on top, and wake the office's intake instead of waiting for its next round. */
+  async function onSent(s: SentTo) {
+    sent = { ...s, at: new Date().toISOString() };
+    await loadGraph();
+    const intake = s.ref ? intakeOf(s.flowId, graphAgents) : '';
+    if (intake) await call('/api/agents/run', { method: 'POST', body: JSON.stringify({ agent_id: intake }) }).catch(() => {}); // its schedule takes it anyway
+    void loadTickets();
+  }
   /** What was just passed to an office, on its own view. */
-  function showSent() {
-    if (!sent) return;
-    const key = `approve:${sent.id}`;
-    setView('sent'); fProject = ''; fWho = ''; fRepo = ''; fChannel = ''; search = '';
+  const showSent = () => { if (sent) showItem('sent', `approve:${sent.id}`); };
+  /** An item on its own view, whatever the filters were. */
+  function showItem(v: View, key: string) {
+    setView(v); showAll();
     selectedKey = key;
     void scrollToSelected();
   }
@@ -161,6 +253,9 @@
 
   const repoOf = (i: InboxItem): string => (i.kind === 'approve' && typeof i.raw.payload?.repo === 'string' ? i.raw.payload.repo : '');
 
+  /** A word under a row; one that names an office or a project opens it. */
+  type Meta = { t: string; office?: string; project?: string };
+
   /** A row: its mark, who asks, what, and what saying yes does. */
   function rowOf(i: InboxItem) {
     const r = i.raw;
@@ -172,21 +267,21 @@
       const tr = issue ? trackOf(r.sent_ref, r.sent_at, tickets) : null;
       const line = issue ? `${issue.label}${tr ? ` · ${tr.now}` : ''}`
         : office && r.preview?.choice?.value === 'issue' ? '' : g.intent;
-      return { k, hue: projectHue(projects, r.project_id), mark: initials(g.who), who: g.who, title: g.title, line, to: office && r.preview?.choice?.value === 'issue' && !issue ? office.name : '', tone: tr?.tone ?? '',
-        meta: [typeof r.payload?.repo === 'string' ? r.payload.repo : '', projectName(r.project_id), r.status === 'sent' && r.sent_at ? `enviado ${ago(r.sent_at)}` : ago(r.created_at)].filter(Boolean),
+      return { k, hue: projectHue(projects, r.project_id), mark: initials(g.who), who: g.who, agentId: r.agent_id ?? '', title: g.title, line, to: office && r.preview?.choice?.value === 'issue' && !issue ? office.name : '', toId: office?.id ?? '', tone: tr?.tone ?? '',
+        meta: [typeof r.payload?.repo === 'string' ? r.payload.repo : '', { t: projectName(r.project_id), project: r.project_id }, r.status === 'sent' && r.sent_at ? `enviado ${ago(r.sent_at)}` : ago(r.created_at)],
         lock: r.payload?.confidential === true || r.payload?.confidential === 'true', ch: g.ch };
     }
     if (i.kind === 'answer') {
       const who = agentNames[r.from_agent_id] ?? 'Un agente';
       const n = Array.isArray(r.options) ? r.options.length : 0;
-      return { k, hue: HUE.answer, mark: '?', who, title: i.title,
+      return { k, hue: HUE.answer, mark: '?', who, agentId: r.from_agent_id ?? '', title: i.title,
         line: r.status === 'owed' ? 'Dijiste «lo veo yo»: espera tu respuesta' : n ? `Elegí entre ${n} opciones o respondé con tus palabras` : 'Respondé con tus palabras',
-        meta: [flowName(r.flow_id), r.project?.name, ago(r.created_at)].filter(Boolean), lock: false, ch: null };
+        meta: [{ t: flowName(r.flow_id), office: r.flow_id }, { t: r.project?.name ?? '', project: r.project?.id }, ago(r.created_at)], lock: false, ch: null };
     }
     if (i.kind === 'task') {
       return { k, hue: HUE.task, mark: '✓', who: 'Pendiente', title: i.title,
         line: r.due_date ? `${i.urgent ? 'Venció' : 'Vence'} el ${fmt(r.due_date)}` : 'Sin fecha: hacelo, descartalo o pasalo a una oficina',
-        meta: [r.tags, ago(r.created_at)].filter(Boolean), lock: false, ch: null };
+        meta: [r.tags, ago(r.created_at)], lock: false, ch: null };
     }
     return { k, hue: HUE.reminder, mark: '◔', who: 'Aviso', title: i.title, line: `${i.urgent ? 'Venció' : 'Suena'} el ${fmt(r.trigger_at)}`,
       meta: [], lock: false, ch: null };
@@ -204,7 +299,7 @@
   $: base = view === 'open' ? openItems : settledItems;
   // A row's meta never repeats who asks (an office named like its agent).
   // (tickets, flows and projects are read inside rowOf: named here so the rows follow them.)
-  $: rows = ((..._deps: unknown[]) => new Map(base.map((i) => { const r = rowOf(i); return [i.key, { tone: '', to: '', ...r, meta: r.meta.filter((m) => m !== r.who) }]; })))(tickets, flows, projects, agentNames);
+  $: rows = ((..._deps: unknown[]) => new Map(base.map((i) => { const r = rowOf(i); return [i.key, { tone: '', to: '', toId: '', agentId: '', ...r, meta: (r.meta as Array<string | Meta>).map((m): Meta => (typeof m === 'string' ? { t: m } : m)).filter((m) => m.t && m.t !== r.who) }]; })))(tickets, flows, projects, agentNames);
   $: scoped = base.filter((i) => {
     const r = rows.get(i.key);
     const text = `${r?.title ?? ''} ${r?.who ?? ''} ${r?.line ?? ''} ${i.kind === 'approve' ? String(i.raw.payload?.body ?? i.raw.payload?.text ?? '') : ''}`;
@@ -214,17 +309,18 @@
   });
   $: unchanneled = base.filter((i) => i.kind !== 'approve' && matches({ ...i, title: `${rows.get(i.key)?.title ?? ''} ${rows.get(i.key)?.who ?? ''} ${rows.get(i.key)?.line ?? ''}` }, search));
   $: whoOf = (i: InboxItem): string => (i.kind === 'approve' || i.kind === 'answer' ? rows.get(i.key)?.who ?? '' : '');
-  $: ofKind = scoped.filter((i) => (!kind || kindOf(i) === kind) && (!fProject || projectOf(i) === fProject));
-  // Each filter counts what the other one leaves, so a number is what choosing it shows.
-  $: whos = valueCounts(ofKind.filter((i) => !fRepo || repoOf(i) === fRepo).map(whoOf), fWho);
-  $: repos = valueCounts(ofKind.filter((i) => !fWho || whoOf(i) === fWho).map(repoOf), fRepo);
-  $: inFacets = (i: InboxItem) => (!fProject || projectOf(i) === fProject) && (!fWho || whoOf(i) === fWho) && (!fRepo || repoOf(i) === fRepo);
+  $: inProject = (i: InboxItem) => !fProject || (projectOf(i) || NO_PROJECT) === fProject;
+  $: ofKind = scoped.filter((i) => !kind || kindOf(i) === kind);
+  // Each filter counts what the others leave, so a number is what choosing it shows.
+  $: projectCounts = new Map(valueCounts(ofKind.filter((i) => (!fWho || whoOf(i) === fWho) && (!fRepo || repoOf(i) === fRepo)).map((i) => projectOf(i) || NO_PROJECT)).map((v) => [v.value, v.n]));
+  $: whos = valueCounts(ofKind.filter((i) => inProject(i)).filter((i) => !fRepo || repoOf(i) === fRepo).map(whoOf), fWho);
+  $: repos = valueCounts(ofKind.filter((i) => inProject(i)).filter((i) => !fWho || whoOf(i) === fWho).map(repoOf), fRepo);
+  $: inFacets = (i: InboxItem) => inProject(i) && (!fWho || whoOf(i) === fWho) && (!fRepo || repoOf(i) === fRepo);
   $: counts = Object.fromEntries(KINDS.map((k) => [k.id, (fChannel ? [...scoped, ...unchanneled] : scoped).filter((i) => kindOf(i) === k.id && inFacets(i)).length])) as Record<Kind, number>;
-  $: perProject = countByProject(scoped.filter((i) => !kind || kindOf(i) === kind).map((i) => ({ project_id: projectOf(i) || null })));
   $: visible = ofKind.filter(inFacets);
   $: selected = visible.find((i) => i.key === selectedKey) ?? (loading ? null : visible[0] ?? null);
   /** What hides part of the list, said in words on top of it. */
-  $: hiding = [fProject && projectName(fProject), fWho, fRepo, kind && KINDS.find((k) => k.id === kind)?.label, fChannel && channel(fChannel).label, search.trim() && `«${search.trim()}»`,
+  $: hiding = [fProject && (fProject === NO_PROJECT ? 'Sin proyecto' : projectName(fProject)), fWho, fRepo, kind && KINDS.find((k) => k.id === kind)?.label, fChannel && channel(fChannel).label, search.trim() && `«${search.trim()}»`,
     ...Object.values(filter)].filter(Boolean) as string[];
   function showAll() { kind = ''; fProject = ''; fWho = ''; fRepo = ''; fChannel = ''; search = ''; filter = { paso: '', perfil: '', especialidad: '' }; clearPicks(); }
   $: channelsPresent = [...new Set(src.outbox.map((o) => o.channel))].sort();
@@ -298,7 +394,8 @@
   const handoffTask = () => {
     const i = selected;
     if (!i || i.kind !== 'task' || !handFlow) return;
-    const office = flowName(handFlow) || 'la oficina';
+    const flowId = handFlow;
+    const office = flowName(flowId) || 'la oficina';
     const forProject = projectName(handProject);
     const t = i.raw;
     return act(async () => {
@@ -314,7 +411,8 @@
       const where = forProject ? `${office} (proyecto ${forProject})` : office;
       await updateTaskField(t.id, 'description', `${t.description ? `${t.description}\n\n` : ''}Pasado a ${where}${handNote.trim() ? `: ${handNote.trim()}` : ''}.`);
       handing = false;
-    }, `Pasado a ${forProject ? `${office} (proyecto ${forProject})` : office}: su líder lo tiene en su inbox`);
+      void onSent({ id: t.id, office: where, flowId, title: t.title, ref: '' });
+    }, '');
   };
   const taskDone = (i: InboxItem) => act(async () => { await updateTaskStatus(i.id, 'done'); }, 'Hecho');
   const taskDrop = async (i: InboxItem) => {
@@ -328,6 +426,7 @@
   function setView(v: View) { notice = ''; view = v; if (v !== 'open') kind = ''; clearPicks(); if (v === 'sent') void loadTickets(); }
 
   function onKey(e: KeyboardEvent) {
+    if (open.busy()) return; // an open panel owns the keyboard
     const t = e.target as HTMLElement;
     if (e.metaKey || e.ctrlKey || e.altKey || (t && (['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName) || t.isContentEditable))) return;
     if (e.key === 'Escape' && picked.size) { clearPicks(); return; }
@@ -348,9 +447,12 @@
     if (item) { wantKey = `approve:${item}`; u.searchParams.delete('item'); history.replaceState(history.state, '', u.toString()); }
     void load().then(loadTickets);
     timer = setInterval(() => { if (!busy && !handing && !batch && !document.querySelector('.dd textarea, .dd form')) void load(); }, 30_000);
-    ticketTimer = setInterval(() => { if (!document.hidden) void loadTickets(); }, 45_000);
+    ticketTimer = setInterval(() => { if (!document.hidden) void loadTickets(); }, 20_000);
+    void import('../agents-flow/WorldSidePanels.svelte').then((m) => (Panels = m.default));
+    void loadGraph();
+    graphTimer = setInterval(() => { if (!document.hidden && (open.busy() || following)) void loadGraph(); }, 20_000);
   });
-  onDestroy(() => { clearInterval(timer); clearInterval(ticketTimer); });
+  onDestroy(() => { clearInterval(timer); clearInterval(ticketTimer); clearInterval(graphTimer); clearTimeout(soon); });
 </script>
 
 <svelte:window on:keydown={onKey} />
@@ -373,18 +475,14 @@
   </div>
 
   <div class="ol-tools">
-    {#if projects.length > 1}
-    <div class="ol-seg" role="radiogroup" aria-label="Proyecto">
-      <button role="radio" aria-checked={fProject === ''} class:on={fProject === ''} on:click={() => (fProject = '')}>Todos <em>{perProject[''] ?? 0}</em></button>
-      {#each projects as p (p.id)}
-        <button role="radio" aria-checked={fProject === p.id} class:on={fProject === p.id} class:none={!perProject[p.id]} style="--c:{projectHue(projects, p.id)}"
-          on:click={() => (fProject = fProject === p.id ? '' : p.id)}>
-          <i class="dot" aria-hidden="true"></i>{p.name} <em>{perProject[p.id] ?? 0}</em>
-        </button>
-      {/each}
-    </div>
-    {/if}
     <label class="ol-search"><span aria-hidden="true">⌕</span><input type="search" bind:value={search} placeholder="Buscar en la bandeja…" aria-label="Buscar" /></label>
+    {#if projects.length}
+      <select class="mini" class:set={fProject} bind:value={fProject} aria-label="Proyecto">
+        <option value="">Todos los proyectos</option>
+        {#each projects as p (p.id)}<option value={p.id}>{p.name} ({projectCounts.get(p.id) ?? 0})</option>{/each}
+        <option value={NO_PROJECT}>Sin proyecto ({projectCounts.get(NO_PROJECT) ?? 0})</option>
+      </select>
+    {/if}
     {#if whos.length > 1 || fWho}
       <select class="mini" class:set={fWho} bind:value={fWho} aria-label="Quién lo pide">
         <option value="">Quién lo pide: todos</option>
@@ -421,13 +519,15 @@
     {@const si = issueOf(sent.ref)}
     <div class="sentbar" role="status">
       <div class="sent-h">
-        <b>✓ Enviado a {sent.office}</b>
+        <b>✓ Enviado a <button class="lk" title="Ver la oficina" on:click={() => sent && open.office(sent.flowId)}>{sent.office}</button></b>
         <span class="sent-t">{sent.title}</span>
         {#if si}<a href={si.url} target="_blank" rel="noreferrer">issue {si.label}</a>{/if}
-        {#if sent.ref}<button class="ol-btn ghost sm" on:click={showSent}>Ver en Enviados</button>{:else}<small>Su líder lo tiene en su inbox</small>{/if}
+        {#if sent.ref}<button class="ol-btn ghost sm" on:click={showSent}>Ver en Enviados</button>{/if}
+        {#if sentFollow?.onAgent}<button class="ol-btn go sm" on:click={sentFollow.onAgent}>Ver a {sentFollow.holder?.name}</button>
+        {:else}<button class="ol-btn go sm" on:click={() => sent && open.office(sent.flowId)}>Ver la oficina</button>{/if}
         <button class="sent-x" aria-label="Cerrar" on:click={() => (sent = null)}>×</button>
       </div>
-      {#if sentTrack}<TrackSteps track={sentTrack} />{/if}
+      {#if sentFollow}<TrackSteps {...sentFollow} compact />{/if}
     </div>
   {/if}
 
@@ -483,17 +583,19 @@
               {:else}
                 <span class="mk static" aria-hidden="true"><span class="ini">{r.mark}</span></span>
               {/if}
+              <div class="cell">
               <button class="body" on:click={(e) => onRowClick(e, i)}>
                 <b class="t">{#if i.kind === 'approve' && isRehearsal(i.raw)}<span class="ensayo">Ensayo</span>{/if}{r.title}</b>
                 {#if r.line}<small class="line {r.tone ? `tn-${r.tone}` : ''}">→ {r.line}</small>{/if}
+              </button>
                 <small class="meta">
                   {#if r.k !== 'approve'}<span class="kind">{KINDS.find((x) => x.id === r.k)?.label}</span>{/if}
-                  {#if r.k === 'approve' || r.k === 'failed' || r.k === 'answer'}<span class="who">{r.who}</span>{/if}
-                  {#if r.to}<span class="to">→ {r.to}</span>{/if}
-                  {#each r.meta as m}<span>{m}</span>{/each}
+                  {#if r.k === 'approve' || r.k === 'failed' || r.k === 'answer'}{#if r.agentId}<button class="who go" title="Ver al agente" on:click={() => open.agent(r.agentId)}>{r.who}</button>{:else}<span class="who">{r.who}</span>{/if}{/if}
+                  {#if r.to}<button class="to go" title="Ver la oficina" on:click={() => open.office(r.toId)}>→ {r.to}</button>{/if}
+                  {#each r.meta as m}{#if m.project}<button class="go" title="Ver el proyecto" on:click={() => open.project(m.project)}>{m.t}</button>{:else if m.office}<button class="go" title="Ver la oficina" on:click={() => open.office(m.office ?? '')}>{m.t}</button>{:else}<span>{m.t}</span>{/if}{/each}
                   {#if r.lock}<span class="lock" title="Confidencial" aria-label="Confidencial"><svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg></span>{/if}
                 </small>
-              </button>
+              </div>
             </li>
           {/if}
         {/each}
@@ -507,8 +609,8 @@
         {@const r = i.raw}
         {#if i.kind === 'approve'}
           {#key i.key}
-            <DraftDetail item={r} {projects} {flows} {tickets} agentName={agentNames[r.agent_id] ?? ''} hue={projectHue(projects, r.project_id)}
-              on:done={(e) => { notice = e.detail.notice; if (e.detail.sent) sent = { ...e.detail.sent, at: new Date().toISOString() }; next(); void load().then(loadTickets); }} on:changed={() => void load()} />
+            <DraftDetail item={r} {projects} {flows} {open} follow={r.status === 'sent' ? followOf({ title: r.preview?.title ?? '', ref: r.sent_ref ?? '', at: r.sent_at ?? '' }) : null} agentName={agentNames[r.agent_id] ?? ''} hue={projectHue(projects, r.project_id)}
+              on:done={(e) => { notice = e.detail.notice; next(); void load(); if (e.detail.sent) void onSent(e.detail.sent); }} on:changed={() => void load()} />
           {/key}
         {:else}
           {@const row = rows.get(i.key)}
@@ -516,7 +618,7 @@
             <div class="ol-mhead">
               <span class="ol-mark lg" aria-hidden="true">{row?.mark}</span>
               <div class="ol-ttl">
-                <p class="ol-eyebrow">{KINDS.find((x) => x.id === kindOf(i))?.label}{#if i.kind === 'answer'} · {row?.who}{/if}{#if row?.meta.length} · {row.meta.join(' · ')}{/if}</p>
+                <p class="ol-eyebrow">{KINDS.find((x) => x.id === kindOf(i))?.label}{#if i.kind === 'answer' && row} · <button class="lk" title="Ver al agente" on:click={() => open.agent(row.agentId)}>{row.who}</button>{/if}{#each row?.meta ?? [] as m}{' · '}{#if m.project}<button class="lk" title="Ver el proyecto" on:click={() => open.project(m.project)}>{m.t}</button>{:else if m.office}<button class="lk" title="Ver la oficina" on:click={() => open.office(m.office ?? '')}>{m.t}</button>{:else}{m.t}{/if}{/each}</p>
                 <h2 class="otitle">{i.title}</h2>
               </div>
             </div>
@@ -555,17 +657,15 @@
       {/if}
     </section>
   </div>
+  {#if Panels}<svelte:component this={Panels} bind:this={panels} {graph} on:refresh={() => { void loadGraph(); void load(); }} />{/if}
 </div>
 
 <style>
-  .bx { height: calc(100vh - 92px); }
+  .bx { height: calc(100vh - 92px); position: relative; }
   .bx h1 { margin: 2px 0 0; }
   .bx .ol-kpis { grid-template-columns: repeat(5, minmax(92px, 1fr)); }
   .bx .ol-kpi:disabled { opacity: .35; cursor: default; transform: none; box-shadow: none; }
   .ol-seg { flex-wrap: wrap; }
-  .ol-seg .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--c); box-shadow: 0 0 8px var(--c); }
-  .ol-seg button.none { opacity: .5; }
-  .ol-seg button em { font-variant-numeric: tabular-nums; }
   .bx .ol-search { width: min(260px, 100%); height: 34px; }
   .mini { height: 34px; padding: 0 8px; border-radius: 10px; border: 1px solid var(--border-h); background: var(--surface-1); color: var(--text-1); font: inherit; font-size: 12.5px; }
   .hist { margin-left: auto; }
@@ -603,6 +703,15 @@
   .bx-row.picked .mk { background: linear-gradient(180deg, #4ADE80, #14B8A6); border-color: #4ADE80; color: #04140C; }
   .bx-row.picked .mk .ini { opacity: 0; }
   .bx-row.picked .mk .tick { opacity: 1; transform: scale(1); color: #04140C; }
+  .cell { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  /* The whole row picks the item; the names under it sit above that and open their own panel. */
+  .body::after { content: ''; position: absolute; inset: 0; }
+  .mk { z-index: 1; }
+  .meta .go { position: relative; z-index: 1; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
+  .meta .go.who { font-weight: 700; }
+  .meta .go:hover, .lk:hover { color: var(--text-1); text-decoration: underline; text-underline-offset: 3px; }
+  .lk { padding: 0; border: 0; background: none; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; cursor: pointer; }
+  .meta .go:focus-visible, .lk:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; border-radius: 3px; }
   .body { min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 0; border: 0; background: none; color: var(--text-1); text-align: left; font: inherit; cursor: pointer; }
   .t { font: 700 13px/1.3 var(--font-display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .line { font-size: 11.5px; color: color-mix(in srgb, var(--oc) 55%, var(--text-2)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

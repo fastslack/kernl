@@ -13,7 +13,8 @@
   import { formatMd } from '$lib/chat-md.js';
   import HandoffForm from './HandoffForm.svelte';
   import TrackSteps from './TrackSteps.svelte';
-  import { issueOf, trackOf, type EngineTicket } from './track.js';
+  import { issueOf } from './track.js';
+  import type { Follow, Opener, SentTo } from './open.js';
   import { isTemplated, isRehearsal, editedPayload, previewDoc } from './review.js';
   import { glance, hasOwnText, bodyOf, ago, fmtDate, initials, INTENT_LABEL, CHANNEL_HUE, type OutboxItem, type OutboxProject } from './view.js';
   import { destinationsOf, defaultDest, primaryLabel, isConfidential, officeRoute, officeFlows, issueOffice, withNote, type Dest, type OfficeFlow } from './destinations.js';
@@ -23,7 +24,7 @@
   export let agentName = '';
   export let hue = '#22D3EE';
 
-  const dispatch = createEventDispatcher<{ done: { notice: string; sent?: { id: string; office: string; title: string; ref: string } }; changed: void }>();
+  const dispatch = createEventDispatcher<{ done: { notice: string; sent?: SentTo }; changed: void }>();
 
   const REASONS = ['El tono no es el de la marca', 'Tiene un dato incorrecto', 'Promete algo que no ofrecemos', 'No es el momento', 'Muy largo'];
   // A failed send is dropped for what happened around it, not for what it says: the agent learns nothing from these.
@@ -43,8 +44,10 @@
   let handNote = '';
   let handProject = item.project_id ?? '';
   export let flows: OfficeFlow[] = [];
-  /** The development engine's tickets; null while unread or with no engine. */
-  export let tickets: EngineTicket[] | null = null;
+  /** Where the sent request is and who has it; null when there is nothing to follow. */
+  export let follow: Follow | null = null;
+  /** Opens the page's side panels (agent, office, project). */
+  export let open: Opener;
   let officeNote = '';
   let scheduling = false;
   let scheduleAt = '';
@@ -62,7 +65,6 @@
   $: actionable = item.status === 'draft' || item.status === 'failed';
   $: viaIssue = issueOffice(item, flows, projects);
   $: issue = issueOf(item.sent_ref);
-  $: track = item.status === 'sent' ? trackOf(item.sent_ref, item.sent_at, tickets) : null;
   $: dests = destinationsOf(item, g.intent, g.ch.kind, viaIssue, flows);
   // The chosen card: the draft's own choice until the operator picks another one.
   let destId = '';
@@ -122,7 +124,7 @@
       throw new Error(`No se pudo enviar: ${res.item.error || 'el canal lo rechazó'}. Queda en «Con error» para reintentar.`);
     }
     if (dest?.office && !when) {
-      dispatch('done', { notice: '', sent: { id: item.id, office: dest.office, title: g.title, ref: String(res?.item?.sent_ref ?? '') } });
+      dispatch('done', { notice: '', sent: { id: item.id, office: dest.office, flowId: viaIssue && dest.value === 'issue' ? viaIssue.id : (dest.value ?? '').replace(/^office:/, ''), title: g.title, ref: String(res?.item?.sent_ref ?? '') } });
       return;
     }
     const where = dest?.kind === 'option' ? ` · ${dest.label}` : '';
@@ -167,14 +169,15 @@
   const handoff = () => act(async () => {
     if (!handFlow) return;
     const name = handOffice || 'la oficina';
+    const other = handProjectName && handProject !== item.project_id ? ` (proyecto ${handProjectName})` : '';
     await call(`/api/outbox/${item.id}/handoff`, { method: 'POST', body: JSON.stringify({ flow_id: handFlow, note: handNote.trim(), ...(handProject ? { project_id: handProject } : {}) }) });
-    dispatch('done', { notice: `Pasado a ${name}${handProjectName && handProject !== item.project_id ? ` (proyecto ${handProjectName})` : ''}: su líder lo tiene en su inbox.` });
+    dispatch('done', { notice: '', sent: { id: item.id, office: `${name}${other}`, flowId: handFlow, title: g.title, ref: '' } });
   });
 
   /** A letter to an office of the list, for the draft's own project. */
   const handTo = (flowId: string, office: string) => act(async () => {
     await call(`/api/outbox/${item.id}/handoff`, { method: 'POST', body: JSON.stringify({ flow_id: flowId, note: officeNote.trim(), ...(item.project_id ? { project_id: item.project_id } : {}) }) });
-    dispatch('done', { notice: '', sent: { id: item.id, office, title: g.title, ref: '' } });
+    dispatch('done', { notice: '', sent: { id: item.id, office, flowId, title: g.title, ref: '' } });
   });
 
   /** The main button: what the chosen card says. */
@@ -219,6 +222,7 @@
   $: canSchedule = item.status === 'draft' && dest?.kind !== 'handoff' && !isRehearsal(item) && !!dest?.ready;
 
   function onKey(e: KeyboardEvent) {
+    if (open.busy()) return; // an open panel owns the keyboard
     const t = e.target as HTMLElement;
     if (e.metaKey || e.ctrlKey || e.altKey || (t && (['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName) || t.isContentEditable))) return;
     if (!actionable || rejecting || scheduling) return;
@@ -241,7 +245,7 @@
     <div class="ol-mhead">
       <span class="ol-mark lg" title={g.who}>{initials(g.who)}</span>
       <div class="ol-ttl">
-        <p class="ol-eyebrow">Pide {g.who} · {projectName} · {ago(item.created_at)}</p>
+        <p class="ol-eyebrow">Pide {#if item.agent_id}<button type="button" class="lk" title="Ver al agente" on:click={() => open.agent(item.agent_id)}>{g.who}</button>{:else}{g.who}{/if} · {#if item.project_id}<button type="button" class="lk" title="Ver el proyecto" on:click={() => open.project(item.project_id)}>{projectName}</button>{:else}{projectName}{/if} · {ago(item.created_at)}</p>
         <h2 class="dtitle" title={g.title}>{#if isRehearsal(item)}<span class="ensayo">Ensayo</span>{/if}{g.title}</h2>
       </div>
       <span class="chips">
@@ -263,7 +267,7 @@
       </div>
     {:else if item.status === 'sent'}
       <p class="banner ok">Enviado{item.sent_at ? ` el ${fmtDate(item.sent_at)}` : ''}{#if issue}{' · '}<a href={issue.url} target="_blank" rel="noreferrer">issue {issue.label}</a>{:else if item.sent_ref}{` · ${item.sent_ref}`}{/if}</p>
-      {#if track}<TrackSteps {track} {issue} />{/if}
+      {#if follow}<TrackSteps {...follow} {issue} />{/if}
     {:else if item.status === 'rejected'}
       <p class="banner muted">Rechazado{item.review_note ? `: “${item.review_note}”` : ''}.</p>
     {/if}
@@ -463,6 +467,9 @@
   .dests.slim .dcard { flex: none; align-items: center; padding: 7px 10px; gap: 7px; }
   .dests.slim .dcard .dot { margin: 0; }
   .dests.slim .dcard .num { position: static; }
+  .lk { padding: 0; border: 0; background: none; font: inherit; letter-spacing: inherit; text-transform: inherit; color: color-mix(in srgb, var(--oc) 55%, white); cursor: pointer; }
+  .lk:hover { text-decoration: underline; text-underline-offset: 3px; }
+  .lk:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; border-radius: 3px; }
   .onote { height: 32px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--border-h); background: var(--surface-2); color: var(--text-1); font: inherit; font-size: 13px; }
   .banner a { color: #93c5fd; }
   input:focus-visible, textarea:focus-visible, .pill:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }

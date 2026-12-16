@@ -12,7 +12,7 @@ export interface OutboxItem {
     /** A decision on the draft before approving it (where a request goes): written to payload[field]. */
     choice?: { field: string; label: string; value: string; options: Array<{ value: string; label: string; hint?: string; ready?: boolean }> } };
 }
-export interface OutboxProject { id: string; slug: string; name: string; offices?: Array<{ flow_id: string; name: string; active?: number | boolean }> }
+export interface OutboxProject { id: string; slug: string; name: string; home_flow_id?: string | null; offices?: Array<{ flow_id: string; name: string; active?: number | boolean }> }
 
 export type ChannelKind = 'post' | 'mail' | 'chat';
 const CHANNELS: Record<string, { label: string; kind: ChannelKind }> = {

@@ -4,10 +4,10 @@
  * it no longer lists, there is nothing to show but the link.
  */
 export interface EngineTicket {
-  id: string; parent_id: string; state: string; external_url: string; pr_url: string; question: string; last_error: string; state_since?: string;
+  id: string; title?: string; parent_id: string; state: string; external_url: string; pr_url: string; question: string; last_error: string; state_since?: string;
 }
 export type TrackTone = 'wait' | 'live' | 'stuck' | 'done' | 'closed';
-export interface Track { step: number; tone: TrackTone; now: string; reason: string; parts: string; prs: string[]; since: string }
+export interface Track { step: number; tone: TrackTone; now: string; reason: string; parts: string; prs: string[]; since: string; /** The tickets it is worked as: its own and its parts'. */ ids: string[] }
 
 export const STEPS = ['Issue creado', 'Lo tomó la oficina', 'Programando', 'En revisión', 'Integrando', 'Terminado'];
 
@@ -43,11 +43,11 @@ export function trackOf(ref: string, sentAt: string | null | undefined, tickets:
   const t = tickets.find((x) => x.external_url === issue.url && !x.parent_id);
   if (!t) {
     const age = now - Date.parse(sentAt ?? '');
-    return age < FRESH_MS ? { step: 0, tone: 'wait', now: 'Esperando que la oficina lo tome', reason: '', parts: '', prs: [], since: sentAt ?? '' } : null;
+    return age < FRESH_MS ? { step: 0, tone: 'wait', now: 'Esperando que la oficina lo tome', reason: '', parts: '', prs: [], since: sentAt ?? '', ids: [] } : null;
   }
   const parts = tickets.filter((x) => x.parent_id === t.id);
   const prs = [...new Set([t, ...parts].map((x) => x.pr_url).filter(Boolean))];
-  const base = { reason: '', parts: '', prs, since: t.state_since ?? '' };
+  const base = { reason: '', parts: '', prs, since: t.state_since ?? '', ids: [t.id, ...parts.map((x) => x.id)] };
   if (t.state === 'split' && parts.length) {
     const open = parts.filter((x) => x.state !== 'done' && !CLOSED.has(x.state));
     const label = `${parts.length - open.length} de ${parts.length} partes listas`;
