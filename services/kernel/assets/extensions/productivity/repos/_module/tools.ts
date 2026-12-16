@@ -327,7 +327,8 @@ export async function searchRepo(
         ...(plan.include ? ["--glob", plan.include] : []),
         ...[...plan.skip].flatMap((d) => ["--glob", `!${d}`]),
         "--", query, target]
-      : ["-rnEI", "-Z", "--color=never",
+      // --null, not -Z: BSD grep (macOS) reads -Z as --decompress.
+      : ["-rnEI", "--null", "--color=never",
         ...(plan.include && !/[{}]/.test(plan.include) ? [`--include=${plan.include}`] : []),
         ...[...plan.skip].map((d) => `--exclude-dir=${d}`),
         "--", query, target];
