@@ -14,12 +14,14 @@
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue?style=for-the-badge" alt="License"></a>
   <img src="https://img.shields.io/badge/MCP-native-6366f1?style=for-the-badge" alt="MCP native">
   <img src="https://img.shields.io/badge/self--hosted-000?style=for-the-badge" alt="Self-hosted">
-  <a href="https://glama.ai/mcp/servers/fastslack/kernl"><img src="https://glama.ai/mcp/servers/fastslack/kernl/badges/score.svg" alt="kernl MCP server – quality and maintenance score on Glama"></a>
+  <a href="https://glama.ai/mcp/servers/fastslack/kernl"><img src="https://img.shields.io/badge/Glama-MCP_directory-16a34a?style=for-the-badge" alt="Kernl on Glama, the MCP server directory"></a>
 </p>
 
-<a href="https://glama.ai/mcp/servers/fastslack/kernl"><img src="https://glama.ai/mcp/servers/fastslack/kernl/badges/card.svg" alt="kernl MCP server – quality and maintenance score on Glama"></a>
-
 <a href="#-install-in-one-line"><b>Install</b></a> · <a href="#-watch-them-work"><b>Watch them work</b></a> · <a href="#-why-kernl"><b>Why Kernl</b></a> · <a href="#-mcp-integration"><b>MCP integration</b></a> · <a href="https://lifekernl.com"><b>Website</b></a> · <a href="https://github.com/fastslack/kernl/discussions"><b>Discussions</b></a>
+
+<a href="https://github.com/fastslack/kernl/releases"><img src="https://kernl-download-stats.maguirre.workers.dev/weekly.svg?weeks=12" alt="Kernl installs per week: macOS, Linux and Windows installers downloaded from GitHub releases" width="820"></a>
+
+<sub>Installers downloaded from GitHub releases each week (self-updates and build artifacts left out), refreshed hourly.</sub>
 
 </div>
 
@@ -357,16 +359,6 @@ rather you read them here than discover them at an awkward moment.
 - [`docs/API_DOCS.md`](./docs/API_DOCS.md) — HTTP + MCP surface reference
 - [`docs/DEPLOYMENT.md`](./docs/DEPLOYMENT.md) — production deploys
 - [`docs/CONTRIBUTING.md`](./docs/CONTRIBUTING.md) · [`docs/SECURITY.md`](./docs/SECURITY.md) · [`docs/PRIVACY.md`](./docs/PRIVACY.md)
-
-## 📈 Installs per week
-
-<div align="center">
-
-<a href="https://github.com/fastslack/kernl/releases"><img src="https://kernl-download-stats.maguirre.workers.dev/weekly.svg?weeks=12" alt="Kernl installs per week: macOS, Linux and Windows installers downloaded from GitHub releases" width="820"></a>
-
-<sub>Installers downloaded from GitHub releases each week (self-updates and build artifacts left out), refreshed hourly.</sub>
-
-</div>
 
 ## ⭐ Contributing & community
 
