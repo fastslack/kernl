@@ -18,7 +18,14 @@ import { log } from "../core/logger.js";
 import { getProviderConfig } from "../core/llm/credentials.js";
 import { mediaToolBin, mediaToolError } from "../core/media-tools.js";
 import { encodeWav, toWav16k } from "./audio.js";
-import { DEFAULT_PIPER_VOICES, ensurePiperBinary, ensurePiperVoice, isPiperVoiceId } from "./downloads.js";
+import {
+  DEFAULT_PIPER_VOICES,
+  downloadedPiperBin,
+  ensurePiperBinary,
+  ensurePiperVoice,
+  isPiperVoiceId,
+  wrongArchReason,
+} from "./downloads.js";
 import type { SynthesisResult, SynthesizeOptions, TtsEngine, VoiceSettings } from "./types.js";
 
 /** One reply, not an audiobook. Longer text is cut at a sentence boundary. */
@@ -70,7 +77,15 @@ async function piperBin(): Promise<string> {
   // A path (env override, bundle, earlier download) is used as given. Never
   // existsSync() the bare name: that resolves against the cwd, where a
   // directory called "piper" — the unpacked release itself — says yes.
-  if (path.isAbsolute(bin) || bin.includes("/") || bin.includes("\\")) return bin;
+  if (path.isAbsolute(bin) || bin.includes("/") || bin.includes("\\")) {
+    // A binary for another CPU fails at spawn with a bare EBADARCH, and in
+    // `auto` the chain then quietly bills a paid engine. Our own download gets
+    // replaced; anything else the user pointed at is refused by name.
+    const wrong = wrongArchReason(bin);
+    if (!wrong) return bin;
+    if (path.resolve(bin) === path.resolve(downloadedPiperBin())) return ensurePiperBinary();
+    throw new Error(`Piper cannot run here: ${wrong}. Point PIPER_BIN at a native build.`);
+  }
   // Bare name: either it is on PATH or it is nowhere. Try it, then download.
   const onPath = await new Promise<boolean>((resolve) => {
     const p = spawn(bin, ["--version"], { stdio: "ignore" });

@@ -8,7 +8,7 @@
  * wait on the same transfer instead of starting a second one.
  */
 
-import { createWriteStream, existsSync } from "node:fs";
+import { closeSync, createWriteStream, existsSync, openSync, readSync } from "node:fs";
 import { mkdir, rename, rm, readdir, chmod } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -96,14 +96,38 @@ export function ensureWhisperModel(model: string): Promise<string> {
 
 const PIPER_RELEASE = "https://github.com/rhasspy/piper/releases/download/2023.11.14-2";
 
+/**
+ * Our own Piper builds, for hosts upstream has none for. Built by
+ * .github/workflows/piper-binaries.yml with packaging/piper/build-piper.sh and
+ * published as release assets of this tag; `-1` is our first rebuild of
+ * upstream 2023.11.14-2, not a new upstream version.
+ */
+const KERNL_PIPER_TAG = "piper-v2023.11.14-2-1";
+const KERNL_PIPER_RELEASE = `https://github.com/fastslack/kernl/releases/download/${KERNL_PIPER_TAG}`;
+
 /** The upstream archive for this host, or null when there is none. */
 export function piperArchiveName(platform = process.platform, arch = process.arch): string | null {
   if (platform === "linux" && arch === "x64") return "piper_linux_x86_64.tar.gz";
   if (platform === "linux" && arch === "arm64") return "piper_linux_aarch64.tar.gz";
   if (platform === "darwin" && arch === "x64") return "piper_macos_x64.tar.gz";
-  if (platform === "darwin" && arch === "arm64") return "piper_macos_aarch64.tar.gz";
+  // Upstream's piper_macos_aarch64.tar.gz is an x86_64 build — every Mach-O
+  // in it says so — and dies with EBADARCH on an Apple Silicon Mac without
+  // Rosetta. Ours is a native arm64 build of the same release.
+  if (platform === "darwin" && arch === "arm64") return "piper-darwin-arm64.tar.gz";
   if (platform === "win32" && arch === "x64") return "piper_windows_amd64.zip";
   return null;
+}
+
+/**
+ * Where this host's archive downloads from. `PIPER_ARCHIVE_URL` replaces it —
+ * a mirror, or a build of your own — as long as it unpacks into `piper/`.
+ */
+export function piperArchiveUrl(platform = process.platform, arch = process.arch): string | null {
+  const override = process.env.PIPER_ARCHIVE_URL?.trim();
+  if (override) return override;
+  const archive = piperArchiveName(platform, arch);
+  if (!archive) return null;
+  return `${archive.startsWith("piper-") ? KERNL_PIPER_RELEASE : PIPER_RELEASE}/${archive}`;
 }
 
 /** Where the downloaded binary sits (the archive unpacks into `piper/`). */
@@ -111,34 +135,134 @@ export function downloadedPiperBin(): string {
   return path.join(piperDir(), "piper", process.platform === "win32" ? "piper.exe" : "piper");
 }
 
+/** A CPU as `process.arch` names it, or a label for one it does not. */
+export type BinaryArch = "x64" | "arm64" | "ia32" | "arm" | string;
+
+/** Mach-O cputype → process.arch (CPU_ARCH_ABI64 = 0x01000000). */
+const MACHO_CPU: Record<number, BinaryArch> = { 0x7: "ia32", 0x01000007: "x64", 0xc: "arm", 0x0100000c: "arm64" };
+/** ELF e_machine → process.arch. */
+const ELF_MACHINE: Record<number, BinaryArch> = { 0x03: "ia32", 0x3e: "x64", 0x28: "arm", 0xb7: "arm64" };
+/** PE Machine → process.arch. */
+const PE_MACHINE: Record<number, BinaryArch> = { 0x14c: "ia32", 0x8664: "x64", 0x1c0: "arm", 0xaa64: "arm64" };
+
+/**
+ * The CPU architectures an executable is built for, read from its header:
+ * Mach-O (thin or universal), ELF or PE. Null when the bytes are none of
+ * those, which callers treat as "cannot tell" rather than "wrong".
+ *
+ * Read from the file itself rather than by running `file`, which Windows
+ * lacks, or by spawning the binary, which on a Mac with Rosetta succeeds for
+ * an x86_64 build and hides exactly the slow path this exists to catch.
+ */
+export function executableArchs(head: Buffer): BinaryArch[] | null {
+  if (head.length < 8) return null;
+  const be = head.readUInt32BE(0);
+  const le = head.readUInt32LE(0);
+  // Thin Mach-O, 64- or 32-bit, little-endian (every Mac CPU since PowerPC).
+  if (le === 0xfeedfacf || le === 0xfeedface) {
+    const cpu = head.readUInt32LE(4);
+    return [MACHO_CPU[cpu] ?? `mach-o:0x${cpu.toString(16)}`];
+  }
+  // Universal (fat) Mach-O: a big-endian table of slices. 0xcafebabe is also
+  // a Java class file, whose "count" would be its version — 45 and up — so a
+  // count above a handful is not a fat binary.
+  if (be === 0xcafebabe || be === 0xcafebabf) {
+    const count = head.readUInt32BE(4);
+    if (count === 0 || count > 8) return null;
+    const entry = be === 0xcafebabf ? 32 : 20;
+    const out: BinaryArch[] = [];
+    for (let i = 0; i < count && 8 + i * entry + 4 <= head.length; i++) {
+      const cpu = head.readUInt32BE(8 + i * entry);
+      out.push(MACHO_CPU[cpu] ?? `mach-o:0x${cpu.toString(16)}`);
+    }
+    return out.length ? out : null;
+  }
+  // ELF: e_machine at 18, in the byte order EI_DATA (offset 5) declares.
+  if (be === 0x7f454c46 && head.length >= 20) {
+    const machine = head[5] === 2 ? head.readUInt16BE(18) : head.readUInt16LE(18);
+    return [ELF_MACHINE[machine] ?? `elf:0x${machine.toString(16)}`];
+  }
+  // PE: "MZ", then e_lfanew → "PE\0\0" → Machine.
+  if (head[0] === 0x4d && head[1] === 0x5a && head.length >= 0x40) {
+    const pe = head.readUInt32LE(0x3c);
+    if (pe + 6 > head.length || head.readUInt32BE(pe) !== 0x50450000) return null;
+    const machine = head.readUInt16LE(pe + 4);
+    return [PE_MACHINE[machine] ?? `pe:0x${machine.toString(16)}`];
+  }
+  return null;
+}
+
+/** The architectures of the executable at `file`, or null if unreadable or unknown. */
+export function fileArchs(file: string): BinaryArch[] | null {
+  let fd: number | null = null;
+  try {
+    fd = openSync(file, "r");
+    const head = Buffer.alloc(4096);
+    const n = readSync(fd, head, 0, head.length, 0);
+    return executableArchs(head.subarray(0, n));
+  } catch {
+    return null;
+  } finally {
+    if (fd !== null) closeSync(fd);
+  }
+}
+
+/**
+ * Why the binary at `file` cannot run natively here, or null when it can (or
+ * when its header cannot be read — the spawn will say what is wrong then).
+ */
+export function wrongArchReason(file: string, arch = process.arch): string | null {
+  const archs = fileArchs(file);
+  if (!archs || archs.includes(arch)) return null;
+  return `${file} is built for ${archs.join("+")}, but this machine is ${arch}`;
+}
+
 /**
  * Point PIPER_BIN at a previous download, so `mediaToolBin("piper")` — and
- * through it the doctor and status probes — find it without a search.
+ * through it the doctor and status probes — find it without a search. A
+ * download for the wrong CPU is not adopted: `ensurePiperBinary` replaces it.
  */
 export function adoptDownloadedPiper(): void {
   if (process.env.PIPER_BIN?.trim()) return;
   const bin = downloadedPiperBin();
-  if (existsSync(bin)) process.env.PIPER_BIN = bin;
+  if (existsSync(bin) && !wrongArchReason(bin)) process.env.PIPER_BIN = bin;
 }
 
 export function ensurePiperBinary(): Promise<string> {
   const bin = downloadedPiperBin();
-  if (existsSync(bin)) return Promise.resolve(bin);
-  const archive = piperArchiveName();
-  if (!archive) {
+  const stale = existsSync(bin) ? wrongArchReason(bin) : null;
+  if (existsSync(bin) && !stale) return Promise.resolve(bin);
+  const url = piperArchiveUrl();
+  if (!url) {
     return Promise.reject(new Error(`No Piper build for ${process.platform}/${process.arch}; set PIPER_BIN to your own.`));
   }
   return once(bin, async () => {
-    log.info(`Voice: downloading Piper (${archive}, one-time)…`);
     const dir = piperDir();
+    const unpacked = path.join(dir, "piper");
+    if (stale) {
+      // Typically upstream's x86_64 "aarch64" build from before this check.
+      log.warn(`Voice: replacing the downloaded Piper — ${stale}`);
+      await rm(unpacked, { recursive: true, force: true });
+    }
+    const archive = path.basename(new URL(url).pathname) || "piper.tar.gz";
+    log.info(`Voice: downloading Piper (${archive}, one-time)…`);
     const file = path.join(dir, archive);
-    await downloadAtomic(`${PIPER_RELEASE}/${archive}`, file);
+    await downloadAtomic(url, file);
     // `tar` reads zip as well on Windows 10+ (bsdtar), so one command covers all.
     await execFileAsync("tar", ["-xf", archive], { cwd: dir, timeout: 120_000 });
     await rm(file, { force: true });
     if (!existsSync(bin)) {
       const found = await readdir(dir).catch(() => [] as string[]);
       throw new Error(`Piper archive unpacked without ${path.basename(bin)} (found: ${found.join(", ")})`);
+    }
+    // Refuse a build for another CPU here, by name, rather than letting the
+    // spawn fail with a bare EBADARCH and the chain fall through to a paid
+    // engine with nothing in the log that says why. Removed, so the next try
+    // downloads again instead of adopting it.
+    const wrong = wrongArchReason(bin);
+    if (wrong) {
+      await rm(unpacked, { recursive: true, force: true });
+      throw new Error(`The Piper download from ${url} cannot run here: ${wrong}. Set PIPER_BIN to a native build, or PIPER_ARCHIVE_URL to an archive of one.`);
     }
     if (process.platform !== "win32") await chmod(bin, 0o755).catch(() => {});
     process.env.PIPER_BIN = bin;
