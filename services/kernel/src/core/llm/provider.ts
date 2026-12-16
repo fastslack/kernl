@@ -179,4 +179,11 @@ export interface LlmProvider {
    * Some providers (lmstudio) discover their models dynamically.
    */
   listModels?(): Promise<string[]>;
+  /**
+   * Optional — forget any cached model list so the next `listModels()` asks
+   * upstream. Providers that list live on every call do not need it.
+   */
+  refreshModels?(): void;
+  /** Optional — where the last list came from ("api", "cli-catalog", "fallback"). */
+  modelsSource?: string;
 }

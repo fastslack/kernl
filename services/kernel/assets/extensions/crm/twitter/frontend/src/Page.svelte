@@ -402,7 +402,7 @@
             <Badge text={codeLabel('type', post.post_type)} variant="muted" />
             <span class="post-chars" class:over={post.content.length > 280}>{post.content.length}/280</span>
           </div>
-          <div class="post-content">{post.content.slice(0, 140)}{post.content.length > 140 ? '...' : ''}</div>
+          <div class="post-content">{post.content}</div>
           <div class="post-meta">
             {#if post.scheduled_at}
               <span class="meta-tag">📅 {fmtTime(post.scheduled_at)}</span>
@@ -803,7 +803,7 @@
   .post-handle { font-weight: 600; font-size: 0.8rem; color: var(--blue); }
   .post-chars { font-size: 0.7rem; color: var(--text-3); margin-left: auto; }
   .post-chars.over { color: var(--red); font-weight: 600; }
-  .post-content { font-size: 0.85rem; line-height: 1.35; color: var(--text-1); margin-bottom: 0.3rem; }
+  .post-content { font-size: 0.85rem; line-height: 1.45; color: var(--text-1); margin-bottom: 0.3rem; white-space: pre-wrap; word-break: break-word; }
   .post-meta { display: flex; gap: 0.5rem; flex-wrap: wrap; font-size: 0.7rem; color: var(--text-3); }
   .meta-tag { display: inline-flex; gap: 0.15rem; }
   .meta-time { margin-left: auto; }

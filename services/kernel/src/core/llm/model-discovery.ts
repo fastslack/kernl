@@ -21,7 +21,23 @@ import type { ModelBlocklist } from "./model-blocklist.js";
 /** Minimal slice of LlmProviderRegistry this module needs (keeps it testable). */
 export interface DiscoveryRegistry {
   getRunningSlugs(): string[];
-  getProvider(slug: string): { listModels?: () => Promise<string[]> } | undefined;
+  getProvider(slug: string): {
+    listModels?: () => Promise<string[]>;
+    /** Drops a provider's own cache so the next listModels() asks upstream. */
+    refreshModels?: () => void;
+    /** Where the provider got its last list ("api", "cli-catalog", "fallback"), when it can tell. */
+    modelsSource?: string;
+  } | undefined;
+}
+
+/** How one provider answered a discovery pass. */
+export interface ProviderDiscovery {
+  slug: string;
+  /** Chat models it listed (after the blocklist); 0 when it failed or was skipped. */
+  count: number;
+  ok: boolean;
+  error?: string;
+  source?: string;
 }
 
 export interface DiscoveredModel {
@@ -49,6 +65,16 @@ export interface DiscoveryReport {
   added: DiscoveredModel[];
   removed: DiscoveredModel[];
   brokenRefs: BrokenRef[];
+  /** One entry per running provider that can list models. */
+  providers?: ProviderDiscovery[];
+  /** Epoch ms the pass finished. */
+  at?: number;
+}
+
+let lastReport: DiscoveryReport | null = null;
+/** The latest discovery pass in this process (the cron's or a manual refresh), or null. */
+export function lastDiscovery(): DiscoveryReport | null {
+  return lastReport;
 }
 
 /**
@@ -202,34 +228,54 @@ export async function discoverModels(deps: {
   blocklist: ModelBlocklist;
   config: KernelConfig;
   db: SqliteDb;
+  /** Ask every provider to drop its own cached list first (the manual refresh). */
+  force?: boolean;
+  /** Only these providers (registry slugs). */
+  slugs?: string[];
 }): Promise<DiscoveryReport> {
   const { registry, catalog, blocklist, config, db } = deps;
   const added: DiscoveredModel[] = [];
   const removed: DiscoveredModel[] = [];
+  const providers: ProviderDiscovery[] = [];
 
   for (const slug of registry.getRunningSlugs()) {
+    if (deps.slugs && !deps.slugs.includes(slug)) continue;
     const provider = registry.getProvider(slug);
     if (!provider?.listModels) continue;
+    if (deps.force) provider.refreshModels?.();
 
     let models: string[] | undefined;
     try {
       models = await provider.listModels();
-    } catch {
-      continue; // unreachable provider — skip, don't touch its catalog
+    } catch (err) {
+      // unreachable provider — skip, don't touch its catalog
+      providers.push({ slug, count: 0, ok: false, error: String(err instanceof Error ? err.message : err).slice(0, 300) });
+      continue;
     }
-    if (!models || models.length === 0) continue; // empty list — ambiguous, skip
+    const source = typeof provider.modelsSource === "string" ? { source: provider.modelsSource } : {};
+    if (!models || models.length === 0) { // empty list — ambiguous, skip
+      providers.push({ slug, count: 0, ok: false, error: "empty list", ...source });
+      continue;
+    }
 
     const chat = models.filter((m) => classifyModel(slug, m).chat);
     const usable = blocklist.filterAvailable(slug, chat);
-    if (usable.length === 0) continue; // nothing usable — don't wipe the catalog
+    if (usable.length === 0) { // nothing usable — don't wipe the catalog
+      providers.push({ slug, count: 0, ok: false, error: "no chat models", ...source });
+      continue;
+    }
 
     const delta = catalog.recordDiscovery(slug, usable);
     for (const m of delta.added) added.push({ slug, model: m });
     for (const m of delta.removed) removed.push({ slug, model: m });
+    providers.push({ slug, count: usable.length, ok: true, ...source });
   }
 
   const brokenRefs = findBrokenRefs({ catalog, config, db });
-  return { added, removed, brokenRefs };
+  const report: DiscoveryReport = { added, removed, brokenRefs, providers, at: Date.now() };
+  // A pass limited to some providers does not stand for the whole picture.
+  if (!deps.slugs) lastReport = report;
+  return report;
 }
 
 /** Format a discovery report into a concise notification body. Returns null

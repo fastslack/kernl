@@ -108,6 +108,7 @@ export function resolveOpinionChain(): ModelChainEntry[] {
   return fromEnv ?? DEFAULT_OPINION_CHAIN;
 }
 
+const CLAUDE_CODE_PROVIDERS = new Set(["claude_code", "claude-code"]);
 const MAX_TURNS = 30;
 const TIMEOUT_MS = 8 * 60_000;
 const SETTLE_TRIES = 120;
@@ -122,6 +123,12 @@ export function investigatorDefinition(
   language: KernelLanguage,
   chain: ModelChainEntry[] = resolveOpinionChain(),
 ) {
+  // The native tool loop drops claude_code links (the CLI shim runs no tools,
+  // see executor/model-chain.ts), so a chain that starts with one runs on the
+  // claude_code executor: the CLI's own tool loop on that model, handing the
+  // run to the chain's other links on a usage limit or lost access.
+  const lead = chain[0];
+  const onClaudeCode = !!lead && CLAUDE_CODE_PROVIDERS.has(lead.provider);
   return {
     name: "Kernl Investigator",
     description: byLang(language, {
@@ -136,7 +143,9 @@ export function investigatorDefinition(
       __sandbox_driver__: "none",
       __permission_mode__: "dontAsk",
     } as Record<string, string>,
-    model: "",
+    executor_type: onClaudeCode ? "claude_code" as const : "native" as const,
+    provider: onClaudeCode ? "claude" : "",
+    model: onClaudeCode ? lead.model : "",
     model_chain: chain,
     max_iterations: MAX_TURNS,
     timeout_ms: TIMEOUT_MS,
@@ -184,13 +193,13 @@ export function createQuestionInvestigator(deps: {
     }
     service.updateAgent(id, {
       system_prompt: def.system_prompt, allowed_tools: def.allowed_tools, denied_tools: def.denied_tools,
-      variables: def.variables, model: "", model_chain: def.model_chain,
+      variables: def.variables, provider: def.provider, model: def.model, model_chain: def.model_chain,
       max_iterations: def.max_iterations, timeout_ms: def.timeout_ms, active: true,
     });
-    // Native tool loop with the chain: each entry is tried in order, the
-    // first one that can answer wins (kernel's buildModelChain applies
-    // dedupe, availability, tool-capability and health re-order on top).
-    service.setExecutorType(id, "native");
+    // A Claude Code lead runs on the CLI's tool loop; otherwise the native
+    // loop tries each entry in order (buildModelChain applies dedupe,
+    // availability, tool-capability and health re-order on top).
+    service.setExecutorType(id, def.executor_type);
     // Three failed opinions in a row trip the breaker and the chief hears
     // about it; the next click is the operator trying again, so it starts clean.
     service.clearAutoPause(id);

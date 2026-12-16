@@ -4,6 +4,12 @@ import type { TwitterAccountRow, TwitterPostRow } from "./types.js";
 import { SOCIAL_PUBLISH_RESULT } from "./social-publish.js";
 import { XApiClient } from "./x-client.js";
 
+/** Metrics and mentions are read from X every 6 h (TWITTER_SWEEP_HOURS to change it, 0 turns it off). */
+const sweepHours = Number(process.env.TWITTER_SWEEP_HOURS ?? 6);
+const SWEEP_INTERVAL_MS = sweepHours > 0 ? sweepHours * 60 * 60 * 1000 : Number.POSITIVE_INFINITY;
+/** How far back posted tweets get their metrics refreshed. */
+export const METRICS_WINDOW_DAYS = 30;
+
 // ── Twitter Publisher ─────────────────────────────────────
 // Polls for approved posts that are due to be published.
 // Runs on an interval alongside the agent scheduler.
@@ -12,12 +18,16 @@ export class TwitterPublisher {
   private timer: ReturnType<typeof setInterval> | null = null;
   private running = false;
   private processId: string | null = null;
+  /** When the last metrics + mentions sweep started (0: never, so the first tick sweeps). */
+  private lastSweepAt = 0;
 
   constructor(
     private service: TwitterService,
     private events: EventBus,
     private systemRegistry: SystemRegistry,
     private pollIntervalMs: number = 60_000,
+    /** How often to read post metrics and mentions from X. Each read costs on a pay-per-use app. */
+    private sweepIntervalMs: number = SWEEP_INTERVAL_MS,
   ) {}
 
   start(): void {
@@ -53,6 +63,8 @@ export class TwitterPublisher {
 
     try {
       if (this.processId) this.systemRegistry.recordRun(this.processId);
+
+      if (Date.now() - this.lastSweepAt >= this.sweepIntervalMs) await this.sweepAccounts();
 
       // Find posts ready to publish: approved + (no schedule OR schedule <= now)
       const now = new Date().toISOString();
@@ -169,7 +181,28 @@ export class TwitterPublisher {
     return { ok: false, error: result.error };
   }
 
-  /** Sync metrics for recent posted tweets */
+  /**
+   * Read metrics and mentions for every active API account. Without this they only moved when someone pressed
+   * Sync Metrics or Check Mentions, so posts kept the numbers of their first hour and agents saw zeros.
+   * One account's failure does not stop the others or the publishing tick.
+   */
+  async sweepAccounts(): Promise<void> {
+    this.lastSweepAt = Date.now();
+    const accounts = this.service
+      .listAccounts()
+      .filter((a) => a.status === "active" && (a.driver ?? "api") === "api" && a.api_key && a.access_token);
+    for (const account of accounts) {
+      try {
+        const synced = await this.syncMetrics(account.id);
+        const mentions = await this.checkMentions(account.id);
+        log.info(`TwitterPublisher: @${account.handle} metrics for ${synced} post(s), ${mentions} new mention(s)`);
+      } catch (err) {
+        log.warn(`TwitterPublisher: sweep of @${account.handle} failed:`, err);
+      }
+    }
+  }
+
+  /** Sync metrics for posted tweets of the last METRICS_WINDOW_DAYS */
   async syncMetrics(accountId: string): Promise<number> {
     const account = this.service.getAccount(accountId);
     if (!account || !account.api_key) return 0;
@@ -181,10 +214,10 @@ export class TwitterPublisher {
       accessSecret: account.access_secret,
     });
 
-    // Get posted tweets from last 7 days
+    // Posts keep gathering impressions for weeks: a 7-day window left most of them frozen at their first reading.
     const posts = this.service.listPosts({ account_id: accountId, status: "posted", limit: 50 });
-    const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
-    const recent = posts.filter((p) => p.posted_at && p.posted_at >= sevenDaysAgo && p.x_post_id);
+    const since = new Date(Date.now() - METRICS_WINDOW_DAYS * 24 * 60 * 60 * 1000).toISOString();
+    const recent = posts.filter((p) => p.posted_at && p.posted_at >= since && p.x_post_id);
 
     let synced = 0;
     for (const post of recent) {

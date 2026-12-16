@@ -26,6 +26,11 @@ import { toolSupportFor } from "./model-caps.js";
 import { classifyModel, type ModelTraits } from "./model-traits.js";
 import { getChatProviders } from "./readiness.js";
 import { getCatalogEntry } from "./provider-catalog.js";
+import { ModelCatalog } from "./model-catalog.js";
+import { isConnected } from "./credentials.js";
+import { discoverModels, lastDiscovery, type DiscoveryReport } from "./model-discovery.js";
+import type { SqliteDb } from "../db/sqlite.js";
+import type { KernelConfig } from "../config.js";
 
 /** Enough of the value to recognise it, never enough to use it. */
 const MASK = "***";
@@ -82,7 +87,14 @@ export function registerLlmProviderRoutes(
    * minimal deployments can omit it.
    */
   onConfigSaved?: (slug: string) => void | Promise<void>,
+  /**
+   * What the model refresh needs to run a discovery pass on demand. Without it
+   * the refresh routes are not registered (tests, minimal deployments).
+   */
+  discovery?: { db: SqliteDb; config: KernelConfig },
 ): void {
+  if (discovery) registerModelRefreshRoutes(server, registry, blocklist, discovery);
+
   server.route("GET", "/api/llm-providers", () => ({
     providers: decorateToolLoop(registry.getStatuses(), getChatProviders()),
   }));
@@ -110,13 +122,15 @@ export function registerLlmProviderRoutes(
     return { schema };
   });
 
-  server.route("GET", "/api/llm-providers/:slug/models", async ({ params }) => {
+  server.route("GET", "/api/llm-providers/:slug/models", async ({ params, query }) => {
     const slug = requireSlug(params);
     const provider = registry.getProvider(slug);
     if (!provider) throw new HttpError(404, "provider not running");
     if (typeof provider.listModels !== "function") {
       return { models: [], dynamic: false, blocked: 0 };
     }
+    // `?refresh=1`: skip the provider's own cache (Claude Code keeps its list 6 h).
+    if (query.get("refresh") === "1") provider.refreshModels?.();
     try {
       const all = await provider.listModels();
       // Subtract proven-broken (slug, model) pairs so the /models
@@ -165,6 +179,7 @@ export function registerLlmProviderRoutes(
           loaded.size > 0 ? { id: m.id, traits: m.traits, loaded: loaded.has(m.id) } : { id: m.id, traits: m.traits },
         ),
         dynamic: true,
+        ...(typeof provider.modelsSource === "string" ? { source: provider.modelsSource } : {}),
         blocked: all.length - visible.length,
         nonChatHidden: nonChat,
         nonChatModels,
@@ -579,5 +594,57 @@ export function registerLlmReadinessRoutes(server: KernelHttpServer): void {
   server.route("POST", "/api/llm/readiness/recheck", async () => {
     const { ensureLlmReadiness } = await import("./readiness.js");
     return ensureLlmReadiness(true);
+  });
+}
+
+/**
+ * Model lists on demand, for the refresh buttons in Settings → AI and in the
+ * "live models" popover. The `llm:model-discovery` cron runs the same pass
+ * every 6 h; these routes run it now and say how each provider answered.
+ *
+ *   GET  /api/llm/models/status   → the last pass (cron or manual) + the catalog per provider
+ *   POST /api/llm/models/refresh  → a pass now, with every provider's cache dropped first
+ */
+export function registerModelRefreshRoutes(
+  server: KernelHttpServer,
+  registry: LlmProviderRegistry,
+  blocklist: ModelBlocklist,
+  deps: { db: SqliteDb; config: KernelConfig },
+): void {
+  const catalog = new ModelCatalog(deps.db);
+  const view = (report: DiscoveryReport | null) => {
+    const perSlug = new Map<string, { available: number; lastSeen: number }>();
+    for (const m of catalog.list({ status: "available" })) {
+      const cur = perSlug.get(m.slug) ?? { available: 0, lastSeen: 0 };
+      cur.available++;
+      cur.lastSeen = Math.max(cur.lastSeen, m.last_seen);
+      perSlug.set(m.slug, cur);
+    }
+    const lastSeen = Math.max(0, ...[...perSlug.values()].map((v) => v.lastSeen));
+    return {
+      // The cron's pass may have run in an earlier process: the catalog still knows when.
+      at: report?.at ?? (lastSeen || null),
+      // Every running provider is asked, but one never connected answers empty
+      // or unreachable: that is not news. Show what listed, and what should have.
+      providers: (report?.providers ?? []).filter((p) => p.ok || isConnected(p.slug)),
+      added: report?.added ?? [],
+      removed: report?.removed ?? [],
+      catalog: Object.fromEntries(perSlug),
+    };
+  };
+
+  server.route("GET", "/api/llm/models/status", () => view(lastDiscovery()));
+
+  // One pass at a time: a second click joins the one already running.
+  let running: Promise<DiscoveryReport> | null = null;
+  server.route<{ slug?: string }>("POST", "/api/llm/models/refresh", async ({ body }) => {
+    const slug = typeof body?.slug === "string" && body.slug ? body.slug : undefined;
+    if (slug) {
+      const report = await discoverModels({ registry, catalog, blocklist, config: deps.config, db: deps.db, force: true, slugs: [slug] });
+      return view(report);
+    }
+    running ??= discoverModels({ registry, catalog, blocklist, config: deps.config, db: deps.db, force: true })
+      .finally(() => { running = null; });
+    return view(await running);
   });
 }

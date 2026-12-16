@@ -18,7 +18,7 @@
 import { ChatClaudeCodeProvider } from "../claude-code-adapter.js";
 import { hasClaudeCodeCredential } from "../claude-code-transition.js";
 import { claudeConfigDir } from "../claude-code-auth.js";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type {
   LlmProvider,
@@ -42,6 +42,7 @@ const FALLBACK_MODELS = [
   "claude-opus-5-5",
   "claude-sonnet-5-5",
   "claude-haiku-5-5",
+  "claude-fable-5-2",
   "claude-fable-5-1",
   "claude-opus-4-7",
   "claude-sonnet-4-6",
@@ -71,6 +72,44 @@ export function sessionAccessToken(dir: string = claudeConfigDir(), now: number 
   }
 }
 
+/**
+ * The models the CLI itself offers this account, from the catalogue it caches
+ * under its config dir (`cache/model-catalog/<org>-<surface>.json`, refreshed
+ * by the CLI on every run). On macOS the CLI keeps its OAuth token in the
+ * Keychain, not in `.credentials.json`, so `sessionAccessToken` finds nothing
+ * there and the public models endpoint is never asked: this file is how a
+ * desktop sign-in still learns about a model released after Kernl was built.
+ *
+ * The newest file wins. Main-section models come before the overflow ones, as
+ * the CLI orders them. Any surprise in the format answers empty, never throws.
+ */
+export function cliCatalogModels(dir: string = claudeConfigDir()): { ids: string[]; fetchedAt: number } {
+  const folder = join(dir, "cache", "model-catalog");
+  let best: { ids: string[]; fetchedAt: number } = { ids: [], fetchedAt: 0 };
+  let names: string[];
+  try { names = readdirSync(folder).filter((n) => n.endsWith(".json")); } catch { return best; }
+  for (const name of names) {
+    try {
+      const raw = JSON.parse(readFileSync(join(folder, name), "utf-8")) as {
+        fetchedAt?: unknown;
+        catalog?: { config?: { models?: Array<{ id?: unknown; section?: unknown }> } };
+      };
+      const models = raw.catalog?.config?.models;
+      if (!Array.isArray(models)) continue;
+      const fetchedAt = typeof raw.fetchedAt === "number" ? raw.fetchedAt : 0;
+      if (fetchedAt < best.fetchedAt) continue;
+      const main = models.filter((m) => m.section !== "overflow");
+      const rest = models.filter((m) => m.section === "overflow");
+      const ids = [...main, ...rest].map((m) => m.id).filter((id): id is string => typeof id === "string" && /^claude-/.test(id));
+      if (ids.length > 0) best = { ids: [...new Set(ids)], fetchedAt };
+    } catch { /* a half-written or foreign file: skip it */ }
+  }
+  return best;
+}
+
+/** Where the last model list came from, for the settings screen. */
+export type ModelsSource = "api" | "cli-catalog" | "fallback";
+
 const CAPS: LlmProviderCapabilities = {
   tools: false,         // tool-calling is handled inside the SDK, not exposed to the caller
   streaming: false,
@@ -94,6 +133,8 @@ class ClaudeCodeProviderImpl implements LlmProvider {
   private oauthToken = "";
   private cachedModels: string[] | null = null;
   private cachedAt = 0;
+  /** Where `listModels()` got its last answer. */
+  modelsSource: ModelsSource = "fallback";
 
   configure(config: Record<string, unknown>): void {
     if (typeof config.defaultModel === "string" && config.defaultModel) {
@@ -183,6 +224,12 @@ class ClaudeCodeProviderImpl implements LlmProvider {
    * chain pinned to `opus` keeps working across releases without anyone
    * editing a setting. Both forms verified end to end through the SDK.
    */
+  /** Forget the cached list: the next `listModels()` asks again. */
+  refreshModels(): void {
+    this.cachedModels = null;
+    this.cachedAt = 0;
+  }
+
   async listModels(): Promise<string[]> {
     if (this.cachedModels && Date.now() - this.cachedAt < MODELS_TTL_MS) return this.cachedModels;
 
@@ -202,17 +249,27 @@ class ClaudeCodeProviderImpl implements LlmProvider {
           if (ids.length > 0) {
             this.cachedModels = [...MODEL_ALIASES, ...ids];
             this.cachedAt = Date.now();
+            this.modelsSource = "api";
             return this.cachedModels;
           }
         }
       } catch {
-        // Offline, rate-limited, or the token lost its grant. The floor below
-        // still lets the operator pick something.
+        // Offline, rate-limited, or the token lost its grant. The CLI's own
+        // catalogue, then the floor, still let the operator pick something.
       }
+    }
+    // Not cached: the CLI rewrites the file on its own schedule and reading
+    // it is cheap, so every call sees what the CLI saw last.
+    const cli = cliCatalogModels();
+    if (cli.ids.length > 0) {
+      this.modelsSource = "cli-catalog";
+      return [...MODEL_ALIASES, ...cli.ids];
     }
     // A list fetched earlier beats the floor; neither is cached, so a later
     // call (token refreshed by the CLI) asks again.
-    return this.cachedModels ?? [...MODEL_ALIASES, ...FALLBACK_MODELS];
+    if (this.cachedModels) return this.cachedModels;
+    this.modelsSource = "fallback";
+    return [...MODEL_ALIASES, ...FALLBACK_MODELS];
   }
 
   async chatCompletion(

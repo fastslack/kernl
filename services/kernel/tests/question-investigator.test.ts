@@ -24,6 +24,12 @@ const WRITERS = /(_create|_update|_delete|_remove|_write|_exec|_add|_apply|_set|
 describe("what the investigator may call", () => {
   const def = investigatorDefinition("es", [{ provider: "claude_code", model: "claude-opus-5-5" }]);
 
+  it("runs on the CLI when the chain starts with Claude Code, on the native loop otherwise", () => {
+    expect(def).toMatchObject({ executor_type: "claude_code", model: "claude-opus-5-5" });
+    const api = investigatorDefinition("es", [{ provider: "anthropic", model: "claude-sonnet-5-5" }]);
+    expect(api).toMatchObject({ executor_type: "native", model: "" });
+  });
+
   it("only reads: every allowed tool is a read, none matches a writer's name", () => {
     expect(def.allowed_tools.length).toBeGreaterThan(0);
     for (const t of def.allowed_tools) expect(t).not.toMatch(WRITERS);
@@ -52,7 +58,6 @@ describe("what the investigator may call", () => {
   });
 
   it("uses the supplied fallback chain", () => {
-    expect(def.model).toBe("");
     expect(def.model_chain).toEqual([{ provider: "claude_code", model: "claude-opus-5-5" }]);
   });
 });
@@ -91,7 +96,7 @@ describe("the investigator's lifecycle", () => {
     return service.createQuestion({ from_agent_id: w.id, question: "¿Pego la descripción en api!83?", options: OPTS, direct_to_human: true }).id;
   };
 
-  it("starts a native run of a hidden, read-only agent on its fallback chain and stores the opinion when it ends", async () => {
+  it("starts a Claude Code run of a hidden, read-only agent with its fallback chain and stores the opinion when it ends", async () => {
     const inv = createQuestionInvestigator({ service, executor, events, language: "es" });
     const qid = ask();
     const started = inv.start(qid);
@@ -100,9 +105,10 @@ describe("the investigator's lifecycle", () => {
     expect(goals[0]).toContain("MR api!83");
 
     const agent = service.getAgent(service.getSystemAgentId(INVESTIGATOR_ROLE))!;
-    expect(agent.executor_type).toBe("native");
+    // The native loop drops claude_code links: a chain led by one runs on the CLI's own tool loop.
+    expect(agent.executor_type).toBe("claude_code");
     expect(agent.show_on_dashboard).toBeFalsy();
-    expect(agent.model).toBe("");
+    expect(agent.model).toBe("claude-opus-5-5");
     expect(JSON.parse(agent.model_chain as unknown as string)).toEqual([
       { provider: "claude_code", model: "claude-opus-5-5" },
       { provider: "anthropic", model: "claude-sonnet-5-5" },

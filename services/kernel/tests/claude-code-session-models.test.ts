@@ -5,10 +5,10 @@
  */
 
 import { describe, it, expect } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { sessionAccessToken } from "../src/core/llm/providers/claude-code-provider.js";
+import { cliCatalogModels, sessionAccessToken } from "../src/core/llm/providers/claude-code-provider.js";
 
 function dirWith(creds: unknown): string {
   const dir = mkdtempSync(join(tmpdir(), "kernl-cc-session-"));
@@ -32,5 +32,35 @@ describe("sessionAccessToken", () => {
   it("answers empty without a session or with a malformed file", () => {
     expect(sessionAccessToken(mkdtempSync(join(tmpdir(), "kernl-cc-none-")), now)).toBe("");
     expect(sessionAccessToken(dirWith({ other: 1 }), now)).toBe("");
+  });
+});
+
+describe("cliCatalogModels", () => {
+  function catalogDir(files: Record<string, unknown>): string {
+    const dir = mkdtempSync(join(tmpdir(), "kernl-cc-catalog-"));
+    mkdirSync(join(dir, "cache", "model-catalog"), { recursive: true });
+    for (const [name, body] of Object.entries(files)) {
+      writeFileSync(join(dir, "cache", "model-catalog", name), typeof body === "string" ? body : JSON.stringify(body));
+    }
+    return dir;
+  }
+  const file = (fetchedAt: number, models: Array<{ id: string; section?: string }>) => ({ version: 2, fetchedAt, catalog: { config: { models } } });
+
+  it("reads the newest catalogue the CLI cached, main models first", () => {
+    const dir = catalogDir({
+      "org-cc.json": file(100, [{ id: "claude-opus-5-5", section: "main" }]),
+      "org-ccd.json": file(200, [
+        { id: "claude-fable-5-1", section: "overflow" },
+        { id: "claude-opus-5-5", section: "main" },
+        { id: "claude-fable-5-2", section: "main" },
+      ]),
+      "published-floor.json": { version: 1, sources: {} },
+    });
+    expect(cliCatalogModels(dir)).toEqual({ ids: ["claude-opus-5-5", "claude-fable-5-2", "claude-fable-5-1"], fetchedAt: 200 });
+  });
+
+  it("answers empty with no cache folder or a broken file", () => {
+    expect(cliCatalogModels(mkdtempSync(join(tmpdir(), "kernl-cc-nocat-"))).ids).toEqual([]);
+    expect(cliCatalogModels(catalogDir({ "x.json": "{not json" })).ids).toEqual([]);
   });
 });
