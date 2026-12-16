@@ -11,12 +11,13 @@
   import { apiFetchRaw, readApiError } from '$lib/api.js';
   import { confirm as confirmDialog } from '$shared/feedback';
   import { formatMd } from '$lib/chat-md.js';
+  import { t } from '$lib/i18n/index.js';
   import HandoffForm from './HandoffForm.svelte';
   import TrackSteps from './TrackSteps.svelte';
   import { issueOf } from './track.js';
   import type { Follow, Opener, SentTo } from './open.js';
   import { isTemplated, isRehearsal, editedPayload, previewDoc } from './review.js';
-  import { glance, hasOwnText, bodyOf, ago, fmtDate, initials, INTENT_LABEL, CHANNEL_HUE, type OutboxItem, type OutboxProject } from './view.js';
+  import { glance, hasOwnText, bodyOf, ago, fmtDate, initials, intentLabel, CHANNEL_HUE, type OutboxItem, type OutboxProject } from './view.js';
   import { destinationsOf, defaultDest, primaryLabel, isConfidential, officeRoute, officeFlows, issueOffice, withNote, type Dest, type OfficeFlow } from './destinations.js';
 
   export let item: OutboxItem;
@@ -26,9 +27,9 @@
 
   const dispatch = createEventDispatcher<{ done: { notice: string; sent?: SentTo }; changed: void }>();
 
-  const REASONS = ['El tono no es el de la marca', 'Tiene un dato incorrecto', 'Promete algo que no ofrecemos', 'No es el momento', 'Muy largo'];
+  $: REASONS = [$t('inbox.reason.tone'), $t('inbox.reason.fact'), $t('inbox.reason.promise'), $t('inbox.reason.timing'), $t('inbox.reason.long')];
   // A failed send is dropped for what happened around it, not for what it says: the agent learns nothing from these.
-  const DISCARD_REASONS = ['Ya está resuelto', 'Ya no hace falta', 'Lo hago yo', 'Está duplicado'];
+  $: DISCARD_REASONS = [$t('inbox.discard_reason.solved'), $t('inbox.discard_reason.unneeded'), $t('inbox.discard_reason.self'), $t('inbox.discard_reason.duplicate')];
 
   let error = '';
   let notice = '';
@@ -60,12 +61,12 @@
   const disarm = () => { sendArmed = false; clearTimeout(armTimer); };
   onDestroy(disarm);
 
-  $: g = glance(item, agentName);
-  $: projectName = projects.find((p) => p.id === item.project_id)?.name ?? 'Proyecto';
+  $: g = glance(item, agentName, $t);
+  $: projectName = projects.find((p) => p.id === item.project_id)?.name ?? $t('inbox.project');
   $: actionable = item.status === 'draft' || item.status === 'failed';
   $: viaIssue = issueOffice(item, flows, projects);
   $: issue = issueOf(item.sent_ref);
-  $: dests = destinationsOf(item, g.intent, g.ch.kind, viaIssue, flows);
+  $: dests = destinationsOf(item, g.intent, g.ch.kind, $t, viaIssue, flows);
   // The chosen card: the draft's own choice until the operator picks another one.
   let destId = '';
   $: if (!dests.some((d) => d.id === destId)) destId = defaultDest(dests, item);
@@ -80,12 +81,16 @@
   $: secret = isConfidential(item.payload);
   /** What the main button does now, in one line («Al aprobar …»). */
   $: outcome = handing
-    ? (handOffice ? `Le llega a ${handOffice}${handProjectName ? ` para ${handProjectName}` : ''} con tu nota; sale de la Bandeja como «Pasado a ${handOffice}».` : 'Elegí el proyecto y la oficina.')
-    : dest?.office ? `Va a la oficina ${dest.office}. ${dest.hint}`
+    ? (handOffice
+      ? (handProjectName
+        ? $t('inbox.draft.outcome.handoff_project', { office: handOffice, project: handProjectName, office2: handOffice })
+        : $t('inbox.draft.outcome.handoff', { office: handOffice, office2: handOffice }))
+      : $t('inbox.draft.outcome.pick'))
+    : dest?.office ? $t('inbox.draft.outcome.office', { office: dest.office, hint: dest.hint })
     : dest?.kind === 'option' ? (dest.hint ? `${dest.label}: ${dest.hint}` : dest.label)
     : g.intent;
-  $: outcomeLabel = handing || dest?.office ? 'Al pasarlo' : (INTENT_LABEL[item.status] ?? 'Al aprobar');
-  $: mainLabel = primaryLabel(dest, g.ch.kind, handOffice);
+  $: outcomeLabel = handing || dest?.office ? $t('inbox.outcome.handoff') : intentLabel(item.status, $t);
+  $: mainLabel = primaryLabel(dest, g.ch.kind, $t, handOffice);
   $: mainBlocked = !dest || !dest.ready || (handing && handRoute !== 'lead') || (dest.kind !== 'handoff' && isRehearsal(item) && item.status === 'draft');
 
   async function call(path: string, init: RequestInit = {}): Promise<any> { // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -112,41 +117,41 @@
   });
 
   const approve = (when: string | null = null) => act(async () => {
-    if (isRehearsal(item)) throw new Error('Es un ensayo: no se envía. Usá «Mandarme una prueba» para verlo en tu casilla.');
+    if (isRehearsal(item)) throw new Error($t('inbox.draft.err.rehearsal'));
     if (dest?.office && officeNote.trim()) {
       // The office reads the issue: the note travels in its text.
       const base = dirty ? editedPayload(item.payload, textKey(item), text) : item.payload;
-      await call(`/api/outbox/${item.id}`, { method: 'PUT', body: JSON.stringify({ payload: withNote(base, officeNote) }) });
+      await call(`/api/outbox/${item.id}`, { method: 'PUT', body: JSON.stringify({ payload: withNote(base, officeNote, $t) }) });
     } else await saveEdit();
     const res = await call(`/api/outbox/${item.id}/approve`, { method: 'POST', body: JSON.stringify(when ? { scheduled_for: new Date(when).toISOString() } : {}) });
     if (res?.item?.status === 'failed') {
       dispatch('changed');
-      throw new Error(`No se pudo enviar: ${res.item.error || 'el canal lo rechazó'}. Queda en «Con error» para reintentar.`);
+      throw new Error($t('inbox.draft.err.send_failed', { error: res.item.error || $t('inbox.draft.channel_rejected') }));
     }
     if (dest?.office && !when) {
       dispatch('done', { notice: '', sent: { id: item.id, office: dest.office, flowId: viaIssue && dest.value === 'issue' ? viaIssue.id : (dest.value ?? '').replace(/^office:/, ''), title: g.title, ref: String(res?.item?.sent_ref ?? '') } });
       return;
     }
     const where = dest?.kind === 'option' ? ` · ${dest.label}` : '';
-    dispatch('done', { notice: when ? `Programado para el ${fmtDate(new Date(when).toISOString())}${where}` : `Aprobado${where}${res?.item?.sent_ref ? ` (${res.item.sent_ref})` : ''}` });
+    dispatch('done', { notice: when ? `${$t('inbox.draft.notice.scheduled', { date: fmtDate(new Date(when).toISOString()) })}${where}` : `${$t('inbox.draft.notice.approved')}${where}${res?.item?.sent_ref ? ` (${res.item.sent_ref})` : ''}` });
   });
 
   const reject = () => act(async () => {
     if (!rejectNote.trim()) return;
     await call(`/api/outbox/${item.id}/reject`, { method: 'POST', body: JSON.stringify({ note: rejectNote.trim() }) });
-    dispatch('done', { notice: item.status === 'failed' ? 'Descartado.' : 'Rechazado. El agente lo tiene en cuenta para la próxima.' });
+    dispatch('done', { notice: item.status === 'failed' ? $t('inbox.draft.notice.discarded') : $t('inbox.draft.notice.rejected') });
   });
 
   /** A scheduled approval goes back to draft (the operator's pause); once it is sending, it is too late. */
   const withdraw = () => act(async () => {
     await call(`/api/outbox/${item.id}/withdraw`, { method: 'POST', body: '{}' });
-    dispatch('done', { notice: 'Volvió a «Pendiente» como borrador: no sale hasta que lo apruebes de nuevo.' });
+    dispatch('done', { notice: $t('inbox.draft.notice.withdrawn') });
   });
 
   const retry = () => act(async () => {
     const res = await call(`/api/outbox/${item.id}/retry`, { method: 'POST', body: '{}' });
-    if (res?.item?.status === 'failed') { dispatch('changed'); throw new Error(`Volvió a fallar: ${res.item.error || 'el canal lo rechazó'}`); }
-    dispatch('done', { notice: 'Enviado' });
+    if (res?.item?.status === 'failed') { dispatch('changed'); throw new Error($t('inbox.draft.err.retry_failed', { error: res.item.error || $t('inbox.draft.channel_rejected') })); }
+    dispatch('done', { notice: $t('inbox.draft.notice.sent') });
   });
 
   async function loadFlows() {
@@ -168,10 +173,10 @@
 
   const handoff = () => act(async () => {
     if (!handFlow) return;
-    const name = handOffice || 'la oficina';
-    const other = handProjectName && handProject !== item.project_id ? ` (proyecto ${handProjectName})` : '';
+    const name = handOffice || $t('inbox.handoff.the_office');
+    const where = handProjectName && handProject !== item.project_id ? $t('inbox.handoff.where_project', { office: name, project: handProjectName }) : name;
     await call(`/api/outbox/${item.id}/handoff`, { method: 'POST', body: JSON.stringify({ flow_id: handFlow, note: handNote.trim(), ...(handProject ? { project_id: handProject } : {}) }) });
-    dispatch('done', { notice: '', sent: { id: item.id, office: `${name}${other}`, flowId: handFlow, title: g.title, ref: '' } });
+    dispatch('done', { notice: '', sent: { id: item.id, office: where, flowId: handFlow, title: g.title, ref: '' } });
   });
 
   /** A letter to an office of the list, for the draft's own project. */
@@ -195,13 +200,13 @@
     try { localStorage.setItem('outbox.testTo', testTo.trim()); } catch { /* storage off */ }
     await saveEdit();
     await call(`/api/outbox/${item.id}/test-send`, { method: 'POST', body: JSON.stringify({ to: testTo.trim() }) });
-    notice = `Prueba enviada a ${testTo.trim()}. El borrador sigue esperando tu ok.`;
+    notice = $t('inbox.draft.notice.test_sent', { to: testTo.trim() });
   });
 
   /** The first edit of a designed mail asks first: it turns into plain text. */
   async function onEdit() {
     if (!dirty && isTemplated(item)) {
-      const ok = await confirmDialog({ title: 'Si editás el texto, este email sale como texto simple y pierde el diseño. ¿Seguís?' });
+      const ok = await confirmDialog({ title: $t('inbox.draft.edit_confirm') });
       if (!ok) { text = String(item.payload[textKey(item)] ?? ''); return; }
     }
     dirty = true;
@@ -245,42 +250,43 @@
     <div class="ol-mhead">
       <span class="ol-mark lg" title={g.who}>{initials(g.who)}</span>
       <div class="ol-ttl">
-        <p class="ol-eyebrow">Pide {#if item.agent_id}<button type="button" class="lk" title="Ver al agente" on:click={() => open.agent(item.agent_id)}>{g.who}</button>{:else}{g.who}{/if} · {#if item.project_id}<button type="button" class="lk" title="Ver el proyecto" on:click={() => open.project(item.project_id)}>{projectName}</button>{:else}{projectName}{/if} · {ago(item.created_at)}</p>
-        <h2 class="dtitle" title={g.title}>{#if isRehearsal(item)}<span class="ensayo">Ensayo</span>{/if}{g.title}</h2>
+        <!-- The sentence comes whole from the dictionary; who asks and the project open their panels. -->
+        <p class="ol-eyebrow">{#each $t('inbox.draft.eyebrow').split(/(\{\w+\})/) as part}{#if part === '{who}'}{#if item.agent_id}<button type="button" class="lk" title={$t('inbox.open.agent')} on:click={() => open.agent(item.agent_id)}>{g.who}</button>{:else}{g.who}{/if}{:else if part === '{project}'}{#if item.project_id}<button type="button" class="lk" title={$t('inbox.open.project')} on:click={() => open.project(item.project_id)}>{projectName}</button>{:else}{projectName}{/if}{:else if part === '{ago}'}{ago(item.created_at, $t)}{:else}{part}{/if}{/each}</p>
+        <h2 class="dtitle" title={g.title}>{#if isRehearsal(item)}<span class="ensayo">{$t('inbox.rehearsal')}</span>{/if}{g.title}</h2>
       </div>
       <span class="chips">
-        {#if secret}<span class="ol-chip lock" style="--c:#FBBF24" title="Confidencial: no va a ningún lugar público">
-          <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>Confidencial</span>{/if}
+        {#if secret}<span class="ol-chip lock" style="--c:#FBBF24" title={$t('inbox.draft.confidential_title')}>
+          <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>{$t('inbox.confidential')}</span>{/if}
         <span class="ol-chip" style="--c:{CHANNEL_HUE[g.ch.kind]}">{g.ch.label}</span>
       </span>
     </div>
-    <p class="dintent"><b>{actionable ? outcomeLabel : INTENT_LABEL[item.status] ?? 'Al aprobar'}</b> {actionable ? outcome : g.intent}</p>
+    <p class="dintent"><b>{actionable ? outcomeLabel : intentLabel(item.status, $t)}</b> {actionable ? outcome : g.intent}</p>
 
     {#if error}<p class="banner err" role="alert">{error}</p>{/if}
     {#if notice}<p class="banner ok" aria-live="polite">{notice}</p>{/if}
     {#if item.status === 'failed'}
-      <p class="banner err">No se pudo enviar: {item.error || 'el canal lo rechazó'}.</p>
+      <p class="banner err">{$t('inbox.draft.banner.failed', { error: item.error || $t('inbox.draft.channel_rejected') })}</p>
     {:else if item.status === 'approved' || item.status === 'sending'}
       <div class="banner info withdraw">
-        <span>{item.status === 'sending' ? 'Enviándose ahora…' : item.scheduled_for ? `Programado: sale el ${fmtDate(item.scheduled_for)}.` : 'Aprobado, en cola para salir.'}</span>
-        {#if item.status === 'approved'}<button class="ol-btn ghost sm" disabled={busy} on:click={withdraw}>Volver a borrador</button>{/if}
+        <span>{item.status === 'sending' ? $t('inbox.draft.banner.sending') : item.scheduled_for ? $t('inbox.draft.banner.scheduled', { date: fmtDate(item.scheduled_for) }) : $t('inbox.draft.banner.queued')}</span>
+        {#if item.status === 'approved'}<button class="ol-btn ghost sm" disabled={busy} on:click={withdraw}>{$t('inbox.draft.withdraw')}</button>{/if}
       </div>
     {:else if item.status === 'sent'}
-      <p class="banner ok">Enviado{item.sent_at ? ` el ${fmtDate(item.sent_at)}` : ''}{#if issue}{' · '}<a href={issue.url} target="_blank" rel="noreferrer">issue {issue.label}</a>{:else if item.sent_ref}{` · ${item.sent_ref}`}{/if}</p>
+      <p class="banner ok">{item.sent_at ? $t('inbox.draft.banner.sent_on', { date: fmtDate(item.sent_at) }) : $t('inbox.draft.notice.sent')}{#if issue}{' · '}<a href={issue.url} target="_blank" rel="noreferrer">issue {issue.label}</a>{:else if item.sent_ref}{` · ${item.sent_ref}`}{/if}</p>
       {#if follow}<TrackSteps {...follow} {issue} />{/if}
     {:else if item.status === 'rejected'}
-      <p class="banner muted">Rechazado{item.review_note ? `: “${item.review_note}”` : ''}.</p>
+      <p class="banner muted">{item.review_note ? $t('inbox.draft.banner.rejected_note', { note: item.review_note }) : $t('inbox.draft.banner.rejected')}</p>
     {/if}
 
     {#if actionable}
-      {#if choosingOffice}<p class="dq">¿A quién se lo pasás?</p>{/if}
-      <div class="dests" class:slim={choosingOffice} role="radiogroup" aria-label={item.preview.choice?.label ?? '¿Adónde va?'}>
+      {#if choosingOffice}<p class="dq">{$t('inbox.draft.who_to')}</p>{/if}
+      <div class="dests" class:slim={choosingOffice} role="radiogroup" aria-label={item.preview.choice?.label ?? $t('inbox.draft.where')}>
         {#each dests as d, n (d.id)}
           <button type="button" role="radio" aria-checked={d.id === destId} class="dcard k-{d.flowId ? 'option' : d.kind}" class:on={d.id === destId} class:off={!d.ready}
-            disabled={busy} title={d.ready ? d.hint : `No disponible: ${d.hint}`} on:click={() => pickDest(d)}>
+            disabled={busy} title={d.ready ? d.hint : $t('inbox.draft.unavailable_hint', { hint: d.hint })} on:click={() => pickDest(d)}>
             <span class="dot" aria-hidden="true"></span>
             <span class="dtxt">
-              <b>{d.label}{#if !d.ready}<em>no disponible</em>{/if}</b>
+              <b>{d.label}{#if !d.ready}<em>{$t('inbox.draft.unavailable')}</em>{/if}</b>
               {#if !choosingOffice}<small>{d.hint}</small>{/if}
             </span>
             {#if n < 9}<kbd class="num" aria-hidden="true">{d.id === 'handoff' ? 'O' : n + 1}</kbd>{/if}
@@ -293,56 +299,56 @@
       {/if}
 
       {#if dest?.office && !rejecting}
-        <input class="onote" bind:value={officeNote} placeholder="Nota para {dest.office} (opcional): va al final del pedido" aria-label="Nota para la oficina" />
+        <input class="onote" bind:value={officeNote} placeholder={$t('inbox.draft.office_note', { office: dest.office })} aria-label={$t('inbox.handoff.note_label')} />
       {/if}
 
       {#if rejecting}
         <form class="choice" on:submit|preventDefault={reject}>
-          <label for="dd-rej">{item.status === 'failed' ? '¿Por qué lo descartás? Falló el envío, no el texto: el agente no lo toma como un error suyo.' : '¿Por qué no sale? El agente lo aprende para este proyecto.'}</label>
+          <label for="dd-rej">{item.status === 'failed' ? $t('inbox.draft.reject.why_failed') : $t('inbox.draft.reject.why')}</label>
           <div class="reasons">
             {#each item.status === 'failed' ? DISCARD_REASONS : REASONS as r}<button type="button" class="pill" class:on={rejectNote === r} on:click={() => (rejectNote = r)}>{r}</button>{/each}
           </div>
           <!-- svelte-ignore a11y-autofocus -->
-          <input id="dd-rej" bind:value={rejectNote} placeholder="O escribí el motivo con tus palabras" autofocus />
+          <input id="dd-rej" bind:value={rejectNote} placeholder={$t('inbox.draft.reject.placeholder')} autofocus />
           <div class="row-end">
-            <button type="button" class="ol-btn ghost sm" on:click={() => (rejecting = false)}>Volver</button>
-            <button class="ol-btn danger sm" disabled={busy || !rejectNote.trim()}>{item.status === 'failed' ? 'Descartar' : 'Rechazar'}</button>
+            <button type="button" class="ol-btn ghost sm" on:click={() => (rejecting = false)}>{$t('inbox.back')}</button>
+            <button class="ol-btn danger sm" disabled={busy || !rejectNote.trim()}>{item.status === 'failed' ? $t('inbox.discard') : $t('inbox.reject')}</button>
           </div>
         </form>
       {:else if scheduling}
         <form class="choice" on:submit|preventDefault={() => approve(scheduleAt)}>
-          <label for="dd-at">¿Cuándo querés que salga? Al llegar la hora: {outcome}</label>
+          <label for="dd-at">{$t('inbox.draft.schedule.when', { outcome })}</label>
           <div class="reasons">
-            <button type="button" class="pill" on:click={() => (scheduleAt = quickWhen('twohours'))}>En 2 horas</button>
-            <button type="button" class="pill" on:click={() => (scheduleAt = quickWhen('tomorrow'))}>Mañana 9:00</button>
-            <button type="button" class="pill" on:click={() => (scheduleAt = quickWhen('monday'))}>Lunes 9:00</button>
+            <button type="button" class="pill" on:click={() => (scheduleAt = quickWhen('twohours'))}>{$t('inbox.draft.schedule.two_hours')}</button>
+            <button type="button" class="pill" on:click={() => (scheduleAt = quickWhen('tomorrow'))}>{$t('inbox.draft.schedule.tomorrow')}</button>
+            <button type="button" class="pill" on:click={() => (scheduleAt = quickWhen('monday'))}>{$t('inbox.draft.schedule.monday')}</button>
           </div>
           <input id="dd-at" type="datetime-local" bind:value={scheduleAt} required />
           <div class="row-end">
-            <button type="button" class="ol-btn ghost sm" on:click={() => (scheduling = false)}>Volver</button>
-            <button class="ol-btn go sm" disabled={busy || !scheduleAt}>Aprobar y programar</button>
+            <button type="button" class="ol-btn ghost sm" on:click={() => (scheduling = false)}>{$t('inbox.back')}</button>
+            <button class="ol-btn go sm" disabled={busy || !scheduleAt}>{$t('inbox.draft.schedule.submit')}</button>
           </div>
         </form>
       {:else}
         <div class="acts">
-          <button class="ol-btn danger sm" on:click={() => { rejecting = true; scheduling = false; disarm(); }}>{item.status === 'failed' ? 'Descartar' : 'Rechazar'} <kbd>R</kbd></button>
+          <button class="ol-btn danger sm" on:click={() => { rejecting = true; scheduling = false; disarm(); }}>{item.status === 'failed' ? $t('inbox.discard') : $t('inbox.reject')} <kbd>R</kbd></button>
           {#if item.status === 'draft' && g.ch.kind === 'mail' && dest?.kind !== 'handoff'}
-            <input class="testto" type="email" bind:value={testTo} placeholder="tu email de prueba" aria-label="Email de prueba" />
-            <button class="ol-btn ghost sm" disabled={busy || !testTo.includes('@')} on:click={sendTest}>Mandarme una prueba</button>
+            <input class="testto" type="email" bind:value={testTo} placeholder={$t('inbox.draft.test.placeholder')} aria-label={$t('inbox.draft.test.label')} />
+            <button class="ol-btn ghost sm" disabled={busy || !testTo.includes('@')} on:click={sendTest}>{$t('inbox.draft.test.send')}</button>
           {/if}
           <span class="spacer"></span>
           {#if canSchedule}
-            <button class="ol-btn ghost sm" on:click={() => { scheduling = true; rejecting = false; disarm(); }}>Programar <kbd>P</kbd></button>
+            <button class="ol-btn ghost sm" on:click={() => { scheduling = true; rejecting = false; disarm(); }}>{$t('inbox.draft.schedule')} <kbd>P</kbd></button>
           {/if}
           <button class="ol-btn go main" class:handoff={handing} on:click={main} disabled={busy || mainBlocked}
-            title={mainBlocked && dest && !dest.ready ? `No disponible: ${dest.hint}. Elegí otro destino.` : outcome}>
-            {busy ? (handing ? 'Pasando…' : item.status === 'failed' ? 'Reintentando…' : 'Aprobando…') : sendArmed ? '¿Seguro? A otra vez' : mainLabel} <kbd>A</kbd>
+            title={mainBlocked && dest && !dest.ready ? $t('inbox.draft.unavailable_title', { hint: dest.hint }) : outcome}>
+            {busy ? (handing ? $t('inbox.handing') : item.status === 'failed' ? $t('inbox.draft.retrying') : $t('inbox.approving')) : sendArmed ? $t('inbox.draft.armed') : mainLabel} <kbd>A</kbd>
           </button>
         </div>
         {#if mainBlocked && dest && !dest.ready}
-          <p class="why">«{dest.label}» no está disponible: {dest.hint} Elegí otro destino.</p>
+          <p class="why">{$t('inbox.draft.unavailable_why', { label: dest.label, hint: dest.hint })}</p>
         {:else if isRehearsal(item) && item.status === 'draft' && !handing}
-          <p class="why ensayo-note">Ensayo: no se envía, probalo en tu casilla.</p>
+          <p class="why ensayo-note">{$t('inbox.draft.rehearsal_note')}</p>
         {/if}
       {/if}
     {/if}
@@ -350,29 +356,29 @@
 
   <div class="card k-{g.ch.kind}">
     {#if item.status === 'draft' && hasOwnText(item) && !editing && !dirty && !(isTemplated(item) && view !== 'text')}
-      <button class="ol-btn ghost sm edit" on:click={() => (editing = true)}>Editar texto</button>
+      <button class="ol-btn ghost sm edit" on:click={() => (editing = true)}>{$t('inbox.draft.edit')}</button>
     {/if}
     {#if g.ch.kind === 'mail' || Object.keys(item.preview.meta ?? {}).some((k) => k !== 'canal')}
       <dl class="head">
-        {#if g.ch.kind === 'mail'}<dt>De</dt><dd>{item.account_ref}</dd>{/if}
+        {#if g.ch.kind === 'mail'}<dt>{$t('inbox.draft.from')}</dt><dd>{item.account_ref}</dd>{/if}
         {#each Object.entries(item.preview.meta ?? {}).filter(([k]) => k !== 'canal') as [k, v]}<dt>{k}</dt><dd>{v}</dd>{/each}
-        {#if g.ch.kind === 'mail' && item.preview.title && item.preview.title !== item.channel}<dt>Asunto</dt><dd>{item.preview.title}</dd>{/if}
+        {#if g.ch.kind === 'mail' && item.preview.title && item.preview.title !== item.channel}<dt>{$t('inbox.draft.subject')}</dt><dd>{item.preview.title}</dd>{/if}
       </dl>
     {/if}
     {#if isTemplated(item)}
-      <div class="ol-seg views" role="tablist" aria-label="Vista del email">
-        <button role="tab" aria-selected={view === 'design'} class:on={view === 'design'} on:click={() => (view = 'design')}>Diseño</button>
-        <button role="tab" aria-selected={view === 'phone'} class:on={view === 'phone'} on:click={() => (view = 'phone')}>Celular</button>
-        <button role="tab" aria-selected={view === 'text'} class:on={view === 'text'} on:click={() => (view = 'text')}>Texto</button>
+      <div class="ol-seg views" role="tablist" aria-label={$t('inbox.draft.views')}>
+        <button role="tab" aria-selected={view === 'design'} class:on={view === 'design'} on:click={() => (view = 'design')}>{$t('inbox.draft.view.design')}</button>
+        <button role="tab" aria-selected={view === 'phone'} class:on={view === 'phone'} on:click={() => (view = 'phone')}>{$t('inbox.draft.view.phone')}</button>
+        <button role="tab" aria-selected={view === 'text'} class:on={view === 'text'} on:click={() => (view = 'text')}>{$t('inbox.draft.view.text')}</button>
       </div>
-      {#if typeof item.payload.preheader === 'string'}<small class="pre">En la bandeja: {item.payload.preheader}</small>{/if}
+      {#if typeof item.payload.preheader === 'string'}<small class="pre">{$t('inbox.draft.preheader', { text: item.payload.preheader })}</small>{/if}
     {/if}
     {#if isTemplated(item) && view !== 'text'}
       <!-- sandbox="" : no scripts, forms or navigation inside the mail -->
-      <iframe title="El email como lo va a ver el destinatario" sandbox="" class="mailframe" class:phone={view === 'phone'} srcdoc={previewDoc(item, 'design')}></iframe>
+      <iframe title={$t('inbox.draft.frame_title')} sandbox="" class="mailframe" class:phone={view === 'phone'} srcdoc={previewDoc(item, 'design')}></iframe>
     {:else if item.status === 'draft' && hasOwnText(item) && (editing || dirty)}
-      <textarea bind:value={text} on:input={onEdit} aria-label="Texto del borrador"></textarea>
-      <div class="foot"><small>{dirty ? 'Editado: se guarda al aprobar o programar.' : 'Editá el texto antes de aprobarlo.'}</small><small>{text.length} caracteres</small></div>
+      <textarea bind:value={text} on:input={onEdit} aria-label={$t('inbox.draft.text_label')}></textarea>
+      <div class="foot"><small>{dirty ? $t('inbox.draft.foot.edited') : $t('inbox.draft.foot.hint')}</small><small>{$t('inbox.draft.foot.chars', { n: text.length })}</small></div>
     {:else}
       <!-- formatMd escapes the text before formatting it -->
       <div class="md">{@html formatMd(bodyOf(item))}</div>

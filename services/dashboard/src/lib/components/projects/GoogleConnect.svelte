@@ -8,6 +8,7 @@
   */
   import { createEventDispatcher } from 'svelte';
   import { apiFetchRaw, readApiError } from '$lib/api.js';
+  import { t } from '$lib/i18n';
 
   export let projectId: string;
   /** The stored account (config: email, ga4_property, ga4_name, search_console_sites), or undefined. */
@@ -24,6 +25,17 @@
   let sites = new Set((account?.config.search_console_sites ?? '').split(',').filter(Boolean));
 
   $: groups = groupBy(options?.properties ?? []);
+
+  /** "a <b>b</b> c" as runs, so the markup stays in the template (scoped styles, no {@html}). */
+  const rich = (s: string) => {
+    const p = s.split(/<(b|code|a)>(.*?)<\/\1>/);
+    const out: Array<{ tag: string; text: string }> = [];
+    for (let i = 0; i < p.length; i += 3) {
+      if (p[i]) out.push({ tag: '', text: p[i] });
+      if (p[i + 1]) out.push({ tag: p[i + 1], text: p[i + 2] });
+    }
+    return out;
+  };
 
   function groupBy(list: Options['properties']) {
     const m = new Map<string, Options['properties']>();
@@ -87,39 +99,39 @@
 
 <div class="gc">
   {#if !account}
-    <p class="lead">Kernl lee las visitas de <b>Google Analytics</b> y las búsquedas de <b>Search Console</b> de este proyecto, y el costo de <b>Google Ads</b> a través de Analytics. Solo lectura: no puede cambiar nada en Google.</p>
+    <p class="lead">{#each rich($t('projects.gc.lead')) as r}{#if r.tag === 'b'}<b>{r.text}</b>{:else}{r.text}{/if}{/each}</p>
     <div class="row">
       <button class="btn google" disabled={connecting} on:click={connect}>
-        <span class="g" aria-hidden="true">G</span>{connecting ? 'Abriendo Google…' : 'Conectar con Google'}
+        <span class="g" aria-hidden="true">G</span>{$t(connecting ? 'projects.gc.opening' : 'projects.gc.connect')}
       </button>
-      <span class="hint">Elegí la cuenta de Google que administra el Analytics y el Search Console de este proyecto.</span>
+      <span class="hint">{$t('projects.gc.hint')}</span>
     </div>
   {:else}
     <div class="row who">
       <span class="g" aria-hidden="true">G</span>
-      <span>Conectado como <b>{account.config.email || 'cuenta de Google'}</b></span>
-      <button class="btn sm" disabled={connecting} on:click={connect}>{connecting ? 'Abriendo Google…' : 'Usar otra cuenta'}</button>
+      <span>{#each rich($t('projects.gc.connected_as', { email: account.config.email || $t('projects.gc.fallback_account') })) as r}{#if r.tag === 'b'}<b>{r.text}</b>{:else}{r.text}{/if}{/each}</span>
+      <button class="btn sm" disabled={connecting} on:click={connect}>{$t(connecting ? 'projects.gc.opening' : 'projects.gc.other')}</button>
     </div>
 
     {#if loading}
-      <p class="hint">Buscando qué ve esa cuenta en Google…</p>
+      <p class="hint">{$t('projects.gc.loading')}</p>
     {:else if options}
       {#each options.problems as pr}<p class="warn">{pr}</p>{/each}
 
       <div class="block">
         <span class="title">Google Analytics</span>
         {#if options.properties.length}
-          <select bind:value={property} aria-label="Propiedad de Google Analytics">
-            <option value="">— No leer Analytics —</option>
+          <select bind:value={property} aria-label={$t('projects.gc.ga.aria')}>
+            <option value="">{$t('projects.gc.ga.none')}</option>
             {#each groups as [acc, props]}
               <optgroup label={acc}>
                 {#each props as p (p.id)}<option value={p.id}>{p.name} · {p.id}</option>{/each}
               </optgroup>
             {/each}
           </select>
-          <span class="hint">Las visitas y, si Google Ads está vinculado a esta propiedad (Admin → Vinculaciones de productos), lo que cuesta cada campaña.</span>
+          <span class="hint">{$t('projects.gc.ga.hint')}</span>
         {:else if !options.problems.length}
-          <span class="hint">Esa cuenta no administra ninguna propiedad de GA4. Pedile acceso de lectura a quien la tenga, o conectá otra cuenta.</span>
+          <span class="hint">{$t('projects.gc.ga.empty')}</span>
         {/if}
       </div>
 
@@ -131,15 +143,15 @@
               <label class="site"><input type="checkbox" checked={sites.has(s.url)} on:change={() => toggle(s.url)} /> <span>{s.url}</span></label>
             {/each}
           </div>
-          <span class="hint">Las búsquedas con las que aparece el sitio en Google: qué se busca, cuántas veces aparece y cuántos entran.</span>
+          <span class="hint">{$t('projects.gc.sc.hint')}</span>
         {:else if !options.problems.length}
-          <span class="hint">Esa cuenta no tiene sitios verificados en Search Console.</span>
+          <span class="hint">{$t('projects.gc.sc.empty')}</span>
         {/if}
       </div>
 
       <div class="row">
-        <button class="btn primary" disabled={busy} on:click={save}>{busy ? 'Probando…' : 'Guardar'}</button>
-        <button class="btn" on:click={() => dispatch('cancel')}>Cerrar</button>
+        <button class="btn primary" disabled={busy} on:click={save}>{$t(busy ? 'projects.testing' : 'action.save')}</button>
+        <button class="btn" on:click={() => dispatch('cancel')}>{$t('action.close')}</button>
       </div>
     {/if}
   {/if}

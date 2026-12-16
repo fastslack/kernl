@@ -8,6 +8,7 @@
     region by itself when the wrong one was picked.
   */
   import { createEventDispatcher } from 'svelte';
+  import { t } from '$lib/i18n';
 
   export let projectName: string;
   export let site = '';
@@ -17,17 +18,17 @@
 
   const dispatch = createEventDispatcher<{ save: Record<string, string>; cancel: void }>();
 
-  // `site` is what the API wants; `app` is what the user sees in the browser's address bar.
+  // `site` is what the API wants; `app` is what the user sees in the browser's address bar; `where` names it (`projects.dd.region.<where>`).
   const REGIONS = [
-    { site: 'datadoghq.com', app: 'app.datadoghq.com', where: 'Estados Unidos (US1)' },
-    { site: 'us3.datadoghq.com', app: 'us3.datadoghq.com', where: 'Estados Unidos (US3)' },
-    { site: 'us5.datadoghq.com', app: 'us5.datadoghq.com', where: 'Estados Unidos (US5)' },
-    { site: 'datadoghq.eu', app: 'app.datadoghq.eu', where: 'Europa' },
-    { site: 'uk1.datadoghq.com', app: 'uk1.datadoghq.com', where: 'Reino Unido' },
-    { site: 'ap1.datadoghq.com', app: 'ap1.datadoghq.com', where: 'Japón' },
-    { site: 'ap2.datadoghq.com', app: 'ap2.datadoghq.com', where: 'Australia' },
-    { site: 'ddog-gov.com', app: 'app.ddog-gov.com', where: 'Gobierno de EE. UU.' },
-    { site: 'us2.ddog-gov.com', app: 'us2.ddog-gov.com', where: 'Gobierno de EE. UU. (US2)' },
+    { site: 'datadoghq.com', app: 'app.datadoghq.com', where: 'us1' },
+    { site: 'us3.datadoghq.com', app: 'us3.datadoghq.com', where: 'us3' },
+    { site: 'us5.datadoghq.com', app: 'us5.datadoghq.com', where: 'us5' },
+    { site: 'datadoghq.eu', app: 'app.datadoghq.eu', where: 'eu' },
+    { site: 'uk1.datadoghq.com', app: 'uk1.datadoghq.com', where: 'uk' },
+    { site: 'ap1.datadoghq.com', app: 'ap1.datadoghq.com', where: 'jp' },
+    { site: 'ap2.datadoghq.com', app: 'ap2.datadoghq.com', where: 'au' },
+    { site: 'ddog-gov.com', app: 'app.ddog-gov.com', where: 'gov' },
+    { site: 'us2.ddog-gov.com', app: 'us2.ddog-gov.com', where: 'gov2' },
   ];
 
   let region = REGIONS.find((r) => r.site === site) ?? REGIONS[0];
@@ -40,9 +41,20 @@
   $: appKeysUrl = `https://${region.app}/organization-settings/application-keys`;
   // Only a clearly cut paste is flagged here; whether the key is good is Datadog's call, at Connect.
   const tooShort = (k: string) => !!k.trim() && k.trim().length < 16;
-  $: apiKeyShape = tooShort(apiKey) ? 'La clave parece cortada: copiala entera desde Datadog.' : '';
-  $: appKeyShape = tooShort(appKey) ? 'La clave parece cortada: copiala entera desde Datadog.' : '';
+  $: apiKeyShape = tooShort(apiKey) ? $t('projects.dd.key_cut') : '';
+  $: appKeyShape = tooShort(appKey) ? $t('projects.dd.key_cut') : '';
   $: ready = (!!apiKey.trim() || !!saved.api_key) && !apiKeyShape && !appKeyShape;
+
+  /** "a <b>b</b> c" as runs, so the markup stays in the template (scoped styles, no {@html}). */
+  const rich = (s: string) => {
+    const p = s.split(/<(b|code|a)>(.*?)<\/\1>/);
+    const out: Array<{ tag: string; text: string }> = [];
+    for (let i = 0; i < p.length; i += 3) {
+      if (p[i]) out.push({ tag: '', text: p[i] });
+      if (p[i + 1]) out.push({ tag: p[i + 1], text: p[i + 2] });
+    }
+    return out;
+  };
 
   function submit() {
     dispatch('save', { site: region.site, api_key: apiKey.trim(), app_key: wantsReads ? appKey.trim() : '' });
@@ -58,11 +70,11 @@
     <li>
       <span class="num">1</span>
       <div class="body">
-        <span class="title">¿En qué dirección abrís Datadog?</span>
-        <span class="sub">Mirá la barra del navegador cuando entrás. Si no estás seguro, dejá la primera: Kernl la corrige con la clave.</span>
-        <div class="regions" role="radiogroup" aria-label="Región de Datadog">
+        <span class="title">{$t('projects.dd.step1.title')}</span>
+        <span class="sub">{$t('projects.dd.step1.sub')}</span>
+        <div class="regions" role="radiogroup" aria-label={$t('projects.dd.step1.aria')}>
           {#each REGIONS as r (r.site)}
-            <button type="button" class="region" class:on={region === r} role="radio" aria-checked={region === r} title={r.where} on:click={() => (region = r)}>
+            <button type="button" class="region" class:on={region === r} role="radio" aria-checked={region === r} title={$t(`projects.dd.region.${r.where}`)} on:click={() => (region = r)}>
               {r.app}
             </button>
           {/each}
@@ -73,16 +85,14 @@
     <li>
       <span class="num">2</span>
       <div class="body">
-        <span class="title">Creá la API key</span>
+        <span class="title">{$t('projects.dd.step2.title')}</span>
         <span class="sub">
-          Tocá <b>New Key</b>, ponele de nombre
-          <button type="button" class="name" title="Copiar el nombre" on:click={copyName}>{keyName}</button>
-          y copiá la clave.
+          {#each rich($t('projects.dd.step2.sub', { name: keyName })) as r}{#if r.tag === 'b'}<b>{r.text}</b>{:else if r.tag === 'a'}<button type="button" class="name" title={$t('projects.dd.copy_name')} on:click={copyName}>{r.text}</button>{:else}{r.text}{/if}{/each}
         </span>
         <div class="pair">
-          <a class="btn open" href={apiKeysUrl} target="_blank" rel="noopener noreferrer">Abrir API keys en Datadog ↗</a>
+          <a class="btn open" href={apiKeysUrl} target="_blank" rel="noopener noreferrer">{$t('projects.dd.open_api')}</a>
           <input type="password" autocomplete="off" spellcheck="false" aria-label="API key" bind:value={apiKey}
-            placeholder={saved.api_key ? `Guardada (${saved.api_key}): vacío = no cambiar` : 'Pegá la API key acá'} />
+            placeholder={saved.api_key ? $t('projects.saved.f', { mask: saved.api_key }) : $t('projects.dd.paste_api')} />
         </div>
         {#if apiKeyShape}<span class="warn">{apiKeyShape}</span>{/if}
       </div>
@@ -93,17 +103,16 @@
       <div class="body">
         <label class="check">
           <input type="checkbox" bind:checked={wantsReads} />
-          <span class="title">Que Kernl también lea los visitantes en vivo <span class="opt">(opcional, para la Plaza de Growth)</span></span>
+          <span class="title">{$t('projects.dd.reads.title')} <span class="opt">{$t('projects.dd.reads.opt')}</span></span>
         </label>
         {#if wantsReads}
           <span class="sub">
-            Tocá <b>New Key</b>, mismo nombre, y en <b>Scopes</b> marcá solo <code>rum_apps_read</code>: así Kernl puede leer sesiones y nada más.
-            La clave se muestra una sola vez; copiala antes de cerrar.
+            {#each rich($t('projects.dd.reads.sub')) as r}{#if r.tag === 'b'}<b>{r.text}</b>{:else if r.tag === 'code'}<code>{r.text}</code>{:else}{r.text}{/if}{/each}
           </span>
           <div class="pair">
-            <a class="btn open" href={appKeysUrl} target="_blank" rel="noopener noreferrer">Abrir Application keys en Datadog ↗</a>
+            <a class="btn open" href={appKeysUrl} target="_blank" rel="noopener noreferrer">{$t('projects.dd.open_app')}</a>
             <input type="password" autocomplete="off" spellcheck="false" aria-label="Application key" bind:value={appKey}
-              placeholder={saved.app_key ? `Guardada (${saved.app_key}): vacío = no cambiar` : 'Pegá la application key acá'} />
+              placeholder={saved.app_key ? $t('projects.saved.f', { mask: saved.app_key }) : $t('projects.dd.paste_app')} />
           </div>
           {#if appKeyShape}<span class="warn">{appKeyShape}</span>{/if}
         {/if}
@@ -112,9 +121,9 @@
   </ol>
 
   <div class="submit">
-    <button class="btn primary" disabled={busy || !ready}>{busy ? 'Conectando…' : 'Conectar Datadog'}</button>
-    <button type="button" class="btn" on:click={() => dispatch('cancel')}>Cancelar</button>
-    <span class="hint">Kernl prueba las claves con Datadog antes de guardarlas y las guarda cifradas.</span>
+    <button class="btn primary" disabled={busy || !ready}>{$t(busy ? 'projects.connecting' : 'projects.dd.submit')}</button>
+    <button type="button" class="btn" on:click={() => dispatch('cancel')}>{$t('action.cancel')}</button>
+    <span class="hint">{$t('projects.dd.hint')}</span>
   </div>
 </form>
 

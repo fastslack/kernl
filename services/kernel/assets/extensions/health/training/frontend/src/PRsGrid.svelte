@@ -1,5 +1,11 @@
 <script lang="ts">
+  import type { Translate } from '$shared/i18n';
+  import { codeLabel, fmtDay, DAY_FULL } from './i18n/index.js';
+
   export let prs: any[] = [];
+  export let t: Translate;
+  /** BCP 47 tag of the active language, for dates. */
+  export let locale: string;
 </script>
 
 <div class="anim">
@@ -7,10 +13,10 @@
     <div class="pr-grid">
       {#each prs as pr, i}
         <div class="pr-card" style="animation-delay:{i * 50}ms">
-          <div class="pr-card-type">{pr.pr_type}</div>
+          <div class="pr-card-type">{codeLabel(t, 'prtype.', pr.pr_type)}</div>
           <div class="pr-card-exercise">{pr.exercise_name}</div>
           <div class="pr-card-value">{pr.value}<span class="pr-card-unit">{pr.unit}</span></div>
-          <div class="pr-card-date">{pr.date ? String(pr.date).slice(0,10) : ''}</div>
+          <div class="pr-card-date">{pr.date ? (fmtDay(pr.date, locale, DAY_FULL) ?? String(pr.date).slice(0,10)) : ''}</div>
           <div class="pr-card-glow"></div>
         </div>
       {/each}
@@ -18,8 +24,8 @@
   {:else}
     <div class="trn-empty">
       <div class="trn-empty-icon">🏆</div>
-      <div class="trn-empty-title">No records yet</div>
-      <div class="trn-empty-sub">Log workouts and sets to track your personal records</div>
+      <div class="trn-empty-title">{t('prs.empty.title')}</div>
+      <div class="trn-empty-sub">{t('prs.empty.sub')}</div>
     </div>
   {/if}
 </div>

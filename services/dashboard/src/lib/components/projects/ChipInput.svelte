@@ -3,6 +3,8 @@
 	  A list typed as chips: Enter or comma adds one, × or Backspace on an
 	  empty input removes the last. Suggestions are one-click chips.
 	*/
+	import { t } from '$lib/i18n';
+
 	export let values: string[] = [];
 	export let id: string;
 	export let placeholder = '';
@@ -31,13 +33,13 @@
 
 <div class="chips">
 	{#each values as v, i (v)}
-		<span class="chip">{v}<button type="button" aria-label="Quitar {v}" on:click={() => (values = values.filter((_, j) => j !== i))}>×</button></span>
+		<span class="chip">{v}<button type="button" aria-label={$t('projects.res.remove_aria', { name: v })} on:click={() => (values = values.filter((_, j) => j !== i))}>×</button></span>
 	{/each}
 	<input {id} bind:value={draft} on:keydown={onKey} on:blur={() => add(draft)}
 		placeholder={values.length ? '' : placeholder} aria-describedby={describedby || undefined} />
 </div>
 {#if open.length}
-	<div class="sugg" aria-label="Sugerencias">
+	<div class="sugg" aria-label={$t('projects.brief.chip.suggestions')}>
 		{#each open as s}<button type="button" on:click={() => add(s)}>+ {s}</button>{/each}
 	</div>
 {/if}

@@ -2,9 +2,14 @@
   import { createEventDispatcher } from 'svelte';
   import type { ExtPageContext } from '$shared/types';
   import { createApi } from './api';
+  import type { Translate } from '$shared/i18n';
+  import { codeLabel, fmtDay, DAY_SHORT } from './i18n/index.js';
 
   export let ctx: ExtPageContext;
   export let recentCardio: any[] = [];
+  export let t: Translate;
+  /** BCP 47 tag of the active language, for dates. */
+  export let locale: string;
 
   const dispatch = createEventDispatcher();
 
@@ -37,7 +42,7 @@
   }
 
   // ── API helper ───────────────────────────────────────
-  const api = createApi(ctx, (msg) => console.error(msg));
+  const api = createApi(ctx, (msg) => console.error(msg), (key, params) => t(key, params));
 
   // ── Log Cardio ───────────────────────────────────────
   async function logCardio() {
@@ -75,87 +80,87 @@
   <div class="trn-grid">
     <!-- Log Form -->
     <div class="trn-panel">
-      <div class="trn-panel-head">Log Cardio Session</div>
+      <div class="trn-panel-head">{t('cardio.log.title')}</div>
       <div class="cardio-form">
         <div class="cf-row">
-          <label class="cf-label">Sport</label>
+          <label class="cf-label">{t('cardio.sport')}</label>
           <select class="cf-input" bind:value={cardioSport}>
-            <option value="running">🏃 Running</option>
-            <option value="cycling">🚴 Cycling</option>
-            <option value="swimming">🏊 Swimming</option>
-            <option value="rowing">🚣 Rowing</option>
-            <option value="hiking">🥾 Hiking</option>
-            <option value="walking">🚶 Walking</option>
-            <option value="elliptical">⭕ Elliptical</option>
-            <option value="jump_rope">🪢 Jump Rope</option>
+            <option value="running">🏃 {t('sport.running')}</option>
+            <option value="cycling">🚴 {t('sport.cycling')}</option>
+            <option value="swimming">🏊 {t('sport.swimming')}</option>
+            <option value="rowing">🚣 {t('sport.rowing')}</option>
+            <option value="hiking">🥾 {t('sport.hiking')}</option>
+            <option value="walking">🚶 {t('sport.walking')}</option>
+            <option value="elliptical">⭕ {t('sport.elliptical')}</option>
+            <option value="jump_rope">🪢 {t('sport.jump_rope')}</option>
           </select>
         </div>
         <div class="cf-row-2">
           <div class="cf-col">
-            <label class="cf-label">Duration (min)*</label>
+            <label class="cf-label">{t('cardio.duration')}</label>
             <input class="cf-input" type="number" placeholder="30" bind:value={cardioDuration} />
           </div>
           <div class="cf-col">
-            <label class="cf-label">Distance (m)</label>
+            <label class="cf-label">{t('cardio.distance')}</label>
             <input class="cf-input" type="number" placeholder="5000" bind:value={cardioDistance} />
           </div>
         </div>
         <div class="cf-row-2">
           <div class="cf-col">
-            <label class="cf-label">Avg HR (bpm)</label>
+            <label class="cf-label">{t('cardio.avghr')}</label>
             <input class="cf-input" type="number" placeholder="145" bind:value={cardioHr} />
           </div>
           <div class="cf-col">
-            <label class="cf-label">Max HR (bpm)</label>
+            <label class="cf-label">{t('cardio.maxhr')}</label>
             <input class="cf-input" type="number" placeholder="175" bind:value={cardioMaxHr} />
           </div>
         </div>
         <div class="cf-row-2">
           <div class="cf-col">
-            <label class="cf-label">Calories</label>
+            <label class="cf-label">{t('cardio.calories')}</label>
             <input class="cf-input" type="number" placeholder="350" bind:value={cardioCals} />
           </div>
           <div class="cf-col">
-            <label class="cf-label">Elevation (m)</label>
+            <label class="cf-label">{t('cardio.elevation')}</label>
             <input class="cf-input" type="number" placeholder="120" bind:value={cardioElev} />
           </div>
         </div>
         <button type="button" class="cf-save-btn" on:click={logCardio} disabled={!cardioDuration || cardioSaving}>
-          {#if cardioSaving}Saving...{:else if cardioSaved}Saved!{:else}Log Session{/if}
+          {#if cardioSaving}{t('cardio.saving')}{:else if cardioSaved}{t('cardio.saved')}{:else}{t('cardio.log.cta')}{/if}
         </button>
       </div>
     </div>
 
     <!-- Recent Cardio -->
     <div class="trn-panel">
-      <div class="trn-panel-head">History</div>
+      <div class="trn-panel-head">{t('cardio.history')}</div>
       {#if recentCardio.length}
         <div class="cardio-history">
           {#each recentCardio as c}
             <div class="cardio-card">
               <div class="cardio-card-top">
-                <span class="cardio-sport">{sportIcon(c.sport)} {c.sport}</span>
-                <span class="cardio-date">{c.date ? String(c.date).slice(5,10) : ''}</span>
+                <span class="cardio-sport">{sportIcon(c.sport)} {codeLabel(t, 'sport.', c.sport)}</span>
+                <span class="cardio-date">{c.date ? (fmtDay(c.date, locale, DAY_SHORT) ?? String(c.date).slice(5,10)) : ''}</span>
               </div>
               <div class="cardio-stats">
                 <div class="cardio-stat">
                   <span class="cs-val">{c.duration_minutes}m</span>
-                  <span class="cs-lbl">Time</span>
+                  <span class="cs-lbl">{t('cardio.stat.time')}</span>
                 </div>
                 {#if c.distance_m}
                   <div class="cardio-stat">
                     <span class="cs-val">{(c.distance_m / 1000).toFixed(1)}km</span>
-                    <span class="cs-lbl">Dist</span>
+                    <span class="cs-lbl">{t('cardio.stat.dist')}</span>
                   </div>
                   <div class="cardio-stat">
                     <span class="cs-val">{fmtPace(c.distance_m, c.duration_minutes)}</span>
-                    <span class="cs-lbl">Pace</span>
+                    <span class="cs-lbl">{t('cardio.stat.pace')}</span>
                   </div>
                 {/if}
                 {#if c.avg_hr}
                   <div class="cardio-stat">
                     <span class="cs-val" style="color:var(--red)">{c.avg_hr}</span>
-                    <span class="cs-lbl">HR</span>
+                    <span class="cs-lbl">{t('cardio.stat.hr')}</span>
                   </div>
                 {/if}
               </div>
@@ -163,7 +168,7 @@
           {/each}
         </div>
       {:else}
-        <div class="trn-empty-sm">No cardio sessions yet</div>
+        <div class="trn-empty-sm">{t('cardio.none')}</div>
       {/if}
     </div>
   </div>

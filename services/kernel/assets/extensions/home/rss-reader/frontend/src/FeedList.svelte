@@ -1,7 +1,10 @@
 <script lang="ts">
+  import type { Translate } from '$shared/i18n';
   import { displayCatName, type FeedRow, type CategoryRow } from './sidebar.js';
 
   export let feeds: FeedRow[];
+  /** The page's translator: the list has no dictionary of its own. */
+  export let t: Translate;
   export let child = false;
   export let unreadByFeed: Record<string, number>;
   export let categoriesForMove: CategoryRow[];
@@ -44,7 +47,7 @@
         {#if unread > 0}<span class="rr-feed-num">{unread}</span>{/if}
         <span class="rr-move-trigger"
               class:on={isMoveOpen}
-              title="Move to folder…"
+              title={t('feed.move.title')}
               role="button"
               tabindex="0"
               on:click|stopPropagation={() => actions.toggleMoveMenu(feed.id)}
@@ -52,7 +55,7 @@
       </button>
       {#if isMoveOpen}
         <div class="rr-move-pop">
-          <div class="rr-move-pop-head">Move to…</div>
+          <div class="rr-move-pop-head">{t('feed.move.head')}</div>
           {#each categoriesForMove as moveCat (moveCat.id)}
             {@const isChild = !!moveCat.parent_id}
             {@const parentCat = isChild ? categoriesForMove.find(c => c.id === moveCat.parent_id) : null}
@@ -71,7 +74,7 @@
                   class:current={!feed.category_id}
                   on:click={() => actions.moveFeedTo(feed.id, '__uncat__')}>
             <span class="rr-move-opt-icon">○</span>
-            <span class="rr-move-opt-name">Uncategorized</span>
+            <span class="rr-move-opt-name">{t('cat.uncategorized')}</span>
             {#if !feed.category_id}<span class="rr-move-opt-tick">✓</span>{/if}
           </button>
         </div>

@@ -32,7 +32,7 @@
   import { toast } from '$shared/feedback';
   import UpdateProgress from '$lib/components/UpdateProgress.svelte';
   import { initMusicBridge } from '$lib/music-bridge.js';
-  import { initLocale, t, locale } from '$lib/i18n/index.js';
+  import { initLocale, t, locale, dateLocale } from '$lib/i18n/index.js';
   import { get } from 'svelte/store';
   import {
     updateInfo, updating, updateError, updateHint, updateNotice, showUpdateBanner,
@@ -72,12 +72,12 @@
 
   function updateClock() {
     const now = new Date();
-    const time = now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: serverTimezone });
-    const date = now.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: serverTimezone });
+    const time = now.toLocaleTimeString($dateLocale, { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23', timeZone: serverTimezone });
+    const date = now.toLocaleDateString($dateLocale, { weekday: 'short', month: 'short', day: 'numeric', timeZone: serverTimezone });
     clock = date + '  ' + time;
 
-    railTime = now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: serverTimezone });
-    railDate = now.toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', month: 'short', timeZone: serverTimezone });
+    railTime = now.toLocaleTimeString($dateLocale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: serverTimezone });
+    railDate = now.toLocaleDateString($dateLocale, { weekday: 'short', day: 'numeric', month: 'short', timeZone: serverTimezone });
   }
 
   // ── Navigation ───────────────────────────────────────────────────

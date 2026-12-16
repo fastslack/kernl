@@ -13,7 +13,7 @@
   import { goto } from '$app/navigation';
   import { liveStepSummary } from '$lib/live-steps.js';
   import type WorldSidePanelsT from '../agents-flow/WorldSidePanels.svelte';
-  import { locale } from '$lib/i18n/index.js';
+  import { t, dateLocale, type Translate } from '$lib/i18n/index.js';
   import { confirm as confirmDialog } from '$shared/feedback';
   import Skeleton from '$shared/components/Skeleton.svelte';
   import HandoffForm from '$lib/outbox/HandoffForm.svelte';
@@ -27,21 +27,20 @@
   import OfficeQuestions from '$lib/components/office/OfficeQuestions.svelte';
   import { buildInbox, matches, type InboxItem } from '$lib/inbox/inbox';
   import { isRehearsal, facets, matchesFilter, batchSummary, valueCounts, type ReviewFilter } from '$lib/outbox/review.js';
-  import { glance, channel, ago, initials, projectHue, type OutboxItem, type OutboxProject } from '$lib/outbox/view.js';
+  import { glance, channel, ago, initials, projectHue, rich, type OutboxItem, type OutboxProject } from '$lib/outbox/view.js';
 
   type Kind = 'answer' | 'approve' | 'failed' | 'task' | 'reminder';
   type View = 'open' | 'approved' | 'sent' | 'rejected';
-  const KINDS: Array<{ id: Kind; label: string; hue: string }> = [
-    { id: 'answer', label: 'Responder', hue: '#FBBF24' },
-    { id: 'approve', label: 'Aprobar', hue: '#22D3EE' },
-    { id: 'failed', label: 'Con error', hue: '#F43F5E' },
-    { id: 'task', label: 'Pendientes', hue: '#60A5FA' },
-    { id: 'reminder', label: 'Avisos', hue: '#E879F9' },
+  // Labels: inbox.kind.<id> and inbox.view.<id>.
+  const KINDS: Array<{ id: Kind; hue: string }> = [
+    { id: 'answer', hue: '#FBBF24' },
+    { id: 'approve', hue: '#22D3EE' },
+    { id: 'failed', hue: '#F43F5E' },
+    { id: 'task', hue: '#60A5FA' },
+    { id: 'reminder', hue: '#E879F9' },
   ];
   const HUE = Object.fromEntries(KINDS.map((k) => [k.id, k.hue])) as Record<Kind, string>;
-  const VIEWS: Array<{ id: View; label: string }> = [
-    { id: 'open', label: 'Pendiente' }, { id: 'approved', label: 'Programados' }, { id: 'sent', label: 'Enviados' }, { id: 'rejected', label: 'Rechazados' },
-  ];
+  const VIEWS: View[] = ['open', 'approved', 'sent', 'rejected'];
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let src: { outbox: OutboxItem[]; questions: any[]; tasks: any[] } = { outbox: [], questions: [], tasks: [] };
@@ -193,14 +192,14 @@
   $: following = !!sent || view === 'sent';
   $: runs = following ? knownRuns(activeRuns, (graph?.recentRuns ?? []) as RunRow[], $agentFlowEvents) : [];
   $: followOf = (o: { title: string; ref: string; at: string; flowId?: string }): Follow | null => {
-    const track = trackOf(o.ref, o.at, tickets);
+    const track = trackOf(o.ref, o.at, tickets, $t);
     const holder = o.ref ? holderOfTickets(track?.ids ?? [], runs) : holderOfLetter(leadOf(o.flowId ?? '', graphAgents, topRanks), o.at, runs);
     if (!track && !holder) return null;
     const last = holder?.running ? $agentFlowEvents.find((e) => e.event === 'agent:flow:step' && e.data.run_id === holder.runId) : undefined;
     const q = track?.tone === 'stuck' ? questionOf(track.ids) : null;
     return {
       track, step: last ? liveStepSummary(last) : '',
-      holder: holder ? { name: agentNames[holder.agentId] ?? 'Un agente', running: holder.running, since: holder.since } : null,
+      holder: holder ? { name: agentNames[holder.agentId] ?? $t('inbox.requester.agent'), running: holder.running, since: holder.since } : null,
       onAgent: holder ? () => open.agent(holder.agentId) : null,
       onAnswer: q ? () => showItem('open', `answer:${q}`) : null,
     };
@@ -245,7 +244,7 @@
 
   const flowName = (id: string) => flows.find((f) => f.id === id)?.name ?? '';
   const projectName = (id: string | null | undefined) => (id ? projects.find((p) => p.id === id)?.name ?? '' : '');
-  const fmt = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleString($locale === 'nl' ? 'nl-NL' : 'es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); };
+  const fmt = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleString($dateLocale, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); };
 
   /** The kind a row counts under: a failed send is its own. */
   const kindOf = (i: InboxItem): Kind => (i.kind === 'approve' && i.raw.status === 'failed' ? 'failed' : i.kind);
@@ -257,33 +256,33 @@
   type Meta = { t: string; office?: string; project?: string };
 
   /** A row: its mark, who asks, what, and what saying yes does. */
-  function rowOf(i: InboxItem) {
+  function rowOf(i: InboxItem, tr: Translate) {
     const r = i.raw;
     const k = kindOf(i);
     if (i.kind === 'approve') {
-      const g = glance(r as OutboxItem, agentNames[r.agent_id] ?? '');
+      const g = glance(r as OutboxItem, agentNames[r.agent_id] ?? '', tr);
       const office = issueOffice(r as OutboxItem, flows, projects);
       const issue = r.status === 'sent' ? issueOf(r.sent_ref) : null;
-      const tr = issue ? trackOf(r.sent_ref, r.sent_at, tickets) : null;
-      const line = issue ? `${issue.label}${tr ? ` · ${tr.now}` : ''}`
+      const tk = issue ? trackOf(r.sent_ref, r.sent_at, tickets, tr) : null;
+      const line = issue ? `${issue.label}${tk ? ` · ${tk.now}` : ''}`
         : office && r.preview?.choice?.value === 'issue' ? '' : g.intent;
-      return { k, hue: projectHue(projects, r.project_id), mark: initials(g.who), who: g.who, agentId: r.agent_id ?? '', title: g.title, line, to: office && r.preview?.choice?.value === 'issue' && !issue ? office.name : '', toId: office?.id ?? '', tone: tr?.tone ?? '',
-        meta: [typeof r.payload?.repo === 'string' ? r.payload.repo : '', { t: projectName(r.project_id), project: r.project_id }, r.status === 'sent' && r.sent_at ? `enviado ${ago(r.sent_at)}` : ago(r.created_at)],
+      return { k, hue: projectHue(projects, r.project_id), mark: initials(g.who), who: g.who, agentId: r.agent_id ?? '', title: g.title, line, to: office && r.preview?.choice?.value === 'issue' && !issue ? office.name : '', toId: office?.id ?? '', tone: tk?.tone ?? '',
+        meta: [typeof r.payload?.repo === 'string' ? r.payload.repo : '', { t: projectName(r.project_id), project: r.project_id }, r.status === 'sent' && r.sent_at ? tr('inbox.row.sent_ago', { ago: ago(r.sent_at, tr) }) : ago(r.created_at, tr)],
         lock: r.payload?.confidential === true || r.payload?.confidential === 'true', ch: g.ch };
     }
     if (i.kind === 'answer') {
-      const who = agentNames[r.from_agent_id] ?? 'Un agente';
+      const who = agentNames[r.from_agent_id] ?? tr('inbox.requester.agent');
       const n = Array.isArray(r.options) ? r.options.length : 0;
       return { k, hue: HUE.answer, mark: '?', who, agentId: r.from_agent_id ?? '', title: i.title,
-        line: r.status === 'owed' ? 'Dijiste «lo veo yo»: espera tu respuesta' : n ? `Elegí entre ${n} opciones o respondé con tus palabras` : 'Respondé con tus palabras',
-        meta: [{ t: flowName(r.flow_id), office: r.flow_id }, { t: r.project?.name ?? '', project: r.project?.id }, ago(r.created_at)], lock: false, ch: null };
+        line: r.status === 'owed' ? tr('inbox.row.answer.owed') : n ? tr('inbox.row.answer.options', { n }) : tr('inbox.row.answer.free'),
+        meta: [{ t: flowName(r.flow_id), office: r.flow_id }, { t: r.project?.name ?? '', project: r.project?.id }, ago(r.created_at, tr)], lock: false, ch: null };
     }
     if (i.kind === 'task') {
-      return { k, hue: HUE.task, mark: '✓', who: 'Pendiente', title: i.title,
-        line: r.due_date ? `${i.urgent ? 'Venció' : 'Vence'} el ${fmt(r.due_date)}` : 'Sin fecha: hacelo, descartalo o pasalo a una oficina',
-        meta: [r.tags, ago(r.created_at)], lock: false, ch: null };
+      return { k, hue: HUE.task, mark: '✓', who: tr('inbox.row.task.who'), title: i.title,
+        line: r.due_date ? tr(i.urgent ? 'inbox.row.overdue' : 'inbox.row.task.due', { date: fmt(r.due_date) }) : tr('inbox.row.task.no_date'),
+        meta: [r.tags, ago(r.created_at, tr)], lock: false, ch: null };
     }
-    return { k, hue: HUE.reminder, mark: '◔', who: 'Aviso', title: i.title, line: `${i.urgent ? 'Venció' : 'Suena'} el ${fmt(r.trigger_at)}`,
+    return { k, hue: HUE.reminder, mark: '◔', who: tr('inbox.row.reminder.who'), title: i.title, line: tr(i.urgent ? 'inbox.row.overdue' : 'inbox.row.reminder.rings', { date: fmt(r.trigger_at) }),
       meta: [], lock: false, ch: null };
   }
 
@@ -299,7 +298,7 @@
   $: base = view === 'open' ? openItems : settledItems;
   // A row's meta never repeats who asks (an office named like its agent).
   // (tickets, flows and projects are read inside rowOf: named here so the rows follow them.)
-  $: rows = ((..._deps: unknown[]) => new Map(base.map((i) => { const r = rowOf(i); return [i.key, { tone: '', to: '', toId: '', agentId: '', ...r, meta: (r.meta as Array<string | Meta>).map((m): Meta => (typeof m === 'string' ? { t: m } : m)).filter((m) => m.t && m.t !== r.who) }]; })))(tickets, flows, projects, agentNames);
+  $: rows = ((..._deps: unknown[]) => new Map(base.map((i) => { const r = rowOf(i, $t); return [i.key, { tone: '', to: '', toId: '', agentId: '', ...r, meta: (r.meta as Array<string | Meta>).map((m): Meta => (typeof m === 'string' ? { t: m } : m)).filter((m) => m.t && m.t !== r.who) }]; })))(tickets, flows, projects, agentNames, $t);
   $: scoped = base.filter((i) => {
     const r = rows.get(i.key);
     const text = `${r?.title ?? ''} ${r?.who ?? ''} ${r?.line ?? ''} ${i.kind === 'approve' ? String(i.raw.payload?.body ?? i.raw.payload?.text ?? '') : ''}`;
@@ -320,7 +319,7 @@
   $: visible = ofKind.filter(inFacets);
   $: selected = visible.find((i) => i.key === selectedKey) ?? (loading ? null : visible[0] ?? null);
   /** What hides part of the list, said in words on top of it. */
-  $: hiding = [fProject && (fProject === NO_PROJECT ? 'Sin proyecto' : projectName(fProject)), fWho, fRepo, kind && KINDS.find((k) => k.id === kind)?.label, fChannel && channel(fChannel).label, search.trim() && `«${search.trim()}»`,
+  $: hiding = [fProject && (fProject === NO_PROJECT ? $t('inbox.handoff.no_project') : projectName(fProject)), fWho, fRepo, kind && $t(`inbox.kind.${kind}`), fChannel && channel(fChannel, $t).label, search.trim() && `«${search.trim()}»`,
     ...Object.values(filter)].filter(Boolean) as string[];
   function showAll() { kind = ''; fProject = ''; fWho = ''; fRepo = ''; fChannel = ''; search = ''; filter = { paso: '', perfil: '', especialidad: '' }; clearPicks(); }
   $: channelsPresent = [...new Set(src.outbox.map((o) => o.channel))].sort();
@@ -372,12 +371,12 @@
       if (res?.item?.status === 'failed') failed.push(it.preview?.title || it.id);
     }
     clearPicks();
-    if (failed.length) throw new Error(`No salieron ${failed.length}: ${failed.slice(0, 3).join(', ')}. Están en «Con error».`);
-  }, 'Aprobados');
+    if (failed.length) throw new Error($t('inbox.batch.failed', { n: failed.length, list: failed.slice(0, 3).join(', ') }));
+  }, $t('inbox.notice.approved'));
   const rejectBatch = () => act(async () => {
     for (const it of pickedItems) await call(`/api/outbox/${it.id}/reject`, { method: 'POST', body: JSON.stringify({ note: batchNote.trim() }) });
     clearPicks();
-  }, 'Rechazados');
+  }, $t('inbox.notice.rejected'));
   /** A test copy of every picked draft to the operator's inbox; the drafts keep waiting. */
   const testBatch = async () => {
     busy = true; error = '';
@@ -385,7 +384,7 @@
       const to = testTo.trim();
       try { localStorage.setItem('outbox.testTo', to); } catch { /* storage off */ }
       for (const it of pickedItems) await call(`/api/outbox/${it.id}/test-send`, { method: 'POST', body: JSON.stringify({ to }) });
-      notice = `${pickedItems.length} prueba${pickedItems.length === 1 ? '' : 's'} enviada${pickedItems.length === 1 ? '' : 's'} a ${to}. Siguen esperando tu ok.`;
+      notice = $t(pickedItems.length === 1 ? 'inbox.notice.tests.one' : 'inbox.notice.tests.other', { n: pickedItems.length, to });
     } catch (e) { error = e instanceof Error ? e.message : String(e); } finally { busy = false; }
   };
 
@@ -395,32 +394,34 @@
     const i = selected;
     if (!i || i.kind !== 'task' || !handFlow) return;
     const flowId = handFlow;
-    const office = flowName(flowId) || 'la oficina';
+    const office = flowName(flowId) || $t('inbox.handoff.the_office');
     const forProject = projectName(handProject);
-    const t = i.raw;
+    const task = i.raw;
+    const where = forProject ? $t('inbox.handoff.where_project', { office, project: forProject }) : office;
     return act(async () => {
+      // The letter to the office and the note left on the task, in the operator's language.
       const body = [
-        'El operador te pasa este pendiente para que lo resuelvas.',
-        ...(handNote.trim() ? ['', `Nota del operador: ${handNote.trim()}`] : []),
-        ...(forProject ? ['', `Es para el proyecto ${forProject}.`] : []),
-        '', `## ${t.title}`, '', t.description || '(sin descripción)',
-        ...(t.due_date ? ['', `Vence: ${fmt(t.due_date)}`] : []),
+        $t('inbox.handoff.msg.intro'),
+        ...(handNote.trim() ? ['', $t('inbox.handoff.msg.note', { note: handNote.trim() })] : []),
+        ...(forProject ? ['', $t('inbox.handoff.msg.project', { project: forProject })] : []),
+        '', `## ${task.title}`, '', task.description || $t('inbox.handoff.msg.no_description'),
+        ...(task.due_date ? ['', $t('inbox.handoff.msg.due', { date: fmt(task.due_date) })] : []),
       ].join('\n');
-      await call(`/api/agents/flows/${handFlow}/handoff`, { method: 'POST', body: JSON.stringify({ subject: `Pendiente: ${t.title}`, body, ...(handProject ? { project_id: handProject } : {}) }) });
-      await updateTaskStatus(t.id, 'in_progress');
-      const where = forProject ? `${office} (proyecto ${forProject})` : office;
-      await updateTaskField(t.id, 'description', `${t.description ? `${t.description}\n\n` : ''}Pasado a ${where}${handNote.trim() ? `: ${handNote.trim()}` : ''}.`);
+      await call(`/api/agents/flows/${handFlow}/handoff`, { method: 'POST', body: JSON.stringify({ subject: $t('inbox.handoff.msg.subject', { title: task.title }), body, ...(handProject ? { project_id: handProject } : {}) }) });
+      await updateTaskStatus(task.id, 'in_progress');
+      const left = handNote.trim() ? $t('inbox.handoff.task_note_with', { where, note: handNote.trim() }) : $t('inbox.handoff.task_note', { where });
+      await updateTaskField(task.id, 'description', `${task.description ? `${task.description}\n\n` : ''}${left}`);
       handing = false;
-      void onSent({ id: t.id, office: where, flowId, title: t.title, ref: '' });
+      void onSent({ id: task.id, office: where, flowId, title: task.title, ref: '' });
     }, '');
   };
-  const taskDone = (i: InboxItem) => act(async () => { await updateTaskStatus(i.id, 'done'); }, 'Hecho');
+  const taskDone = (i: InboxItem) => act(async () => { await updateTaskStatus(i.id, 'done'); }, $t('inbox.task.done'));
   const taskDrop = async (i: InboxItem) => {
-    if (!(await confirmDialog({ title: 'Descartar este pendiente', body: i.title, confirmLabel: 'Descartar', danger: true }))) return;
-    await act(async () => { await deleteTask(i.id); }, 'Descartado');
+    if (!(await confirmDialog({ title: $t('inbox.task.drop_title'), body: i.title, confirmLabel: $t('inbox.discard'), danger: true }))) return;
+    await act(async () => { await deleteTask(i.id); }, $t('inbox.notice.discarded'));
   };
-  const seen = (i: InboxItem) => act(async () => { await dismissReminder(i.id); }, 'Visto');
-  const snooze = (i: InboxItem) => act(async () => { await snoozeReminder(i.id, 30); }, 'Te lo recuerdo en 30 minutos');
+  const seen = (i: InboxItem) => act(async () => { await dismissReminder(i.id); }, $t('inbox.reminder.seen'));
+  const snooze = (i: InboxItem) => act(async () => { await snoozeReminder(i.id, 30); }, $t('inbox.notice.snoozed'));
 
   function setKind(k: Kind | '') { notice = ''; kind = kind === k ? '' : k; if (kind && kind !== 'approve' && kind !== 'failed') { fChannel = ''; fRepo = ''; } if (k && view !== 'open' && k !== 'approve') view = 'open'; clearPicks(); }
   function setView(v: View) { notice = ''; view = v; if (v !== 'open') kind = ''; clearPicks(); if (v === 'sent') void loadTickets(); }
@@ -460,55 +461,55 @@
 <div class="ol-page fill bx">
   <div class="ol-strip no-cta">
     <div class="ol-ttl">
-      <p class="ol-eyebrow">Nada sale sin tu ok</p>
-      <h1 class="ol-title">Bandeja</h1>
-      <p class="ol-sub">Lo que espera algo de vos: responder, aprobar, resolver.</p>
+      <p class="ol-eyebrow">{$t('inbox.header.eyebrow')}</p>
+      <h1 class="ol-title">{$t('inbox.header.title')}</h1>
+      <p class="ol-sub">{$t('inbox.header.sub')}</p>
     </div>
-    <div class="ol-kpis" role="tablist" aria-label="Tipo">
+    <div class="ol-kpis" role="tablist" aria-label={$t('inbox.filter.kind')}>
       {#each KINDS as k (k.id)}
         <button role="tab" aria-selected={kind === k.id} class="ol-kpi" class:on={kind === k.id} class:alert={k.id === 'failed' && counts[k.id] > 0}
           style="--c:{k.hue}" on:click={() => setKind(k.id)} disabled={view !== 'open' && k.id !== 'approve'}>
-          <b>{counts[k.id] ?? 0}</b><small>{k.label}</small>
+          <b>{counts[k.id] ?? 0}</b><small>{$t(`inbox.kind.${k.id}`)}</small>
         </button>
       {/each}
     </div>
   </div>
 
   <div class="ol-tools">
-    <label class="ol-search"><span aria-hidden="true">⌕</span><input type="search" bind:value={search} placeholder="Buscar en la bandeja…" aria-label="Buscar" /></label>
+    <label class="ol-search"><span aria-hidden="true">⌕</span><input type="search" bind:value={search} placeholder={$t('inbox.search.placeholder')} aria-label={$t('inbox.search.label')} /></label>
     {#if projects.length}
-      <select class="mini" class:set={fProject} bind:value={fProject} aria-label="Proyecto">
-        <option value="">Todos los proyectos</option>
+      <select class="mini" class:set={fProject} bind:value={fProject} aria-label={$t('inbox.project')}>
+        <option value="">{$t('inbox.filter.all_projects')}</option>
         {#each projects as p (p.id)}<option value={p.id}>{p.name} ({projectCounts.get(p.id) ?? 0})</option>{/each}
-        <option value={NO_PROJECT}>Sin proyecto ({projectCounts.get(NO_PROJECT) ?? 0})</option>
+        <option value={NO_PROJECT}>{$t('inbox.handoff.no_project')} ({projectCounts.get(NO_PROJECT) ?? 0})</option>
       </select>
     {/if}
     {#if whos.length > 1 || fWho}
-      <select class="mini" class:set={fWho} bind:value={fWho} aria-label="Quién lo pide">
-        <option value="">Quién lo pide: todos</option>
+      <select class="mini" class:set={fWho} bind:value={fWho} aria-label={$t('inbox.filter.who')}>
+        <option value="">{$t('inbox.filter.who_all')}</option>
         {#each whos as w (w.value)}<option value={w.value}>{w.value} ({w.n})</option>{/each}
       </select>
     {/if}
     {#if repos.length > 1 || fRepo}
-      <select class="mini" class:set={fRepo} bind:value={fRepo} aria-label="Repo">
-        <option value="">Todos los repos</option>
+      <select class="mini" class:set={fRepo} bind:value={fRepo} aria-label={$t('inbox.filter.repo')}>
+        <option value="">{$t('inbox.filter.all_repos')}</option>
         {#each repos as r (r.value)}<option value={r.value}>{r.value} ({r.n})</option>{/each}
       </select>
     {/if}
     {#if channelsPresent.length > 1}
-      <select class="mini" bind:value={fChannel} aria-label="Canal">
-        <option value="">Todos los canales</option>
-        {#each channelsPresent as c}<option value={c}>{channel(c).label}</option>{/each}
+      <select class="mini" bind:value={fChannel} aria-label={$t('inbox.filter.channel')}>
+        <option value="">{$t('inbox.filter.all_channels')}</option>
+        {#each channelsPresent as c}<option value={c}>{channel(c, $t).label}</option>{/each}
       </select>
     {/if}
     {#if seqFacets.paso.length}
-      <select class="mini" bind:value={filter.paso} aria-label="Paso"><option value="">Paso</option>{#each seqFacets.paso as v}<option value={v}>{v}</option>{/each}</select>
-      <select class="mini" bind:value={filter.perfil} aria-label="Perfil"><option value="">Perfil</option>{#each seqFacets.perfil as v}<option value={v}>{v}</option>{/each}</select>
-      <select class="mini" bind:value={filter.especialidad} aria-label="Especialidad"><option value="">Especialidad</option>{#each seqFacets.especialidad as v}<option value={v}>{v}</option>{/each}</select>
+      <select class="mini" bind:value={filter.paso} aria-label={$t('inbox.filter.step')}><option value="">{$t('inbox.filter.step')}</option>{#each seqFacets.paso as v}<option value={v}>{v}</option>{/each}</select>
+      <select class="mini" bind:value={filter.perfil} aria-label={$t('inbox.filter.profile')}><option value="">{$t('inbox.filter.profile')}</option>{#each seqFacets.perfil as v}<option value={v}>{v}</option>{/each}</select>
+      <select class="mini" bind:value={filter.especialidad} aria-label={$t('inbox.filter.specialty')}><option value="">{$t('inbox.filter.specialty')}</option>{#each seqFacets.especialidad as v}<option value={v}>{v}</option>{/each}</select>
     {/if}
-    <div class="ol-seg hist" role="radiogroup" aria-label="Historial de aprobaciones">
-      {#each VIEWS as v (v.id)}
-        <button role="radio" aria-checked={view === v.id} class:on={view === v.id} on:click={() => setView(v.id)}>{v.label}</button>
+    <div class="ol-seg hist" role="radiogroup" aria-label={$t('inbox.filter.history')}>
+      {#each VIEWS as v (v)}
+        <button role="radio" aria-checked={view === v} class:on={view === v} on:click={() => setView(v)}>{$t(`inbox.view.${v}`)}</button>
       {/each}
     </div>
   </div>
@@ -519,47 +520,47 @@
     {@const si = issueOf(sent.ref)}
     <div class="sentbar" role="status">
       <div class="sent-h">
-        <b>✓ Enviado a <button class="lk" title="Ver la oficina" on:click={() => sent && open.office(sent.flowId)}>{sent.office}</button></b>
+        <b>{#each $t('inbox.sent.to').split(/(\{office\})/) as part}{#if part === '{office}'}<button class="lk" title={$t('inbox.open.office')} on:click={() => sent && open.office(sent.flowId)}>{sent.office}</button>{:else}{part}{/if}{/each}</b>
         <span class="sent-t">{sent.title}</span>
         {#if si}<a href={si.url} target="_blank" rel="noreferrer">issue {si.label}</a>{/if}
-        {#if sent.ref}<button class="ol-btn ghost sm" on:click={showSent}>Ver en Enviados</button>{/if}
-        {#if sentFollow?.onAgent}<button class="ol-btn go sm" on:click={sentFollow.onAgent}>Ver a {sentFollow.holder?.name}</button>
-        {:else}<button class="ol-btn go sm" on:click={() => sent && open.office(sent.flowId)}>Ver la oficina</button>{/if}
-        <button class="sent-x" aria-label="Cerrar" on:click={() => (sent = null)}>×</button>
+        {#if sent.ref}<button class="ol-btn ghost sm" on:click={showSent}>{$t('inbox.sent.see_sent')}</button>{/if}
+        {#if sentFollow?.onAgent}<button class="ol-btn go sm" on:click={sentFollow.onAgent}>{$t('inbox.sent.see_agent', { name: sentFollow.holder?.name ?? '' })}</button>
+        {:else}<button class="ol-btn go sm" on:click={() => sent && open.office(sent.flowId)}>{$t('inbox.open.office')}</button>{/if}
+        <button class="sent-x" aria-label={$t('inbox.close')} on:click={() => (sent = null)}>×</button>
       </div>
       {#if sentFollow}<TrackSteps {...sentFollow} compact />{/if}
     </div>
   {/if}
 
   <div class="layout">
-    <section class="list" aria-label="Bandeja">
+    <section class="list" aria-label={$t('inbox.header.title')}>
       {#if hiding.length && !loading}
-        <div class="hiding"><span>Viendo <b>{visible.length}</b> de {base.length}: {hiding.join(' · ')}</span><button class="ol-btn ghost sm" on:click={showAll}>Ver todo</button></div>
+        <div class="hiding"><span>{#each rich($t('inbox.hiding', { total: base.length }), { n: visible.length }) as p}{#if p.b}<b>{p.s}</b>{:else}{p.s}{/if}{/each} {hiding.join(' · ')}</span><button class="ol-btn ghost sm" on:click={showAll}>{$t('inbox.show_all')}</button></div>
       {/if}
       {#if picked.size}
-        <div class="bulk" role="toolbar" aria-label="Seleccionados">
-          <span class="bulk-n"><b>{picked.size}</b> {picked.size === 1 ? 'elegido' : 'elegidos'}</span>
-          <button class="lnk" on:click={pickAll}>todos</button>
-          <button class="lnk" on:click={clearPicks}>ninguno <kbd>Esc</kbd></button>
+        <div class="bulk" role="toolbar" aria-label={$t('inbox.bulk.label')}>
+          <span class="bulk-n">{#each rich($t(picked.size === 1 ? 'inbox.bulk.picked.one' : 'inbox.bulk.picked.other'), { n: picked.size }) as p}{#if p.b}<b>{p.s}</b>{:else}{p.s}{/if}{/each}</span>
+          <button class="lnk" on:click={pickAll}>{$t('inbox.bulk.all')}</button>
+          <button class="lnk" on:click={clearPicks}>{$t('inbox.bulk.none')} <kbd>Esc</kbd></button>
           <span class="spacer"></span>
-          <button class="ol-btn ghost sm" disabled={busy || !testTo.includes('@')} on:click={testBatch} title={testTo ? `Una copia de cada uno a ${testTo}` : 'Poné tu email de prueba en un mail'}>Prueba</button>
-          <button class="ol-btn danger sm" on:click={() => { batch = 'reject'; batchNote = ''; }}>Rechazar</button>
-          {#if summary.sendable}<button class="ol-btn go sm" on:click={() => (batch = 'approve')}>Aprobar {summary.sendable}</button>{/if}
+          <button class="ol-btn ghost sm" disabled={busy || !testTo.includes('@')} on:click={testBatch} title={testTo ? $t('inbox.bulk.test_title', { to: testTo }) : $t('inbox.bulk.test_missing')}>{$t('inbox.bulk.test')}</button>
+          <button class="ol-btn danger sm" on:click={() => { batch = 'reject'; batchNote = ''; }}>{$t('inbox.reject')}</button>
+          {#if summary.sendable}<button class="ol-btn go sm" on:click={() => (batch = 'approve')}>{$t('inbox.bulk.approve_n', { n: summary.sendable })}</button>{/if}
         </div>
         {#if batch === 'approve'}
-          <div class="choice" role="group" aria-label="Aprobar en lote">
-            <p>Vas a aprobar <b>{summary.sendable}</b>{#if summary.recipients}, a <b>{summary.recipients}</b> destinatario{summary.recipients === 1 ? '' : 's'}{/if}.</p>
-            {#if summary.test}<p class="banner info">{summary.test} {summary.test === 1 ? 'es de prueba y va' : 'son de prueba y van'} a {summary.testTo.join(', ')}.</p>{/if}
-            {#if summary.rehearsal}<p class="banner info">{summary.rehearsal} {summary.rehearsal === 1 ? 'es de ensayo y no sale' : 'son de ensayo y no salen'}.</p>{/if}
-            {#if summary.recipients && summary.real}<p class="banner err"><b>{summary.real} {summary.real === 1 ? 'va a una persona real' : 'van a personas reales'}.</b> Salen apenas confirmes.</p>{/if}
-            <div class="row-end"><button class="ol-btn ghost sm" on:click={() => (batch = null)}>Volver</button><button class="ol-btn go sm" disabled={busy} on:click={approveBatch}>{busy ? 'Aprobando…' : 'Confirmar'}</button></div>
+          <div class="choice" role="group" aria-label={$t('inbox.batch.label')}>
+            <p>{#each rich($t(!summary.recipients ? 'inbox.batch.approve' : summary.recipients === 1 ? 'inbox.batch.approve_to.one' : 'inbox.batch.approve_to.other'), { n: summary.sendable, r: summary.recipients }) as p}{#if p.b}<b>{p.s}</b>{:else}{p.s}{/if}{/each}</p>
+            {#if summary.test}<p class="banner info">{$t(summary.test === 1 ? 'inbox.batch.test.one' : 'inbox.batch.test.other', { n: summary.test, to: summary.testTo.join(', ') })}</p>{/if}
+            {#if summary.rehearsal}<p class="banner info">{$t(summary.rehearsal === 1 ? 'inbox.batch.rehearsal.one' : 'inbox.batch.rehearsal.other', { n: summary.rehearsal })}</p>{/if}
+            {#if summary.recipients && summary.real}<p class="banner err"><b>{$t(summary.real === 1 ? 'inbox.batch.real.one' : 'inbox.batch.real.other', { n: summary.real })}</b> {$t('inbox.batch.real_go')}</p>{/if}
+            <div class="row-end"><button class="ol-btn ghost sm" on:click={() => (batch = null)}>{$t('inbox.back')}</button><button class="ol-btn go sm" disabled={busy} on:click={approveBatch}>{busy ? $t('inbox.approving') : $t('inbox.confirm')}</button></div>
           </div>
         {:else if batch === 'reject'}
           <form class="choice" on:submit|preventDefault={rejectBatch}>
-            <label for="bx-note">¿Por qué no salen? El agente lo aprende. «No contactar» frena la secuencia de esa persona.</label>
+            <label for="bx-note">{$t('inbox.batch.reject_why')}</label>
             <!-- svelte-ignore a11y-autofocus -->
             <input id="bx-note" bind:value={batchNote} required autofocus />
-            <div class="row-end"><button type="button" class="ol-btn ghost sm" on:click={() => (batch = null)}>Volver</button><button class="ol-btn danger sm" disabled={busy || !batchNote.trim()}>Rechazar {picked.size}</button></div>
+            <div class="row-end"><button type="button" class="ol-btn ghost sm" on:click={() => (batch = null)}>{$t('inbox.back')}</button><button class="ol-btn danger sm" disabled={busy || !batchNote.trim()}>{$t('inbox.bulk.reject_n', { n: picked.size })}</button></div>
           </form>
         {/if}
       {/if}
@@ -567,7 +568,7 @@
       {#if loading}
         <div class="pad"><Skeleton variant="rows" rows={7} /></div>
       {:else if visible.length === 0}
-        <p class="ol-empty">{base.length ? 'Nada con estos filtros.' : view === 'open' ? 'No hay nada esperándote.' : 'Nada por acá todavía.'}</p>
+        <p class="ol-empty">{base.length ? $t('inbox.empty.filtered') : view === 'open' ? $t('inbox.empty.open') : $t('inbox.empty.settled')}</p>
       {/if}
       <ul class="rows">
         {#each visible as i (i.key)}
@@ -575,8 +576,8 @@
           {#if r}
             <li class="bx-row" class:on={selected?.key === i.key} class:picked={picked.has(i.key)} class:urgent={i.urgent} style="--oc:{r.hue};--kc:{HUE[r.k]}">
               {#if pickable(i)}
-                <button class="mk" aria-pressed={picked.has(i.key)} aria-label={picked.has(i.key) ? 'Quitar de la selección' : 'Elegir para aprobar o rechazar en lote'}
-                  title="Elegir (⌘/Ctrl-clic o X; Shift para un rango)" on:click={(e) => togglePick(i, e.shiftKey)}>
+                <button class="mk" aria-pressed={picked.has(i.key)} aria-label={picked.has(i.key) ? $t('inbox.pick.remove') : $t('inbox.pick.add')}
+                  title={$t('inbox.pick.title')} on:click={(e) => togglePick(i, e.shiftKey)}>
                   <span class="ini">{r.mark}</span>
                   <svg class="tick" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
                 </button>
@@ -585,15 +586,15 @@
               {/if}
               <div class="cell">
               <button class="body" on:click={(e) => onRowClick(e, i)}>
-                <b class="t">{#if i.kind === 'approve' && isRehearsal(i.raw)}<span class="ensayo">Ensayo</span>{/if}{r.title}</b>
+                <b class="t">{#if i.kind === 'approve' && isRehearsal(i.raw)}<span class="ensayo">{$t('inbox.rehearsal')}</span>{/if}{r.title}</b>
                 {#if r.line}<small class="line {r.tone ? `tn-${r.tone}` : ''}">→ {r.line}</small>{/if}
               </button>
                 <small class="meta">
-                  {#if r.k !== 'approve'}<span class="kind">{KINDS.find((x) => x.id === r.k)?.label}</span>{/if}
-                  {#if r.k === 'approve' || r.k === 'failed' || r.k === 'answer'}{#if r.agentId}<button class="who go" title="Ver al agente" on:click={() => open.agent(r.agentId)}>{r.who}</button>{:else}<span class="who">{r.who}</span>{/if}{/if}
-                  {#if r.to}<button class="to go" title="Ver la oficina" on:click={() => open.office(r.toId)}>→ {r.to}</button>{/if}
-                  {#each r.meta as m}{#if m.project}<button class="go" title="Ver el proyecto" on:click={() => open.project(m.project)}>{m.t}</button>{:else if m.office}<button class="go" title="Ver la oficina" on:click={() => open.office(m.office ?? '')}>{m.t}</button>{:else}<span>{m.t}</span>{/if}{/each}
-                  {#if r.lock}<span class="lock" title="Confidencial" aria-label="Confidencial"><svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg></span>{/if}
+                  {#if r.k !== 'approve'}<span class="kind">{$t(`inbox.kind.${r.k}`)}</span>{/if}
+                  {#if r.k === 'approve' || r.k === 'failed' || r.k === 'answer'}{#if r.agentId}<button class="who go" title={$t('inbox.open.agent')} on:click={() => open.agent(r.agentId)}>{r.who}</button>{:else}<span class="who">{r.who}</span>{/if}{/if}
+                  {#if r.to}<button class="to go" title={$t('inbox.open.office')} on:click={() => open.office(r.toId)}>→ {r.to}</button>{/if}
+                  {#each r.meta as m}{#if m.project}<button class="go" title={$t('inbox.open.project')} on:click={() => open.project(m.project)}>{m.t}</button>{:else if m.office}<button class="go" title={$t('inbox.open.office')} on:click={() => open.office(m.office ?? '')}>{m.t}</button>{:else}<span>{m.t}</span>{/if}{/each}
+                  {#if r.lock}<span class="lock" title={$t('inbox.confidential')} aria-label={$t('inbox.confidential')}><svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg></span>{/if}
                 </small>
               </div>
             </li>
@@ -602,7 +603,7 @@
       </ul>
     </section>
 
-    <section class="detail" aria-label="Detalle" bind:this={detailEl}>
+    <section class="detail" aria-label={$t('inbox.detail.label')} bind:this={detailEl}>
       {#if notice}<p class="banner ok note" aria-live="polite">✓ {notice}</p>{/if}
       {#if selected}
         {@const i = selected}
@@ -618,27 +619,27 @@
             <div class="ol-mhead">
               <span class="ol-mark lg" aria-hidden="true">{row?.mark}</span>
               <div class="ol-ttl">
-                <p class="ol-eyebrow">{KINDS.find((x) => x.id === kindOf(i))?.label}{#if i.kind === 'answer' && row} · <button class="lk" title="Ver al agente" on:click={() => open.agent(row.agentId)}>{row.who}</button>{/if}{#each row?.meta ?? [] as m}{' · '}{#if m.project}<button class="lk" title="Ver el proyecto" on:click={() => open.project(m.project)}>{m.t}</button>{:else if m.office}<button class="lk" title="Ver la oficina" on:click={() => open.office(m.office ?? '')}>{m.t}</button>{:else}{m.t}{/if}{/each}</p>
+                <p class="ol-eyebrow">{$t(`inbox.kind.${kindOf(i)}`)}{#if i.kind === 'answer' && row} · <button class="lk" title={$t('inbox.open.agent')} on:click={() => open.agent(row.agentId)}>{row.who}</button>{/if}{#each row?.meta ?? [] as m}{' · '}{#if m.project}<button class="lk" title={$t('inbox.open.project')} on:click={() => open.project(m.project)}>{m.t}</button>{:else if m.office}<button class="lk" title={$t('inbox.open.office')} on:click={() => open.office(m.office ?? '')}>{m.t}</button>{:else}{m.t}{/if}{/each}</p>
                 <h2 class="otitle">{i.title}</h2>
               </div>
             </div>
-            <p class="ointent"><b>{i.kind === 'answer' ? 'Para seguir' : i.kind === 'task' ? 'Cuándo' : 'Aviso'}</b> {row?.line}</p>
+            <p class="ointent"><b>{i.kind === 'answer' ? $t('inbox.detail.answer') : i.kind === 'task' ? $t('inbox.detail.task') : $t('inbox.row.reminder.who')}</b> {row?.line}</p>
             {#if i.kind === 'task'}
               {#if handing}
                 <HandoffForm {projects} {flows} allowNone bind:project={handProject} bind:flow={handFlow} bind:note={handNote} {busy} onSubmit={handoffTask} onCancel={() => (handing = false)} />
               {:else}
                 <div class="acts">
-                  <button class="ol-btn danger sm" disabled={busy} on:click={() => taskDrop(i)}>Descartar</button>
-                  <button class="ol-btn ghost sm" on:click={openHandoff}>Pasar a una oficina o proyecto</button>
+                  <button class="ol-btn danger sm" disabled={busy} on:click={() => taskDrop(i)}>{$t('inbox.discard')}</button>
+                  <button class="ol-btn ghost sm" on:click={openHandoff}>{$t('inbox.handoff.title')}</button>
                   <span class="spacer"></span>
-                  <button class="ol-btn go" disabled={busy} on:click={() => taskDone(i)}>Hecho</button>
+                  <button class="ol-btn go" disabled={busy} on:click={() => taskDone(i)}>{$t('inbox.task.done')}</button>
                 </div>
               {/if}
             {:else if i.kind === 'reminder'}
               <div class="acts">
                 <span class="spacer"></span>
-                <button class="ol-btn ghost sm" disabled={busy} on:click={() => snooze(i)}>Posponer 30 min</button>
-                <button class="ol-btn go" disabled={busy} on:click={() => seen(i)}>Visto</button>
+                <button class="ol-btn ghost sm" disabled={busy} on:click={() => snooze(i)}>{$t('inbox.reminder.snooze')}</button>
+                <button class="ol-btn go" disabled={busy} on:click={() => seen(i)}>{$t('inbox.reminder.seen')}</button>
               </div>
             {/if}
           </div>
@@ -646,14 +647,14 @@
             {#if i.kind === 'answer'}
               <OfficeQuestions questions={[r]} {agentNames} onChanged={() => { next(); void load(); }} />
             {:else if i.kind === 'task'}
-              <pre>{r.description || 'Sin descripción.'}</pre>
+              <pre>{r.description || $t('inbox.task.no_description')}</pre>
             {:else if r.body}
               <pre>{r.body}</pre>
             {/if}
           </div>
         {/if}
       {:else if !loading}
-        <div class="ol-empty"><p>{view === 'open' ? 'Nada esperándote. Cuando un agente prepare algo, aparece acá y te llega un aviso.' : 'Elegí algo de la lista.'}</p></div>
+        <div class="ol-empty"><p>{view === 'open' ? $t('inbox.detail.empty_open') : $t('inbox.detail.empty_pick')}</p></div>
       {/if}
     </section>
   </div>

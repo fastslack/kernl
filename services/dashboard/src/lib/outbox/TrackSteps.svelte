@@ -2,6 +2,7 @@
   /** Where a sent request is: one lit step per stage, what is happening now, and the way to the issue and its MRs. */
   import { STEPS, issueOf, type Track } from './track.js';
   import { ago } from './view.js';
+  import { t } from '$lib/i18n/index.js';
 
   export let track: Track | null = null;
   /** Who has it, by name, and what they are doing this second. */
@@ -19,16 +20,16 @@
 
 <div class="tk t-{track?.tone ?? 'live'}">
   {#if track}
-  <ol aria-label="Seguimiento">
+  <ol aria-label={$t('inbox.track.label')}>
     {#each STEPS as s, n}
       <li class:past={n < track.step || track.tone === 'done'} class:cur={n === track.step && track.tone !== 'done'} aria-current={n === track.step ? 'step' : undefined}>
-        <i aria-hidden="true"></i><span>{s}</span>
+        <i aria-hidden="true"></i><span>{$t(s)}</span>
       </li>
     {/each}
   </ol>
-  <p class="now"><b>{track.now}</b>{#if track.parts}<span>{track.parts}</span>{/if}{#if track.since}<span>{ago(track.since)}</span>{/if}
+  <p class="now"><b>{track.now}</b>{#if track.parts}<span>{track.parts}</span>{/if}{#if track.since}<span>{ago(track.since, $t)}</span>{/if}
     <span class="links">
-      {#if issue}<a href={issue.url} target="_blank" rel="noreferrer">Ver issue</a>{/if}
+      {#if issue}<a href={issue.url} target="_blank" rel="noreferrer">{$t('inbox.track.see_issue')}</a>{/if}
       {#each track.prs as u (u)}<a href={u} target="_blank" rel="noreferrer">{mr(u)}</a>{/each}
     </span>
   </p>
@@ -37,13 +38,13 @@
   {#if holder || onAnswer}
     <div class="who">
       {#if holder}
-        <button type="button" class="ag" on:click={() => onAgent?.()} title="Ver al agente">
+        <button type="button" class="ag" on:click={() => onAgent?.()} title={$t('inbox.open.agent')}>
           <i class:on={holder.running} aria-hidden="true"></i><b>{holder.name}</b>
-          <span>{holder.running ? 'trabajando ahora' : track ? 'fue el último en tocarlo' : 'lo tiene en su inbox'}</span>
+          <span>{holder.running ? $t('inbox.track.holder.running') : track ? $t('inbox.track.holder.last') : $t('inbox.track.holder.inbox')}</span>
         </button>
         {#if holder.running && step}{#key step}<span class="step" aria-live="polite">{step}</span>{/key}{/if}
       {/if}
-      {#if onAnswer}<button type="button" class="ol-btn go sm ans" on:click={onAnswer}>Responder ahora</button>{/if}
+      {#if onAnswer}<button type="button" class="ol-btn go sm ans" on:click={onAnswer}>{$t('inbox.track.answer')}</button>{/if}
     </div>
   {/if}
 </div>

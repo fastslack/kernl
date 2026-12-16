@@ -3,17 +3,46 @@
   // (Fase 2b). All data flows through ctx.rpc with HTTP fallbacks against the
   // twitter module's API routes (rpcOrCall semantics preserved; fallbacks now
   // carry the kernel auth token via ctx.fetchRaw).
-  import { onMount } from 'svelte';
+  import { onMount, onDestroy } from 'svelte';
   import ViewHeader from '$shared/components/ViewHeader.svelte';
   import KpiCard from '$shared/components/KpiCard.svelte';
   import Panel from '$shared/components/Panel.svelte';
   import Badge from '$shared/components/Badge.svelte';
   import Empty from '$shared/components/Empty.svelte';
-  import { fmtTime } from '$shared/utils';
   import type { ExtPageContext } from '$shared/types';
   import { toast, confirm, ask, describeError } from '$shared/feedback';
+  import { createI18n, bcp47 } from '$shared/i18n';
+  import { dicts } from './i18n/index.js';
 
   export let ctx: ExtPageContext;
+
+  const i18n = createI18n({ initial: ctx.locale, dicts, events: ctx.events });
+  const t = i18n.t;
+  const uiLocale = i18n.locale;
+  onDestroy(i18n.destroy);
+
+  // Display label for an API code (status, post type); an unknown code is shown as is.
+  $: codeLabel = (prefix: string, code: string | undefined | null): string => {
+    if (!code) return '';
+    const key = `${prefix}.${code}`;
+    const label = $t(key);
+    return label === key ? code : label;
+  };
+
+  // Local copy of the shared fmtTime, in the active language.
+  $: fmtTime = (iso: string | undefined | null): string => {
+    if (!iso) return '?';
+    try {
+      return new Date(iso).toLocaleString(bcp47($uiLocale), {
+        month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
+      });
+    } catch {
+      return iso;
+    }
+  };
+
+  const TABS = ['posts', 'queue', 'mentions', 'accounts', 'metrics'] as const;
+  const POST_TYPES = ['tweet', 'reply', 'thread', 'quote'] as const;
 
   const rpcOrCall = (action: string, params: Record<string, unknown>, fallback: () => Promise<any>) =>
     ctx.rpc(action, params, fallback);
@@ -43,8 +72,8 @@
   let accAccessToken = '';
   let accAccessSecret = '';
 
-  const secretPlaceholder = (has: boolean | undefined) =>
-    editingAccount && has ? 'set — leave blank to keep' : 'xxxxxx';
+  $: secretPlaceholder = (has: boolean | undefined) =>
+    editingAccount && has ? $t('account.secret.keep') : 'xxxxxx';
 
   // Detail panel
   let selectedPost: any = null;
@@ -108,14 +137,14 @@
           body: JSON.stringify({ id })
         }).then(r => r.json())
       );
-      if (!data.ok) toast.error('Publish failed', { detail: data.error || 'Unknown error' });
+      if (!data.ok) toast.error($t('toast.publishfailed'), { detail: data.error || $t('toast.unknownerror') });
       await reload();
     } catch { /* ignore */ }
     publishing = new Set([...publishing].filter(x => x !== id));
   }
 
   async function deletePost(id: string) {
-    if (!(await confirm({ title: 'Delete this post?', body: 'The post is removed and cannot be recovered.', confirmLabel: 'Delete', danger: true }))) return;
+    if (!(await confirm({ title: $t('confirm.delete.title'), body: $t('confirm.delete.body'), confirmLabel: $t('confirm.delete.ok'), danger: true }))) return;
     try {
       await rpcOrCall('twitter.posts.delete', { id }, () =>
         ctx.fetchRaw('/api/twitter/posts/delete', {
@@ -283,7 +312,7 @@
           body: JSON.stringify({ account_id: accountId })
         }).then(r => r.json())
       );
-      if (data.new_mentions > 0) toast.info(`Found ${data.new_mentions} new mention(s)`);
+      if (data.new_mentions > 0) toast.info($t(data.new_mentions === 1 ? 'toast.mentions.one' : 'toast.mentions.other', { n: data.new_mentions }));
       await reload();
     } catch { /* ignore */ }
   }
@@ -316,45 +345,39 @@
   }
 </script>
 
-<ViewHeader title="X Manager" sub="Content pipeline for X/Twitter">
+<ViewHeader title={$t('header.title')} sub={$t('header.sub')}>
   <div class="header-actions">
-    <button class="btn-sm" on:click={() => openEditor()}>+ New Post</button>
+    <button class="btn-sm" on:click={() => openEditor()}>{$t('header.new')}</button>
     <button class="btn-sm btn-ghost" on:click={reload}>↻</button>
   </div>
 </ViewHeader>
 
 {#if loading}
-  <Panel cls="anim"><Empty message="Loading X data..." /></Panel>
+  <Panel cls="anim"><Empty message={$t('loading')} /></Panel>
 {:else if !tw || !tw.available && accounts.length === 0}
-  <Panel cls="anim"><Empty message="No X accounts configured. Add one to get started." /></Panel>
+  <Panel cls="anim"><Empty message={$t('empty.noaccounts.setup')} /></Panel>
 {:else}
 
 <!-- KPIs -->
 <div class="kpi-row anim">
-  <KpiCard label="Accounts" value={kpis.activeAccounts ?? 0} sub="{kpis.accounts ?? 0} total" accent="--blue" />
-  <KpiCard label="Queued" value={kpis.queued ?? 0} sub="pending review" accent="--gold" />
-  <KpiCard label="Drafts" value={kpis.drafts ?? 0} accent="--text-2" />
-  <KpiCard label="Posted" value={kpis.posted ?? 0} sub="today: {kpis.postedToday ?? 0}" accent="--green" />
-  <KpiCard label="Failed" value={kpis.failed ?? 0} accent="--red" />
-  <KpiCard label="Impressions" value={fmtNum(kpis.totalImpressions ?? 0)} accent="--purple" />
-  <KpiCard label="Likes" value={fmtNum(kpis.totalLikes ?? 0)} accent="--orange" />
-  <KpiCard label="Mentions" value={kpis.unreadMentions ?? 0} sub="unread" accent="--teal" />
+  <KpiCard label={$t('kpi.accounts')} value={kpis.activeAccounts ?? 0} sub={$t('kpi.accounts.sub', { n: kpis.accounts ?? 0 })} accent="--blue" />
+  <KpiCard label={$t('kpi.queued')} value={kpis.queued ?? 0} sub={$t('kpi.queued.sub')} accent="--gold" />
+  <KpiCard label={$t('kpi.drafts')} value={kpis.drafts ?? 0} accent="--text-2" />
+  <KpiCard label={$t('kpi.posted')} value={kpis.posted ?? 0} sub={$t('kpi.posted.sub', { n: kpis.postedToday ?? 0 })} accent="--green" />
+  <KpiCard label={$t('kpi.failed')} value={kpis.failed ?? 0} accent="--red" />
+  <KpiCard label={$t('kpi.impressions')} value={fmtNum(kpis.totalImpressions ?? 0)} accent="--purple" />
+  <KpiCard label={$t('kpi.likes')} value={fmtNum(kpis.totalLikes ?? 0)} accent="--orange" />
+  <KpiCard label={$t('kpi.mentions')} value={kpis.unreadMentions ?? 0} sub={$t('kpi.mentions.sub')} accent="--teal" />
 </div>
 
 <!-- Tabs -->
 <div class="tab-row anim d1">
-  {#each [
-    { id: 'posts', label: 'All Posts' },
-    { id: 'queue', label: `Queue (${kpis.queued ?? 0})` },
-    { id: 'mentions', label: `Mentions (${kpis.unreadMentions ?? 0})` },
-    { id: 'accounts', label: 'Accounts' },
-    { id: 'metrics', label: 'Metrics' },
-  ] as t}
+  {#each TABS as id}
     <button
       class="tab-btn"
-      class:active={tab === t.id}
-      on:click={() => { tab = t.id; selectedPost = null; }}
-    >{t.label}</button>
+      class:active={tab === id}
+      on:click={() => { tab = id; selectedPost = null; }}
+    >{$t('tab.' + id, { n: id === 'mentions' ? (kpis.unreadMentions ?? 0) : (kpis.queued ?? 0) })}</button>
   {/each}
 </div>
 
@@ -365,7 +388,7 @@
   {#if tab === 'posts' || tab === 'queue'}
     <div class="x-list">
       {#if displayPosts.length === 0}
-        <div class="empty-list">No posts {tab === 'queue' ? 'in queue' : 'found'}.</div>
+        <div class="empty-list">{$t(tab === 'queue' ? 'empty.queue' : 'empty.posts')}</div>
       {/if}
       {#each displayPosts as post}
         <div
@@ -375,8 +398,8 @@
         >
           <div class="post-top">
             <span class="post-handle">@{post.account_handle || '?'}</span>
-            <Badge text={post.status} />
-            <Badge text={post.post_type} variant="muted" />
+            <Badge text={codeLabel('status', post.status)} variant={post.status} />
+            <Badge text={codeLabel('type', post.post_type)} variant="muted" />
             <span class="post-chars" class:over={post.content.length > 280}>{post.content.length}/280</span>
           </div>
           <div class="post-content">{post.content}</div>
@@ -401,58 +424,58 @@
     <!-- Detail panel -->
     <div class="x-detail">
       {#if selectedPost}
-        <Panel title="Post Detail">
+        <Panel title={$t('detail.title')}>
           <div class="detail-badges">
-            <Badge text={selectedPost.status} />
-            <Badge text={selectedPost.post_type} variant="muted" />
+            <Badge text={codeLabel('status', selectedPost.status)} variant={selectedPost.status} />
+            <Badge text={codeLabel('type', selectedPost.post_type)} variant="muted" />
             <span class="post-handle">@{selectedPost.account_handle || '?'}</span>
           </div>
 
           <div class="detail-content">{selectedPost.content}</div>
 
           <div class="detail-chars {charClass(selectedPost.content.length)}">
-            {selectedPost.content.length}/280 characters
+            {$t('detail.chars', { n: selectedPost.content.length })}
           </div>
 
           {#if selectedPost.scheduled_at}
-            <div class="detail-row">📅 Scheduled: {fmtTime(selectedPost.scheduled_at)}</div>
+            <div class="detail-row">📅 {$t('detail.scheduled', { when: fmtTime(selectedPost.scheduled_at) })}</div>
           {/if}
           {#if selectedPost.posted_at}
-            <div class="detail-row">✓ Posted: {fmtTime(selectedPost.posted_at)}</div>
+            <div class="detail-row">✓ {$t('detail.posted', { when: fmtTime(selectedPost.posted_at) })}</div>
           {/if}
           {#if selectedPost.x_post_id}
-            <div class="detail-row">🔗 <a href="https://x.com/i/web/status/{selectedPost.x_post_id}" target="_blank" rel="noopener">View on X</a></div>
+            <div class="detail-row">🔗 <a href="https://x.com/i/web/status/{selectedPost.x_post_id}" target="_blank" rel="noopener">{$t('detail.view')}</a></div>
           {/if}
 
           {#if selectedPost.status === 'posted'}
             <div class="metrics-grid">
-              <div class="metric"><span class="metric-val">{fmtNum(selectedPost.metrics_impressions)}</span><span class="metric-label">Impressions</span></div>
-              <div class="metric"><span class="metric-val">{selectedPost.metrics_likes}</span><span class="metric-label">Likes</span></div>
-              <div class="metric"><span class="metric-val">{selectedPost.metrics_retweets}</span><span class="metric-label">Retweets</span></div>
-              <div class="metric"><span class="metric-val">{selectedPost.metrics_replies}</span><span class="metric-label">Replies</span></div>
+              <div class="metric"><span class="metric-val">{fmtNum(selectedPost.metrics_impressions)}</span><span class="metric-label">{$t('metric.impressions')}</span></div>
+              <div class="metric"><span class="metric-val">{selectedPost.metrics_likes}</span><span class="metric-label">{$t('metric.likes')}</span></div>
+              <div class="metric"><span class="metric-val">{selectedPost.metrics_retweets}</span><span class="metric-label">{$t('metric.retweets')}</span></div>
+              <div class="metric"><span class="metric-val">{selectedPost.metrics_replies}</span><span class="metric-label">{$t('metric.replies')}</span></div>
             </div>
           {/if}
 
           {#if selectedPost.error_message}
-            <div class="detail-error">Error: {selectedPost.error_message}</div>
+            <div class="detail-error">{$t('detail.error', { message: selectedPost.error_message })}</div>
           {/if}
 
           <div class="detail-actions">
             {#if selectedPost.status === 'draft' || selectedPost.status === 'queued'}
               <button class="btn-sm" on:click={() => approvePost(selectedPost.id)}
                 disabled={approving.has(selectedPost.id)}>
-                {approving.has(selectedPost.id) ? 'Approving...' : '✓ Approve'}
+                {approving.has(selectedPost.id) ? $t('detail.approving') : $t('detail.approve')}
               </button>
             {/if}
             {#if selectedPost.status === 'approved'}
               <button class="btn-sm btn-primary" on:click={() => publishPost(selectedPost.id)}
                 disabled={publishing.has(selectedPost.id)}>
-                {publishing.has(selectedPost.id) ? 'Publishing...' : '🚀 Publish Now'}
+                {publishing.has(selectedPost.id) ? $t('detail.publishing') : $t('detail.publish')}
               </button>
             {/if}
             {#if selectedPost.status !== 'posted'}
-              <button class="btn-sm btn-ghost" on:click={() => openEditor(selectedPost)}>✎ Edit</button>
-              <button class="btn-sm btn-danger" on:click={() => deletePost(selectedPost.id)}>✕ Delete</button>
+              <button class="btn-sm btn-ghost" on:click={() => openEditor(selectedPost)}>{$t('detail.edit')}</button>
+              <button class="btn-sm btn-danger" on:click={() => deletePost(selectedPost.id)}>{$t('detail.delete')}</button>
             {/if}
           </div>
         </Panel>
@@ -460,42 +483,42 @@
         <Panel>
           <div class="empty-detail">
             <div class="empty-icon">𝕏</div>
-            <div>Select a post to see details</div>
-            <button class="btn-sm" on:click={() => openEditor()} style="margin-top:1rem">+ New Post</button>
+            <div>{$t('empty.select')}</div>
+            <button class="btn-sm" on:click={() => openEditor()} style="margin-top:1rem">{$t('header.new')}</button>
           </div>
         </Panel>
       {/if}
 
       <!-- Scheduled Posts -->
       {#if scheduledPosts.length > 0}
-        <Panel title="Upcoming Scheduled" dotColor="var(--gold)">
+        <Panel title={$t('panel.scheduled')} dotColor="var(--gold)">
           {#each scheduledPosts as sp}
             <div class="sched-item" on:click={() => selectedPost = sp}>
               <div class="sched-time">📅 {fmtTime(sp.scheduled_at)}</div>
               <div class="sched-content">{sp.content.slice(0, 80)}{sp.content.length > 80 ? '...' : ''}</div>
-              <Badge text={sp.status} />
+              <Badge text={codeLabel('status', sp.status)} variant={sp.status} />
             </div>
           {/each}
         </Panel>
       {/if}
 
       <!-- Posts Breakdown -->
-      <Panel title="Breakdown">
+      <Panel title={$t('panel.breakdown')}>
         <div class="breakdown-row">
           {#each postsByStatus as s}
             <div class="breakdown-item">
               <span class="breakdown-dot" style="background:{statusColor(s.status)}"></span>
-              <span class="breakdown-label">{s.status}</span>
+              <span class="breakdown-label">{codeLabel('status', s.status)}</span>
               <span class="breakdown-count">{s.count}</span>
             </div>
           {/each}
         </div>
         {#if postsByType.length > 0}
           <div class="breakdown-row" style="margin-top:0.5rem">
-            {#each postsByType as t}
+            {#each postsByType as pt}
               <div class="breakdown-item">
-                <span class="breakdown-label">{t.post_type}</span>
-                <span class="breakdown-count">{t.count}</span>
+                <span class="breakdown-label">{codeLabel('type', pt.post_type)}</span>
+                <span class="breakdown-count">{pt.count}</span>
               </div>
             {/each}
           </div>
@@ -508,18 +531,18 @@
     <div class="x-list x-full">
       <div class="list-toolbar">
         {#each accounts.filter((a) => a.status === 'active') as acc}
-          <button class="btn-sm btn-ghost" on:click={() => checkMentions(acc.id)}>Check @{acc.handle}</button>
+          <button class="btn-sm btn-ghost" on:click={() => checkMentions(acc.id)}>{$t('mentions.check', { handle: acc.handle })}</button>
         {/each}
       </div>
       {#if recentMentions.length === 0}
-        <Empty message="No mentions yet." />
+        <Empty message={$t('empty.mentions')} />
       {/if}
       {#each recentMentions as m}
         <div class="mention-card">
           <div class="mention-top">
             <span class="mention-author">@{m.author_handle}</span>
             <span class="mention-name">{m.author_name}</span>
-            {#if m.replied}<Badge text="replied" variant="replied" />{:else}<Badge text="new" variant="new" />{/if}
+            {#if m.replied}<Badge text={$t('mentions.replied')} variant="replied" />{:else}<Badge text={$t('mentions.new')} variant="new" />{/if}
           </div>
           <div class="mention-content">{m.content}</div>
           <div class="mention-meta">
@@ -534,36 +557,36 @@
   {:else if tab === 'accounts'}
     <div class="x-list x-full">
       <div class="list-toolbar">
-        <button class="btn-sm" on:click={() => openAccountEditor()}>+ Add Account</button>
+        <button class="btn-sm" on:click={() => openAccountEditor()}>{$t('accounts.add')}</button>
       </div>
       {#if accounts.length === 0}
-        <Empty message="No accounts configured." />
+        <Empty message={$t('empty.noaccounts')} />
       {/if}
       {#each accounts as acc}
         <div class="account-card">
           <div class="acc-top">
             <span class="acc-handle">@{acc.handle}</span>
             <span class="acc-name">{acc.display_name || ''}</span>
-            <Badge text={acc.status} />
+            <Badge text={codeLabel('status', acc.status)} variant={acc.status} />
           </div>
           <div class="acc-creds">
-            <span>API Key: {acc.api_key ? '✓ configured' : '✕ missing'}</span>
-            <span>Access Token: {acc.access_token ? '✓ configured' : '✕ missing'}</span>
+            <span>{$t(acc.api_key ? 'accounts.apikey.ok' : 'accounts.apikey.missing')}</span>
+            <span>{$t(acc.access_token ? 'accounts.token.ok' : 'accounts.token.missing')}</span>
           </div>
           {#each latestMetrics.filter((m) => m.account_id === acc.id) as met}
             <div class="acc-metrics">
-              <span>Followers: <strong>{fmtNum(met.followers)}</strong></span>
-              <span>Following: <strong>{fmtNum(met.following)}</strong></span>
-              <span>Tweets: <strong>{fmtNum(met.tweets_count)}</strong></span>
+              <span>{$t('accounts.followers')} <strong>{fmtNum(met.followers)}</strong></span>
+              <span>{$t('accounts.following')} <strong>{fmtNum(met.following)}</strong></span>
+              <span>{$t('accounts.tweets')} <strong>{fmtNum(met.tweets_count)}</strong></span>
               <span class="meta-time">{met.snapshot_date}</span>
             </div>
           {/each}
           <div class="acc-actions">
-            <button class="btn-sm btn-ghost" on:click={() => openAccountEditor(acc)}>✎ Edit</button>
+            <button class="btn-sm btn-ghost" on:click={() => openAccountEditor(acc)}>{$t('accounts.edit')}</button>
             <button class="btn-sm btn-ghost" on:click={() => syncMetrics(acc.id)} disabled={syncing}>
-              {syncing ? 'Syncing...' : '↻ Sync Metrics'}
+              {syncing ? $t('accounts.syncing') : $t('accounts.sync')}
             </button>
-            <button class="btn-sm btn-ghost" on:click={() => checkMentions(acc.id)}>📬 Check Mentions</button>
+            <button class="btn-sm btn-ghost" on:click={() => checkMentions(acc.id)}>{$t('accounts.checkmentions')}</button>
           </div>
         </div>
       {/each}
@@ -576,9 +599,9 @@
         <Panel title="@{acc.handle}" dotColor="var(--blue)">
           {#each latestMetrics.filter((m) => m.account_id === acc.id) as met}
             <div class="metrics-grid big">
-              <div class="metric"><span class="metric-val">{fmtNum(met.followers)}</span><span class="metric-label">Followers</span></div>
-              <div class="metric"><span class="metric-val">{fmtNum(met.following)}</span><span class="metric-label">Following</span></div>
-              <div class="metric"><span class="metric-val">{fmtNum(met.tweets_count)}</span><span class="metric-label">Tweets</span></div>
+              <div class="metric"><span class="metric-val">{fmtNum(met.followers)}</span><span class="metric-label">{$t('metric.followers')}</span></div>
+              <div class="metric"><span class="metric-val">{fmtNum(met.following)}</span><span class="metric-label">{$t('metric.following')}</span></div>
+              <div class="metric"><span class="metric-val">{fmtNum(met.tweets_count)}</span><span class="metric-label">{$t('metric.tweets')}</span></div>
             </div>
           {/each}
 
@@ -586,14 +609,14 @@
           {#await fetchPerformance(acc.id, 30) then perf}
             <div class="perf-summary">
               <div class="perf-row">
-                <span>Posts (30d): <strong>{perf.total_posts}</strong></span>
-                <span>Avg likes: <strong>{Math.round(perf.avg_likes)}</strong></span>
-                <span>Avg RT: <strong>{Math.round(perf.avg_retweets)}</strong></span>
-                <span>Avg impressions: <strong>{fmtNum(Math.round(perf.avg_impressions))}</strong></span>
+                <span>{$t('perf.posts')} <strong>{perf.total_posts}</strong></span>
+                <span>{$t('perf.avglikes')} <strong>{Math.round(perf.avg_likes)}</strong></span>
+                <span>{$t('perf.avgrt')} <strong>{Math.round(perf.avg_retweets)}</strong></span>
+                <span>{$t('perf.avgimpressions')} <strong>{fmtNum(Math.round(perf.avg_impressions))}</strong></span>
               </div>
               {#if perf.top_posts?.length > 0}
                 <div class="top-posts">
-                  <div class="top-posts-title">Top Posts</div>
+                  <div class="top-posts-title">{$t('perf.top')}</div>
                   {#each perf.top_posts as tp}
                     <div class="top-post">
                       <div class="tp-content">{tp.content.slice(0, 100)}{tp.content.length > 100 ? '...' : ''}</div>
@@ -608,12 +631,12 @@
               {/if}
             </div>
           {:catch}
-            <div class="empty-list">Failed to load performance data.</div>
+            <div class="empty-list">{$t('empty.performance')}</div>
           {/await}
 
           <div class="acc-actions" style="margin-top:0.5rem">
             <button class="btn-sm btn-ghost" on:click={() => syncMetrics(acc.id)} disabled={syncing}>
-              {syncing ? 'Syncing...' : '↻ Sync Metrics'}
+              {syncing ? $t('accounts.syncing') : $t('accounts.sync')}
             </button>
           </div>
         </Panel>
@@ -629,10 +652,10 @@
 {#if showEditor}
   <div class="modal-bg" on:click|self={() => showEditor = false}>
     <div class="modal">
-      <div class="modal-title">{editingPost ? 'Edit Post' : 'New Post'}</div>
+      <div class="modal-title">{editingPost ? $t('editor.title.edit') : $t('editor.title.new')}</div>
 
       <div class="field">
-        <label>Account</label>
+        <label>{$t('editor.account')}</label>
         <select bind:value={editorAccountId}>
           {#each accounts as acc}
             <option value={acc.id}>@{acc.handle} ({acc.display_name || acc.handle})</option>
@@ -641,45 +664,45 @@
       </div>
 
       <div class="field">
-        <label>Type</label>
+        <label>{$t('editor.type')}</label>
         <div class="radio-row">
-          {#each ['tweet', 'reply', 'thread', 'quote'] as t}
+          {#each POST_TYPES as pt}
             <label class="radio-label">
-              <input type="radio" bind:group={editorType} value={t} />
-              {t}
+              <input type="radio" bind:group={editorType} value={pt} />
+              {$t('type.' + pt)}
             </label>
           {/each}
         </div>
       </div>
 
       <div class="field">
-        <label>Content <span class="char-count {charClass(editorContent.length)}">{editorContent.length}/280</span></label>
+        <label>{$t('editor.content')} <span class="char-count {charClass(editorContent.length)}">{editorContent.length}/280</span></label>
         <textarea
           bind:value={editorContent}
           rows="5"
-          placeholder="What's happening in AI, open source, or Linux?"
+          placeholder={$t('editor.placeholder')}
           class="editor-textarea"
         ></textarea>
       </div>
 
       <div class="field-row">
         <div class="field">
-          <label>Status</label>
+          <label>{$t('editor.status')}</label>
           <select bind:value={editorStatus}>
-            <option value="draft">Draft</option>
-            <option value="queued">Queue for review</option>
+            <option value="draft">{$t('editor.status.draft')}</option>
+            <option value="queued">{$t('editor.status.queued')}</option>
           </select>
         </div>
         <div class="field">
-          <label>Schedule (optional)</label>
+          <label>{$t('editor.schedule')}</label>
           <input type="datetime-local" bind:value={editorSchedule} />
         </div>
       </div>
 
       <div class="modal-actions">
-        <button class="btn-sm btn-ghost" on:click={() => showEditor = false}>Cancel</button>
+        <button class="btn-sm btn-ghost" on:click={() => showEditor = false}>{$t('action.cancel')}</button>
         <button class="btn-sm btn-primary" on:click={savePost} disabled={saving || !editorContent.trim()}>
-          {saving ? 'Saving...' : editingPost ? 'Update' : 'Create'}
+          {saving ? $t('action.saving') : editingPost ? $t('action.update') : $t('action.create')}
         </button>
       </div>
     </div>
@@ -690,55 +713,53 @@
 {#if showAccountEditor}
   <div class="modal-bg" on:click|self={() => showAccountEditor = false}>
     <div class="modal">
-      <div class="modal-title">{editingAccount ? 'Edit Account' : 'Add Account'}</div>
+      <div class="modal-title">{editingAccount ? $t('account.title.edit') : $t('account.title.add')}</div>
 
       <div class="field-row">
         <div class="field">
-          <label>Handle (without @)</label>
-          <input type="text" bind:value={accHandle} placeholder="username" />
+          <label>{$t('account.handle')}</label>
+          <input type="text" bind:value={accHandle} placeholder={$t('account.handle.placeholder')} />
         </div>
         <div class="field">
-          <label>Display Name</label>
-          <input type="text" bind:value={accDisplayName} placeholder="My Account" />
+          <label>{$t('account.displayname')}</label>
+          <input type="text" bind:value={accDisplayName} placeholder={$t('account.displayname.placeholder')} />
         </div>
       </div>
 
       <div class="field-hint">
-        developer.x.com → Apps → your app → <strong>Keys and tokens</strong>. Kernl uses the OAuth 1.0a keys below,
-        not the OAuth 2.0 Client ID / Client Secret. Set the app's permissions to <strong>Read and write</strong>
-        before generating the Access Token.
+        {@html $t('account.hint')}
       </div>
 
-      <div class="field-separator">Consumer Keys</div>
+      <div class="field-separator">{$t('account.consumer')}</div>
 
       <div class="field-row">
         <div class="field">
-          <label>API Key</label>
+          <label>{$t('account.apikey')}</label>
           <input type="password" bind:value={accApiKey} placeholder={secretPlaceholder(editingAccount?.has_api_key)} />
         </div>
         <div class="field">
-          <label>API Key Secret</label>
+          <label>{$t('account.apisecret')}</label>
           <input type="password" bind:value={accApiSecret} placeholder={secretPlaceholder(editingAccount?.has_api_secret)} />
         </div>
       </div>
 
-      <div class="field-separator">Access Token and Secret</div>
+      <div class="field-separator">{$t('account.access')}</div>
 
       <div class="field-row">
         <div class="field">
-          <label>Access Token</label>
+          <label>{$t('account.accesstoken')}</label>
           <input type="password" bind:value={accAccessToken} placeholder={secretPlaceholder(editingAccount?.has_access_token)} />
         </div>
         <div class="field">
-          <label>Access Token Secret</label>
+          <label>{$t('account.accesssecret')}</label>
           <input type="password" bind:value={accAccessSecret} placeholder={secretPlaceholder(editingAccount?.has_access_secret)} />
         </div>
       </div>
 
       <div class="modal-actions">
-        <button class="btn-sm btn-ghost" on:click={() => showAccountEditor = false}>Cancel</button>
+        <button class="btn-sm btn-ghost" on:click={() => showAccountEditor = false}>{$t('action.cancel')}</button>
         <button class="btn-sm btn-primary" on:click={saveAccount} disabled={saving || !accHandle.trim()}>
-          {saving ? 'Saving...' : editingAccount ? 'Update' : 'Add Account'}
+          {saving ? $t('action.saving') : editingAccount ? $t('action.update') : $t('account.title.add')}
         </button>
       </div>
     </div>

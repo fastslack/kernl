@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { readApiError } from '$lib/api.js';
-  import { fmtRelTime } from '$lib/display-format.js';
+  import { t } from '$lib/i18n/index.js';
 
   /** Per-account spam filter: what triage does with the mail it calls spam. */
   export let accountId: string;
@@ -14,8 +14,25 @@
     spam: { action: Action; confidence: number; reason: string; at: string; folder?: string; error?: string };
   }
 
-  const ACTION_LABEL: Record<Action, string> = {
-    moved: 'Moved to spam', would_move: 'Would move', move_failed: 'Move failed', restored: 'Back in inbox', dismissed: 'Not spam',
+  const ACTIONS: Action[] = ['moved', 'would_move', 'move_failed', 'restored', 'dismissed'];
+  $: actionLabel = (action: Action) => (ACTIONS.includes(action) ? $t(`mailacc.spam.action.${action}`) : action);
+
+  /** "3m ago" / "in 2h" in the active language. */
+  $: relTime = (iso?: string): string => {
+    if (!iso) return '—';
+    const at = new Date(iso).getTime();
+    if (isNaN(at)) return iso;
+    const d = Date.now() - at;
+    if (d < 0) {
+      const f = -d;
+      if (f < 60_000) return $t('mailacc.rel.in_s', { n: Math.round(f / 1000) });
+      if (f < 3_600_000) return $t('mailacc.rel.in_m', { n: Math.round(f / 60_000) });
+      return $t('mailacc.rel.in_h', { n: Math.round(f / 3_600_000) });
+    }
+    if (d < 60_000) return $t('mailacc.rel.s_ago', { n: Math.round(d / 1000) });
+    if (d < 3_600_000) return $t('mailacc.rel.m_ago', { n: Math.round(d / 60_000) });
+    if (d < 86_400_000) return $t('mailacc.rel.h_ago', { n: Math.round(d / 3_600_000) });
+    return $t('mailacc.rel.d_ago', { n: Math.round(d / 86_400_000) });
   };
 
   let settings: Settings = { mode: 'off', min_confidence: 0.85, folder: '' };
@@ -35,7 +52,7 @@
         fetch(`/api/emails/spam-log?account_id=${q}&limit=20`),
       ]);
       if (s.ok) settings = await s.json();
-      else error = (await readApiError(s)) || ('Could not read the spam filter settings');
+      else error = (await readApiError(s)) || $t('mailacc.spam.err.read');
       if (l.ok) entries = await l.json();
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
@@ -54,7 +71,7 @@
         body: JSON.stringify({ account_id: accountId, ...settings }),
       });
       if (r.ok) settings = await r.json();
-      else error = (await readApiError(r)) || ('Could not save the spam filter settings');
+      else error = (await readApiError(r)) || $t('mailacc.spam.err.save');
     } finally {
       saving = false;
     }
@@ -69,7 +86,7 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id: e.id }),
       });
-      if (!r.ok) error = (await readApiError(r)) || (what === 'restore' ? 'Could not move it back' : 'Could not move it');
+      if (!r.ok) error = (await readApiError(r)) || (what === 'restore' ? $t('mailacc.spam.err.restore') : $t('mailacc.spam.err.move'));
       else {
         const rec = await r.json();
         entries = entries.map((x) => (x.id === e.id ? { ...x, spam: { ...x.spam, ...rec } } : x));
@@ -82,41 +99,41 @@
   onMount(load);
 </script>
 
-<section class="spam" aria-label="Spam filter">
+<section class="spam" aria-label={$t('mailacc.spam.title')}>
   <header>
-    <h4>Spam filter</h4>
-    <p>Triage looks at every new email and says whether it is spam. Choose what happens then.</p>
+    <h4>{$t('mailacc.spam.title')}</h4>
+    <p>{$t('mailacc.spam.lede')}</p>
   </header>
 
   {#if loading}
-    <p class="muted">Loading…</p>
+    <p class="muted">{$t('mailacc.spam.loading')}</p>
   {:else}
     <div class="controls">
       <label>
-        <span>When triage finds spam</span>
+        <span>{$t('mailacc.spam.mode')}</span>
         <select bind:value={settings.mode} on:change={save} disabled={saving}>
-          <option value="off">Do nothing</option>
-          <option value="dry_run">Only show it here (dry run)</option>
-          <option value="move">Move it to the spam folder</option>
+          <option value="off">{$t('mailacc.spam.mode.off')}</option>
+          <option value="dry_run">{$t('mailacc.spam.mode.dry_run')}</option>
+          <option value="move">{$t('mailacc.spam.mode.move')}</option>
         </select>
       </label>
       <label>
-        <span>Only when it is at least</span>
+        <span>{$t('mailacc.spam.confidence')}</span>
         <select bind:value={settings.min_confidence} on:change={save} disabled={saving || settings.mode === 'off'}>
-          <option value={0.95}>95% sure</option>
-          <option value={0.9}>90% sure</option>
-          <option value={0.85}>85% sure</option>
-          <option value={0.75}>75% sure</option>
+          <option value={0.95}>{$t('mailacc.spam.sure', { n: 95 })}</option>
+          <option value={0.9}>{$t('mailacc.spam.sure', { n: 90 })}</option>
+          <option value={0.85}>{$t('mailacc.spam.sure', { n: 85 })}</option>
+          <option value={0.75}>{$t('mailacc.spam.sure', { n: 75 })}</option>
         </select>
       </label>
       <label class="grow">
-        <span>Folder</span>
+        <span>{$t('mailacc.spam.folder')}</span>
         <input type="text" bind:value={settings.folder} on:change={save} disabled={saving || settings.mode === 'off'}
-               placeholder="The server's spam folder" />
+               placeholder={$t('mailacc.spam.folder_ph')} />
       </label>
     </div>
     {#if settings.mode === 'move'}
-      <p class="note">Moved mail leaves the inbox on the server too. “Not spam” puts it back.</p>
+      <p class="note">{$t('mailacc.spam.move_note')}</p>
     {/if}
 
     {#if error}<p class="err">{error}</p>{/if}
@@ -125,25 +142,25 @@
       <ul class="log">
         {#each entries as e (e.id)}
           <li class="a-{e.spam.action}">
-            <span class="badge">{ACTION_LABEL[e.spam.action] ?? e.spam.action}</span>
+            <span class="badge">{actionLabel(e.spam.action)}</span>
             <span class="what">
-              <b>{e.subject || '(no subject)'}</b>
+              <b>{e.subject || $t('mailacc.spam.no_subject')}</b>
               <small>{e.from} · {Math.round((e.spam.confidence ?? 0) * 100)}%{e.spam.reason ? ` · ${e.spam.reason}` : ''}{e.spam.error ? ` · ${e.spam.error}` : ''}</small>
             </span>
-            <span class="when">{e.spam.at ? fmtRelTime(e.spam.at) : ''}</span>
+            <span class="when">{e.spam.at ? relTime(e.spam.at) : ''}</span>
             <span class="btns">
               {#if e.spam.action === 'would_move' || e.spam.action === 'move_failed'}
-                <button class="tertiary" disabled={busyId === e.id} on:click|stopPropagation={() => act(e, 'move')}>Move to spam</button>
+                <button class="tertiary" disabled={busyId === e.id} on:click|stopPropagation={() => act(e, 'move')}>{$t('mailacc.spam.btn.move')}</button>
               {/if}
               {#if e.spam.action === 'moved' || e.spam.action === 'would_move' || e.spam.action === 'move_failed'}
-                <button class="tertiary" disabled={busyId === e.id} on:click|stopPropagation={() => act(e, 'restore')}>Not spam</button>
+                <button class="tertiary" disabled={busyId === e.id} on:click|stopPropagation={() => act(e, 'restore')}>{$t('mailacc.spam.btn.not_spam')}</button>
               {/if}
             </span>
           </li>
         {/each}
       </ul>
     {:else if settings.mode !== 'off'}
-      <p class="muted">No spam found yet.</p>
+      <p class="muted">{$t('mailacc.spam.none')}</p>
     {/if}
   {/if}
 </section>

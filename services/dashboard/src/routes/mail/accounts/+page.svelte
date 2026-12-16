@@ -5,8 +5,7 @@
   import Skeleton from '$shared/components/Skeleton.svelte';
   import SpamFilterPanel from '$lib/components/mail/SpamFilterPanel.svelte';
   import { goto } from '$app/navigation';
-  import { fmtRelTime } from '$lib/display-format.js';
-  import { locale } from '$lib/i18n/index.js';
+  import { t, dateLocale } from '$lib/i18n/index.js';
   import {
     buildAccountView, filterGroups,
     type SyncEntry, type AccountFilter, type AccountRow,
@@ -134,8 +133,8 @@
     } catch { /* storage blocked: /mail opens on all accounts */ }
     goto('/mail');
   }
-  function setFilter(t: string) {
-    filter = t as AccountFilter;
+  function setFilter(type: string) {
+    filter = type as AccountFilter;
   }
   function toggleRow(id: string) {
     expandedId = expandedId === id ? null : id;
@@ -149,8 +148,54 @@
     menuId = null;
     fn();
   }
-  const num = (n: number) => n.toLocaleString($locale === 'nl' ? 'nl-NL' : 'es-AR');
-  const TYPE_LABEL: Record<string, string> = { personal: 'Personal', work: 'Work', transactional: 'Transactional', marketing: 'Marketing' };
+  $: num = (n: number) => n.toLocaleString($dateLocale);
+  const KNOWN_TYPES = ['personal', 'work', 'transactional', 'marketing'];
+  $: typeLabel = (type: string) => (KNOWN_TYPES.includes(type) ? $t('mailacc.type.' + type) : type);
+
+  // mail-accounts-view.ts words the health in English; these are its fixed phrases.
+  const HEALTH_TEXT_KEY: Record<string, string> = {
+    "Can't connect": 'mailacc.health.cant_connect',
+    'Login rejected': 'mailacc.health.login_rejected',
+    'TLS problem': 'mailacc.health.tls_problem',
+    'Sync failed': 'mailacc.health.sync_failed',
+    'Syncing…': 'mailacc.health.syncing',
+    'Synced': 'mailacc.health.synced',
+    'Up to date': 'mailacc.health.up_to_date',
+    'Not synced yet': 'mailacc.health.never',
+  };
+  const HEALTH_DETAIL_KEY: Record<string, string> = {
+    'Unknown error': 'mailacc.health.detail.unknown',
+    'Fetching new mail now.': 'mailacc.health.detail.syncing',
+    'Last sync finished without errors.': 'mailacc.health.detail.ok',
+    'Mail is arriving.': 'mailacc.health.detail.arriving',
+    'No sync has run for this mailbox yet.': 'mailacc.health.detail.never',
+  };
+  $: healthText = (text: string) => (HEALTH_TEXT_KEY[text] ? $t(HEALTH_TEXT_KEY[text]) : text);
+  // A server error is shown as it came; only the fixed phrases are translated.
+  $: healthDetail = (detail: string) => (HEALTH_DETAIL_KEY[detail] ? $t(HEALTH_DETAIL_KEY[detail]) : detail);
+
+  /** "3m ago" / "in 2h" in the active language. */
+  $: relTime = (iso?: string): string => {
+    if (!iso) return '—';
+    const at = new Date(iso).getTime();
+    if (isNaN(at)) return iso;
+    const d = Date.now() - at;
+    if (d < 0) {
+      const f = -d;
+      if (f < 60_000) return $t('mailacc.rel.in_s', { n: Math.round(f / 1000) });
+      if (f < 3_600_000) return $t('mailacc.rel.in_m', { n: Math.round(f / 60_000) });
+      return $t('mailacc.rel.in_h', { n: Math.round(f / 3_600_000) });
+    }
+    if (d < 60_000) return $t('mailacc.rel.s_ago', { n: Math.round(d / 1000) });
+    if (d < 3_600_000) return $t('mailacc.rel.m_ago', { n: Math.round(d / 60_000) });
+    if (d < 86_400_000) return $t('mailacc.rel.h_ago', { n: Math.round(d / 3_600_000) });
+    return $t('mailacc.rel.d_ago', { n: Math.round(d / 86_400_000) });
+  };
+
+  /** A sentence whose `code` spans are marked with backticks, split for the markup. */
+  function rich(text: string): Array<{ code: boolean; text: string }> {
+    return text.split('`').map((part, i) => ({ code: i % 2 === 1, text: part }));
+  }
   function rowTest(r: AccountRow<EmailAccount>) { return testResults[r.id]; }
 
   async function loadGoogleProfile() {
@@ -246,7 +291,7 @@
   async function save() {
     error = '';
     if (!form.label.trim() || !form.email.trim()) {
-      error = 'Label and email are required';
+      error = $t('mailacc.form.required');
       return;
     }
     saving = true;
@@ -299,9 +344,9 @@
 
   async function deleteAccount(acc: EmailAccount) {
     if (!(await confirmDialog({
-      title: `Delete account "${acc.label}"?`,
-      body: `${acc.email} is disconnected and removed. Messages already downloaded stay, but lose their account label.`,
-      confirmLabel: 'Delete account',
+      title: $t('mailacc.delete.title', { label: acc.label }),
+      body: $t('mailacc.delete.body', { email: acc.email }),
+      confirmLabel: $t('mailacc.delete.confirm'),
       danger: true,
       typeToConfirm: acc.label || acc.email,
     }))) return;
@@ -363,8 +408,8 @@
     load();
     loadGoogleProfile();
     // Mail is polled every few minutes; keep the health column honest.
-    const t = setInterval(() => { void loadHealth(); }, 30_000);
-    return () => clearInterval(t);
+    const timer = setInterval(() => { void loadHealth(); }, 30_000);
+    return () => clearInterval(timer);
   });
 </script>
 
@@ -373,178 +418,177 @@
 <div class="accounts-page">
   <header class="page-header">
     <div class="ph-title">
-      <button class="back-btn" on:click={() => openMailbox('')}>← All mail</button>
-      <h1>Email Accounts</h1>
+      <button class="back-btn" on:click={() => openMailbox('')}>{$t('mailacc.back')}</button>
+      <h1>{$t('mailacc.title')}</h1>
     </div>
     {#if !loading && accounts.length}
-      <div class="ph-stats" aria-label="Accounts summary">
-        <span class="st"><b>{view.summary.total}</b> accounts</span>
-        <span class="st st-ok"><span class="dot" aria-hidden="true"></span><b>{view.summary.healthy}</b> syncing fine</span>
-        {#if view.summary.failing}<span class="st st-bad"><span class="dot" aria-hidden="true"></span><b>{view.summary.failing}</b> failing</span>{/if}
-        {#if view.summary.syncing}<span class="st st-run"><span class="dot" aria-hidden="true"></span><b>{view.summary.syncing}</b> syncing now</span>{/if}
-        <span class="st"><b>{num(view.summary.stored)}</b> messages</span>
-        <span class="st"><b>{num(view.summary.unread)}</b> unread</span>
+      <div class="ph-stats" aria-label={$t('mailacc.summary_aria')}>
+        <span class="st"><b>{view.summary.total}</b> {$t('mailacc.stat.accounts')}</span>
+        <span class="st st-ok"><span class="dot" aria-hidden="true"></span><b>{view.summary.healthy}</b> {$t('mailacc.stat.healthy')}</span>
+        {#if view.summary.failing}<span class="st st-bad"><span class="dot" aria-hidden="true"></span><b>{view.summary.failing}</b> {$t('mailacc.stat.failing')}</span>{/if}
+        {#if view.summary.syncing}<span class="st st-run"><span class="dot" aria-hidden="true"></span><b>{view.summary.syncing}</b> {$t('mailacc.stat.syncing')}</span>{/if}
+        <span class="st"><b>{num(view.summary.stored)}</b> {$t('mailacc.stat.messages')}</span>
+        <span class="st"><b>{num(view.summary.unread)}</b> {$t('mailacc.stat.unread')}</span>
       </div>
     {/if}
     {#if !isNew && editId === null}
-      <button class="primary" on:click={beginCreate}>+ Add account</button>
+      <button class="primary" on:click={beginCreate}>{$t('mailacc.add')}</button>
     {/if}
   </header>
 
   {#if isNew || editId !== null}
     <section class="form-section">
-      <h2>{isNew ? 'New account' : 'Edit account'}</h2>
+      <h2>{isNew ? $t('mailacc.form.new') : $t('mailacc.form.edit')}</h2>
 
       {#if error}<div class="error">{error}</div>{/if}
 
       <div class="form-grid">
         <label>
-          <span>Label</span>
-          <input type="text" bind:value={form.label} placeholder="e.g. Personal Gmail" />
+          <span>{$t('mailacc.form.label')}</span>
+          <input type="text" bind:value={form.label} placeholder={$t('mailacc.form.label_ph')} />
         </label>
 
         <label>
-          <span>Email address</span>
-          <input type="email" bind:value={form.email} placeholder="you@example.com" />
+          <span>{$t('mailacc.form.email')}</span>
+          <input type="email" bind:value={form.email} placeholder={$t('mailacc.form.email_ph')} />
         </label>
 
         <label>
-          <span>Provider</span>
+          <span>{$t('mailacc.form.provider')}</span>
           <select bind:value={form.provider} disabled={!isNew}>
             <option value="gmail">Gmail (OAuth)</option>
             <option value="resend">Resend (API)</option>
             <option value="imap_smtp">IMAP / SMTP</option>
           </select>
-          {#if !isNew}<small>Provider can't be changed after creation.</small>{/if}
+          {#if !isNew}<small>{$t('mailacc.form.provider_locked')}</small>{/if}
         </label>
 
         <label>
-          <span>Type</span>
+          <span>{$t('mailacc.form.type')}</span>
           <select bind:value={form.type}>
-            <option value="personal">Personal</option>
-            <option value="work">Work</option>
-            <option value="transactional">Transactional</option>
-            <option value="marketing">Marketing</option>
+            <option value="personal">{$t('mailacc.type.personal')}</option>
+            <option value="work">{$t('mailacc.type.work')}</option>
+            <option value="transactional">{$t('mailacc.type.transactional')}</option>
+            <option value="marketing">{$t('mailacc.type.marketing')}</option>
           </select>
         </label>
 
         <label>
-          <span>Company</span>
-          <input type="text" bind:value={form.company} placeholder="optional" />
+          <span>{$t('mailacc.form.company')}</span>
+          <input type="text" bind:value={form.company} placeholder={$t('mailacc.form.optional')} />
         </label>
 
         <label class="checkbox">
           <input type="checkbox" bind:checked={form.is_default} />
-          <span>Set as default account</span>
+          <span>{$t('mailacc.form.default')}</span>
         </label>
 
         <label class="full">
-          <span>Signature</span>
-          <textarea bind:value={form.signature} rows="3" placeholder="optional — appended to outbound mail"></textarea>
+          <span>{$t('mailacc.form.signature')}</span>
+          <textarea bind:value={form.signature} rows="3" placeholder={$t('mailacc.form.signature_ph')}></textarea>
         </label>
       </div>
 
       {#if form.provider === 'gmail'}
         {#if googleProfileLoading}
-          <div class="provider-help">Checking Google auth…</div>
+          <div class="provider-help">{$t('mailacc.google.checking')}</div>
         {:else if !googleProfile?.configured}
           <div class="provider-help warn">
-            Google OAuth credentials are missing. Set <code>GOOGLE_CLIENT_ID</code> and
-            <code>GOOGLE_CLIENT_SECRET</code> in <code>.env</code>, then reload.
+            {#each rich($t('mailacc.google.missing')) as part}{#if part.code}<code>{part.text}</code>{:else}{part.text}{/if}{/each}
           </div>
         {:else if googleProfile.authenticated}
           <div class="provider-help ok">
             <div class="gp-row">
               {#if googleProfile.picture}<img class="gp-avatar" src={googleProfile.picture} alt="" />{/if}
               <div class="gp-info">
-                <div><strong>✓ Google authenticated</strong></div>
+                <div><strong>{$t('mailacc.google.authenticated')}</strong></div>
                 <div class="gp-email">{googleProfile.email}{googleProfile.name ? ` — ${googleProfile.name}` : ''}</div>
               </div>
               {#if isNew}
-                <button type="button" class="tertiary" on:click={autofillFromGoogle}>Autofill</button>
+                <button type="button" class="tertiary" on:click={autofillFromGoogle}>{$t('mailacc.google.autofill')}</button>
               {/if}
             </div>
-            <small>This account will reuse the existing Google OAuth session (shared refresh token). After saving, the Gmail provider is wired immediately — no restart required.</small>
+            <small>{$t('mailacc.google.reuse')}</small>
           </div>
         {:else}
           <div class="provider-help warn">
             {#if googleProfile.needsReauth}
-              <div><strong>⚠️ Gmail disconnected — the Google token expired.</strong></div>
-              <small>Sync is down (no new email is arriving). Reconnect to restore it.</small>
+              <div><strong>{$t('mailacc.google.expired')}</strong></div>
+              <small>{$t('mailacc.google.expired_hint')}</small>
             {:else}
-              <div><strong>Google not connected yet.</strong></div>
-              <small>You have <code>GOOGLE_CLIENT_ID</code>/<code>GOOGLE_CLIENT_SECRET</code> but no OAuth tokens saved.</small>
+              <div><strong>{$t('mailacc.google.not_connected')}</strong></div>
+              <small>{#each rich($t('mailacc.google.no_tokens')) as part}{#if part.code}<code>{part.text}</code>{:else}{part.text}{/if}{/each}</small>
             {/if}
             {#if googleProfile.authUrl}
               <div style="margin-top:8px">
-                <a class="primary as-link" href={googleProfile.authUrl}>{googleProfile.needsReauth ? 'Reconectar Gmail →' : 'Connect Google →'}</a>
-                <button type="button" class="tertiary" on:click={loadGoogleProfile}>Refresh status</button>
+                <a class="primary as-link" href={googleProfile.authUrl}>{googleProfile.needsReauth ? $t('mail.reauth.reconnect') : $t('mailacc.google.connect')}</a>
+                <button type="button" class="tertiary" on:click={loadGoogleProfile}>{$t('mailacc.google.refresh')}</button>
               </div>
             {/if}
-            {#if googleProfile.error}<small class="err-text">Error: {googleProfile.error}</small>{/if}
+            {#if googleProfile.error}<small class="err-text">{$t('mailacc.google.error', { error: googleProfile.error })}</small>{/if}
           </div>
         {/if}
       {:else if form.provider === 'resend'}
         <div class="form-grid">
           <label class="full">
-            <span>Resend API key</span>
+            <span>{$t('mailacc.form.resend_key')}</span>
             <input type="password" bind:value={form.resend_api_key} placeholder="re_..." autocomplete="off" />
           </label>
         </div>
       {:else if form.provider === 'imap_smtp'}
-        <h3>Credentials</h3>
+        <h3>{$t('mailacc.form.credentials')}</h3>
         <div class="form-grid">
           <label>
-            <span>Username</span>
+            <span>{$t('mailacc.form.username')}</span>
             <input type="text" bind:value={form.user} autocomplete="off" />
           </label>
           <label>
-            <span>Password</span>
+            <span>{$t('mailacc.form.password')}</span>
             <input type="password" bind:value={form.pass} autocomplete="off" />
           </label>
           <label>
-            <span>From address (optional)</span>
-            <input type="text" bind:value={form.from} placeholder="same as email by default" />
+            <span>{$t('mailacc.form.from')}</span>
+            <input type="text" bind:value={form.from} placeholder={$t('mailacc.form.from_ph')} />
           </label>
         </div>
 
-        <h3>IMAP (inbox)</h3>
+        <h3>{$t('mailacc.form.imap')}</h3>
         <div class="form-grid">
           <label>
-            <span>Host</span>
+            <span>{$t('mailacc.form.host')}</span>
             <input type="text" bind:value={form.imap_host} placeholder="imap.example.com" />
           </label>
           <label>
-            <span>Port</span>
+            <span>{$t('mailacc.form.port')}</span>
             <input type="number" bind:value={form.imap_port} />
           </label>
           <label class="checkbox">
             <input type="checkbox" bind:checked={form.imap_secure} />
-            <span>Use TLS</span>
+            <span>{$t('mailacc.form.tls')}</span>
           </label>
         </div>
 
-        <h3>SMTP (outbound)</h3>
+        <h3>{$t('mailacc.form.smtp')}</h3>
         <div class="form-grid">
           <label>
-            <span>Host</span>
+            <span>{$t('mailacc.form.host')}</span>
             <input type="text" bind:value={form.smtp_host} placeholder="smtp.example.com" />
           </label>
           <label>
-            <span>Port</span>
+            <span>{$t('mailacc.form.port')}</span>
             <input type="number" bind:value={form.smtp_port} />
           </label>
           <label class="checkbox">
             <input type="checkbox" bind:checked={form.smtp_secure} />
-            <span>Use TLS</span>
+            <span>{$t('mailacc.form.tls')}</span>
           </label>
         </div>
       {/if}
 
       <div class="form-actions">
-        <button class="secondary" on:click={cancelEdit} disabled={saving}>Cancel</button>
+        <button class="secondary" on:click={cancelEdit} disabled={saving}>{$t('action.cancel')}</button>
         <button class="primary" on:click={save} disabled={saving}>
-          {saving ? 'Saving...' : (isNew ? 'Create account' : 'Save changes')}
+          {saving ? $t('mailacc.form.saving') : (isNew ? $t('mailacc.form.create') : $t('mailacc.form.save'))}
         </button>
       </div>
     </section>
@@ -555,33 +599,33 @@
       <Skeleton variant="rows" rows={4} />
     {:else if accounts.length === 0}
       <div class="empty">
-        <p>No email accounts yet.</p>
-        <button class="primary" on:click={beginCreate}>+ Add your first account</button>
+        <p>{$t('mailacc.empty')}</p>
+        <button class="primary" on:click={beginCreate}>{$t('mailacc.add_first')}</button>
       </div>
     {:else}
       <div class="toolbar">
-        <input class="search" type="search" bind:value={query} placeholder="Search name, email or domain…" aria-label="Search accounts" />
-        <div class="filters" role="group" aria-label="Filter accounts">
-          <button class:on={filter === 'all'} aria-pressed={filter === 'all'} on:click={() => (filter = 'all')}>All <span>{accounts.length}</span></button>
-          <button class="f-bad" class:on={filter === 'problems'} aria-pressed={filter === 'problems'} disabled={problemCount === 0} on:click={() => (filter = 'problems')}>Problems <span>{problemCount}</span></button>
-          {#each Object.entries(typeCounts) as [t, n] (t)}
-            <button class:on={filter === t} aria-pressed={filter === t} on:click={() => setFilter(t)}>{TYPE_LABEL[t] ?? t} <span>{n}</span></button>
+        <input class="search" type="search" bind:value={query} placeholder={$t('mailacc.search_ph')} aria-label={$t('mailacc.search_aria')} />
+        <div class="filters" role="group" aria-label={$t('mailacc.filter.aria')}>
+          <button class:on={filter === 'all'} aria-pressed={filter === 'all'} on:click={() => (filter = 'all')}>{$t('mailacc.filter.all')} <span>{accounts.length}</span></button>
+          <button class="f-bad" class:on={filter === 'problems'} aria-pressed={filter === 'problems'} disabled={problemCount === 0} on:click={() => (filter = 'problems')}>{$t('mailacc.filter.problems')} <span>{problemCount}</span></button>
+          {#each Object.entries(typeCounts) as [type, n] (type)}
+            <button class:on={filter === type} aria-pressed={filter === type} on:click={() => setFilter(type)}>{typeLabel(type)} <span>{n}</span></button>
           {/each}
         </div>
       </div>
 
-      <div class="table" role="table" aria-label="Email accounts">
+      <div class="table" role="table" aria-label={$t('mailacc.table.aria')}>
         <div class="thead" role="row">
-          <span role="columnheader">Domain</span>
-          <span role="columnheader">Status</span>
-          <span role="columnheader">Mailbox</span>
-          <span role="columnheader">Type</span>
-          <span role="columnheader">Server</span>
-          <span role="columnheader" class="r">Messages</span>
-          <span role="columnheader" class="r">Unread</span>
-          <span role="columnheader">Last sync</span>
-          <span role="columnheader" class="sr">Open</span>
-          <span role="columnheader" class="sr">Actions</span>
+          <span role="columnheader">{$t('mailacc.col.domain')}</span>
+          <span role="columnheader">{$t('mailacc.col.status')}</span>
+          <span role="columnheader">{$t('mailacc.col.mailbox')}</span>
+          <span role="columnheader">{$t('mailacc.col.type')}</span>
+          <span role="columnheader">{$t('mailacc.col.server')}</span>
+          <span role="columnheader" class="r">{$t('mailacc.col.messages')}</span>
+          <span role="columnheader" class="r">{$t('mailacc.col.unread')}</span>
+          <span role="columnheader">{$t('mailacc.col.last_sync')}</span>
+          <span role="columnheader" class="sr">{$t('mailacc.col.open')}</span>
+          <span role="columnheader" class="sr">{$t('mailacc.col.actions')}</span>
         </div>
         {#each groups as g (g.domain)}
           {#each g.rows as r, ri (r.id)}
@@ -592,33 +636,33 @@
               <span class="dom" title={g.domain}>
                 {#if ri === 0}<b>{g.domain}</b>{#if g.rows.length > 1}<span class="dcount">{g.rows.length}</span>{/if}{#if g.failing}<span class="dbad">{g.failing} ✗</span>{/if}{/if}
               </span>
-              <span class="health" title={r.health.detail}><span class="dot" aria-hidden="true"></span>{r.health.text}</span>
+              <span class="health" title={healthDetail(r.health.detail)}><span class="dot" aria-hidden="true"></span>{healthText(r.health.text)}</span>
               <span class="mbox">
                 <span class="prov prov-{r.provider}" aria-label={r.provider}>{r.provider === 'gmail' ? 'G' : r.provider === 'resend' ? 'R' : '✉'}</span>
-                <span class="mname">{r.name}{#if r.isDefault}<span class="def" title="Default account">★ default</span>{/if}</span>
+                <span class="mname">{r.name}{#if r.isDefault}<span class="def" title={$t('mailacc.row.default_title')}>{$t('mailacc.row.default')}</span>{/if}</span>
                 <span class="memail">{r.email}</span>
               </span>
-              <span class="type">{TYPE_LABEL[r.type] ?? r.type}</span>
+              <span class="type">{typeLabel(r.type)}</span>
               <span class="srv" title={r.servers ? `IMAP ${r.servers.imap} · SMTP ${r.servers.smtp}` : providerLabel(r.account.provider)}>{r.servers ? r.servers.imap.split(':')[0] : providerLabel(r.account.provider)}</span>
               <span class="r n">{num(r.stored)}</span>
               {#if r.unread}
-                <button class="r n hot unread-link" title="Open {r.email} — {num(r.unread)} unread"
+                <button class="r n hot unread-link" title={$t('mailacc.row.unread_title', { email: r.email, n: num(r.unread) })}
                         on:click|stopPropagation={() => openMailbox(r.id)}>{num(r.unread)}</button>
               {:else}
                 <span class="r n">—</span>
               {/if}
-              <span class="when">{r.health.at ? fmtRelTime(r.health.at) : '—'}</span>
-              <button class="open-btn" title="Open the mail list on {r.email}" on:click|stopPropagation={() => openMailbox(r.id)}>Inbox →</button>
+              <span class="when">{r.health.at ? relTime(r.health.at) : '—'}</span>
+              <button class="open-btn" title={$t('mailacc.row.open_title', { email: r.email })} on:click|stopPropagation={() => openMailbox(r.id)}>{$t('mailacc.row.inbox')}</button>
               <span class="act">
-                <button class="kebab" aria-label="Actions for {r.email}" aria-haspopup="menu" aria-expanded={menuId === r.id} on:click={(e) => openMenu(e, r.id)}>⋯</button>
+                <button class="kebab" aria-label={$t('mailacc.row.actions_aria', { email: r.email })} aria-haspopup="menu" aria-expanded={menuId === r.id} on:click={(e) => openMenu(e, r.id)}>⋯</button>
                 {#if menuId === r.id}
                   <div class="menu" role="menu">
-                    <button role="menuitem" on:click={(e) => runAction(e, () => openMailbox(r.id))}>Open mailbox</button>
-                    <button role="menuitem" on:click={(e) => runAction(e, () => { expandedId = r.id; testAccount(r.account); })}>Test connection</button>
-                    <button role="menuitem" on:click={(e) => runAction(e, () => beginEdit(r.account))}>Edit…</button>
-                    {#if !r.isDefault}<button role="menuitem" on:click={(e) => runAction(e, () => setDefault(r.account))}>Make default</button>{/if}
+                    <button role="menuitem" on:click={(e) => runAction(e, () => openMailbox(r.id))}>{$t('mailacc.act.open')}</button>
+                    <button role="menuitem" on:click={(e) => runAction(e, () => { expandedId = r.id; testAccount(r.account); })}>{$t('mailacc.act.test')}</button>
+                    <button role="menuitem" on:click={(e) => runAction(e, () => beginEdit(r.account))}>{$t('mailacc.act.edit')}</button>
+                    {#if !r.isDefault}<button role="menuitem" on:click={(e) => runAction(e, () => setDefault(r.account))}>{$t('mailacc.act.make_default')}</button>{/if}
                     <hr />
-                    <button role="menuitem" class="danger-item" on:click={(e) => runAction(e, () => deleteAccount(r.account))}>Delete…</button>
+                    <button role="menuitem" class="danger-item" on:click={(e) => runAction(e, () => deleteAccount(r.account))}>{$t('mailacc.act.delete')}</button>
                   </div>
                 {/if}
               </span>
@@ -627,21 +671,21 @@
               <div class="detail" role="row">
                 <dl class="dgrid">
                   {#if r.servers}
-                    <div><dt>IMAP (incoming)</dt><dd class="mono">{r.servers.imap}</dd></div>
-                    <div><dt>SMTP (outgoing)</dt><dd class="mono">{r.servers.smtp}</dd></div>
-                    <div><dt>Login</dt><dd class="mono">{r.servers.user || '—'}</dd></div>
+                    <div><dt>{$t('mailacc.detail.imap')}</dt><dd class="mono">{r.servers.imap}</dd></div>
+                    <div><dt>{$t('mailacc.detail.smtp')}</dt><dd class="mono">{r.servers.smtp}</dd></div>
+                    <div><dt>{$t('mailacc.detail.login')}</dt><dd class="mono">{r.servers.user || '—'}</dd></div>
                   {:else}
-                    <div><dt>Provider</dt><dd>{providerLabel(r.account.provider)}</dd></div>
+                    <div><dt>{$t('mailacc.form.provider')}</dt><dd>{providerLabel(r.account.provider)}</dd></div>
                   {/if}
-                  {#if r.company}<div><dt>Company</dt><dd>{r.company}</dd></div>{/if}
-                  <div><dt>Sync</dt><dd>{r.health.text}{r.health.at ? ` · ${fmtRelTime(r.health.at)}` : ''}</dd></div>
+                  {#if r.company}<div><dt>{$t('mailacc.form.company')}</dt><dd>{r.company}</dd></div>{/if}
+                  <div><dt>{$t('mailacc.detail.sync')}</dt><dd>{healthText(r.health.text)}{r.health.at ? ` · ${relTime(r.health.at)}` : ''}</dd></div>
                 </dl>
                 {#if r.health.state === 'error'}
-                  <p class="derr"><b>Last sync error:</b> {r.health.detail}</p>
+                  <p class="derr"><b>{$t('mailacc.detail.last_error')}</b> {healthDetail(r.health.detail)}</p>
                 {/if}
                 {#if test}
                   <div class="test-result" class:ok={test.ok} class:err={!test.ok}>
-                    {test.details?.status === 'testing...' ? 'Testing connection…' : test.ok ? '✓ Connection OK' : '✗ Connection failed'}
+                    {test.details?.status === 'testing...' ? $t('mailacc.test.running') : test.ok ? $t('mailacc.test.ok') : $t('mailacc.test.failed')}
                     {#if test.details && test.details.status !== 'testing...' && Object.keys(test.details).length > 0}
                       <pre>{JSON.stringify(test.details, null, 2)}</pre>
                     {/if}
@@ -652,16 +696,16 @@
                   <div on:click|stopPropagation><SpamFilterPanel accountId={r.id} /></div>
                 {/if}
                 <div class="dactions">
-                  <button class="primary small" on:click|stopPropagation={() => openMailbox(r.id)}>Open mailbox →</button>
-                  <button class="tertiary" on:click|stopPropagation={() => testAccount(r.account)}>Test connection</button>
-                  <button class="tertiary" on:click|stopPropagation={() => beginEdit(r.account)}>Edit…</button>
-                  {#if !r.isDefault}<button class="tertiary" on:click|stopPropagation={() => setDefault(r.account)}>Make default</button>{/if}
+                  <button class="primary small" on:click|stopPropagation={() => openMailbox(r.id)}>{$t('mailacc.act.open_arrow')}</button>
+                  <button class="tertiary" on:click|stopPropagation={() => testAccount(r.account)}>{$t('mailacc.act.test')}</button>
+                  <button class="tertiary" on:click|stopPropagation={() => beginEdit(r.account)}>{$t('mailacc.act.edit')}</button>
+                  {#if !r.isDefault}<button class="tertiary" on:click|stopPropagation={() => setDefault(r.account)}>{$t('mailacc.act.make_default')}</button>{/if}
                 </div>
               </div>
             {/if}
           {/each}
         {:else}
-          <div class="empty small">No accounts match {query ? `“${query}”` : 'this filter'}.</div>
+          <div class="empty small">{query ? $t('mailacc.nomatch.query', { query }) : $t('mailacc.nomatch.filter')}</div>
         {/each}
       </div>
     {/if}

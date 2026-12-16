@@ -4,6 +4,7 @@
   import type { DashboardNotification } from '$lib/stores.js';
   import { miniMd } from '$lib/mini-md.js';
   import { timeAgo } from '$shared/utils';
+  import { dateLocale } from '$lib/i18n/index.js';
   import { rpcOrCall } from '$lib/ws.js';
   import Skeleton from '$shared/components/Skeleton.svelte';
   import ErrorState from '$shared/components/ErrorState.svelte';
@@ -154,8 +155,9 @@
   }
 
   // ── Helpers ──
-  function timeFull(iso: string): string {
-    return new Date(iso).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+  // Takes the tag as an argument so the markup re-renders when the language changes.
+  function timeFull(iso: string, tag: string): string {
+    return new Date(iso).toLocaleString(tag, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   }
 
   // ── Keyboard ──
@@ -375,7 +377,7 @@
                       {#if n.priority === 'high'}<span class="N-card-urgent-dot"></span>{/if}
                       {n.title}
                     </span>
-                    <span class="N-card-time" title={timeFull(n.created_at)}>{timeAgo(n.created_at)}</span>
+                    <span class="N-card-time" title={timeFull(n.created_at, $dateLocale)}>{timeAgo(n.created_at)}</span>
                   </div>
 
                   {#if n.body}

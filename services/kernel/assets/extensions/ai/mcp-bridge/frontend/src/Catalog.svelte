@@ -7,9 +7,12 @@
    * and confirms.
    */
   import { createEventDispatcher, tick } from 'svelte';
+  import type { Translate } from '$shared/i18n';
   import { CATALOG, CATEGORIES, runnerOf, searchCatalog, type CatalogCategory, type CatalogEntry } from './catalog';
 
   export let open = false;
+  /** The page's translator: the catalog has no dictionary of its own. */
+  export let t: Translate;
   /** Names and URLs already connected, lower-cased: those entries show as added. */
   export let taken: Set<string> = new Set();
 
@@ -66,30 +69,30 @@
     <div class="ct-dialog" role="dialog" aria-modal="true" aria-labelledby="ct-title" tabindex="-1" bind:this={dialogEl} on:keydown={onKeydown}>
       <header class="ol-mhead ct-head">
         <div class="ol-ttl">
-          <p class="ol-eyebrow">Catálogo</p>
-          <h2 class="ol-title" id="ct-title">Servidores MCP para conectar</h2>
+          <p class="ol-eyebrow">{t('catalog.btn')}</p>
+          <h2 class="ol-title" id="ct-title">{t('cat.title')}</h2>
         </div>
-        <button type="button" class="ol-btn ghost" on:click={close} aria-label="Cerrar el catálogo">Cerrar</button>
+        <button type="button" class="ol-btn ghost" on:click={close} aria-label={t('cat.close.aria')}>{t('cat.close')}</button>
       </header>
 
       <div class="ol-tools ct-tools">
         <label class="ol-search">
           <span aria-hidden="true">⌕</span>
-          <input bind:this={searchEl} bind:value={query} placeholder="Buscar por nombre o por lo que hace" aria-label="Buscar en el catálogo" autocomplete="off" spellcheck="false" />
+          <input bind:this={searchEl} bind:value={query} placeholder={t('cat.search.placeholder')} aria-label={t('cat.search.aria')} autocomplete="off" spellcheck="false" />
         </label>
-        <span class="ol-count">{results.length} de {CATALOG.length}</span>
+        <span class="ol-count">{t('cat.count', { n: results.length, total: CATALOG.length })}</span>
       </div>
-      <div class="ol-seg ct-cats" role="tablist" aria-label="Categoría">
-        <button type="button" role="tab" class:on={category === 'all'} aria-selected={category === 'all'} on:click={() => (category = 'all')}>Todos <em>{CATALOG.length}</em></button>
+      <div class="ol-seg ct-cats" role="tablist" aria-label={t('cat.category')}>
+        <button type="button" role="tab" class:on={category === 'all'} aria-selected={category === 'all'} on:click={() => (category = 'all')}>{t('cat.all')} <em>{CATALOG.length}</em></button>
         {#each CATEGORIES as c}
           <button type="button" role="tab" class:on={category === c.id} aria-selected={category === c.id} style="--c: {c.color}"
-            on:click={() => (category = c.id)}>{c.label} <em>{countOf(c.id)}</em></button>
+            on:click={() => (category = c.id)}>{t(`cat.${c.id}`)} <em>{countOf(c.id)}</em></button>
         {/each}
       </div>
 
       <div class="ct-list">
         {#if results.length === 0}
-          <p class="ol-empty">Nada en el catálogo con esa búsqueda. Igual podés agregar cualquier servidor por su URL o su comando.</p>
+          <p class="ol-empty">{t('cat.none')}</p>
         {:else}
           <ul class="ct-grid">
             {#each results as e (e.id)}
@@ -100,16 +103,16 @@
                     <span class="ol-mark">{initials(e.name)}</span>
                     <span class="ct-nm"><b class="ol-name">{e.name}</b><small>{e.by}</small></span>
                   </span>
-                  <span class="ct-about">{e.about}</span>
-                  {#if e.caution}<span class="ct-caution">{e.caution}</span>{/if}
+                  <span class="ct-about">{t(`entry.${e.id}.about`)}</span>
+                  {#if e.caution}<span class="ct-caution">{t(`entry.${e.id}.caution`)}</span>{/if}
                   <span class="ct-tags">
                     {#if added}
-                      <span class="ol-chip soft" style="--c: #34D399">Ya agregado</span>
+                      <span class="ol-chip soft" style="--c: #34D399">{t('cat.added')}</span>
                     {:else if e.url}
-                      <span class="ol-chip soft" style="--c: #60A5FA">Remoto · por URL</span>
+                      <span class="ol-chip soft" style="--c: #60A5FA">{t('cat.remote')}</span>
                     {:else}
-                      <span class="ol-chip soft" style="--c: #A78BFA">Local · necesita {runnerOf(e)}</span>
-                      {#if e.env?.length}<span class="ol-chip soft" style="--c: #FBBF24">Pide {e.env.length === 1 ? 'una clave' : `${e.env.length} datos`}</span>{/if}
+                      <span class="ol-chip soft" style="--c: #A78BFA">{t('cat.local', { runner: runnerOf(e) })}</span>
+                      {#if e.env?.length}<span class="ol-chip soft" style="--c: #FBBF24">{e.env.length === 1 ? t('cat.asks.one') : t('cat.asks.other', { n: e.env.length })}</span>{/if}
                     {/if}
                   </span>
                 </button>
@@ -119,7 +122,7 @@
         {/if}
       </div>
 
-      <p class="ct-foot">Elegir uno solo completa el formulario: vas a ver la URL o el comando antes de conectar. Los locales corren en la máquina del kernel.</p>
+      <p class="ct-foot">{t('cat.foot')}</p>
     </div>
   </div>
 {/if}

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, onDestroy } from 'svelte';
+  import { dateLocale } from '$lib/i18n/index.js';
   import { archEvents } from '$lib/stores.js';
   import { rpcOrCall } from '$lib/ws.js';
 
@@ -1054,7 +1055,7 @@
 
   function resetCamera() { if (camera && controls) { camera.position.set(90, 120, 150); controls.target.set(0, 5, 0); } }
   function topView() { if (camera && controls) { camera.position.set(0, 180, 1); controls.target.set(0, 0, 0); } }
-  function fmtTs(ts: string) { return new Date(ts).toLocaleTimeString('en', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' }); }
+  function fmtTs(ts: string) { return new Date(ts).toLocaleTimeString($dateLocale, { hourCycle: 'h23', hour: '2-digit', minute: '2-digit', second: '2-digit' }); }
   function getModuleHood(label: string): string { return MOD_NEIGHBORHOOD[label] || 'system'; }
   function getModuleHoodColor(label: string): string { const hood = getModuleHood(label); return NEIGHBORHOODS[hood]?.color || '#6e738a'; }
 </script>

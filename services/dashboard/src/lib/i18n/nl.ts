@@ -1840,6 +1840,13 @@ const nl: Record<I18nKey, string> = {
   "feedback.error.report": "Details kopiëren om het te melden",
   "feedback.error.copied": "Details gekopieerd",
   "feedback.error.search_hint": "Druk op Ctrl+K om te zoeken",
+  "live.models.title": "Beschikbare modellen",
+  "live.models.read": "gelezen {t}",
+  "live.models.reading": "providers worden geraadpleegd…",
+  "live.models.added": "Nieuw ({n})",
+  "live.models.src.api": "lijst van de API",
+  "live.models.src.cli-catalog": "catalogus van de CLI",
+  "live.models.src.fallback": "vaste lijst",
 };
 
 export default nl;

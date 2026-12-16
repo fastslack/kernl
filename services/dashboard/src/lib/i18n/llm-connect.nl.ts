@@ -187,5 +187,14 @@ const nl: Record<LlmConnectKey, string> = {
   "llm.emb.mode_lmstudio": "Alleen LM Studio",
   "llm.emb.mode_hint": "\"Op deze computer\" heeft geen LM Studio of sleutel nodig; het gebruikt de GPU als die sneller is, anders de CPU. Als je de bron wijzigt, wordt het opgeslagen geheugen vanzelf opnieuw ingebed.",
   "llm.emb.disabled": "Zoeken op betekenis staat uit: er kon geen embeddings-model worden aangemaakt.",
+  "llm.models_title": "Modellen",
+  "llm.models_refresh": "Modellen vernieuwen",
+  "llm.models_refreshing": "Ophalen…",
+  "llm.models_refresh_hint": "Vraagt nu aan elke verbonden provider zijn lijst met modellen. Kernl doet dit ook zelf elke 6 uur.",
+  "llm.models_read": "gelezen {t}",
+  "llm.models_added": "Nieuw ({n})",
+  "llm.models_src.api": "lijst van de API",
+  "llm.models_src.cli-catalog": "catalogus van de CLI",
+  "llm.models_src.fallback": "vaste lijst",
 };
 export default nl;
