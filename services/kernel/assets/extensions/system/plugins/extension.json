@@ -3,7 +3,7 @@
   "id": "com.kernl.plugins",
   "slug": "plugins",
   "name": "Plugins (legacy)",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "type": "module",
   "description": "Legacy plugin registry, kept for backward compatibility — superseded by extensions.",
   "author": "Kernl",
