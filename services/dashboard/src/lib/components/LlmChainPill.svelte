@@ -12,6 +12,8 @@
   } from '$lib/llm-chain.js';
   import { modelColor, scoreBand, shortModel } from '$lib/components/bench/model.js';
   import { modelsStatus, modelsRefreshing, modelsError, modelsSupported, loadModelsStatus, refreshModels, fmtModelsAt } from '$lib/llm-models-refresh.js';
+  import ProviderUsage from '$lib/components/llm/ProviderUsage.svelte';
+  import { meteredAt } from '$lib/provider-usage.js';
 
   // ── LIVE pill: the stream status, and the models Kernl is running on ─────
   // The pill carries one dot per model of the chain, in the color the bench
@@ -268,7 +270,7 @@
     else { openIdx = null; detail = null; }
   }
   /** ↻: the chain, the scores, the accounts' usage and every provider's model list. */
-  function refresh() { poll(false); loadScores(); void loadAccounts(true); void refreshModels(); }
+  function refresh() { poll(false); loadScores(); void loadAccounts(true); void refreshModels(); for (const u of Object.values(usageTables)) void u?.load(); }
   /** Models per connected provider, as the last listing found them. */
   $: modelRows = ($modelsStatus?.providers.length
     ? $modelsStatus.providers
@@ -306,6 +308,8 @@
     active: '#34D399', standby: '#94A3B8', 'no-key': '#64748B', quota: '#FBBF24', 'rate-limit': '#FBBF24', auth: '#F43F5E', degraded: '#FB923C',
   };
   const isClaudeCode = (l: ChainLink) => /^claude[-_]code$/.test(l.logSlug ?? l.slug);
+  $: metered = meteredAt(links.map((l) => l.logSlug ?? l.slug));
+  const usageTables: Record<string, ProviderUsage | undefined> = {};
   const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 </script>
 
@@ -453,6 +457,7 @@
               {:else if isClaudeCode(link) && accLoading}
                 <div class="acc acc-wait">{$t('live.acc.loading')}</div>
               {/if}
+              {#if metered[i]}<ProviderUsage bind:this={usageTables[metered[i]]} slug={metered[i]} color={c} onLeave={close} />{/if}
               {#if isClaudeCode(link) && link.status === 'auth'}
                 <a class="lc-reconnect" href="/settings?section=ai&card=providers&connect=claude-code" on:click={close}>{$t('agent.failure.reconnect_claude')} →</a>
               {/if}
