@@ -1,5 +1,5 @@
 import { describe, it, expect } from "bun:test";
-import { stepsOf, flowEdges, reworkInto } from "./flowgraph.js";
+import { stepsOf, flowEdges, reworkInto, routeAfter } from "./flowgraph.js";
 
 const main = ["ready", "coding", "proving", "pr_open", "done"];
 const side = ["blocked", "needs_input"];
@@ -29,5 +29,25 @@ describe("the flow the cards took", () => {
     expect(extra).toEqual(["discarded"]);
     expect(edges[0].n).toBeGreaterThanOrEqual(edges[edges.length - 1].n);
     expect(reworkInto(edges).get("coding")).toBe(1);
+  });
+});
+
+describe("the route of a card being followed", () => {
+  const st = (s: string, at = "") => ({ s, at });
+  it("adds every step taken since, also the ones between two reads", () => {
+    const known = [st("ready", "1"), st("coding", "2")];
+    expect(routeAfter(known, [st("ready", "1"), st("coding", "2"), st("proving", "3"), st("pr_open", "4")]).map((x) => x.s))
+      .toEqual(["ready", "coding", "proving", "pr_open"]);
+    expect(routeAfter(known, known)).toEqual(known);
+    expect(routeAfter(known, [])).toEqual(known);
+  });
+  it("keeps the old steps a read no longer carries", () => {
+    const known = [st("ready", "1"), st("coding", "2"), st("proving", "3")];
+    expect(routeAfter(known, [st("proving", "3"), st("coding", "4")]).map((x) => x.s)).toEqual(["ready", "coding", "proving", "coding"]);
+    expect(routeAfter(known, [st("coding", "5"), st("proving", "6")]).map((x) => x.at)).toEqual(["1", "2", "3", "5", "6"]);
+  });
+  it("dates a step first seen without its time, without counting it twice", () => {
+    const known = [st("coding", "2"), st("proving")];
+    expect(routeAfter(known, [st("coding", "2"), st("proving", "3")])).toEqual([st("coding", "2"), st("proving", "3")]);
   });
 });

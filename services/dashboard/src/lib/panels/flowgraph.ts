@@ -27,6 +27,26 @@ export function stepsOf(r: Row, field = 'state'): Step[] {
 }
 
 /**
+ * The route of a card being followed, after a newer read of it: what was known stays, and what it did since goes at the
+ * end. A row only carries its last steps, so the known ones are kept here and not replaced by the read.
+ */
+export function routeAfter(known: Step[], read: Step[]): Step[] {
+  if (!read.length) return known;
+  let d = known.length - 1;
+  while (d >= 0 && !known[d].at) d--;
+  const out = d < 0 ? known.slice() : known.slice(0, d + 1);
+  let fresh: Step[];
+  if (d < 0) fresh = read.slice(-1);
+  else {
+    const last = known[d];
+    const i = read.map((x) => `${x.s} ${x.at}`).lastIndexOf(`${last.s} ${last.at}`);
+    fresh = i >= 0 ? read.slice(i + 1) : read.filter((x) => !x.at || x.at > last.at);
+  }
+  for (const x of fresh) if (out[out.length - 1]?.s !== x.s) out.push(x);
+  return out;
+}
+
+/**
  * Every step any card took, by pair of states. `main` is the pipeline's order (its stages and what finished), `side`
  * the states where work waits on someone; a state in neither is treated as one of those (discarded, failed…) and
  * listed in `extra` so it can be drawn.

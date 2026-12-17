@@ -15,13 +15,15 @@
    * moves nothing and only lists the events.
    *
    * Hover names a chip, a stage or an arc. A click on a stage flies to it, shows only its own arcs and lists its cards,
-   * the longest wait first; a click on a chip draws its route and a card with its steps, which opens its detail.
+   * the longest wait first; a click on a chip draws its route and a card with its steps, which opens its detail. While
+   * that card is open the ticket is followed: when it moves, its chip walks the new steps, the route is drawn behind it,
+   * its list advances with it and the camera goes along; dragging or zooming lets go of the camera.
    */
   import { DemandFrames, prepareBloom, RenderChanges } from '$shared/render3d';
-  import { createEventDispatcher, onDestroy, onMount } from 'svelte';
+  import { createEventDispatcher, onDestroy, onMount, tick as nextTick } from 'svelte';
   import type { Pipeline, Lane } from '$lib/panels/pipeline.js';
   import { agentOf, checksOf } from '$lib/panels/pipeline.js';
-  import { flowEdges, edgeKind, stepsOf, type FlowEdge, type EdgeKind, type Step } from '$lib/panels/flowgraph.js';
+  import { flowEdges, edgeKind, stepsOf, routeAfter, type FlowEdge, type EdgeKind, type Step } from '$lib/panels/flowgraph.js';
 
   export let pipe: Pipeline;
   export let en = false;
@@ -51,6 +53,9 @@
   let edgeTip: { x: number; y: number; e: FlowEdge } | null = null;
   let picked: { key: string; text: string; stage: string; who: string; steps: Step[] } | null = null;
   let pickedKey = '';
+  /** The step of the picked card's route its chip has got to: the last one, unless it is walking there. */
+  let reached = 0;
+  let cardEl: HTMLDivElement | null = null;
   let edges: FlowEdge[] = [];
   let feed: Ev[] = [];
   let evId = 0;
@@ -478,7 +483,7 @@
     // A first full load after an empty one is not a burst of new cards.
     const moved = evs.filter((e) => e.kind !== 'new');
     const fresh = evs.length - moved.length > 40 ? moved : evs;
-    fresh.forEach((ev, i) => launch(ev, i * 280));
+    fresh.forEach((ev, i) => { if (!(walk && ev.key === pickedKey)) launch(ev, i * 280); }); // the one followed walks its route instead
     if (fresh.length) feed = [...fresh.slice().reverse(), ...feed].slice(0, 5);
   }
 
@@ -581,32 +586,157 @@
   }
 
   // ── one card's route ────────────────────────────────────────────────
+  type Route = { curve: any; tube: any; dots: any[]; head: any; at: number[]; step: number[] };
+  /** The followed card on its way: from and to are places on the route, in points. */
+  type Walk = { tok: Tok | null; lift: any; from: number; to: number; start: number; dur: number; halo: any; label: any; leg: number; landed: boolean };
+  const LEG = 1500, SETTLE = 450, HOLD = 1400;
   let routeObjs: any[] = [];
-  function clearRoute() { for (const o of routeObjs) { scene?.remove(o); o.geometry?.dispose(); o.material?.dispose(); } routeObjs = []; invalidate(); }
+  let route: Route | null = null, routeSig = '';
+  let walk: Walk | null = null;
+  function clearRoute() {
+    for (const o of routeObjs) { scene?.remove(o); o.geometry?.dispose(); o.material?.dispose(); }
+    routeObjs = []; route = null; routeSig = '';
+    invalidate();
+  }
+  /** Draws the picked card's route, up to where its chip is. The same route again is left as it is. */
   function drawRoute() {
+    const sig = picked ? `${pickedKey}#${stationSig}#${picked.steps.map((x) => x.s).join('>')}` : '';
+    if (route && sig === routeSig) return;
     clearRoute();
     if (!picked) return;
-    const pts = picked.steps.map((st) => stations.get(st.s)).filter((a): a is St => !!a);
+    const step: number[] = [], pts: St[] = [];
+    picked.steps.forEach((x, i) => { const a = stations.get(x.s); if (a) { pts.push(a); step.push(i); } });
     if (pts.length < 2) return;
     // A staircase: every step a little higher, so a route that goes back over itself reads as loops, not one line.
     const rise = Math.min(0.3, 3 / pts.length);
     const Vs = pts.map((a, i) => topOf(a).add(V(i % 2 ? 0.22 : -0.22, 0.35 + rise * i, i % 2 ? 0.3 : -0.3)));
     const curve = new T.CatmullRomCurve3(Vs, false, 'centripetal', 0.3);
-    const tube = new T.Mesh(new T.TubeGeometry(curve, Vs.length * 24, 0.03, 6, false), new T.MeshBasicMaterial({ color: '#FDE68A' }));
-    scene.add(tube); routeObjs.push(tube);
-    Vs.forEach((v, i) => {
-      const last = i === Vs.length - 1;
-      const dot = new T.Mesh(new T.SphereGeometry(last ? 0.15 : 0.09, 14, 10), new T.MeshBasicMaterial({ color: last ? GOLD : '#FDE68A' }));
-      dot.position.copy(v);
-      scene.add(dot); routeObjs.push(dot);
-    });
+    const cut = 24, n = (Vs.length - 1) * cut;
+    curve.arcLengthDivisions = n;
+    const lens: number[] = curve.getLengths();
+    const add = (o: any) => { scene.add(o); routeObjs.push(o); return o; };
+    const tube = add(new T.Mesh(new T.TubeGeometry(curve, n, 0.03, 6, false), new T.MeshBasicMaterial({ color: '#FDE68A' })));
+    const ball = (v: any, r: number, color: string) => {
+      const m = add(new T.Mesh(new T.SphereGeometry(r, 14, 10), new T.MeshBasicMaterial({ color })));
+      m.position.copy(v);
+      return m;
+    };
+    route = { curve, tube, dots: Vs.map((v) => ball(v, 0.09, '#FDE68A')), head: ball(Vs[Vs.length - 1], 0.15, GOLD), at: Vs.map((_, i) => lens[i * cut] / lens[n]), step };
+    routeSig = sig;
+    showRoute(walk ? placeOf(walk, performance.now()) : Vs.length - 1);
   }
+  const placeOf = (w: Walk, now: number) => w.from + (w.to - w.from) * ease(Math.min(1, Math.max(0, (now - w.start) / w.dur)));
+  /** The route up to a place on it, with its head there. */
+  function showRoute(place: number) {
+    if (!route) return;
+    const last = route.at.length - 1, p = Math.min(last, Math.max(0, place)), i = Math.min(last - 1, Math.floor(p));
+    const u = route.at[i] + (route.at[i + 1] - route.at[i]) * (p - i);
+    route.head.position.copy(route.curve.getPointAt(Math.min(1, u)));
+    const g = route.tube.geometry;
+    g.setDrawRange(0, p >= last ? Infinity : Math.round(u * g.parameters.tubularSegments) * g.parameters.radialSegments * 6);
+    route.dots.forEach((d, k) => (d.visible = k <= p + 0.01));
+    const at = route.step[Math.floor(p + 0.04)];
+    if (at !== reached) { reached = at; void nextTick().then(showStep); }
+  }
+  /** The step it is in stays in sight in the list; scrolled by hand, since scrollIntoView would move the drawer too. */
+  function showStep() {
+    const li = cardEl?.querySelector('li.now');
+    if (!cardEl || !li) return;
+    const a = li.getBoundingClientRect(), b = cardEl.getBoundingClientRect();
+    const by = a.bottom > b.bottom - 8 ? a.bottom - b.bottom + 48 : a.top < b.top ? a.top - b.top - 8 : 0;
+    if (by) cardEl.scrollBy({ top: by, behavior: reduced ? 'auto' : 'smooth' });
+  }
+
+  function endWalk() {
+    if (!walk) return;
+    if (walk.tok) { walk.tok.flying = false; if (walk.tok.tag) walk.tok.tag.visible = true; }
+    scene?.remove(walk.halo, walk.label);
+    walk.halo.material.dispose();
+    walk = null;
+  }
+  /** The picked card as the last read has it; if it moved, it sets off along its new steps. */
+  function followPicked() {
+    if (!picked) return;
+    let row: Row | null = null, stage = '';
+    for (const s of stations.values()) {
+      row = s.lane.rows.find((r) => String(r.key ?? '') === pickedKey) ?? null;
+      if (row) { stage = s.lane.column; break; }
+    }
+    if (!row) return; // off the board: what was known of it stays
+    const before = picked.steps.length, steps = routeAfter(picked.steps, stepsOf(row)), c = titleOf(row);
+    const from = walk ? placeOf(walk, performance.now()) : (route?.at.length ?? 1) - 1;
+    picked = { ...picked, text: c.text, stage, who: agentOf(row) || checksOf(row), steps };
+    if (steps.length <= before) return;
+    if (reduced) { reached = steps.length - 1; return; }
+    drawRoute();
+    if (!route) { reached = steps.length - 1; return; }
+    endWalk();
+    const now = performance.now(), to = route.at.length - 1, t = tokens.get(pickedKey), tok = t?.row === row ? t : null;
+    for (const f of flights) if (tok && f.tok === tok) f.start = now - f.dur; // a flight it was still on ends here
+    if (tok) { tok.flying = true; if (tok.tag) tok.tag.visible = false; }
+    const halo = new T.Sprite(new T.SpriteMaterial({ map: glowTex, color: GOLD, transparent: true, blending: T.AdditiveBlending, depthWrite: false, opacity: 0.9 }));
+    halo.scale.set(1.5, 1.5, 1);
+    const label = html(div('p3-fl', '', GOLD));
+    scene.add(halo, label);
+    walk = { tok, lift: tok?.mesh.position.clone(), from, to, start: now, dur: Math.min(7000, Math.max(1, to - from) * LEG), halo, label, leg: -1, landed: false };
+    showRoute(from);
+    chase = { near: !userMoved, until: 0 };
+    trip = null;
+  }
+  function stepWalk(now: number) {
+    if (!walk || !route) return;
+    const w = walk, place = placeOf(w, now);
+    showRoute(place);
+    const head = route.head.position, leg = Math.min(w.to, Math.floor(place) + 1);
+    if (leg !== w.leg) {
+      const to = picked?.steps[route.step[leg]]?.s ?? '';
+      w.leg = leg;
+      w.label.element.innerHTML = `<b>${esc(short(pickedKey))}</b> → ${esc(human(to).toUpperCase())}`;
+    }
+    w.halo.position.copy(head);
+    w.label.position.copy(head).add(V(0, 0.5, 0));
+    const down = Math.min(1, Math.max(0, (now - w.start - w.dur) / SETTLE));
+    if (w.tok) { // up from its plinth to the route, along it, and down onto the new one
+      w.tok.flying = true;
+      w.tok.mesh.position.copy(w.lift).lerp(head, ease(Math.min(1, (now - w.start) / SETTLE)));
+      if (down) w.tok.mesh.position.lerp(w.tok.target, ease(down));
+    }
+    if (down < 1) return;
+    const at = w.tok ? w.tok.target : stations.get(picked?.stage ?? '')?.group.position ?? head;
+    ripple(at, new T.Color(GOLD), now);
+    endWalk();
+    if (chase) chase.until = now + HOLD;
+  }
+
+  /** The camera on the followed card: closer unless the operator had set the view, then back to the whole route. */
+  let chase: { near: boolean; until: number } | null = null;
+  let lastFrame = 0;
+  function stepChase(now: number, dt: number) {
+    if (!chase || !route) { chase = null; return; }
+    if (chase.until && now > chase.until) {
+      const back = chase.near;
+      chase = null;
+      if (back) fit(true, 1000);
+      return;
+    }
+    const off = camera.position.clone().sub(controls.target), k = 1 - Math.exp(-dt * 3.2);
+    const d = off.length() + (chase.near ? (fitDist * 0.66 - off.length()) * k : 0);
+    // The floor point seen where the head is, with the card's list at the left taken into account.
+    const h = route.head.position, aim = h.clone().addScaledVector(off, -h.y / off.y);
+    const wide = d * Math.tan((camera.fov * Math.PI) / 360) * camera.aspect;
+    aim.addScaledVector(V(off.z, 0, -off.x).normalize(), -wide * 0.2).setY(controls.target.y);
+    controls.target.lerp(aim, k);
+    camera.position.copy(controls.target).add(off.setLength(d));
+  }
+
   function pickToken(key: string) {
     const t = tokens.get(key);
+    endWalk(); chase = null;
     if (!t) { picked = null; clearRoute(); return; }
     const c = titleOf(t.row);
     picked = { key: c.key || key, text: c.text, stage: t.stage, who: agentOf(t.row) || checksOf(t.row), steps: stepsOf(t.row) };
     pickedKey = key;
+    reached = picked.steps.length - 1;
     if (focus) { cameFrom = focus; focus = ''; focusLane = null; userMoved = false; build(pipe); } else drawRoute();
     if (!userMoved) fit(true, 650); // a route crosses the whole floor
   }
@@ -631,6 +761,7 @@
   function focusStage(col: string) {
     const s = stations.get(col);
     if (!s) return;
+    endWalk(); chase = null;
     picked = null; clearRoute();
     focus = col; cameFrom = ''; hoverStage = ''; focusLane = s.lane;
     build(pipe);
@@ -651,7 +782,7 @@
     e.stopPropagation(); // the drawer closes on Escape too; first what is open in here
     if (picked) closeCard(); else leaveStage();
   }
-  const closeCard = () => { if (!picked) return; picked = null; clearRoute(); if (cameFrom) focusStage(cameFrom); else if (!userMoved) fit(true, 500); };
+  const closeCard = () => { if (!picked) return; endWalk(); chase = null; picked = null; clearRoute(); if (cameFrom) focusStage(cameFrom); else if (!userMoved) fit(true, 500); };
 
   // ── putting it together ─────────────────────────────────────────────
   function build(p0: Pipeline) {
@@ -672,6 +803,7 @@
     sumUp();
     const esig = `${stationSig}#${allFlow}#${focus}#` + edges.map((e) => `${e.from}>${e.to}:${e.n}`).join(',');
     if (esig !== edgeSig) { edgeSig = esig; drawEdges(); paintEdges(); }
+    followPicked();
     detectEvents();
     if (picked) drawRoute();
     invalidate();
@@ -701,7 +833,8 @@
   }
   /** Frames every plinth with its label, measured through the camera itself, so the far row counts as it is seen. */
   function fit(reframe = false, dur = 0) {
-    if (!camera || !host || (userMoved && !reframe)) return;
+    if (!camera || !host || ((userMoved || chase) && !reframe)) return;
+    chase = null;
     userMoved = false;
     const pts: any[] = [];
     for (const s of stations.values()) {
@@ -803,7 +936,7 @@
     const off = camera.position.clone().sub(controls.target).multiplyScalar(f);
     const len = Math.min(controls.maxDistance, Math.max(controls.minDistance, off.length()));
     camera.position.copy(controls.target.clone().add(off.setLength(len)));
-    userMoved = true; trip = null;
+    userMoved = true; trip = null; chase = null;
     controls.update();
     invalidate();
   }
@@ -816,12 +949,16 @@
       camera.position.lerpVectors(trip.p0, trip.p1, k); controls.target.lerpVectors(trip.t0, trip.t1, k);
       if (u >= 1) trip = null;
     }
+    const dt = Math.min(0.05, Math.max(0, (now - lastFrame) / 1000));
+    lastFrame = now;
+    if (chase) stepChase(now, dt);
     controls.update();
     if (ripples.length) stepRipples(now);
     if (focus && tubes.length && !reduced) {
       for (const t of tubes) if (t.material.map) t.material.map.offset.x = -(now / 1100) % 1;
     }
     if (flights.length) stepFlights(now);
+    if (walk) stepWalk(now);
     for (const t of tokens.values()) {
       if (!t.live && t.mesh.rotation.y) t.mesh.rotation.y = 0;
       if (!t.flying && t.mesh.position.distanceToSquared(t.target) > (t.live ? 0.03 : 1e-5)) { t.mesh.position.lerp(t.target, reduced ? 1 : 0.18); settling = !reduced; }
@@ -853,7 +990,7 @@
     }
     // OrbitControls emits change throughout damping. Keep a clock only
     // for active animations, including the last landing and its ripple.
-    if (trip || settling || flights.length || ripples.length || (!reduced && (busy || (focus && tubes.length)))) {
+    if (trip || walk || chase || settling || flights.length || ripples.length || (!reduced && (busy || (focus && tubes.length)))) {
       schedule.request();
     }
   }
@@ -991,7 +1128,7 @@
     raycaster = new T.Raycaster();
     controls = new OrbitControls(camera, renderer.domElement);
     controls.enablePan = true; controls.screenSpacePanning = true; controls.enableZoom = true; controls.zoomSpeed = 0.8; controls.enableDamping = true;
-    controls.addEventListener('start', () => { userMoved = true; trip = null; });
+    controls.addEventListener('start', () => { userMoved = true; trip = null; chase = null; });
     controls.minPolarAngle = 0.25; controls.maxPolarAngle = 1.25; controls.minAzimuthAngle = -0.8; controls.maxAzimuthAngle = 0.8;
     disposables.push(floorG, floorM, grid.geometry, grid.material, haloG, haloM, tokenGeo, ghostGeo, glowTex, roadTex, dashTex, ringGeo);
     resize();
@@ -1029,7 +1166,7 @@
     for (const d of stationTrash) d?.dispose?.();
     for (const d of disposables) d?.dispose?.();
     for (const m of materials.values()) m.dispose();
-    if (scene) clearRoute();
+    if (scene) { endWalk(); clearRoute(); }
     for (const pass of composer?.passes ?? []) pass.dispose?.();
     composer?.dispose?.();
     if (renderer) { renderer.dispose(); renderer.forceContextLoss?.(); renderer.domElement.remove(); }
@@ -1101,15 +1238,15 @@
     </div>
   {/if}
   {#if picked}
-    <div class="p3-card" on:pointerdown|stopPropagation on:pointerup|stopPropagation>
-      <div class="p3-card-h"><b>{picked.key}</b><em>{human(picked.stage)}</em>
+    <div class="p3-card" bind:this={cardEl} on:pointerdown|stopPropagation on:pointerup|stopPropagation>
+      <div class="p3-card-h"><b>{picked.key}</b><em>{human(picked.steps[reached + 1] ? picked.steps[reached].s : picked.stage)}</em>
         <button class="p3-x" on:click={closeCard} aria-label={nl ? 'Sluiten' : en ? 'Close' : 'Cerrar'}>×</button></div>
       <div class="p3-card-t">{picked.text}</div>
       {#if picked.who}<div class="p3-whoc">● {picked.who}</div>{/if}
       {#if picked.steps.length > 1}
         <ol class="p3-steps">
           {#each picked.steps as st, i (i)}
-            <li class:now={i === picked.steps.length - 1}><span>{human(st.s)}</span>{#if st.at}<time>{when(st.at)}</time>{/if}</li>
+            <li class:now={i === reached} class:ahead={i > reached}><span>{human(st.s)}</span>{#if st.at}<time>{when(st.at)}</time>{/if}</li>
           {/each}
         </ol>
       {:else}
@@ -1248,6 +1385,8 @@
   .p3-steps { list-style: none; margin: 6px 0; padding: 0 0 0 10px; border-left: 2px solid rgba(253, 230, 138, .5); display: flex; flex-direction: column; gap: 3px; }
   .p3-steps li { position: relative; display: flex; justify-content: space-between; gap: 8px; font-size: 10.5px; color: #9ca3af; text-transform: uppercase; letter-spacing: .03em; }
   .p3-steps li::before { content: ''; position: absolute; left: -14px; top: 4px; width: 6px; height: 6px; border-radius: 50%; background: #FDE68A; }
+  .p3-steps li { transition: color .3s, opacity .3s; }
+  .p3-steps li.ahead { opacity: .35; }
   .p3-steps li.now { color: #FCD34D; font-weight: 800; }
   .p3-steps li.now::before { background: #FBBF24; box-shadow: 0 0 6px #FBBF24; }
   .p3-steps time { text-transform: none; letter-spacing: 0; color: #6b7280; font: 600 10px 'JetBrains Mono', ui-monospace, monospace; }
