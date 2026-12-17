@@ -31,7 +31,8 @@
   import { fetchOfficeTemplates, fetchLicenseFeatures, moveAgentToOffice, runAgentWithGoal, setOfficePaused, type OfficeReport, type OfficeTemplatesResponse } from '$lib/office/office-api.js';
   import { environmentLicensed, officeRepoPath } from '$lib/office/team-model.js';
   import { errorMessage } from '$lib/office/office-errors.js';
-  import { fetchPanelOffices } from '$lib/panels/client.js';
+  import { fetchPanel, fetchPanelOffices } from '$lib/panels/client.js';
+  import { pipelineView } from '$lib/panels/views.js';
   import { anchorMap } from '$lib/panels/anchors.js';
   import { goalBadge } from '$lib/goal-parts.js';
 
@@ -719,7 +720,21 @@
 
   /** Office → panel view its 3D whiteboard opens. Reloaded when offices change. */
   let panelAnchors = new Map<string, string>();
-  async function loadPanelAnchors() { panelAnchors = anchorMap(await fetchPanelOffices()); }
+  /** Offices whose panels draw their flow (a board): the directory offers it on the 3D track. */
+  let flowOffices = new Set<string>();
+  async function loadPanelAnchors() {
+    const offices = await fetchPanelOffices();
+    panelAnchors = anchorMap(offices);
+    const read = await Promise.all(offices.map(async (o) => ({ id: o.flowId, res: await fetchPanel(o.flowId) })));
+    flowOffices = new Set(read.filter((r) => r.res?.spec && pipelineView(r.res.spec)).map((r) => r.id));
+  }
+  /** Bumped to open the office panel on its flow, drawn as the 3D track. */
+  let flowRequest = 0;
+  function openFlow(flowId: string) {
+    panelInitialView = null;
+    flowRequest += 1;
+    openPanel(flowId);
+  }
 
   /** Panel view a deep link asked for; the office panel opens on it. */
   let panelInitialView: string | null = null;
@@ -728,18 +743,20 @@
     try {
       const url = new URL(window.location.href);
       if (url.searchParams.get('new') === 'office') openWizard();
-      // ?office=<id or name>[&panel=<view>] opens that office, on one of its panels.
+      // ?office=<id or name>[&panel=<view>] opens that office, on one of its panels; &flow, on its flow in 3D.
       const officeRef = url.searchParams.get('office');
       if (officeRef) {
         const ref = officeRef.toLowerCase();
         const match = flows.find((f) => f.id === officeRef) ?? flows.find((f) => f.name.toLowerCase() === ref);
         panelInitialView = url.searchParams.get('panel');
-        void openPanel(match?.id ?? officeRef);
+        if (url.searchParams.has('flow')) openFlow(match?.id ?? officeRef);
+        else void openPanel(match?.id ?? officeRef);
       }
       if (url.searchParams.has('new') || url.searchParams.has('office')) {
         url.searchParams.delete('new');
         url.searchParams.delete('office');
         url.searchParams.delete('panel');
+        url.searchParams.delete('flow');
         window.history.replaceState(null, '', url.toString());
       }
     } catch { /* ignore */ }
@@ -950,7 +967,9 @@
         {/if}
         {#if directoryView}
           <OfficeDirectory model={railModel} loading={!dataLoaded} error={dataError} inbox={inboxCount} {powerBusy}
+            {flowOffices}
             on:select={(e) => openPanel(e.detail.id)}
+            on:flow={(e) => openFlow(e.detail.id)}
             on:power={(e) => setOfficePower(e.detail.id, e.detail.paused)}
             on:headquarters={() => { panelOfficeId = null; sidePanels?.openChief(); }}
             on:agent={(e) => { panelOfficeId = null; sidePanels?.openAgent(e.detail.id); }}
@@ -973,6 +992,7 @@
           otherOfficeNames={activeFlows.filter((f) => f.id !== panelOfficeId).map((f) => f.name)}
           top="0px"
           initialPanelView={panelInitialView}
+          {flowRequest}
           on:close={() => { panelOfficeId = null; panelInitialView = null; }}
           on:changed={refresh}
           on:agentopen={(e) => { panelOfficeId = null; if (directoryView) sidePanels?.openAgent(e.detail.id); else world?.focusAgentById(e.detail.id); }}

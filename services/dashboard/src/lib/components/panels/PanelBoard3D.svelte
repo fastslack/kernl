@@ -28,7 +28,8 @@
   export let nl = false;
   export let toneOf: (l: Lane) => string;
   export let titleOf: (r: Record<string, unknown>) => { key: string; text: string; full: string };
-  const dispatch = createEventDispatcher<{ open: string }>();
+  /** `fail`: this browser cannot draw the track (no WebGL); the board shows instead. */
+  const dispatch = createEventDispatcher<{ open: string; fail: void }>();
 
   type Row = Record<string, unknown>;
   type St = { lane: Lane; group: any; w: number; d: number; side: boolean; el: HTMLDivElement; html: string; lab: any; top: any; ring: any };
@@ -939,7 +940,7 @@
     const { OutputPass } = await import('three/examples/jsm/postprocessing/OutputPass.js');
     if (!alive) return;
     CSS2DObject = css2d.CSS2DObject;
-    renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'low-power' });
+    try { renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'low-power' }); } catch { dispatch('fail'); return; }
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     renderer.outputColorSpace = T.SRGBColorSpace;
     renderer.toneMapping = T.ACESFilmicToneMapping;

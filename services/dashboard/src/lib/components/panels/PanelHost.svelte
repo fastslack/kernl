@@ -4,12 +4,13 @@
    * An office's declared panels: one tab per view, plus Activity. Data comes
    * only from the panel gateway; nothing here talks to agents directly.
    */
-  import { onDestroy } from 'svelte';
+  import { onDestroy, tick } from 'svelte';
   import { locale } from '$lib/i18n/index.js';
   import { fetchPanel, pollSource, fetchAudit } from '$lib/panels/client.js';
   import { textOf } from '$lib/panels/template.js';
   import { toRows, joinRows } from '$lib/panels/rows.js';
-  import { tabViews, firstView, isEmptySource } from '$lib/panels/views.js';
+  import { tabViews, firstView, isEmptySource, pipelineView } from '$lib/panels/views.js';
+  import { pickBoardMode } from '$lib/panels/board-mode.js';
   import type { PanelSpec, PanelView } from '$lib/panels/types.js';
   import PanelTable from './PanelTable.svelte';
   import PanelBoard from './PanelBoard.svelte';
@@ -50,8 +51,27 @@
     const loaded = (await fetchPanel(id))?.spec ?? null;
     if (id !== flowId) return; // the operator moved on while this loaded
     spec = loaded;
-    const first = spec ? firstView(spec, initialView) : null;
+    const first = spec ? (wantFlow && pipelineView(spec)) || firstView(spec, initialView) : null;
+    wantFlow = false;
     if (first) select(first);
+  }
+
+  /** Asked to show the flow before the spec arrived: the load opens it. */
+  let wantFlow = false;
+  let board: PanelBoard | undefined;
+  /**
+   * A shortcut to the office's flow drawn as the 3D track: its board, out of any card it had open, as the track
+   * (kept as the operator's pick, like the toggle).
+   */
+  export async function showFlow() {
+    pickBoardMode('track');
+    if (!spec) { wantFlow = true; return; }
+    const id = pipelineView(spec);
+    if (!id) return;
+    if (active !== id) select(id);
+    detailKey = null;
+    await tick();
+    await board?.setMode('track');
   }
   $: if (flowId) void load(flowId);
 
@@ -124,7 +144,7 @@
       {:else if view.component === 'table'}
         <PanelTable {view} {rows} {flowId} actions={spec?.actions ?? {}} on:open={(e) => (detailKey = e.detail)} />
       {:else if view.component === 'board'}
-        <PanelBoard {view} {rows} {counts} on:open={(e) => (detailKey = e.detail)} />
+        <PanelBoard bind:this={board} {view} {rows} {counts} on:open={(e) => (detailKey = e.detail)} />
       {:else if view.component === 'timeline'}
         {#key view.id}<PanelTimeline {view} {rows} on:open={(e) => (detailKey = e.detail)} />{/key}
       {:else if view.component === 'graph'}

@@ -64,6 +64,7 @@
 	} from '$lib/office/team-model.js';
 	import { placeMenu, type MenuPlacement } from '$lib/office/menu-placement.js';
 	import { fetchPanel } from '$lib/panels/client.js';
+	import { pipelineView } from '$lib/panels/views.js';
 	import type { RailAgent } from '$lib/office/rail-model.js';
 
 	export let open = false;
@@ -92,6 +93,8 @@
 	export let top = '52px';
 	/** View of the office's declared panels to open first (from ?panel= in the URL). */
 	export let initialPanelView: string | null = null;
+	/** Bumped by a shortcut that opens this office on its flow, drawn as the 3D track. */
+	export let flowRequest = 0;
 
 	const dispatch = createEventDispatcher<{ close: void; changed: void; agentopen: { id: string }; deleted: { unassigned: number; flowId: string } }>();
 
@@ -133,12 +136,35 @@
 	/** The operator picked a tab: the panels probe landing late must not yank them back. */
 	let tabTouched = false;
 
+	/** The office whose panels the probe read, and the view that draws its flow (a board), if any. */
+	let panelsFor = '';
+	let flowView: string | null = null;
+	let panelHost: PanelHost | undefined;
+	let flowHandled = 0;
+
 	async function probePanels(flowId: string) {
 		hasPanels = false;
+		panelsFor = '';
+		flowView = null;
 		const res = await fetchPanel(flowId);
 		if (office?.id !== flowId) return;
 		hasPanels = !!res?.spec && (res.spec.views?.length ?? 0) > 0;
+		flowView = hasPanels && res ? pipelineView(res.spec) : null;
+		panelsFor = flowId;
 		if (hasPanels && !tabTouched && tab !== 'questions') tab = 'panels';
+	}
+
+	/** Panels → the flow, as the 3D track: the shortcut in the header, and the ones that open the office on it. */
+	async function showFlow() {
+		tab = 'panels';
+		tabTouched = true;
+		await tick();
+		await panelHost?.showFlow();
+	}
+	// Only once the probe has read THIS office: a request made while another office was open waits for it.
+	$: if (flowRequest !== flowHandled && office && panelsFor === office.id) {
+		flowHandled = flowRequest;
+		if (flowView) void showFlow();
 	}
 
 	type TabItem = { id: OfficeTab; icon: IconName; label: string; count?: number; live?: boolean; warn?: boolean };
@@ -532,6 +558,12 @@
 						on:click={togglePower}>
 						<span class="ol-corner" class:on={office.paused !== 1} aria-hidden="true">⏻</span>{$t(office.paused === 1 ? 'office.power.off' : 'office.power.on')}
 					</button>
+					{#if flowView && panelsFor === office.id}
+						<!-- Straight to the office's flow on the 3D track, wherever the drawer is. -->
+						<button class="op-flow" type="button" title={$t('office.panel.flow_3d_help')} on:click={showFlow}>
+							<Icon name="cube" size={14} />{$t('office.panel.flow_3d')}
+						</button>
+					{/if}
 					<!-- Export and the DevOps page sit up here as icons: a footer bar took height from the panels. -->
 					{#if traits.devopsLink && $extPages.some((p) => p.view === 'devops')}
 						<a class="op-icon" href="/devops" title={$t('office.panel.devops')} aria-label={$t('office.panel.devops')}><Icon name="server" size={15} /></a>
@@ -568,7 +600,7 @@
 		<!-- The office's own panels (panels.v1). The tab only exists when it declares some. -->
 		{#if tab === 'panels' && hasPanels}
 		<section class="op-panels" style="--oc:{office.color}">
-			<PanelHost flowId={office.id} initialView={initialPanelView} />
+			<PanelHost bind:this={panelHost} flowId={office.id} initialView={initialPanelView} />
 		</section>
 		{/if}
 		{#if tab === 'general'}
@@ -869,6 +901,14 @@
 	.op-power:hover:not(:disabled) .ol-corner { border-color: var(--text-2); }
 	.op-power:disabled { opacity: .55; cursor: wait; }
 	.op-power:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; border-radius: 999px; }
+	/* The flow shortcut: the gold of the 3D track's toggle, so the two read as one way in. */
+	.op-flow {
+		flex: none; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px; border-radius: 999px; cursor: pointer;
+		font: 700 12px var(--font-body); color: #FCD34D; background: color-mix(in srgb, #FBBF24 12%, var(--surface-2));
+		border: 1px solid color-mix(in srgb, #FBBF24 40%, var(--border)); transition: background .15s, border-color .15s, box-shadow .15s;
+	}
+	.op-flow:hover { background: color-mix(in srgb, #FBBF24 22%, var(--surface-2)); border-color: #FBBF24; box-shadow: 0 0 12px -4px rgba(251, 191, 36, .7); }
+	.op-flow:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 	.op-icon {
 		flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; cursor: pointer;
 		color: var(--text-2); background: var(--surface-2); border: 1px solid var(--border); transition: color .15s, border-color .15s, background .15s;

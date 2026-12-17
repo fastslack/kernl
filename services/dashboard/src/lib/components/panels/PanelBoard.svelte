@@ -14,6 +14,7 @@
   import { tone, humanize, RED } from '$lib/panels/look.js';
   import { pipelineOf, splitTitle, agentOf, checksOf, type Lane } from '$lib/panels/pipeline.js';
   import { flowEdges, reworkInto } from '$lib/panels/flowgraph.js';
+  import { boardMode, pickBoardMode, type BoardMode } from '$lib/panels/board-mode.js';
   export let view: PanelView;
   export let rows: Array<Record<string, unknown>> = [];
   /** Real total per column when the source sends only some cards; absent → the cards are all there is. */
@@ -45,15 +46,20 @@
     l.phase !== 'stuck' ? tone(l.column) : /block|fail|error|rechaz|bloque/i.test(l.column) ? RED : /needs|input|question/i.test(l.column) ? '#FB923C' : '#A78BFA';
   const label = (c: string) => humanize(c);
 
-  // Board or track, remembered for every board.
-  const MODE_KEY = 'kernl.panels.boardMode';
-  let mode: 'board' | 'track' = 'board';
+  // Board or track: one choice for every board, the 3D track until the operator picks (board-mode.ts).
+  let mode: BoardMode = boardMode();
   let Track: any = null;
-  onMount(() => { try { if (localStorage.getItem(MODE_KEY) === 'track') void setMode('track'); } catch { /* private mode */ } });
-  async function setMode(m: 'board' | 'track') {
-    if (m === 'track' && !Track) Track = (await import('./PanelBoard3D.svelte')).default;
+  onMount(() => { if (mode === 'track') void show('track'); });
+  async function show(m: BoardMode) {
+    if (m === 'track' && !Track) {
+      try { Track = (await import('./PanelBoard3D.svelte')).default; } catch { mode = 'board'; return; /* offline, or a stale bundle */ }
+    }
     mode = m;
-    try { localStorage.setItem(MODE_KEY, m); } catch { /* private mode */ }
+  }
+  /** The operator's pick (the toggle, or a shortcut to the 3D flow): shown now and kept. */
+  export async function setMode(m: BoardMode) {
+    pickBoardMode(m);
+    await show(m);
   }
 
   const safeHref = (h: string) => (/^https?:\/\//i.test(h) ? h : null);
@@ -98,7 +104,10 @@
   </div>
 
   {#if mode === 'track' && Track}
-    <svelte:component this={Track} {pipe} {en} {nl} toneOf={laneTone} titleOf={cardOf} on:open={openKey} />
+    <svelte:component this={Track} {pipe} {en} {nl} toneOf={laneTone} titleOf={cardOf} on:open={openKey} on:fail={() => (mode = 'board')} />
+  {:else if mode === 'track'}
+    <!-- The track's code is still arriving: no flash of the flat board before it. -->
+    <div class="pb-loading" role="status">{nl ? '3D-baan laden…' : en ? 'Loading the 3D track…' : 'Cargando la pista 3D…'}</div>
   {:else}
     <div class="pb-lanes" style="grid-template-columns:{track}">
       {#each items as it (it.kind === 'sep' ? `sep:${it.id}` : it.lane.column)}
@@ -182,6 +191,7 @@
   .pb-mode button:focus-visible { outline: 2px solid #FBBF24; outline-offset: 1px; }
 
   /* Every lane fits the width: no horizontal scroll, each lane scrolls its own cards. */
+  .pb-loading { display: grid; place-items: center; height: clamp(340px, 68vh, 940px); border-radius: 14px; color: var(--text-3); font-size: 12.5px; background: var(--surface-1, transparent); }
   .pb-lanes { display: grid; gap: 6px; height: clamp(300px, 64vh, 900px); min-width: 0; padding: 1px; }
   .pb-col {
     position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; border-radius: 11px; container-type: inline-size;
