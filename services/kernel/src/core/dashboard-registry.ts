@@ -74,6 +74,11 @@ export interface DashboardManifest {
    * call and its result instead of the plain text. Contract: assets/extensions/_shared/tool-renderer.ts.
    */
   extToolRenderers: Array<{ slug: string; entry: string; version: string; export: string; tools: string[] }>;
+  /**
+   * Live boxes of active extensions in the header (`frontend.header`): the dashboard shows one icon per entry and
+   * calls `rpc` (one of the extension's own actions) for `{ count, rows, empty?, more_href? }`, drawing the rows itself.
+   */
+  extHeader: Array<{ slug: string; id: string; icon: HeaderBoxIcon; title: string | Record<string, string>; rpc: string }>;
   extWorlds: Array<{
     slug: string;
     entry: string;
@@ -81,6 +86,10 @@ export interface DashboardManifest {
     kinds: Array<{ id: string; offGrid?: boolean; labels?: Record<string, string> }>;
   }>;
 }
+
+/** The icons a header box may use: the header draws them, an extension only names one. */
+export const HEADER_BOX_ICONS = ["pulse", "globe", "chart", "bolt", "users"] as const;
+export type HeaderBoxIcon = (typeof HEADER_BOX_ICONS)[number];
 
 // ── Registry ─────────────────────────────────────────────
 
@@ -290,6 +299,7 @@ export class DashboardRegistry {
     const extPages: DashboardManifest["extPages"] = [];
     const extWorlds: DashboardManifest["extWorlds"] = [];
     const extToolRenderers: DashboardManifest["extToolRenderers"] = [];
+    const extHeader: DashboardManifest["extHeader"] = [];
 
     if (extensionService) {
       try {
@@ -312,6 +322,7 @@ export class DashboardRegistry {
                   fullBleed?: boolean;
                 }>;
                 toolRenderers?: Array<{ tools?: string[]; entry?: string; export?: string }>;
+                header?: Array<{ id?: unknown; icon?: unknown; title?: unknown; rpc?: unknown }>;
                 worlds?: Array<{
                   entry?: string;
                   kinds?: Array<{ id: string; offGrid?: boolean; labels?: Record<string, string> }>;
@@ -379,6 +390,17 @@ export class DashboardRegistry {
               const entry = r.entry.replace(/^frontend\//, "");
               const exp = typeof r.export === "string" && /^[A-Za-z_$][\w$]{0,63}$/.test(r.export) ? r.export : "mountTool";
               extToolRenderers.push({ slug: row.slug, entry, version: stamp(entry), export: exp, tools });
+            }
+
+            // Header live boxes: the rpc has to be one of the extension's own actions (its slug's namespace).
+            for (const h of frontend.header ?? []) {
+              const id = typeof h?.id === "string" && /^[\w-]{1,40}$/.test(h.id) ? h.id : "";
+              const rpc = typeof h?.rpc === "string" && h.rpc.startsWith(`${row.slug}.`) && /^[\w.:-]{1,128}$/.test(h.rpc) ? h.rpc : "";
+              const title = typeof h?.title === "string" ? h.title
+                : h?.title && typeof h.title === "object" ? Object.fromEntries(Object.entries(h.title as Record<string, unknown>).filter(([, v]) => typeof v === "string")) as Record<string, string> : "";
+              if (!id || !rpc || !title || extHeader.some((x) => x.slug === row.slug && x.id === id)) continue;
+              const icon = (HEADER_BOX_ICONS as readonly string[]).includes(String(h.icon)) ? h.icon as HeaderBoxIcon : "pulse";
+              extHeader.push({ slug: row.slug, id, icon, title, rpc });
             }
 
             // Merge groups (first writer wins — hardcoded and already-seen groups protected).
@@ -456,6 +478,7 @@ export class DashboardRegistry {
       extPages,
       extWorlds,
       extToolRenderers,
+      extHeader,
     };
   }
 

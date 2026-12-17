@@ -1860,6 +1860,20 @@ const en = {
   "feedback.error.report": "Copy details to report it",
   "feedback.error.copied": "Details copied",
   "feedback.error.search_hint": "Press Ctrl+K to search",
+  "work.title": "Agents at work",
+  "work.btn": "Agents at work",
+  "work.btnN": "{n} agents at work",
+  "work.none": "Nobody is working right now.",
+  "work.noneSub": "When an office starts a task its agent shows up here, live.",
+  "work.steps": "{n} steps",
+  "work.watch": "Watch in 3D",
+  "work.office": "Open the offices",
+  "work.win.open": "Open in the office",
+  "work.win.close": "Close",
+  "work.win.gone": "Finished: this agent is no longer working.",
+  "box.empty": "Nothing happening right now.",
+  "box.error": "Could not read it: {e}",
+  "box.more": "See more",
 } satisfies Record<string, string>;
 
 /**

@@ -10,7 +10,7 @@
     The header's status icons, drawn as one stroke family (currentColor, so they
     follow the theme) instead of emoji that each platform paints its own way.
   */
-  export let name: 'tasks' | 'mail' | 'outbox' | 'bell';
+  export let name: 'tasks' | 'mail' | 'outbox' | 'bell' | 'agents' | 'pulse' | 'globe' | 'chart' | 'bolt' | 'users';
   export let size = 17;
 </script>
 
@@ -29,5 +29,21 @@
   {:else if name === 'bell'}
     <path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15z" />
     <path d="M10 20.5a2.2 2.2 0 0 0 4 0" />
+  {:else if name === 'agents'}
+    <rect x="4.5" y="7" width="15" height="11" rx="3.5" />
+    <path d="M12 3.5V7" /><circle cx="12" cy="3" r=".6" />
+    <circle cx="9.3" cy="12.2" r="1.2" /><circle cx="14.7" cy="12.2" r="1.2" />
+    <path d="M2.5 11.5v3M21.5 11.5v3" />
+  {:else if name === 'pulse'}
+    <path d="M3 12h3.8l2.4-5.5 4.2 11 2.4-5.5H21" />
+  {:else if name === 'globe'}
+    <circle cx="12" cy="12" r="8.5" /><path d="M3.5 12h17" /><path d="M12 3.5c2.6 2.4 3.8 5.2 3.8 8.5s-1.2 6.1-3.8 8.5c-2.6-2.4-3.8-5.2-3.8-8.5s1.2-6.1 3.8-8.5z" />
+  {:else if name === 'chart'}
+    <path d="M4 20V4" /><path d="M4 20h16" /><path d="M7.5 15l3.5-4 3 2.5 4.5-6" />
+  {:else if name === 'bolt'}
+    <path d="M13 3L5.5 13.5h5.5L10 21l8-10.5h-5.5z" />
+  {:else if name === 'users'}
+    <circle cx="9" cy="8.5" r="3.2" /><path d="M3.5 19.5c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5" />
+    <path d="M15.5 5.6a3 3 0 0 1 0 5.8" /><path d="M17.5 14.8c1.7.6 2.8 2.2 3.1 4.7" />
   {/if}
 </svg>

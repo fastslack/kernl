@@ -478,6 +478,13 @@ export class AgentRunsService {
       .all(runId) as AgentStep[];
   }
 
+  /** The run's last `n` steps, newest first (what it is on now, without reading the whole run). */
+  getRecentSteps(runId: string, n = 4): AgentStep[] {
+    return this.db
+      .prepare("SELECT * FROM agent_run_steps WHERE run_id = ? ORDER BY step_number DESC LIMIT ?")
+      .all(runId, Math.max(1, Math.min(50, Math.floor(n)))) as AgentStep[];
+  }
+
   getRunEvents(runId: string): Array<{ id: string; event_type: string; event_subtype: string; detail: string; raw_data: string; tokens_used: number; duration_ms: number; created_at: string }> {
     return this.db
       .prepare("SELECT id, event_type, event_subtype, detail, raw_data, tokens_used, duration_ms, created_at FROM agent_event_log WHERE run_id = ? ORDER BY created_at ASC")

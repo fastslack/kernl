@@ -24,6 +24,9 @@
   import OutboxBadge from '$lib/components/OutboxBadge.svelte';
   import MailBadge from '$lib/components/MailBadge.svelte';
   import HeaderIcon, { badgeText } from '$lib/components/HeaderIcon.svelte';
+  import AgentsAtWork from '$lib/components/AgentsAtWork.svelte';
+  import ExtHeaderBox from '$lib/components/ExtHeaderBox.svelte';
+  import { extHeaderBoxes, setExtHeader } from '$lib/header-boxes.js';
   import ThemeSwitcher from '$lib/components/ThemeSwitcher.svelte';
   import MusicPlayer from '$lib/components/MusicPlayer.svelte';
   import MusicNavIndicator from '$lib/components/MusicNavIndicator.svelte';
@@ -331,7 +334,9 @@
   // (the .main-content lost its full-bleed-mode class and collapsed to
   // height 0).
   $: isSetupPage = $page.url.pathname.startsWith('/setup');
-  $: isStandalonePage = isLoginPage || isSetupPage;
+  // ?embed=1: a page drawn alone, inside a window of another page (the header's agent window shows the 3D office).
+  $: isEmbed = $page.url.searchParams.get('embed') === '1';
+  $: isStandalonePage = isLoginPage || isSetupPage || isEmbed;
 
   // ── Manifest-driven route guard ─────────────────────────────────
   // Any URL can be typed directly even if the extension that owns that
@@ -444,7 +449,8 @@
     // initLocale() reads localStorage first and is a no-op on repeat calls
     // beyond re-setting the same value, so /login calling it too is harmless.
     initLocale();
-    if (!isStandalonePage) initShell();
+    // An embedded page draws no shell but still needs the live socket and the manifest (the 3D world's plugins).
+    if (!isStandalonePage || isEmbed) initShell();
     // Resizing changes whether the tab rail overflows, and the fades are the
     // only cue that it does — without this they stay stale until the next
     // scroll or navigation.
@@ -454,7 +460,7 @@
 
   // Leaving /login or /setup without a page load → initialize now. Gated on
   // `mounted` so init never runs before the router is live (it calls goto()).
-  $: if (mounted && !isStandalonePage && !shellInitialized) initShell();
+  $: if (mounted && (!isStandalonePage || isEmbed) && !shellInitialized) initShell();
 
   function initShell() {
     if (shellInitialized) return;
@@ -588,6 +594,7 @@
     extPagesStore.set(Array.isArray(m.extPages) ? m.extPages : []);
     setExtWorlds(m.extWorlds);
     setExtToolRenderers(m.extToolRenderers);
+    setExtHeader(m.extHeader);
     extPagesReady.set(true);
 
     rawNavGroups = nav.navGroups;
@@ -721,6 +728,9 @@
     <div class="header-right">
       <!-- Status cluster: live state of the kernel (tasks pending, mail drafts) -->
       <div class="hdr-cluster hdr-status">
+        <!-- Live: who is working now, and what each extension watches this minute. -->
+        <AgentsAtWork />
+        {#each $extHeaderBoxes as box (box.slug + ':' + box.id)}<ExtHeaderBox {box} />{/each}
         <button class="header-icon-btn" on:click={() => goto('/inbox?kind=task')}
           title={taskOverdue > 0 ? `Tareas — ${taskOverdue} vencida${taskOverdue === 1 ? '' : 's'}` : 'Tareas'}
           aria-label={taskOverdue > 0 ? `Tareas: ${taskOverdue} vencidas` : 'Tareas'}>

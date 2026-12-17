@@ -271,3 +271,22 @@ describe("extension tool renderers", () => {
     ]);
   });
 });
+
+describe("extension header boxes", () => {
+  const svcOf = (...rows: Array<{ slug: string; frontend: unknown }>) => ({
+    list: () => rows.map((r) => ({ slug: r.slug, manifest_json: JSON.stringify({ slug: r.slug, version: "1.0.0", frontend: r.frontend }) })),
+  }) as unknown as ExtensionServiceLike;
+
+  it("lists each box with its icon, title and the extension's own rpc", () => {
+    const m = new DashboardRegistry().getManifest(svcOf({ slug: "acme", frontend: { header: [{ id: "live", icon: "globe", title: { es: "En vivo", en: "Live" }, rpc: "acme.header.live" }] } }));
+    expect(m.extHeader).toEqual([{ slug: "acme", id: "live", icon: "globe", title: { es: "En vivo", en: "Live" }, rpc: "acme.header.live" }]);
+  });
+
+  it("drops an rpc of another extension, a bad id or no title, and an unknown icon falls back to pulse", () => {
+    const m = new DashboardRegistry().getManifest(svcOf({ slug: "acme", frontend: { header: [
+      { id: "steal", title: "x", rpc: "other.secret" }, { id: "bad id!", title: "x", rpc: "acme.a" }, { id: "nt", rpc: "acme.a" },
+      { id: "ok", icon: "rocket", title: "Live", rpc: "acme.live" }, { id: "ok", title: "again", rpc: "acme.live" },
+    ] } }));
+    expect(m.extHeader).toEqual([{ slug: "acme", id: "ok", icon: "pulse", title: "Live", rpc: "acme.live" }]);
+  });
+});

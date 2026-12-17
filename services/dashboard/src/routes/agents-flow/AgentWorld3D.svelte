@@ -94,6 +94,10 @@
   import WorkingHud, { type WorkingItem } from './WorkingHud.svelte';
   import { liveEventType, liveStepIcon, liveStepLabel, liveStepSummary, runTokensTotal } from '$lib/live-steps.js';
 
+  /** Drawn inside the header's agent window: only the world, and nothing it does is remembered for the full view. */
+  export let embed = false;
+  /** An agent the camera stays on (embed): framed at a fixed distance, following it as it walks. */
+  export let follow = '';
   export let agents: WorldAgent[] = [];
   export let chains: WorldChain[] = [];
   export let flows: WorldFlow[] = [];
@@ -3087,7 +3091,7 @@
   /** Serializa {pos, target} a localStorage. Debounced a 250ms via rAF. */
   let _camSaveTimer: ReturnType<typeof setTimeout> | null = null;
   function scheduleCameraSave() {
-    if (preview) return;
+    if (preview || embed) return;
     if (_camSaveTimer) clearTimeout(_camSaveTimer);
     _camSaveTimer = setTimeout(() => {
       _camSaveTimer = null;
@@ -3103,7 +3107,7 @@
 
   /** Restaura la cámara si hay un snapshot válido en localStorage. */
   function restoreCamera(): boolean {
-    if (!camera || !controls) return false;
+    if (!camera || !controls || embed) return false;
     try {
       const raw = localStorage.getItem(LS_CAMERA);
       if (!raw) return false;
@@ -3297,6 +3301,7 @@
 
   /** Restore selection and UI filters from URL/localStorage. Call after onMount. */
   function restoreUiState() {
+    if (embed) return;
     const want = pickInitialSelectedAgent();
     if (want && agents.some(a => a.id === want)) {
       selectedAgent = want;
@@ -3313,7 +3318,7 @@
    * purpose (which was the bug: the block ran on every `selectedAgent = null`
    * LS before the persistence block wiped it).
    */
-  $: if (!_initialSelectionRestored && !selectedAgent && agents.length > 0) {
+  $: if (!embed && !_initialSelectionRestored && !selectedAgent && agents.length > 0) {
     _initialSelectionRestored = true;
     const want = pickInitialSelectedAgent();
     if (want && agents.some(a => a.id === want)) selectedAgent = want;
@@ -3337,7 +3342,7 @@
   // When the user closes the modal (selectedAgent = null) we also clear the
   // `?agent=<id>` from the URL — without that, a previous deep link would
   // reopen it on any re-mount of the component.
-  $: {
+  $: if (!embed) {
     try {
       if (selectedAgent) {
         localStorage.setItem(LS_SELECTED, selectedAgent);
@@ -3927,6 +3932,28 @@
     controls.target.set(camera.position.x + _floorFwd.x * t, 0, camera.position.z + _floorFwd.z * t);
   }
 
+  /** Keep the camera on `follow`: placed once at a fixed offset, then carried along with the agent (walking or at
+   *  its desk); the operator can still orbit and zoom, the offset they choose is kept. */
+  let followPlaced = '';
+  function followAgent(deltaSec: number): void {
+    if (!camera || !controls) return;
+    const w = walkers.find((x) => x.sourceId === follow);
+    const p = w?.group?.position ?? deskPos.get(follow);
+    if (!p) return;
+    if (followPlaced !== follow) {
+      followPlaced = follow;
+      controls.target.set(p.x, 0, p.z);
+      camera.position.set(p.x + 5.5, 5.2, p.z + 6.5);
+      controls.update();
+      return;
+    }
+    const k = 1 - Math.exp(-deltaSec * 3.5);
+    const dx = (p.x - controls.target.x) * k, dz = (p.z - controls.target.z) * k;
+    if (Math.abs(dx) + Math.abs(dz) < 1e-4) return;
+    controls.target.x += dx; controls.target.z += dz;
+    camera.position.x += dx; camera.position.z += dz;
+  }
+
   function animate(now: number = performance.now()) {
     animId = requestAnimationFrame(animate);
     fc++;
@@ -3936,6 +3963,7 @@
     sceneTimeSec += deltaSec;
     controls.update();
     keepOrbitTargetOnFloor();
+    if (follow) followAgent(deltaSec);
     if (preview && fc % 4 === 0) {
       const distance = camera.position.distanceTo(controls.target);
       near = distance < 55;
@@ -5261,7 +5289,7 @@ Respond to the latest message as ${agent.name}. Be concrete. Reference your actu
 </script>
 
 
-<div class="world3d-container" class:preview class:quietLots={preview && !showLots} class:distant={preview && !near} role="presentation">
+<div class="world3d-container" class:embed class:preview class:quietLots={preview && !showLots} class:distant={preview && !near} role="presentation">
   {#if sceneReady && !webglError}
     <div class="ops-tools">
       {#if preview}
@@ -5449,6 +5477,8 @@ Respond to the latest message as ${agent.name}. Be concrete. Reference your actu
 <EmailModal bind:this={emailModal} />
 
 <style>
+  /* Embedded: the world and its boot screen, none of its tools, panels or HUD. */
+  .world3d-container.embed > :global(:not(.world3d-canvas):not(.boot):not(.scene-vignette)) { display: none !important; }
   .ops-tools{position:absolute;right:16px;top:14px;display:flex;gap:3px;align-items:center;z-index:9;padding:4px;border-radius:11px;background:#0c151ff2;border:1px solid #afc7de33;box-shadow:0 5px 18px #02080e40;max-width:calc(100% - 32px);overflow:auto}
   .ops-tools button{font:600 11px Manrope,sans-serif;white-space:nowrap;color:#c9d9e7;background:transparent;border:0;border-radius:7px;padding:7px 10px;cursor:pointer}
   .ops-tools button:hover,.ops-tools button:focus-visible,.ops-tools button[aria-pressed=true]{color:#8ff2d4;background:#173a38}

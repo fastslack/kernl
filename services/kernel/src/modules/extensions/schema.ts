@@ -186,6 +186,14 @@ const frontendSchema = z.object({
     /** The bundle's export to call (default "mountTool"). */
     export: z.string().regex(/^[A-Za-z_$][\w$]{0,63}$/).optional(),
   })).max(4).optional(),
+  /** Live boxes in the dashboard header: an icon with a count and a list the header draws from `rpc`'s answer. */
+  header: z.array(z.object({
+    id: z.string().regex(/^[\w-]{1,40}$/),
+    icon: z.enum(["pulse", "globe", "chart", "bolt", "users"]).optional(),
+    title: z.union([z.string().min(1).max(60), z.record(z.string().max(60))]),
+    /** One of the extension's own RPC actions (`<slug>.…`); answers { count, rows, empty?, more_href? }. */
+    rpc: z.string().regex(/^[\w.:-]{1,128}$/),
+  })).max(2).optional(),
 });
 
 

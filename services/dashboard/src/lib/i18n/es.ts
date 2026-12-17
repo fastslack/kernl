@@ -1863,6 +1863,20 @@ const es: Record<I18nKey, string> = {
   "feedback.error.report": "Copiar el detalle para reportarlo",
   "feedback.error.copied": "Detalle copiado",
   "feedback.error.search_hint": "Apretá Ctrl+K para buscar",
+  "work.title": "Agentes trabajando",
+  "work.btn": "Agentes trabajando",
+  "work.btnN": "{n} agentes trabajando",
+  "work.none": "Nadie está trabajando ahora.",
+  "work.noneSub": "Cuando una oficina arranca una tarea, su agente aparece acá, en vivo.",
+  "work.steps": "{n} pasos",
+  "work.watch": "Ver en 3D",
+  "work.office": "Abrir las oficinas",
+  "work.win.open": "Abrir en la oficina",
+  "work.win.close": "Cerrar",
+  "work.win.gone": "Terminó: este agente ya no está trabajando.",
+  "box.empty": "No pasa nada en este momento.",
+  "box.error": "No pude leerlo: {e}",
+  "box.more": "Ver más",
 };
 
 export default es;

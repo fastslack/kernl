@@ -121,6 +121,8 @@ export interface FrontendBlock {
    * "mountTool") draws a call and its result (contract in assets/extensions/_shared/tool-renderer.ts).
    */
   toolRenderers?: Array<{ tools: string[]; entry: string; export?: string }>;
+  /** Live boxes in the dashboard header (`rpc` is one of the extension's own actions). */
+  header?: Array<{ id: string; icon?: "pulse" | "globe" | "chart" | "bolt" | "users"; title: string | Record<string, string>; rpc: string }>;
 }
 
 export interface ThemeBlock {

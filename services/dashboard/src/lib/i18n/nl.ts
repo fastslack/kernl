@@ -1863,6 +1863,20 @@ const nl: Record<I18nKey, string> = {
   "live.models.src.api": "lijst van de API",
   "live.models.src.cli-catalog": "catalogus van de CLI",
   "live.models.src.fallback": "vaste lijst",
+  "work.title": "Agents aan het werk",
+  "work.btn": "Agents aan het werk",
+  "work.btnN": "{n} agents aan het werk",
+  "work.none": "Er werkt nu niemand.",
+  "work.noneSub": "Zodra een kantoor een taak start, verschijnt de agent hier, live.",
+  "work.steps": "{n} stappen",
+  "work.watch": "Bekijk in 3D",
+  "work.office": "Kantoren openen",
+  "work.win.open": "Openen in het kantoor",
+  "work.win.close": "Sluiten",
+  "work.win.gone": "Klaar: deze agent werkt niet meer.",
+  "box.empty": "Er gebeurt nu niets.",
+  "box.error": "Kon het niet lezen: {e}",
+  "box.more": "Meer zien",
 };
 
 export default nl;

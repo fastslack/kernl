@@ -3,6 +3,7 @@
  * REST endpoints for the Agent Composer (dashboard)
  */
 
+import { runFocus } from "./run-focus.js";
 import { SkillVectorIndex, type SemanticScores } from "./skill-vectors.js";
 import { HttpError, type KernelHttpServer, type RouteMethod } from "../../core/http-server.js";
 import { agentOperations } from "./operations.js";
@@ -843,16 +844,26 @@ export function registerAgentRoutes(
 
   // GET /api/agents/runs/active — runs currently in flight (to re-hydrate
   // la vista 3D al F5). Devuelve lista mínima: id, agent_id, agent_name,
-  // started_at. Returns no steps and no results — just who is working.
+  // started_at. Returns no steps and no results — just who is working: with its office (name, colour), how many
+  // steps so far and what it is on right now (the header's «agents at work» list).
   server.route("GET", "/api/agents/runs/active", () => ({
-    runs: service.listRuns({ status: "running", limit: 100 }).map((r) => ({
-      id: r.id,
-      agent_id: r.agent_id,
-      agent_name: service.getAgent(r.agent_id)?.name ?? "Unknown",
-      goal: r.goal,
-      started_at: r.started_at,
-      trigger_type: r.trigger_type,
-    })),
+    runs: service.listRuns({ status: "running", limit: 100 }).map((r) => {
+      const agent = service.getAgent(r.agent_id);
+      const flow = agent?.flow_id ? service.getFlow(agent.flow_id) : undefined;
+      return {
+        id: r.id,
+        agent_id: r.agent_id,
+        agent_name: agent?.name ?? "Unknown",
+        goal: r.goal,
+        started_at: r.started_at,
+        trigger_type: r.trigger_type,
+        flow_id: agent?.flow_id ?? "",
+        office: flow?.name ?? "",
+        color: flow?.color ?? "",
+        steps: r.steps_count ?? 0,
+        focus: runFocus(service.getRecentSteps(r.id, 4)),
+      };
+    }),
   }));
 
   // GET /api/agents/:id/runs — list runs for an agent with steps

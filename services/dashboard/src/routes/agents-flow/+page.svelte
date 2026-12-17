@@ -166,6 +166,9 @@
 
   // Flow selector
   let selectedFlowId: string | null = null;
+  // ?embed=1&follow=<agent>: the header's agent window — only the world, its camera on that agent.
+  $: embed = $page.url.searchParams.get('embed') === '1';
+  $: follow = embed ? $page.url.searchParams.get('follow') ?? '' : '';
   let flows: FlowData[] = [];
   /** View-menu entries the 3D world's plugins offer (refreshed when the scene is ready and after each one runs). */
   let worldViewItems: Array<{ id: string; label: string; run(): void; section: string; group?: string }> = [];
@@ -864,7 +867,7 @@
 
 <svelte:window on:keydown={onShortcut} />
 
-<div class="flow-shell" on:contextmenu={onContextMenu} role="presentation">
+<div class="flow-shell" class:embed on:contextmenu={onContextMenu} role="presentation">
   <div class="office-layout" class:office-layout--collapsed={railCollapsed} class:office-layout--directory={directoryView}>
     <div class="office-rail-container" class:rail-hidden={directoryView}>
     <OfficeRail
@@ -915,6 +918,8 @@
         <div class="world-layer">
         <AgentWorld3D
           bind:this={world}
+          {embed}
+          {follow}
           agents={worldAgents}
           {chains}
           flows={worldFlows}
@@ -1048,7 +1053,7 @@
   />
 
   <!-- Message Stream Panel -->
-  {#if streamVisible}
+  {#if streamVisible && !embed}
   <MessageStream
     bind:open={streamOpen}
     bind:height={streamHeight}
@@ -1103,6 +1108,11 @@
     grid-template-rows: auto minmax(0, 1fr);
   }
   .world-layer { position: absolute; inset: 0; isolation: isolate; }
+  /* Embedded (the header's agent window): only the world. */
+  .flow-shell.embed .office-layout { grid-template-columns: minmax(0, 1fr); }
+  .flow-shell.embed .office-rail-container { display: none; }
+  .flow-shell.embed .office-main { grid-template-rows: minmax(0, 1fr); }
+  .flow-shell.embed .office-main > :global(:not(.world3d-wrapper)) { display: none; }
   .world3d-wrapper {
     position: relative;
     min-height: 0;
