@@ -50,8 +50,46 @@
   let loading = true;
   let error = '';
   let notice = '';
-  /** The last request passed to an office: it stays on top, with its progress, until it is closed. */
-  let sent: (SentTo & { at: string }) | null = null;
+  type Shipment = SentTo & { at: string };
+  let shipments: Shipment[] = [];
+  let expanded = new Set<string>();
+  let shipmentList: HTMLDivElement;
+  function toggleShipment(id: string) {
+    if (expanded.has(id)) expanded.delete(id);
+    else expanded.add(id);
+    expanded = new Set(expanded);
+  }
+  function dismissShipment(id: string) {
+    shipments = shipments.filter(item => item.id !== id);
+    expanded.delete(id);
+  }
+  function pinShipment(item: Shipment) {
+    shipments = [item, ...shipments.filter(x => x.id !== item.id)];
+    expanded = new Set(expanded).add(item.id);
+    if (shipmentList) shipmentList.scrollTop = 0;
+  }
+  function shipmentOf(item: OutboxItem): Shipment {
+    const office = issueOffice(item, flows, projects);
+    return {
+      id: item.id, office: office?.name ?? '', flowId: office?.id ?? '',
+      title: glance(item, agentNames[item.agent_id ?? ''] ?? '', $t).title,
+      ref: item.sent_ref, at: item.sent_at || item.created_at,
+    };
+  }
+  // Reading an existing issue must never run the office intake again.
+  async function restoreShipments() {
+    const issues = src.outbox.filter(o => o.status === 'sent' && issueOf(o.sent_ref));
+    if (!issues.length) return;
+    await loadTickets(true);
+    const active = issues.map(shipmentOf).filter(item => {
+      const track = trackOf(item.ref, item.at, tickets, $t);
+      return track && track.tone !== 'done' && track.tone !== 'closed' && !shipments.some(s => s.id === item.id);
+    }).sort((a, b) => b.at.localeCompare(a.at));
+    if (!active.length) return;
+    shipments = [...shipments, ...active];
+    if (shipments.length === 1) expanded = new Set([shipments[0].id]);
+    void loadRuns();
+  }
   /** The engine's tickets, what the progress of a sent request reads; null = not read, or no engine here. */
   let tickets: EngineTicket[] | null = null;
   let graphTimer: ReturnType<typeof setInterval> | undefined;
@@ -143,9 +181,9 @@
   }
 
   /** Read the engine's board only while something on screen shows it: it is a big answer. */
-  async function loadTickets() {
-    if (sent || view === 'sent') void loadRuns();
-    if (!sent?.ref && !(view === 'sent' && src.outbox.some((o) => o.status === 'sent' && issueOf(o.sent_ref)))) return;
+  async function loadTickets(initial = false) {
+    if (shipments.length || view === 'sent') void loadRuns();
+    if (!initial && !shipments.some(s => s.ref) && !(view === 'sent' && src.outbox.some((o) => o.status === 'sent' && issueOf(o.sent_ref)))) return;
     const r = await rpcOrCall<{ tickets?: EngineTicket[] }>('devops.engineTickets', {}, () => call('/api/rpc/devops.engineTickets', { method: 'POST', body: '{}' })).catch(() => null);
     if (r?.tickets) tickets = r.tickets.map(({ id, title, parent_id, state, external_url, pr_url, question, last_error, state_since }) => ({ id, title, parent_id, state, external_url, pr_url, question, last_error, state_since }));
   }
@@ -189,7 +227,7 @@
     return new Set(ranks.filter((r) => r.level === top).map((r) => r.id));
   })();
   // The feed is read only while a request is followed on screen.
-  $: following = !!sent || view === 'sent';
+  $: following = shipments.length > 0 || view === 'sent';
   $: runs = following ? knownRuns(activeRuns, (graph?.recentRuns ?? []) as RunRow[], $agentFlowEvents) : [];
   $: followOf = (o: { title: string; ref: string; at: string; flowId?: string }): Follow | null => {
     const track = trackOf(o.ref, o.at, tickets, $t);
@@ -212,7 +250,7 @@
     }
     return null;
   };
-  $: sentFollow = sent ? followOf(sent) : null;
+  $: tracked = shipments.map(item => ({ item, follow: followOf(item) }));
   // A run that starts or ends moves the board: read it then, not at the next poll.
   let seenEvent = '';
   let soon: ReturnType<typeof setTimeout> | undefined;
@@ -227,14 +265,14 @@
   }
   /** A request went to an office: show it on top, and wake the office's intake instead of waiting for its next round. */
   async function onSent(s: SentTo) {
-    sent = { ...s, at: new Date().toISOString() };
+    pinShipment({ ...s, at: new Date().toISOString() });
     await loadGraph();
     const intake = s.ref ? intakeOf(s.flowId, graphAgents) : '';
     if (intake) await call('/api/agents/run', { method: 'POST', body: JSON.stringify({ agent_id: intake }) }).catch(() => {}); // its schedule takes it anyway
     void loadTickets();
   }
   /** What was just passed to an office, on its own view. */
-  const showSent = () => { if (sent) showItem('sent', `approve:${sent.id}`); };
+  const showSent = (id: string) => showItem('sent', `approve:${id}`);
   /** An item on its own view, whatever the filters were. */
   function showItem(v: View, key: string) {
     setView(v); showAll();
@@ -446,7 +484,7 @@
     fChannel = u.searchParams.get('channel') ?? '';
     const item = u.searchParams.get('item');
     if (item) { wantKey = `approve:${item}`; u.searchParams.delete('item'); history.replaceState(history.state, '', u.toString()); }
-    void load().then(loadTickets);
+    void load().then(restoreShipments);
     timer = setInterval(() => { if (!busy && !handing && !batch && !document.querySelector('.dd textarea, .dd form')) void load(); }, 30_000);
     ticketTimer = setInterval(() => { if (!document.hidden) void loadTickets(); }, 20_000);
     void import('../agents-flow/WorldSidePanels.svelte').then((m) => (Panels = m.default));
@@ -516,19 +554,35 @@
 
   {#if error}<p class="banner err" role="alert">{error}</p>{/if}
 
-  {#if sent}
-    {@const si = issueOf(sent.ref)}
-    <div class="sentbar" role="status">
-      <div class="sent-h">
-        <b>{#each $t('inbox.sent.to').split(/(\{office\})/) as part}{#if part === '{office}'}<button class="lk" title={$t('inbox.open.office')} on:click={() => sent && open.office(sent.flowId)}>{sent.office}</button>{:else}{part}{/if}{/each}</b>
-        <span class="sent-t">{sent.title}</span>
-        {#if si}<a href={si.url} target="_blank" rel="noreferrer">issue {si.label}</a>{/if}
-        {#if sent.ref}<button class="ol-btn ghost sm" on:click={showSent}>{$t('inbox.sent.see_sent')}</button>{/if}
-        {#if sentFollow?.onAgent}<button class="ol-btn go sm" on:click={sentFollow.onAgent}>{$t('inbox.sent.see_agent', { name: sentFollow.holder?.name ?? '' })}</button>
-        {:else}<button class="ol-btn go sm" on:click={() => sent && open.office(sent.flowId)}>{$t('inbox.open.office')}</button>{/if}
-        <button class="sent-x" aria-label={$t('inbox.close')} on:click={() => (sent = null)}>×</button>
-      </div>
-      {#if sentFollow}<TrackSteps {...sentFollow} compact />{/if}
+  {#if tracked.length}
+    <div class="shipments" bind:this={shipmentList} role="region" aria-label={$t('inbox.track.label')}>
+      {#each tracked as { item, follow } (item.id)}
+        {@const issue = issueOf(item.ref)}
+        {@const shown = expanded.has(item.id)}
+        <div class="sentbar">
+          <div class="sent-h">
+            <button type="button" class="shipment-toggle" aria-expanded={shown} on:click={() => toggleShipment(item.id)} title={item.title}>
+              <span class="caret" aria-hidden="true">›</span>
+              <b>{item.office ? $t('inbox.sent.to', { office: item.office }) : $t('inbox.track.label')}</b>
+              <span class="sent-t">{item.title}</span>
+            </button>
+            {#if issue}<a href={issue.url} target="_blank" rel="noreferrer">{issue.label}</a>{/if}
+            {#if !shown && follow?.track}<span class="tn-{follow.track.tone}">{follow.track.now} {follow.track.parts}</span>{/if}
+            {#if !shown && follow?.holder && follow.onAgent}
+              <button class="ol-btn ghost sm" class:working={follow.holder.running} on:click={follow.onAgent} title={follow.step || $t('inbox.open.agent')}>{follow.holder.name}</button>
+            {/if}
+            {#if shown}
+              {#if item.ref}<button class="ol-btn ghost sm" on:click={() => showSent(item.id)}>{$t('inbox.sent.see_sent')}</button>{/if}
+              {#if item.flowId}<button class="ol-btn ghost sm" on:click={() => open.office(item.flowId)}>{$t('inbox.open.office')}</button>{/if}
+            {/if}
+            <button class="sent-x" aria-label="{$t('inbox.close')} · {item.title}" on:click={() => dismissShipment(item.id)}>×</button>
+          </div>
+          {#if shown}
+            {#if follow}<TrackSteps {...follow} compact />
+            {:else}<span class="sent-note">{item.title} · {ago(item.at, $t)}</span>{/if}
+          {/if}
+        </div>
+      {/each}
     </div>
   {/if}
 
@@ -610,6 +664,9 @@
         {@const r = i.raw}
         {#if i.kind === 'approve'}
           {#key i.key}
+            {#if r.status === 'sent' && issueOf(r.sent_ref) && !shipments.some(s => s.id === r.id)}
+              <button class="ol-btn ghost sm pin" on:click={() => pinShipment(shipmentOf(r))}>＋ {$t('inbox.track.label')}</button>
+            {/if}
             <DraftDetail item={r} {projects} {flows} {open} follow={r.status === 'sent' ? followOf({ title: r.preview?.title ?? '', ref: r.sent_ref ?? '', at: r.sent_at ?? '' }) : null} agentName={agentNames[r.agent_id] ?? ''} hue={projectHue(projects, r.project_id)}
               on:done={(e) => { notice = e.detail.notice; next(); void load(); if (e.detail.sent) void onSent(e.detail.sent); }} on:changed={() => void load()} />
           {/key}
@@ -658,7 +715,7 @@
       {/if}
     </section>
   </div>
-  {#if Panels}<svelte:component this={Panels} bind:this={panels} {graph} on:refresh={() => { void loadGraph(); void load(); }} />{/if}
+  {#if Panels}<svelte:component this={Panels} showPortrait bind:this={panels} {graph} on:refresh={() => { void loadGraph(); void load(); }} />{/if}
 </div>
 
 <style>
@@ -738,12 +795,22 @@
   @keyframes bx-in { from { opacity: 0; transform: translateY(-4px); } }
 
   .tn-live { color: #67e8f9; } .tn-wait { color: #fcd34d; } .tn-stuck { color: #fda4af; } .tn-done { color: #6ee7b7; } .tn-closed { color: var(--text-3); }
-  .sentbar { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 14px; animation: bx-in .18s ease-out;
-    background: linear-gradient(90deg, color-mix(in srgb, #34D399 18%, var(--surface-1)), var(--surface-1)); border: 1px solid color-mix(in srgb, #34D399 50%, var(--border)); }
-  .sent-h { display: flex; align-items: center; gap: 10px; font-size: 13px; min-width: 0; }
-  .sent-h b { color: #6ee7b7; white-space: nowrap; } .sent-h a { color: #93c5fd; white-space: nowrap; }
-  .sent-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-1); }
-  .sent-x { width: 28px; height: 28px; border: 0; border-radius: 8px; background: none; color: var(--text-2); font-size: 18px; cursor: pointer; } .sent-x:hover { background: var(--surface-2); color: var(--text-1); }
+  .shipments { flex: none; display: flex; flex-direction: column; gap: 5px; max-height: 38vh; overflow: auto; overscroll-behavior: contain; }
+  .sentbar { flex: none; min-width: 0; display: grid; gap: 5px; padding: 5px 9px; border-radius: 11px;
+    background: linear-gradient(90deg, color-mix(in srgb, #34D399 12%, var(--surface-1)), var(--surface-1)); border: 1px solid color-mix(in srgb, #34D399 38%, var(--border)); }
+  .sent-h, .shipment-toggle { display: flex; align-items: center; gap: 9px; font-size: 12px; min-width: 0; }
+  .sent-h { flex-wrap: wrap; row-gap: 4px; }
+  .shipment-toggle { flex: 1 1 310px; background: none; border: none; padding: 0; min-height: 28px; font-family: inherit; color: #6ee7b7; cursor: pointer; text-align: left; }
+  .shipment-toggle b { max-width: 55%; }
+  .caret { font-size: 20px; }
+  .shipment-toggle[aria-expanded=true] .caret { transform: rotate(90deg); }
+  .sent-h a { color: #93c5fd; }
+  .sent-h .working { color: #6ee7b7; border-color: #34d39999; }
+  .sent-t, .shipment-toggle b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sent-t { flex: 1; color: var(--text-1); }
+  .sent-note { font-size: 12px; color: var(--text-2); overflow-wrap: anywhere; }
+  .pin { margin: 10px 12px 0; }
+  .sent-x { margin-left: auto; width: 28px; height: 28px; border: 0; border-radius: 8px; background: none; color: var(--text-2); font-size: 18px; cursor: pointer; } .sent-x:hover { background: var(--surface-2); color: var(--text-1); }
 
   .detail { position: relative; }
   .note { margin: 10px 14px 0; }
