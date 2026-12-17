@@ -10,8 +10,8 @@
    * local flag.
    */
   import { triggerColor, fmtTokens, fmtRelTime } from '$lib/display-format.js';
-  import { formatRunOutput } from '$lib/run-format.js';
-  import { plainStepText } from '$lib/live-steps.js';
+  import RunOutput from './RunOutput.svelte';
+  import { runPreview } from '$lib/run-preview.js';
   import type { HistoryStep } from '$lib/history-steps.js';
   import RunSteps from './RunSteps.svelte';
 
@@ -90,7 +90,7 @@
             </div>
           {/if}
           {#if run.result && expandedRunId !== run.id}
-            {@const prev = plainStepText(run.result)}
+            {@const prev = runPreview(run.result)}
             <div class="ip-run-prev">{prev.slice(0, 200)}{prev.length > 200 ? '…' : ''}</div>
           {/if}
 
@@ -120,7 +120,7 @@
                     <button class="ol-btn ghost ip-icon-btn" title="copy output" on:click={() => onCopy(run.result ?? '', 'out-' + run.id)}>{copiedKey === 'out-' + run.id ? '✓ copied' : '⧉ copy'}</button>
                   </div>
                   <div class="ip-out-md" on:click={onOutputClick} role="presentation">
-                    {@html formatRunOutput(run.result)}
+                    <RunOutput text={run.result} />
                   </div>
                 </div>
               {/if}

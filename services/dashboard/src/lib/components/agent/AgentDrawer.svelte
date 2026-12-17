@@ -593,6 +593,8 @@
         </div>
       {/if}
 
+      <slot name="portrait" />
+
       <!-- Tabs -->
       <div class="ip-tabs"><div class="ol-seg">
         <button class="ip-tab" class:active={panelTab === 'info'} class:on={panelTab === 'info'} on:click={() => selectTab('info')}>{$t('agent.drawer.tab_overview')}</button>

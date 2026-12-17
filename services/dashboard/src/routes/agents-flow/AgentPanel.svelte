@@ -33,7 +33,7 @@
   import { LLM_SETTINGS_HREF } from '$lib/llm-error.js';
   import { panelTabComponents, tabMatches } from '$lib/panelTabRegistry';
   import { fmtRelTime, fmtTokens, triggerColor } from '$lib/display-format.js';
-  import { formatRunOutput } from '$lib/run-format.js';
+  import RunOutput from './RunOutput.svelte';
   import { isWorkspacePathHidden } from '$lib/workspace-tree.js';
   import { resolveAgentWorkspace, resolveAgentNotesWorkspace, dependsOnGoogleAuth } from '$lib/agent-helpers.js';
   import { fetchRecentRunSummaries } from './recent-runs.js';
@@ -45,6 +45,10 @@
   import type { WorldAgent, WorldChain, WorldFlow, WorldStats } from './world-types.js';
 
   /** bind: — the drawer's close button clears it. */
+  import AgentPortrait from './AgentPortrait.svelte';
+  import { liveStepSummary } from '$lib/live-steps.js';
+  import { runPreview } from '$lib/run-preview.js';
+  export let showPortrait = false;
   export let selectedAgent: string | null;
   /** bind: — pause, rename, revision, skin and drawer edits patch it optimistically. */
   export let agents: WorldAgent[];
@@ -1171,6 +1175,13 @@ Boss says: "${msg || '(see the attached files)'}"`;
     on:changed={(e) => patchWorldAgent(e.detail.agent)}
   >
 
+    <svelte:fragment slot="portrait">
+      {#if showPortrait && (panelTab === 'info' || panelTab === 'live')}
+        {@const step = liveCurrentRunEvents.find(e => e.event === 'agent:flow:step')}
+        <AgentPortrait agent={selRow} color={selFlow?.color || '#22D3EE'} running={liveIsRunning}
+          activity={liveIsRunning ? (step ? liveStepSummary(step) : '') : runPreview(latestRun?.error || latestRun?.result)} />
+      {/if}
+    </svelte:fragment>
     <!-- ──────────────── OVERVIEW TAB ────────────────
          `let:store` is the read-only handle AgentDrawer publishes over the
          store it owns. Every section below reads the agent from it; what
@@ -1195,7 +1206,7 @@ Boss says: "${msg || '(see the attached files)'}"`;
         <!-- ─── Latest result hero card ───
              The failure card lives in here, so it only appears when the last
              run failed — and the same card carries the output when it did
-             not. Everything it calls (`formatRunOutput`, the remedy handler,
+             not. Everything it calls (`RunOutput`, the remedy handler,
              the jump to HISTORY) is this component's. -->
         <svelte:fragment slot="result">
           {#if latestRun && (latestRun.result || latestRun.error)}
@@ -1235,7 +1246,7 @@ Boss says: "${msg || '(see the attached files)'}"`;
               {:else if latestRun.result}
                 <div class="result-hero-body ip-out-md copy-wrap" on:click={handleOutputClick} role="presentation">
                   <CopyTextBtn text={latestRun.result} title="Copy result" />
-                  {@html formatRunOutput(latestRun.result)}
+                  <RunOutput text={latestRun.result} />
                 </div>
               {/if}
               {#if !resultCollapsed}

@@ -32,6 +32,7 @@
   type GraphRun = { id: string; agent_id: string; status: string; created_at: string };
   type GraphFlow = WorldFlow & { home_repo_path?: string };
   type GraphAgent = WorldAgent & { variables?: string };
+  export let showPortrait = false;
   export let graph: {
     agents?: GraphAgent[]; chains?: WorldChain[]; flows?: GraphFlow[]; ranks?: WorldRank[];
     stats?: WorldStats; schedules?: any[]; recentRuns?: GraphRun[]; busy?: Array<{ agent_id: string }>;
@@ -225,6 +226,7 @@
 <div class="wsp">
   <AgentPanel
     bind:this={agentPanel}
+    {showPortrait}
     bind:selectedAgent
     bind:agents
     {chains}
