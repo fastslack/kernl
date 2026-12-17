@@ -137,6 +137,8 @@ const AGENT_PATCH: Record<string, PatchColumn> = {
   skills: { column: "skills_json", to: (slugs: string[]) => JSON.stringify(slugs) },
 };
 
+type OverviewRun = Pick<AgentRun, "id" | "agent_id" | "status" | "started_at" | "completed_at" | "result" | "error" | "project_id">;
+
 /**
  * Methods AgentService serves straight from one of its sub-services: same
  * name, same signature, no logic of its own. They used to be written out one
@@ -2100,12 +2102,13 @@ export class AgentService {
   }
 
   /** Full graph data for visualization */
-  getAgentGraph(flowId?: string): {
+  getAgentGraph(flowId?: string, overview = false): {
     agents: Agent[];
     chains: AgentChain[];
     triggers: EventTrigger[];
     schedules: AgentSchedule[];
     recentRuns: AgentRun[];
+    overviewRuns?: OverviewRun[];
     stats: Record<string, { total_runs: number; completed: number; failed: number; success_rate: number }>;
     flows: AgentFlow[];
     ranks: AgentRank[];
@@ -2172,6 +2175,20 @@ export class AgentService {
       const id = byKey.get(b.agent);
       return id ? [{ agent_id: id, tag: b.tag ?? "", title: b.title ?? "" }] : [];
     });
-    return { agents, chains, triggers, schedules, recentRuns, stats, flows, ranks, busy };
+    const graph = { agents, chains, triggers, schedules, recentRuns, stats, flows, ranks, busy };
+    if (!overview) return graph;
+
+    // Pollers can fill the entire recent window. Keep that window intact for
+    // KPIs and fetch only short previews for the independent overview list.
+    const modelAgents = agents.filter(a => !a.builtin_handler).map(a => a.id);
+    const overviewRuns = modelAgents.length ? this.db.prepare(
+      `SELECT id, agent_id, status, started_at, completed_at, project_id,
+              substr(result, 1, 400) AS result, substr(error, 1, 400) AS error
+         FROM agent_runs INDEXED BY idx_agent_runs_created
+        WHERE status IN ('completed', 'failed', 'cancelled')
+          AND agent_id IN (SELECT value FROM json_each(?))
+        ORDER BY created_at DESC LIMIT 14`,
+    ).all(JSON.stringify(modelAgents)) as OverviewRun[] : [];
+    return { ...graph, overviewRuns };
   }
 }

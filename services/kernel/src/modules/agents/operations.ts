@@ -308,7 +308,7 @@ export function agentOperations(deps: AgentOperationDeps): Record<string, Operat
       deleted: svc().clearEventLog(pickArgs(input, { before: "string", agent_id: "string" })),
     }),
 
-    "agents.graph": (input) => svc().getAgentGraph(str(input, "flow_id") || undefined),
+    "agents.graph": (input) => svc().getAgentGraph(str(input, "flow_id") || undefined, input.view === "overview"),
 
     // has_lead: whether a letter to the office has who to receive it (postToOffice).
     "agents.flows.list": () => {
