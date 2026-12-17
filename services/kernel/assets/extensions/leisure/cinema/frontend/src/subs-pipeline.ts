@@ -19,7 +19,8 @@ import { writable, type Writable } from 'svelte/store';
 // /torrents — this page used to carry its own copies of all three.
 import {
   parseVtt as parseVttShared, installCues,
-  SubsController, type SubsAdapter, type SubTrack, type SubsJobStatus,
+  SubsController, parseTranslateModelKey,
+  type SubsAdapter, type SubTrack, type SubsJobStatus, type TranslateModelOption,
 } from '$shared/media/subs-client';
 import type { JsonApi } from '$shared/api';
 import type { ArchiveItem, PlayFile } from './types.js';
@@ -140,6 +141,9 @@ export function createSubsPipeline(host: SubsHost) {
   // fall back automatically on quota/auth errors). "nllb" stays as the
   // offline escape hatch.
   const subEngine = cell<'nllb' | 'llm'>('llm');
+  // The model the viewer picked for the next translation (from the five the
+  // kernel offers). Null = the chain decides, as before.
+  let subTranslateModel: { provider: string; model: string } | null = null;
   // ── Apply gate ────────────────────────────────────────────────
   // The wizard now sets all params (source / target lang / engines)
   // up front and the user clicks ONE CTA at the bottom to run the
@@ -382,6 +386,9 @@ export function createSubsPipeline(host: SubsHost) {
         }
         subTargetLang.v = opts.to;
         if (opts.from) subSourceLang.v = opts.from;
+        subTranslateModel = parseTranslateModelKey(opts.model);
+        // A picked model is an LLM by definition; NLLB is never offered there.
+        if (subTranslateModel) subEngine.v = 'llm';
         translateActive.v = true;
         generateRequested.v = true;
         await runAutoTranslatePipeline();
@@ -408,6 +415,18 @@ export function createSubsPipeline(host: SubsHost) {
         const seed = currentJobStatus();
         if (seed.status === 'running') onStatus(seed);
         return () => { jobListeners.delete(onStatus); };
+      },
+
+      /** The five models Kernl offers for this translation, best first. */
+      async translateModels(opts): Promise<TranslateModelOption[]> {
+        const params = new URLSearchParams();
+        if (opts.cues > 0) params.set('cues', String(opts.cues));
+        if (opts.chars > 0) params.set('chars', String(opts.chars));
+        const r = await api.getJson<{ options?: TranslateModelOption[]; error?: string }>(
+          `/api/llm/translate/models?${params.toString()}`,
+        );
+        if (r?.error && !r.options?.length) throw new Error(r.error);
+        return r?.options ?? [];
       },
 
       /** What the kernel can translate into — the menu's language list. */
@@ -756,6 +775,11 @@ export function createSubsPipeline(host: SubsHost) {
       tgt: subTargetLang.v,
       engine: subEngine.v,
     });
+    // The model picked in the player runs every batch; no pick = the chain.
+    if (subEngine.v === 'llm' && subTranslateModel) {
+      translateParams.set('provider', subTranslateModel.provider);
+      translateParams.set('model', subTranslateModel.model);
+    }
     // startProgress('translate') opens the SSE channel; forward its jobId
     // so the kernel publishes batch progress onto it.
     if (subsJobId) translateParams.set('jobId', subsJobId);

@@ -106,8 +106,55 @@ export interface SubsAdapter {
   models?(): Promise<Array<{ id: string; label: string; provider?: string; fast?: boolean }>>;
   /** Score every model on a real batch and rank them for this job. */
   benchmark?(): Promise<Array<{ model: string; provider?: string; score: number; latencyMs: number; note: string }>>;
+  /**
+   * The models Kernl offers for translating this many cues — five, best
+   * first, from what is configured in Settings → AI (GET
+   * /api/llm/translate/models). When present, the player asks which one to
+   * use before a translation starts.
+   */
+  translateModels?(opts: { to: string; from?: string; cues: number; chars: number }): Promise<TranslateModelOption[]>;
   /** Which track should be shown automatically once tracks load. */
   preferred?: (tracks: SubTrack[]) => SubTrack | null;
+}
+
+/** One offered translation model, as the kernel ranks it (translate-models.ts). */
+export interface TranslateModelOption {
+  provider: string;
+  providerName: string;
+  model: string;
+  group: string;
+  tier: "high" | "mid" | "small";
+  billing: "metered" | "free" | "local" | "subscription" | "unpriced";
+  /** Codes: best_value, cheapest, fastest, best_quality, primary, in_chain,
+   *  configured, free_tier, runs_locally, in_your_plan. */
+  reasons: string[];
+  /** Codes: reasoning_slow, unpriced, rate_limited, small_model. */
+  warnings: string[];
+  estimate: { inputTokens: number; outputTokens: number; costUsd: number | null; seconds: number };
+  recommended: boolean;
+  score: number;
+}
+
+/** "provider::model" — models may contain "/" (openrouter), so not that. */
+export function translateModelKey(o: { provider: string; model: string }): string {
+  return `${o.provider}::${o.model}`;
+}
+
+export function parseTranslateModelKey(key: string | undefined): { provider: string; model: string } | null {
+  const i = (key ?? "").indexOf("::");
+  if (i <= 0) return null;
+  const provider = key!.slice(0, i);
+  const model = key!.slice(i + 2);
+  return provider && model ? { provider, model } : null;
+}
+
+const LAST_MODEL_KEY = "kernl.subs.translateModel";
+
+function readLastModel(): string {
+  try { return globalThis.localStorage?.getItem(LAST_MODEL_KEY) ?? ""; } catch { return ""; }
+}
+function writeLastModel(key: string): void {
+  try { globalThis.localStorage?.setItem(LAST_MODEL_KEY, key); } catch { /* private mode */ }
 }
 
 export const PHASE_LABEL: Record<string, string> = {
@@ -516,6 +563,85 @@ export class SubsController {
     }
   }
 
+  // ── Picking the model before a translation ─────────────────────────
+  /** The model the running translation was started on, when one was picked. */
+  jobModel: { provider: string; model: string } | null = null;
+  /** The translation waiting for a model: its target and source language. */
+  pendingTranslate: { to: string; from?: string } | null = null;
+  /** The five offered for it, best first. */
+  translateOptions: TranslateModelOption[] = [];
+  translateOptionsLoading = false;
+  translateOptionsError = "";
+  /** The highlighted option ("provider::model"). Last used, else the recommended one. */
+  translatePick = "";
+
+  /** Cues and characters of the track on screen — the size of the job. */
+  cueStats(): { cues: number; chars: number } {
+    return {
+      cues: this.cueList.length,
+      chars: this.cueList.reduce((n, c) => n + c.text.length, 0),
+    };
+  }
+
+  /** Can this player ask for a model before translating? */
+  get picksModel(): boolean {
+    return typeof this.adapter.translateModels === "function";
+  }
+
+  /**
+   * Step one of a translation: load the offered models for `to` and wait for
+   * the viewer to choose. Players without `translateModels` translate at once.
+   */
+  async askTranslate(to: string, from?: string): Promise<void> {
+    if (!this.adapter.translateModels) return this.translate(to, from);
+    this.pendingTranslate = { to, from };
+    this.translateOptions = [];
+    this.translateOptionsError = "";
+    this.translateOptionsLoading = true;
+    this.changed();
+    try {
+      const { cues, chars } = this.cueStats();
+      const options = await this.adapter.translateModels({ to, from, cues, chars });
+      if (!this.pendingTranslate || this.pendingTranslate.to !== to) return;   // cancelled meanwhile
+      this.translateOptions = options;
+      const last = readLastModel();
+      const keys = options.map(translateModelKey);
+      this.translatePick = keys.includes(last)
+        ? last
+        : translateModelKey(options.find((o) => o.recommended) ?? options[0] ?? { provider: "", model: "" });
+      if (options.length === 0) this.translatePick = "";
+    } catch (e) {
+      this.translateOptionsError = e instanceof Error ? e.message : String(e);
+    } finally {
+      this.translateOptionsLoading = false;
+      this.changed();
+    }
+  }
+
+  pickTranslateModel(key: string): void {
+    this.translatePick = key;
+    this.changed();
+  }
+
+  cancelTranslatePick(): void {
+    this.pendingTranslate = null;
+    this.translateOptions = [];
+    this.translateOptionsError = "";
+    this.changed();
+  }
+
+  /** Step two: run the pending translation on the highlighted model. */
+  async confirmTranslate(): Promise<void> {
+    const p = this.pendingTranslate;
+    if (!p) return;
+    const key = this.translatePick;
+    if (key) writeLastModel(key);
+    this.pendingTranslate = null;
+    this.translateOptions = [];
+    this.changed();
+    await this.translate(p.to, p.from, key || undefined);
+  }
+
   /** Pick the model future translations run on. */
   setModel(id: string): void {
     this.model = id;
@@ -526,6 +652,7 @@ export class SubsController {
   async translate(to: string, from?: string, model?: string): Promise<void> {
     if (!this.adapter.translate) throw new Error("this player can't translate");
     const pick = model ?? this.model;
+    this.jobModel = parseTranslateModelKey(pick);
     await this.runJob(
       () => this.adapter.translate!({ to, from, model: pick || undefined }),
       { phase: "translate", hint: `${from ?? ""} → ${to}` },

@@ -20,6 +20,7 @@ import { storeLiteLlmToolSupport } from "./model-caps.js";
 import { verifyAll, type VerifyReport } from "./tool-verifier.js";
 import { getChatProviders } from "./readiness.js";
 import { createChainLlmClient } from "./client.js";
+import { registerTranslateModelRoutes } from "./translate-models.js";
 import { isKernelLanguage, type KernelLanguage } from "../../sdk/lang.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -30,9 +31,11 @@ const LANGS: Record<KernelLanguage, string> = { es: "Spanish (Rioplatense, neutr
 
 export function registerPriceRoutes(
   server: KernelHttpServer,
-  deps: { db: SqliteDb; registry: LlmProviderRegistry },
+  deps: { db: SqliteDb; registry: LlmProviderRegistry; getChain?: () => Array<{ provider: string; model: string }> },
 ): { refreshSoon: (why: string) => void; stop: () => void } {
   const store = new ModelPriceStore(deps.db);
+  // The five models offered when a user translates subtitles (translate-models.ts).
+  registerTranslateModelRoutes(server, { ...deps, store });
   deps.db.exec(
     "CREATE TABLE IF NOT EXISTS llm_translations (\n" +
       "  key        TEXT PRIMARY KEY,\n" +

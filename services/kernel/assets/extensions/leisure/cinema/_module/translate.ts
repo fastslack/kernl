@@ -17,7 +17,7 @@
  * even when the user picked "llm" and the chain ended up picking Grok).
  */
 
-import { log, llm, loadTransformers } from "@kernl/extension-sdk";
+import { log, llm, createPinnedLlmClient, loadTransformers } from "@kernl/extension-sdk";
 import { nllbCode } from "./subtitles.js";
 
 export type TranslateEngine = "nllb" | "llm";
@@ -42,6 +42,12 @@ export interface TranslateOpts {
   /** Per-batch progress hook. Fires after every batch (not just log
    *  heartbeats), so SSE subscribers see a steady stream. */
   onProgress?: (p: TranslateProgress) => void;
+  /**
+   * Run every batch on this one provider + model instead of the chain — the
+   * model the viewer picked in the player. No fallback: a failure is the
+   * picked model's, and the error says so.
+   */
+  pinned?: { provider: string; model: string };
 }
 
 export interface TranslateResult {
@@ -123,7 +129,13 @@ async function translateBatchLlm(
   texts: string[],
   opts: TranslateOpts,
 ): Promise<{ translations: string[]; provider: string; model: string }> {
-  const result = await llm().chat({
+  const client = opts.pinned
+    ? createPinnedLlmClient(opts.pinned.provider, opts.pinned.model, {} as never)
+    : llm();
+  if (!client) {
+    throw new Error(`translate llm: ${opts.pinned!.provider}/${opts.pinned!.model} is not usable right now — check Settings → AI`);
+  }
+  const result = await client.chat({
     system: SYSTEM_PROMPT,
     user: buildPrompt(texts, opts),
     temperature: 0.1,
@@ -132,6 +144,7 @@ async function translateBatchLlm(
     // 400 covers very small batches at the end of a file.
     maxTokens: Math.max(400, texts.length * 60),
     caller: "subs:translate",
+    ...(opts.pinned ? { model: opts.pinned.model } : {}),
   });
   return {
     translations: parseNumberedLines(result.text, texts.length),

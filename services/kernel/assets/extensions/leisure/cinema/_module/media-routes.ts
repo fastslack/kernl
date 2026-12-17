@@ -75,7 +75,7 @@ type SubsProgressEvent =
   | { phase: "transcribe-error"; error: string }
   // ── translate phase ──
   | (TranslateProgress & { phase: "progress" })
-  | { phase: "start"; cuesTotal: number; engine: string; src: string; tgt: string }
+  | { phase: "start"; cuesTotal: number; engine: string; src: string; tgt: string; provider?: string; model?: string }
   | { phase: "done" }
   | { phase: "error"; error: string };
 const subsProgressSubs = new Map<string, Set<(evt: SubsProgressEvent) => void>>();
@@ -327,6 +327,8 @@ interface SubsSidecar {
   tgt_lang: string;
   engine?: string;             // whisper for transcribe, LLM for translation
   model?: string;
+  /** Provider that ran the translation (the picked one, or the chain's). */
+  provider?: string;
   cue_count?: number;
   created_at: number;
 }
@@ -1026,9 +1028,14 @@ export function registerCinemaMediaRoutes(
       // (offline) to preserve the historic safe-by-default contract for
       // API-direct callers that don't specify an engine.
       const engine: TranslateEngine = normalizeEngine(url.searchParams.get("engine"), "nllb");
+      // The model the viewer picked in the player (GET /api/llm/translate/models
+      // offers five). Both or neither; only meaningful for engine=llm.
+      const pinProvider = (url.searchParams.get("provider") ?? "").trim();
+      const pinModel = (url.searchParams.get("model") ?? "").trim();
+      const pinned = engine === "llm" && pinProvider && pinModel ? { provider: pinProvider, model: pinModel } : undefined;
 
       if (!target) return server.json(res, 400, { error: "url is required" });
-      if (engine === "llm" && !isLlmChainAvailable()) {
+      if (engine === "llm" && !pinned && !isLlmChainAvailable()) {
         return server.json(res, 400, {
           error: "no LLM provider configured — set up a primary model at /models or use engine=nllb (offline)",
         });
@@ -1036,7 +1043,7 @@ export function registerCinemaMediaRoutes(
 
       // Cache key: stable across (url, src, tgt, engine, passthrough flag).
       const cacheKey = createHash("sha1")
-        .update(`${target}|${src}|${tgt}|${passthrough ? "raw" : engine}`)
+        .update(`${target}|${src}|${tgt}|${passthrough ? "raw" : engine}${!passthrough && pinned ? `|${pinned.provider}/${pinned.model}` : ""}`)
         .digest("hex");
       const cacheDir = path.join(process.cwd(), "data", "subtitles");
       const cachePath = path.join(cacheDir, `${cacheKey}.vtt`);
@@ -1113,14 +1120,17 @@ export function registerCinemaMediaRoutes(
       let actualModel: string | undefined;
       if (!passthrough) {
         const t0 = Date.now();
-        log.info(`translate-srt: ${cues.length} cues · ${src}→${tgt} · ${engine}`);
-        publishSubsProgress(jobId, { phase: "start", cuesTotal: cues.length, engine, src, tgt });
+        log.info(`translate-srt: ${cues.length} cues · ${src}→${tgt} · ${engine}${pinned ? ` · ${pinned.provider}/${pinned.model}` : ""}`);
+        publishSubsProgress(jobId, {
+          phase: "start", cuesTotal: cues.length, engine, src, tgt,
+          ...(pinned ? { provider: pinned.provider, model: pinned.model } : {}),
+        });
         const result = await translateBatch(engine, cues.map(c => c.text), {
-          src, tgt,
+          src, tgt, pinned,
           onProgress: jobId ? (p) => publishSubsProgress(jobId, { phase: "progress", ...p }) : undefined,
         });
         const { translations } = result;
-        actualProvider = result.providerUsed;
+        actualProvider = pinned?.provider ?? result.providerUsed;
         actualModel = result.modelUsed;
         const nonEmpty = translations.filter(t => t && t.trim().length > 0).length;
         const sample = translations.slice(0, 3).map((t, i) => `[${i}] in="${cues[i]?.text?.slice(0, 60) ?? ""}" out="${(t ?? "").slice(0, 60)}"`).join(" | ");
@@ -1198,6 +1208,7 @@ export function registerCinemaMediaRoutes(
         tgt_lang: tgt,
         engine: passthrough ? undefined : engine,
         model: passthrough ? undefined : actualModel,
+        provider: passthrough ? undefined : actualProvider,
         cue_count: outCues.length,
         created_at: Date.now(),
       });
