@@ -7,6 +7,8 @@ import type { OutboxService } from "./outbox-service.js";
 import type { ConnectorService } from "./connector-service.js";
 import { ACCOUNT_PROVIDERS, type AccountProvider, type ProjectAccountsService } from "./accounts.js";
 import { log } from "../../core/logger.js";
+import type { OfficeBoardRegistry } from "./office-board.js";
+import { officeSummary, officesOverview } from "./office-summary.js";
 import { googleConsentUrl, googleOptions } from "./google-link.js";
 import { ProjectBriefSchema, SLUG_RE } from "./brief.js";
 import { PROJECT_LINK_KINDS, type OutboxStatus, type ProjectLinkKind, type ProjectStatus } from "./types.js";
@@ -14,6 +16,10 @@ import { PROJECT_LINK_KINDS, type OutboxStatus, type ProjectLinkKind, type Proje
 export interface ProjectsRouteDeps {
   projects: ProjectsService;
   outbox: OutboxService;
+  /** With `db`, serves each office's control-panel summary; absent = those routes are not registered. */
+  boards?: OfficeBoardRegistry;
+  db?: import("bun:sqlite").Database;
+  language?: () => string;
   connector: ConnectorService;
   accounts: ProjectAccountsService;
   flowName: (flowId: string) => string;
@@ -238,6 +244,25 @@ export function registerProjectsRoutes(server: KernelHttpServer, deps: ProjectsR
     serves_any: projects.officeServesAny(params.flowId),
   }));
 
+  // ── Office control panel ───────────────────────────────
+  if (deps.boards && deps.db) {
+    const { boards, db } = deps;
+    const summaryDeps = { boards, previewTitle: (id: string) => outbox.preview(id).title };
+    const langOf = (q: URLSearchParams) => q.get("lang") ?? deps.language?.() ?? "en";
+
+    server.route("GET", "/api/offices/summary", ({ query }) => ({
+      offices: officesOverview(db, summaryDeps, { language: langOf(query) }),
+    }));
+
+    server.route("GET", "/api/offices/:flowId/summary", ({ params, query }) => {
+      const ref = query.get("project_id");
+      const project = ref ? mustProject(ref) : undefined;
+      const summary = officeSummary(db, params.flowId, summaryDeps, { projectId: project?.id, language: langOf(query) });
+      if (!summary) throw new HttpError(404, `Office not found: ${params.flowId}`);
+      return { summary, projects: projects.officeProjects(params.flowId) };
+    });
+  }
+
   // Shared office: works for whichever project the caller brings.
   server.route("PUT", "/api/offices/:flowId/scope", ({ params, body }) => {
     projects.setOfficeServesAny(params.flowId, parse(ScopeBody, body).serves_any);
@@ -268,7 +293,9 @@ export function registerProjectsRoutes(server: KernelHttpServer, deps: ProjectsR
     };
   });
 
-  server.route("GET", "/api/outbox/count", ({ query }) => ({ pending: outbox.pendingCount(query.get("project_id") ?? undefined) }));
+  server.route("GET", "/api/outbox/count", ({ query }) => ({
+    pending: outbox.pendingCount(query.get("project_id") ?? undefined, query.get("flow_id") ?? undefined),
+  }));
 
   server.route("PUT", "/api/outbox/:id", ({ params, body }) => {
     try { return { item: outbox.edit(params.id, parse(EditBody, body).payload) }; } catch (err) {

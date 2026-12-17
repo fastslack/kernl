@@ -46,6 +46,7 @@ const nl: Record<I18nKey, string> = {
   "nav.view.ai-overview": "Overzicht",
   "nav.view.agents": "Agents",
   "nav.view.offices": "Kantoren",
+  "nav.view.office": "Controlepaneel",
   "nav.view.agents-flow": "3D",
   "nav.view.autogenesis": "Evoluties",
   "nav.view.ranks": "Rangen",

@@ -46,6 +46,7 @@ const es: Record<I18nKey, string> = {
   "nav.view.ai-overview": "Resumen",
   "nav.view.agents": "Agentes",
   "nav.view.offices": "Oficinas",
+  "nav.view.office": "Panel de control",
   "nav.view.agents-flow": "3D",
   "nav.view.autogenesis": "Evoluciones",
   "nav.view.ranks": "Rangos",

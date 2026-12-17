@@ -373,7 +373,7 @@ export async function initCoreModules(args: {
     if (outbox) {
       const accounts = projectsModule.getAccounts?.() ?? null;
       useProjects(() => projectsHostFor(projectsService, outbox, (pid, kind) => connector?.records(pid, kind) ?? [],
-        accounts, (pathOrRemote) => projectOfRepo(ctx.sqlite, pathOrRemote)));
+        accounts, (pathOrRemote) => projectOfRepo(ctx.sqlite, pathOrRemote), projectsModule.getOfficeBoards?.() ?? null));
     }
     // MCP dispatch refuses outbound tools to callers whose run has a project — and to any
     // run of an agent whose office works for a project (inbox letters, panel runs): such an

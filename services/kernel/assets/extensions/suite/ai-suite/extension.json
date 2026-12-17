@@ -44,6 +44,13 @@
         "path": "/agents-flow?view=offices"
       },
       {
+        "id": "office",
+        "group": "ai",
+        "label": "Control panel",
+        "icon": "🎛️",
+        "order": 7
+      },
+      {
         "id": "agents-flow",
         "group": "ai",
         "label": "3D",

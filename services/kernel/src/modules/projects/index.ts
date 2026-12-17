@@ -12,6 +12,7 @@ import { outboxTools, projectTools, type RunLookup, type FlowOfAgent } from "./t
 import { ProjectAccountsService, deployEnvForRepo } from "./accounts.js";
 import { configureGoogleClient, googleRedirectUri } from "./google-link.js";
 import { registerProjectsRoutes, type ProjectsRouteDeps } from "./api-routes.js";
+import { OfficeBoardRegistry } from "./office-board.js";
 
 /** data/projects/{slug}/ — each project's home (BRIEF.md, MEMORY.md, assets/). */
 export const PROJECTS_ROOT = resolve(process.cwd(), "data", "projects");
@@ -38,6 +39,7 @@ export function watchScheduleChanges(events: import("../../core/event-bus.js").E
 export interface ProjectsModule extends ExtensibleModule {
   getService(): ProjectsService | null;
   getOutbox(): OutboxService | null;
+  getOfficeBoards(): OfficeBoardRegistry;
   getConnector(): ConnectorService | null;
   getAccounts(): ProjectAccountsService | null;
   /** How this module reads runs and agents' offices; bootstrap wires it after agents init. */
@@ -58,6 +60,8 @@ export interface ProjectsModule extends ExtensibleModule {
 export function createProjectsModule(): ProjectsModule {
   let service: ProjectsService | null = null;
   let outbox: OutboxService | null = null;
+  // Lives as long as the module: extensions register their office's board at their own initialize.
+  const boards = new OfficeBoardRegistry();
   let connector: ConnectorService | null = null;
   let accounts: ProjectAccountsService | null = null;
   let connectorTimer: ReturnType<typeof setInterval> | null = null;
@@ -129,6 +133,9 @@ export function createProjectsModule(): ProjectsModule {
         registerRoutes: (server) => registerProjectsRoutes(server, {
           projects: svc,
           outbox: ob,
+          boards,
+          db: ctx.sqlite,
+          language: () => ctx.config.language ?? "en",
           connector: cn,
           accounts: ac,
           deployEnv: (repo, origin) => deployEnvForRepo(ctx.sqlite, ac, repo, origin),
@@ -148,6 +155,7 @@ export function createProjectsModule(): ProjectsModule {
     getDashboardDescriptor() { return dashboard; },
     getService() { return service; },
     getOutbox() { return outbox; },
+    getOfficeBoards() { return boards; },
     getConnector() { return connector; },
     getAccounts() { return accounts; },
     setAgentLookups(l) { lookups = l; },

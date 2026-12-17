@@ -29,6 +29,9 @@ import accessNl from "./access.nl.js";
 import inboxEn, { type InboxKey } from "./inbox.en.js";
 import inboxEs from "./inbox.es.js";
 import inboxNl from "./inbox.nl.js";
+import opanelEn, { type OpanelKey } from "./opanel.en.js";
+import opanelEs from "./opanel.es.js";
+import opanelNl from "./opanel.nl.js";
 import homeEn, { type HomeKey } from "./home.en.js";
 import homeEs from "./home.es.js";
 import homeNl from "./home.nl.js";
@@ -51,8 +54,8 @@ import projectsNl from "./projects.nl.js";
 export type Locale = "en" | "es" | "nl" | "de" | "fr" | "pt" | "ja" | "zh";
 
 /** Every key `t()` has a string for: the dashboard dictionary plus the feature strings. */
-export type TranslationKey = I18nKey | LlmConnectKey | MailSyncKey | StorageKey | AttachmentsKey | GraphKey | TimeMachineKey | WorkingHudKey | AccessKey | InboxKey | MailAccountsKey | ProjectsKey | HomeKey | NotificationsKey | ArchitectureKey | CommanderKey;
-export type { I18nKey, LlmConnectKey, MailSyncKey, StorageKey, AttachmentsKey, GraphKey, TimeMachineKey, WorkingHudKey, AccessKey, InboxKey, MailAccountsKey, ProjectsKey, HomeKey, NotificationsKey, ArchitectureKey, CommanderKey };
+export type TranslationKey = I18nKey | LlmConnectKey | MailSyncKey | StorageKey | AttachmentsKey | GraphKey | TimeMachineKey | WorkingHudKey | AccessKey | InboxKey | OpanelKey | MailAccountsKey | ProjectsKey | HomeKey | NotificationsKey | ArchitectureKey | CommanderKey;
+export type { I18nKey, LlmConnectKey, MailSyncKey, StorageKey, AttachmentsKey, GraphKey, TimeMachineKey, WorkingHudKey, AccessKey, InboxKey, OpanelKey, MailAccountsKey, ProjectsKey, HomeKey, NotificationsKey, ArchitectureKey, CommanderKey };
 
 /**
  * What `t()` accepts as a key K. A string literal — or a union of them, such
@@ -68,9 +71,9 @@ export type Translate = <K extends string>(key: KeyArg<K>, params?: Record<strin
 // Feature strings live in their own files so parallel work on en.ts/es.ts
 // does not collide; they are merged here once.
 const translations: Record<string, Record<string, string>> = {
-  en: { ...en, ...llmEn, ...mailSyncEn, ...storageEn, ...attachEn, ...graphEn, ...tmEn, ...workingEn, ...accessEn, ...inboxEn, ...mailAccEn, ...projectsEn, ...homeEn, ...notificationsEn, ...architectureEn, ...commanderEn },
-  es: { ...es, ...llmEs, ...mailSyncEs, ...storageEs, ...attachEs, ...graphEs, ...tmEs, ...workingEs, ...accessEs, ...inboxEs, ...mailAccEs, ...projectsEs, ...homeEs, ...notificationsEs, ...architectureEs, ...commanderEs },
-  nl: { ...nl, ...llmNl, ...mailSyncNl, ...storageNl, ...attachNl, ...graphNl, ...tmNl, ...workingNl, ...accessNl, ...inboxNl, ...mailAccNl, ...projectsNl, ...homeNl, ...notificationsNl, ...architectureNl, ...commanderNl },
+  en: { ...en, ...llmEn, ...mailSyncEn, ...storageEn, ...attachEn, ...graphEn, ...tmEn, ...workingEn, ...accessEn, ...inboxEn, ...opanelEn, ...mailAccEn, ...projectsEn, ...homeEn, ...notificationsEn, ...architectureEn, ...commanderEn },
+  es: { ...es, ...llmEs, ...mailSyncEs, ...storageEs, ...attachEs, ...graphEs, ...tmEs, ...workingEs, ...accessEs, ...inboxEs, ...opanelEs, ...mailAccEs, ...projectsEs, ...homeEs, ...notificationsEs, ...architectureEs, ...commanderEs },
+  nl: { ...nl, ...llmNl, ...mailSyncNl, ...storageNl, ...attachNl, ...graphNl, ...tmNl, ...workingNl, ...accessNl, ...inboxNl, ...opanelNl, ...mailAccNl, ...projectsNl, ...homeNl, ...notificationsNl, ...architectureNl, ...commanderNl },
 };
 
 /** Active locale. Defaults to "en" — same default as the backend
