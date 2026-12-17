@@ -226,6 +226,7 @@ export function buildReception(
 
   // ── RECEPTION sign on the back wall — matches the style of office signs ──
   const signDiv = document.createElement('div');
+  signDiv.className = 'reception-sign';
   signDiv.textContent = 'RECEPTION';
   signDiv.style.cssText =
     `font:700 11px 'Syne',sans-serif;color:#c9a84c;letter-spacing:3px;` +

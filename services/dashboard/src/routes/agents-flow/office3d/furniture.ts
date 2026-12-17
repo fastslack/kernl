@@ -224,6 +224,7 @@ export function buildDesks(
       color: hex, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false,
     }), n);
     im.count = 0; // filled per desk below
+    im.userData.deskRing = true;
     im.renderOrder = -1;
     return im;
   };

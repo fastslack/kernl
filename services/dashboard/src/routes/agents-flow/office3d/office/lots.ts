@@ -75,6 +75,7 @@ export function buildLotMarkers(target: any, lots: Lot[], labels: LotLabels, onP
 
   for (const lot of lots) {
     const div = document.createElement('div');
+    div.className = "free-lot-sign";
     div.style.cssText = `font:600 10px 'Manrope',sans-serif;color:#f2d38a;text-align:center;
       background:rgba(23,24,27,0.78);border:1px dashed #f2b70588;border-radius:5px;padding:4px 8px;
       pointer-events:${onPick ? 'auto' : 'none'};cursor:${onPick ? 'pointer' : 'default'};white-space:nowrap;`;

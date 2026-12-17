@@ -15,6 +15,8 @@
   import { pipelineOf, splitTitle, agentOf, checksOf, type Lane } from '$lib/panels/pipeline.js';
   import { flowEdges, reworkInto } from '$lib/panels/flowgraph.js';
   import { boardMode, pickBoardMode, type BoardMode } from '$lib/panels/board-mode.js';
+  /** Opens as the track whatever the operator's pick is, without changing it. */
+  export let startInTrack = false;
   export let view: PanelView;
   export let rows: Array<Record<string, unknown>> = [];
   /** Real total per column when the source sends only some cards; absent → the cards are all there is. */
@@ -47,7 +49,7 @@
   const label = (c: string) => humanize(c);
 
   // Board or track: one choice for every board, the 3D track until the operator picks (board-mode.ts).
-  let mode: BoardMode = boardMode();
+  let mode: BoardMode = startInTrack ? 'track' : boardMode();
   let Track: any = null;
   onMount(() => { if (mode === 'track') void show('track'); });
   async function show(m: BoardMode) {

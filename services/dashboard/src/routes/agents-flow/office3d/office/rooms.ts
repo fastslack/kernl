@@ -136,6 +136,7 @@ export function buildRooms(
     // ── Rug, plants, the piece against the side wall: one mesh with the frame and the lamp above ──
     furnishRoom(pieces, w, d, dd as DoorDir, color, variant);
     const furnishings = pieces.mesh(decorMat);
+    furnishings.userData.officeRug = true;
     furnishings.position.set(cx, 0, cz);
     g.add(furnishings);
 

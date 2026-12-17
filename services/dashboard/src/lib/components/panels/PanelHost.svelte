@@ -22,6 +22,7 @@
   import { CYCLE } from '$lib/panels/look.js';
 
   export let flowId: string;
+  export let startInTrack = false;
   export let initialView: string | null = null;
 
   let spec: PanelSpec | null = null;
@@ -144,7 +145,7 @@
       {:else if view.component === 'table'}
         <PanelTable {view} {rows} {flowId} actions={spec?.actions ?? {}} on:open={(e) => (detailKey = e.detail)} />
       {:else if view.component === 'board'}
-        <PanelBoard bind:this={board} {view} {rows} {counts} on:open={(e) => (detailKey = e.detail)} />
+        <PanelBoard bind:this={board} {startInTrack} {view} {rows} {counts} on:open={(e) => (detailKey = e.detail)} />
       {:else if view.component === 'timeline'}
         {#key view.id}<PanelTimeline {view} {rows} on:open={(e) => (detailKey = e.detail)} />{/key}
       {:else if view.component === 'graph'}

@@ -195,6 +195,7 @@ export function buildMeetingRooms(
     // ── Room name sign (above the door wall) ──
     const signDiv = document.createElement('div');
     signDiv.textContent = roomName;
+    signDiv.className = 'meeting-sign';
     signDiv.style.cssText = `font:700 10px 'Syne',sans-serif;color:#8899bb;letter-spacing:2px;
       text-shadow:0 0 8px #445588;background:rgba(0,0,8,0.7);padding:3px 12px;border-radius:2px;`;
     makeSignClickable(signDiv, { cx, cz, w, d, name: roomName });

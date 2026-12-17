@@ -6,6 +6,8 @@
   import { slide } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
   import { RenderChanges } from '$shared/render3d';
+  import Operations from './Operations.svelte';
+  import { roomAt, deskState, styleRooms } from './office3d/operations.js';
   import PerfOverlay from './PerfOverlay.svelte';
   import { agentFlowEvents, type AgentFlowEvent } from '$lib/stores.js';
   import { rpcOrCall, rpc } from '$lib/ws.js';
@@ -109,6 +111,13 @@
   export let dataError: boolean = false;
   /** The /agents-flow shell renders its own rail and command bar. */
 
+  let preview = false;
+  let showLots = false;
+  let showNames = false;
+  let expanded = false;
+  let focusId = '';
+  let near = false;
+  let stationTarget: any = null;
   let canvasEl: HTMLDivElement;
   let THREE: any, CSS2DObject: any;
   let renderer: any, scene: any, camera: any, controls: any, labelRenderer: any;
@@ -854,6 +863,16 @@
           camera, canvasRect: () => renderer.domElement.getBoundingClientRect(),
         });
         worldInstances.set(kind, inst);
+        const site = offGridSites.get(kind);
+        if (site) {
+          const button = document.createElement('button');
+          button.className = 'site-summary';
+          button.textContent = offices.map(o => o.name).join(' · ');
+          button.onclick = () => focusOffice(site.focus);
+          const label = new CSS2DObject(button);
+          label.position.set(site.focus.cx, (site.focus.y ?? 0) + 6, site.focus.cz);
+          target.add(label);
+        }
         const cmds = inst.consoleCommands?.() ?? {};
         for (const [name, fn] of Object.entries(cmds)) (window as any)[name] = fn;
         worldCommands.set(kind, Object.keys(cmds));
@@ -2332,6 +2351,7 @@
   // fallback timer if no agents ever load).
   function markSceneReady(): void {
     if (sceneReady) return;
+    if (preview) fitAll();
     if (sceneReadyFallbackTimer) { clearTimeout(sceneReadyFallbackTimer); sceneReadyFallbackTimer = null; }
     requestAnimationFrame(() => { sceneReady = true; dispatch('sceneready'); });
   }
@@ -2717,6 +2737,7 @@
       // way a moving/seated agent becomes hoverable + clickable wherever it is.
       // World plugins' click targets (their meshes may be replaced as data changes).
       const picks = [...worldInstances.values()].flatMap(inst => inst.pickTargets());
+      if (stationTarget?.parent === scene && preview) picks.push(stationTarget);
       if (walkers.length === 0 && picks.length === 0) return rayTargetsCacheLocal;
       const out = rayTargetsCacheLocal.slice();
       for (const w of walkers) out.push(w.group);
@@ -2805,7 +2826,7 @@
       } else {
         hoveredAgent = null;
         // Nothing else under the pointer: a free lot? (click = start an office there)
-        const lotHit = lotGround ? ray.intersectObject(lotGround, false)[0] : null;
+        const lotHit = lotGround && (!preview || showLots) ? ray.intersectObject(lotGround, false)[0] : null;
         hoveredLot = lotHit ? lotAtPoint(freeLots, lotHit.point.x, lotHit.point.z) : null;
         renderer.domElement.style.cursor = hoveredLot ? 'pointer' : 'grab';
       }
@@ -2815,7 +2836,7 @@
     let pressAt = { x: 0, y: 0 };
     renderer.domElement.addEventListener('pointerdown', (e: PointerEvent) => { pressAt = { x: e.clientX, y: e.clientY }; });
     renderer.domElement.addEventListener('click', (e: MouseEvent) => {
-      if (hoveredLot) {
+      if (hoveredLot && (!preview || showLots)) {
         if (Math.hypot(e.clientX - pressAt.x, e.clientY - pressAt.y) < 5) pickFreeLot(hoveredLot);
         return;
       }
@@ -3066,6 +3087,7 @@
   /** Serializa {pos, target} a localStorage. Debounced a 250ms via rAF. */
   let _camSaveTimer: ReturnType<typeof setTimeout> | null = null;
   function scheduleCameraSave() {
+    if (preview) return;
     if (_camSaveTimer) clearTimeout(_camSaveTimer);
     _camSaveTimer = setTimeout(() => {
       _camSaveTimer = null;
@@ -3449,7 +3471,7 @@
     const targetY = bounds.y ?? 1.0;
     const size = Math.max(w, d);
     const minDist = (controls as any).minDistance ?? 15;
-    const desiredDist = Math.max(size * 1.3, minDist + 1);
+    const desiredDist = Math.max(size * (preview && 'doorZ' in bounds ? 1.62 : 1.3), minDist + 1);
 
     // Preserve the user's current angle (unit vector target→camera).
     const dx = camera.position.x - controls.target.x;
@@ -3465,15 +3487,17 @@
     tweenCameraTo(cx, targetY, cz, camX, camY, camZ);
   }
   function onOfficeFocus(ev: Event) {
-    const detail = (ev as CustomEvent).detail as { cx: number; cz: number; w: number; d: number };
+    const detail = (ev as CustomEvent).detail as { cx: number; cz: number; w: number; d: number; name?: string };
     if (!detail) return;
-    focusOffice(detail);
+    if (preview && detail.name === 'RECEPTION') { openTopAgentMessages(); return; }
     for (const [flowId, room] of roomMap) {
       if (room.cx === detail.cx && room.cz === detail.cz) {
-        dispatch('officeclick', { flowId });
-        break;
+        focusOffice(room);
+        if (!preview) dispatch('officeclick', { flowId });
+        return;
       }
     }
+    focusOffice(detail);
   }
 
   // ── Imperative API for the /agents-flow shell (bind:this) ─────────
@@ -3730,7 +3754,8 @@
       minZ = Math.min(minZ, b.cz - b.d / 2);
       maxZ = Math.max(maxZ, b.cz + b.d / 2);
     }
-    focusOffice({ cx: (minX + maxX) / 2, cz: (minZ + maxZ) / 2, w: maxX - minX, d: maxZ - minZ });
+    const scale = preview ? 1.31 : 1;
+    focusOffice({ cx: (minX + maxX) / 2, cz: (minZ + maxZ) / 2, w: (maxX - minX) * scale, d: (maxZ - minZ) * scale });
   }
 
   export function togglePerfHud(): void { showPerfHud = !showPerfHud; }
@@ -3911,6 +3936,12 @@
     sceneTimeSec += deltaSec;
     controls.update();
     keepOrbitTargetOnFloor();
+    if (preview && fc % 4 === 0) {
+      const distance = camera.position.distanceTo(controls.target);
+      near = distance < 55;
+      const id = roomAt(roomMap, controls.target.x, controls.target.z, distance);
+      focusId = id && !offGridSites.has(flows.find(f => f.id === id)?.kind ?? '') ? id : '';
+    }
 
     // Drive every registered Ticker — camera tweens, halo pulses, trade
     // particles, bubble fades. Finished tickers self-dispose and drop out.
@@ -4054,6 +4085,10 @@
             vis = _frustum.intersectsSphere(_labelSphere);
           }
         }
+        if (preview && vis && !showNames && aid !== hoveredAgent && aid !== selectedAgent) {
+          const state = lbl.element.dataset.state;
+          vis = !!focusId && (state === 'running' || state === 'blocked' || state === 'question') && agentById.get(aid)?.flow_id === focusId;
+        }
         if (lbl.visible !== vis) lbl.visible = vis;
       }
 
@@ -4130,9 +4165,9 @@
       if (dg) {
         const mon = dg.userData._monitor;
         if (mon?.material) {
-          mon.material.emissiveIntensity = isRunning
+          mon.material.emissiveIntensity = mon.userData.opsLight ?? (isRunning
             ? 0.25 + 0.15 * Math.sin(sceneTimeSec * 3.6 + sw.phase)
-            : (agentById.get(aid)?.active ? 0.12 : 0.02);
+            : (agentById.get(aid)?.active ? 0.12 : 0.02));
         }
       }
     }
@@ -4218,6 +4253,8 @@
     // as risingParticles() tickers; they self-dispose at maxAge.
 
     processEvents();
+    // Keep the simulation in sync while the opaque table owns the display.
+    if (expanded) { labelsDirty = true; renderer.shadowMap.needsUpdate = true; return; }
     // Keep full-rate travelling shadows and clear the last moving shadow
     // on arrival. At rest only re-bake when a caster or light changed.
     const shadowsTravelling = walkers.length > 0 || taxisActive() || deliveryActive()
@@ -4530,6 +4567,61 @@
     detectOnboarding();
   }
 
+  $: english = $locale.startsWith('en');
+  $: inbox = [...pendingQuestions, ...owedQuestions];
+  $: currentRoom = roomMap.get(focusId);
+  $: if (!preview || !currentRoom) closeOperations();
+  function closeOperations() { expanded = false; }
+  $: if (staticGroup) styleRooms(staticGroup, preview, showLots);
+  $: if (scene && deskLabels.size) {
+    for (const obj of scene.children) if (obj.userData.deskRing) obj.visible = !preview;
+  }
+  $: if (preview && staticGroup) {
+    const signs = new Map<string, HTMLElement>();
+    staticGroup.traverse((o: any) => {
+      const id = o.element?.dataset.officeSign;
+      if (id) signs.set(id, o.element);
+      if (o.element?.classList.contains('reception-sign')) o.element.dataset.inbox = String(inbox.length);
+    });
+    for (const [id, el] of signs) {
+      const team = agents.filter(a => a.flow_id === id);
+      const active = team.filter(a => runningAgentIds.has(a.id)).length;
+      const count = inbox.filter(q => q.flow_id === id).length;
+      el.dataset.busy = String(active > 0);
+      el.dataset.summary = [
+        active ? active + (english ? ' working' : ' trabajando') : team.length + (english ? ' agents' : ' agentes'),
+        count ? count + (english ? ' questions' : ' preguntas') : ''
+      ].filter(Boolean).join('  ·  ');
+    }
+  }
+  // Monitor colours change on status transitions, outside the animation loop.
+  $: if (deskLabels.size) {
+    for (const a of agents) {
+      const mon = deskGroups.get(a.id)?.userData._monitor;
+      if (!preview) {
+        if (mon?.userData.normalTint) {
+          mon.material.emissive.copy(mon.userData.normalTint);
+          delete mon.userData.normalTint;
+          delete mon.userData.opsLight;
+        }
+        continue;
+      }
+      const label = deskLabels.get(a.id)?.element;
+      if (!label) continue;
+      const state = deskState(a, runningAgentIds, inbox);
+      if (mon) {
+        mon.userData.normalTint ??= mon.material.emissive.clone();
+        mon.material.emissive.setHex(state === 'question' ? 0xffb343 : state === 'blocked' ? 0xff5265 : state === 'running' ? 0x41ffd0 : 0x739abc);
+        mon.userData.opsLight = state === 'off' ? 0 : state === 'ready' ? 0.07 : 0.95;
+      }
+      label.dataset.state = state;
+      const task = runningAgentIds.has(a.id) ? workingOn.get(a.id)?.tag || 'LIVE' : '';
+      label.dataset.status = state === 'question' ? (task + '  ?').trim()
+        : state === 'blocked' ? (english ? 'Paused' : 'Pausa') : task;
+      if (label.firstElementChild) label.firstElementChild.dataset.ops = label.dataset.status;
+    }
+  }
+
   function rebuildScene() {
     if (!scene || !THREE) return;
 
@@ -4644,6 +4736,7 @@
   let questionsRefreshTimer: ReturnType<typeof setInterval> | null = null;
 
   onMount(() => {
+    preview = new URLSearchParams(location.search).get('ops') === '1';
     // (The drawer's extension-contributed tabs load in AgentPanel's onMount.)
     applyPlan(agents, chains, flows, ranks);
     // Build the scene; surface any fatal error on the loader instead of leaving
@@ -5168,7 +5261,28 @@ Respond to the latest message as ${agent.name}. Be concrete. Reference your actu
 </script>
 
 
-<div class="world3d-container" role="presentation">
+<div class="world3d-container" class:preview class:quietLots={preview && !showLots} class:distant={preview && !near} role="presentation">
+  {#if sceneReady && !webglError}
+    <div class="ops-tools">
+      {#if preview}
+        <button on:click={fitAll}>{english ? 'Overview' : 'Vista general'}</button>
+        <button aria-pressed={showNames} on:click={() => showNames = !showNames}>{english ? 'Names' : 'Nombres'}</button>
+        <button aria-pressed={showLots} on:click={() => showLots = !showLots}>{english ? 'Lots' : 'Lotes'}</button>
+        <button on:click={openTopAgentMessages}>{english ? 'Inbox' : 'Bandeja'} <b>{inbox.length}</b></button>
+      {/if}
+      <button class="switch" aria-pressed={preview} on:click={() => { preview = !preview; focusId = ''; }}>
+        {preview ? (english ? 'Classic view' : 'Vista clásica') : (english ? 'Try operations' : 'Probar operaciones')}
+      </button>
+    </div>
+    {#if preview && currentRoom}
+      {#key focusId + [currentRoom.cx,currentRoom.cz,currentRoom.w,currentRoom.d,currentRoom.doorDir].join(",")}
+        <Operations {scene} room={currentRoom} id={focusId} team={agents.filter(a => a.flow_id === focusId)}
+          running={runningAgentIds} questions={inbox} {workingOn} bind:expanded
+          on:target={(e) => stationTarget = e.detail} on:office={(e) => dispatch('officeclick', { flowId: e.detail })}
+          on:agent={(e) => focusAgentById(e.detail)} on:inbox={openTopAgentMessages} />
+      {/key}
+    {/if}
+  {/if}
   {#if webglError}
     <div class="fb"><span class="fb-icon">&#9888;</span> {webglError}</div>
   {:else}
@@ -5321,7 +5435,9 @@ Respond to the latest message as ${agent.name}. Be concrete. Reference your actu
     on:timemachine
   />
 
-  <WorkingHud items={hudItems} on:select={(e) => { selectedAgent = e.detail; }} />
+  {#if !preview || !focusId}
+    <WorkingHud items={hudItems} on:select={(e) => { selectedAgent = e.detail; }} />
+  {/if}
 
   <!-- Draft preview modal — see DraftModal.svelte. handleOutputClick opens
        it when a UUID chip in any run output is clicked. -->
@@ -5333,6 +5449,26 @@ Respond to the latest message as ${agent.name}. Be concrete. Reference your actu
 <EmailModal bind:this={emailModal} />
 
 <style>
+  .ops-tools{position:absolute;right:16px;top:14px;display:flex;gap:3px;align-items:center;z-index:9;padding:4px;border-radius:11px;background:#0c151ff2;border:1px solid #afc7de33;box-shadow:0 5px 18px #02080e40;max-width:calc(100% - 32px);overflow:auto}
+  .ops-tools button{font:600 11px Manrope,sans-serif;white-space:nowrap;color:#c9d9e7;background:transparent;border:0;border-radius:7px;padding:7px 10px;cursor:pointer}
+  .ops-tools button:hover,.ops-tools button:focus-visible,.ops-tools button[aria-pressed=true]{color:#8ff2d4;background:#173a38}
+  .ops-tools b{color:#ffc477;margin-left:3px}
+  .ops-tools .switch{color:#93f4d1;background:#124437}
+  .world3d-canvas :global(.site-summary){display:none!important}
+  .distant .world3d-canvas :global(.site-summary){display:block!important;pointer-events:auto;cursor:pointer;padding:8px 12px;color:#f2f7fc;border-radius:8px;border:1px solid #86bfef77;background:#0a1420ed;font:600 12px Manrope,sans-serif}
+  .quietLots :global(.free-lot-sign),.distant :global(.meeting-sign),.distant :global(.plz-gate),.distant :global(.plz-flr),.distant :global(.plz-room),.distant :global(.plz-tag),.distant :global(.plz-lift){display:none!important}
+  .preview :global([data-office-sign]){background:#0a1420ed!important;border-radius:8px!important;padding:7px 11px!important;box-shadow:0 4px 16px #06101e44!important}
+  .preview :global([data-office-sign] [data-room-sub]){display:none}
+  .preview :global([data-office-sign])::after{display:block;content:attr(data-summary);font-size:10px;font-weight:500;color:#a6b8cc;margin-top:2px}
+  .preview :global([data-busy=true]){opacity:1!important;filter:none!important}
+  .preview :global([data-busy=true])::after{color:#6ef3c0}
+  .preview :global(.reception-sign)::after{content:'  /  ' attr(data-inbox);color:#ffc076}
+  .preview :global(.agent-nameplate[data-state] > div){border-radius:7px!important;padding:4px 8px!important;background:#091420ed!important}
+  .preview :global(.agent-nameplate[data-status]:not([data-status=""]) > div)::after{content:attr(data-ops);color:#8bf4cf}
+  .preview :global(.agent-nameplate[data-state=running] > div){border-color:#58ebbd!important}
+  .preview :global(.agent-nameplate[data-state=question] > div){border-color:#ffc270!important}
+  .preview :global(.agent-nameplate[data-state=question] > div)::after{color:#ffc270}
+  .preview :global(.agent-nameplate[data-state=blocked] > div){border-color:#ff6078!important}
   .world3d-container{position:relative;width:100%;height:100%;overflow:hidden;overflow:clip;background:#020206}
   .world3d-canvas{width:100%;height:100%;position:relative}
   .scene-vignette{position:absolute;inset:0;z-index:2;pointer-events:none;
