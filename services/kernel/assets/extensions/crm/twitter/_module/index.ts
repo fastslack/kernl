@@ -1,4 +1,4 @@
-import { type ExtensibleModule, defineModule, dashboardChannel } from "@kernl/extension-sdk";
+import { type ExtensibleModule, defineModule, dashboardChannel, registerOutboxChannel, log } from "@kernl/extension-sdk";
 import { twitterMigrations } from "./migrations.js";
 import { TwitterService } from "./service.js";
 import { TwitterPublisher } from "./publisher.js";
@@ -9,6 +9,7 @@ import { twitterDashboardRpcActions } from "./dashboard-rpc-actions.js";
 import { existsSync } from "node:fs";
 import { SOCIAL_PUBLISH_REQUEST, SOCIAL_PUBLISH_RESULT, type PublishRequest } from "./social-publish.js";
 import type { TwitterAccountRow } from "./types.js";
+import { xChannel } from "./outbox-channel.js";
 
 /**
  * The account a cross-extension request posts from: TWITTER_PUBLISH_ACCOUNT (a handle) when set, otherwise the
@@ -39,6 +40,12 @@ export function createTwitterModule(): TwitterModule {
     init(ctx) {
       service = new TwitterService(ctx.sqlite, ctx.config);
       publisher = new TwitterPublisher(service, ctx.events, ctx.systemRegistry, 60_000);
+      // Offices publish to X through the outbox: a draft the operator approves. A kernel without projects only logs.
+      try {
+        registerOutboxChannel("x_post", xChannel({ service: () => service, publisher: () => publisher }));
+      } catch (err) {
+        log.warn(`twitter: outbox channel "x_post" not registered (${err instanceof Error ? err.message : String(err)})`);
+      }
       const svc = service;
       const pub = publisher;
       // Another extension (Promo Studio) asks for an X post with a video: queue it approved — the person
