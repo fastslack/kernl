@@ -142,6 +142,16 @@ const en: Dict = {
   "embed.indexed": "{done} / {total} indexed",
   "embed.noModel": "no model",
   "embed.close": "Close the embeddings panel",
+  "cc.community": "From the community",
+  "cc.community.search": "Search shared subtitles on Nostr and archive.org",
+  "cc.community.none": "Nobody has shared subtitles for this film yet.",
+  "cc.community.noneTrusted": "No trusted publisher has shared subtitles for this film.",
+  "cc.community.human": "Made by hand",
+  "cc.community.trusted": "trusted",
+  "cc.community.have": "You have it",
+  "cc.community.use": "Use",
+  "cc.community.noSource": "Nowhere to download it from",
+  "cc.community.trustedOnly": "Trusted publishers only",
 };
 
 export default en;

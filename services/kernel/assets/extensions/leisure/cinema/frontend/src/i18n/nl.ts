@@ -141,6 +141,16 @@ const nl: Dict = {
   "embed.indexed": "{done} / {total} geïndexeerd",
   "embed.noModel": "geen model",
   "embed.close": "Het embeddings-paneel sluiten",
+  "cc.community": "Uit de community",
+  "cc.community.search": "Gedeelde ondertitels zoeken op Nostr en archive.org",
+  "cc.community.none": "Nog niemand heeft ondertitels voor deze film gedeeld.",
+  "cc.community.noneTrusted": "Geen vertrouwde uitgever heeft ondertitels voor deze film gedeeld.",
+  "cc.community.human": "Handgemaakt",
+  "cc.community.trusted": "vertrouwd",
+  "cc.community.have": "Heb je al",
+  "cc.community.use": "Gebruiken",
+  "cc.community.noSource": "Nergens te downloaden",
+  "cc.community.trustedOnly": "Alleen vertrouwde uitgevers",
 };
 
 export default nl;

@@ -1693,7 +1693,7 @@
 
   <!-- ── PLAYER MODAL ─────────────────────────────────────── -->
   <PlayerModal
-    {t} {subs}
+    {t} {subs} locale={uiLocale}
     {playOpen} {playItem} {playFiles} {playActiveIdx} {playLoading} {playError} {playSrc}
     {playNeedsTranscode}
     bind:descOpen bind:filesOpen bind:controlsVisible bind:videoEl

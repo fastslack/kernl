@@ -19,6 +19,8 @@
   import { shortPubkey, fmtBytesShort, type SubsPipeline } from './subs-pipeline.js';
 
   export let t: Readable<Translate>;
+  /** UI language, for the shared player's own copy. */
+  export let locale: Readable<string>;
 
   export let playOpen: boolean;
   export let playItem: ArchiveItem | null;
@@ -156,6 +158,7 @@
                   ctl={$subsCtl}
                   tick={$subsTick}
                   ready={!startupBusy}
+                  locale={$locale}
                 >
                   <!-- No gear. Subtitles are managed in the player's own
                        caption menu, which is the only place they live now. -->
@@ -259,16 +262,18 @@
                        Now it is the last section of the same menu. -->
                   <svelte:fragment slot="cc-extra">
                     {#if playItem}
-                      <div class="cc-fed">
+                      <section class="cc-fed">
                         <div class="cc-fed-head">
-                          <span>De la comunidad</span>
+                          <h3>{$t('cc.community')}</h3>
                           <button
                             class="cc-fed-refresh"
                             disabled={$federatedRefreshing}
                             on:click={() => subs.loadFederatedSubs(true)}
-                            title="Buscar en Nostr y archive.org"
-                            aria-label="Buscar en la red"
-                          >{$federatedRefreshing ? '…' : '↻'}</button>
+                            title={$t('cc.community.search')}
+                            aria-label={$t('cc.community.search')}
+                          >
+                            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" class:spin={$federatedRefreshing}><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5v2.8h-2.8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                          </button>
                         </div>
 
                         {#if $federatedError}
@@ -277,48 +282,42 @@
 
                         {#if federatedShown.length === 0}
                           <p class="cc-fed-empty">
-                            {$federatedSubs.length === 0
-                              ? 'Nadie compartió subtítulos de esta película todavía.'
-                              : 'Ningún publicador confiable ofrece subtítulos.'}
+                            {$federatedSubs.length === 0 ? $t('cc.community.none') : $t('cc.community.noneTrusted')}
                           </p>
                         {:else}
-                          {#each federatedShown as row (row.rowId)}
-                            {@const pub = $publishersMap[row.signerPubkey]}
-                            {@const trust = pub?.trust ?? 'unknown'}
-                            <!-- One row, one line: language and who made it
-                                 are what you choose by; provider and size
-                                 are detail and live in the tooltip. -->
-                            <div class="cc-fed-row" class:got={row.downloadedSubId}>
-                              <span class="cc-fed-lang">{row.tgtLang || '??'}</span>
-                              <span
-                                class="cc-fed-who"
-                                title={`${row.providerId} · ${row.engine || 'humano'} · ${fmtBytesShort(row.sizeBytes)}`}
-                              >
-                                {row.engine || 'humano'}
-                                {#if row.signerPubkey}· {pub?.alias || shortPubkey(row.signerPubkey)}{/if}
-                              </span>
-                              {#if trust === 'trusted'}
-                                <span class="cc-fed-trust" title="Publicador confiable">★</span>
-                              {/if}
-                              {#if row.downloadedSubId}
-                                <span class="cc-fed-got" title="Ya lo tenés">✓</span>
-                              {:else}
-                                <button
-                                  class="cc-fed-get"
-                                  disabled={$downloadingRowIds.has(row.rowId) || !row.webseedUrl}
-                                  on:click={() => subs.downloadFederated(row)}
-                                  title={row.webseedUrl || 'Sin webseed disponible'}
-                                >{$downloadingRowIds.has(row.rowId) ? '…' : 'Usar'}</button>
-                              {/if}
-                            </div>
-                          {/each}
+                          <ul class="ol-list">
+                            {#each federatedShown as row (row.rowId)}
+                              {@const pub = $publishersMap[row.signerPubkey]}
+                              {@const trust = pub?.trust ?? 'unknown'}
+                              <li class="ol-row cc-fed-row" class:got={row.downloadedSubId} style="--oc:#A78BFA">
+                                <span class="cc-fed-lang">{(row.tgtLang || '??').toUpperCase()}</span>
+                                <span class="ol-row-txt">
+                                  <b>{row.engine || $t('cc.community.human')}</b>
+                                  <small title={`${row.providerId} · ${fmtBytesShort(row.sizeBytes)}`}>
+                                    {#if row.signerPubkey}{pub?.alias || shortPubkey(row.signerPubkey)}{/if}
+                                    {#if trust === 'trusted'} · <span class="cc-fed-trust">{$t('cc.community.trusted')}</span>{/if}
+                                  </small>
+                                </span>
+                                {#if row.downloadedSubId}
+                                  <span class="ol-chip soft" style="--c:#3DD68C">{$t('cc.community.have')}</span>
+                                {:else}
+                                  <button
+                                    class="ol-btn ghost cc-fed-get"
+                                    disabled={$downloadingRowIds.has(row.rowId) || !row.webseedUrl}
+                                    on:click={() => subs.downloadFederated(row)}
+                                    title={row.webseedUrl || $t('cc.community.noSource')}
+                                  >{$downloadingRowIds.has(row.rowId) ? '…' : $t('cc.community.use')}</button>
+                                {/if}
+                              </li>
+                            {/each}
+                          </ul>
                         {/if}
 
                         <label class="cc-fed-trustonly">
                           <input type="checkbox" bind:checked={$federatedTrustOnly} />
-                          Sólo publicadores confiables
+                          {$t('cc.community.trustedOnly')}
                         </label>
-                      </div>
+                      </section>
                     {/if}
                   </svelte:fragment>
                 </KernlPlayer>
@@ -520,99 +519,64 @@
      read as a fragment floating over the video. Its own surface, border and
      radius mean it looks deliberate whether it is first or last. */
   :global(.cc-fed) {
-    margin-top: 10px;
-    padding: 10px 10px 8px;
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 8px;
-    background: rgba(255, 255, 255, 0.04);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 6px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border, #2B2E34);
     font-family: var(--font-body);
   }
-  :global(.cc-fed-head) {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 10px;
-    letter-spacing: 0.09em;
+  :global(.cc-fed-head) { display: flex; align-items: center; gap: 8px; }
+  :global(.cc-fed-head h3) {
+    margin: 0;
+    font: 800 11px var(--font-body);
     text-transform: uppercase;
-    color: rgba(255, 255, 255, 0.45);
-    margin-bottom: 6px;
+    letter-spacing: .08em;
+    color: var(--text-3, #858A95);
   }
   :global(.cc-fed-refresh) {
     margin-left: auto;
-    width: 20px; height: 20px;
-    border-radius: 4px;
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    background: transparent;
-    color: rgba(255, 255, 255, 0.7);
+    width: 30px; height: 30px;
+    display: grid; place-items: center;
+    border-radius: 8px;
+    border: 1px solid var(--border-h, #41454D);
+    background: var(--surface-2, #1E2024);
+    color: var(--text-2, #B1B4BC);
     cursor: pointer;
-    font-size: 11px;
-    line-height: 1;
   }
-  :global(.cc-fed-refresh:hover:not(:disabled)) { color: #F0B429; border-color: #F0B429; }
-  :global(.cc-fed-refresh:disabled) { opacity: 0.4; cursor: wait; }
-
-  /* One row per shared track. Language leads because that is what you pick
-     by; who made it follows; provider and size are detail and live in the
-     tooltip rather than crowding the line. */
-  :global(.cc-fed-row) {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 5px 6px;
-    border-radius: 5px;
-    font-size: 12px;
-    color: rgba(255, 255, 255, 0.85);
-  }
-  :global(.cc-fed-row:hover) { background: rgba(255, 255, 255, 0.06); }
-  :global(.cc-fed-row.got) { color: rgba(255, 255, 255, 0.5); }
+  :global(.cc-fed-refresh:hover:not(:disabled)) { color: var(--text-1, #F0F0ED); border-color: var(--gold, #D4A84B); }
+  :global(.cc-fed-refresh:disabled) { cursor: wait; }
+  :global(.cc-fed-refresh svg.spin) { animation: cc-fed-spin 1s linear infinite; }
+  @keyframes cc-fed-spin { to { transform: rotate(360deg); } }
+  :global(.cc-fed-row) { min-height: 44px; }
+  :global(.cc-fed-row.got) { opacity: .75; }
+  :global(.cc-fed-row .ol-row-txt b) { font-family: var(--font-body); font-size: 14px; }
+  :global(.cc-fed-row .ol-row-txt small) { font-size: 12px; }
   :global(.cc-fed-lang) {
-    font-family: var(--font-mono);
-    text-transform: uppercase;
-    font-weight: 700;
-    font-size: 11px;
-    min-width: 22px;
+    flex: none;
+    min-width: 30px;
+    padding: 3px 6px;
+    border-radius: 7px;
+    text-align: center;
+    font: 800 11.5px var(--font-body);
+    color: #d6ccff;
+    background: color-mix(in srgb, #A78BFA 18%, transparent);
   }
-  :global(.cc-fed-who) {
-    flex: 1 1 auto;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: rgba(255, 255, 255, 0.55);
-    font-size: 11px;
-  }
-  :global(.cc-fed-trust) { color: #F0B429; font-size: 11px; }
-  :global(.cc-fed-got) { color: #6ee7a0; font-size: 12px; }
-  :global(.cc-fed-get) {
-    padding: 3px 9px;
-    border-radius: 4px;
-    border: 1px solid rgba(240, 180, 41, 0.5);
-    background: rgba(240, 180, 41, 0.12);
-    color: #F0B429;
-    font: inherit;
-    font-size: 11px;
-    cursor: pointer;
-  }
-  :global(.cc-fed-get:hover:not(:disabled)) { background: #F0B429; color: #10131a; }
-  :global(.cc-fed-get:disabled) { opacity: 0.35; cursor: not-allowed; }
-
-  :global(.cc-fed-err) { color: #ff9a9a; font-size: 11px; margin: 4px 0; }
-  :global(.cc-fed-empty) {
-    color: rgba(255, 255, 255, 0.45);
-    font-size: 11px;
-    line-height: 1.5;
-    margin: 4px 0;
-  }
+  :global(.cc-fed-trust) { color: var(--gold, #D4A84B); font-weight: 700; }
+  :global(.cc-fed-get) { height: 30px; padding: 0 12px; font-size: 12.5px; flex: none; }
+  :global(.cc-fed-err) { color: #ffb4c2; font-size: 13px; margin: 0; }
+  :global(.cc-fed-empty) { color: var(--text-2, #B1B4BC); font-size: 13.5px; line-height: 1.45; margin: 0; }
   :global(.cc-fed-trustonly) {
     display: flex;
     align-items: center;
-    gap: 6px;
-    margin-top: 8px;
-    font-size: 11px;
-    color: rgba(255, 255, 255, 0.5);
+    gap: 9px;
+    font-size: 13px;
+    color: var(--text-2, #B1B4BC);
     cursor: pointer;
   }
-  :global(.cc-fed-trustonly input) { accent-color: #F0B429; cursor: pointer; }
+  :global(.cc-fed-trustonly input) { width: 16px; height: 16px; accent-color: var(--gold, #D4A84B); cursor: pointer; }
+  @media (prefers-reduced-motion: reduce) { :global(.cc-fed-refresh svg.spin) { animation: none; } }
 
   /* ── MORE LIKE THIS ─────────────────────────────────────────────
      Same panel grammar as the description drawer below the player — ruled

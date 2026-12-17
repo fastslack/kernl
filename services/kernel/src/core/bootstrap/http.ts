@@ -287,7 +287,9 @@ export async function initHttpAndMcp(args: {
       // Model prices (LiteLLM) and the cheapest-model translator. Re-priced
       // after every provider change below, on boot and once a day.
       const { registerPriceRoutes } = await import("../llm/price-routes.js");
-      const priceRoutes = registerPriceRoutes(httpServer, { db: sqlite, registry: llmRegistry });
+      const priceRoutes = registerPriceRoutes(httpServer, {
+        db: sqlite, registry: llmRegistry, getChain: () => config.agents.defaultModelChain ?? [],
+      });
 
       const refreshLlmConsumers = (why: string): void => {
         try { (chatModule.getService() as { reloadProviders?: () => void } | null)?.reloadProviders?.(); } catch { /* chat may be disabled */ }
