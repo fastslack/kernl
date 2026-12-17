@@ -18,7 +18,9 @@
   export let inbox = 0;
   /** Office whose on/off switch is waiting on the kernel. */
   export let powerBusy: string | null = null;
-  const dispatch = createEventDispatcher<{ select: { id: string }; headquarters: void; retry: void; agent: { id: string }; power: { id: string; paused: boolean } }>();
+  /** Offices whose panels draw their flow: their tile offers it on the 3D track. */
+  export let flowOffices: Set<string> = new Set();
+  const dispatch = createEventDispatcher<{ select: { id: string }; headquarters: void; retry: void; agent: { id: string }; power: { id: string; paused: boolean }; flow: { id: string } }>();
 
   type State = 'working' | 'review' | 'paused' | 'idle' | 'off' | 'draining';
   let query = '';
@@ -97,7 +99,7 @@
       {#each matches as office (office.id)}
         {@const state = states.get(office.id) ?? 'idle'}
         {@const share = office.agents.length ? office.working / office.agents.length : 0}
-        <div class="tile-wrap" class:off={office.paused} style:--oc={office.color} style:--sc={COLOR[state]}>
+        <div class="tile-wrap" class:off={office.paused} class:has-flow={flowOffices.has(office.id)} style:--oc={office.color} style:--sc={COLOR[state]}>
           <button class="tile" on:click={() => dispatch('select', { id: office.id })} title={office.agents.map(a => a.name).join(' · ')}>
             <span class="row1">
               <span class="mark" aria-hidden="true">{office.name.slice(0, 2).toUpperCase()}</span>
@@ -116,6 +118,11 @@
             title={$t(office.paused ? 'office.power.turn_on' : 'office.power.turn_off')}
             aria-label={$t(office.paused ? 'office.power.turn_on_named' : 'office.power.turn_off_named', { name: office.name })}
             on:click={() => dispatch('power', { id: office.id, paused: !office.paused })}>⏻</button>
+          {#if flowOffices.has(office.id)}
+            <button class="flow" type="button" title={$t('office.directory.flow_3d', { name: office.name })}
+              aria-label={$t('office.directory.flow_3d', { name: office.name })}
+              on:click={() => dispatch('flow', { id: office.id })}>3D</button>
+          {/if}
         </div>
       {/each}
       {#if !matches.length}<p class="empty">{$t(query ? 'office.rail.no_match' : 'office.rail.empty', { q: query })}</p>{/if}
@@ -183,6 +190,11 @@
   .who { font-size: 11px; line-height: 1.4; color: var(--text-3); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; }
   .tile-wrap.off .tile { opacity: .5; filter: grayscale(.8); }
   .power { position: absolute; top: 9px; right: 9px; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--border-h); background: var(--surface-2); color: var(--text-3); font-size: 12px; cursor: pointer; }
+  .flow { position: absolute; top: 9px; right: 41px; display: grid; place-items: center; height: 26px; padding: 0 8px; border-radius: 999px; cursor: pointer;
+    font: 800 10.5px var(--font-display); letter-spacing: .04em; color: #FCD34D; background: color-mix(in srgb, #FBBF24 12%, var(--surface-2)); border: 1px solid color-mix(in srgb, #FBBF24 40%, var(--border)); }
+  .flow:hover { border-color: #FBBF24; box-shadow: 0 0 10px -3px rgba(251, 191, 36, .7); }
+  .flow:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  .has-flow .row1 { padding-right: 76px; }
   .power.on { color: var(--green); border-color: color-mix(in srgb, var(--green) 45%, var(--border)); box-shadow: 0 0 10px -3px var(--green); }
   .power:hover:not(:disabled) { border-color: var(--text-2); } .power:disabled { opacity: .5; cursor: wait; }
 
@@ -198,6 +210,8 @@
     .mark { width: 24px; height: 24px; font-size: 9.5px; border-radius: 7px; }
     .name { font-size: 12.5px; }
     .power { top: 6px; right: 6px; width: 22px; height: 22px; font-size: 10px; }
+    .flow { top: 6px; right: 34px; height: 22px; padding: 0 6px; font-size: 9.5px; }
+    .has-flow .row1 { padding-right: 64px; }
     .kpi { padding: 5px 10px; } .kpi b { font-size: 18px; }
     .chief { padding: 6px 12px; }
     h2 { font-size: 19px; }

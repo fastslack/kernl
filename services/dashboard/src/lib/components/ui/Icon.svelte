@@ -2,7 +2,7 @@
 	export type IconName =
 		| 'plus' | 'users' | 'activity' | 'eye' | 'help' | 'search' | 'lock' | 'inbox' | 'star'
 		| 'chev-r' | 'chev-d' | 'pencil' | 'x' | 'play' | 'check' | 'spark' | 'fit' | 'minus'
-		| 'branch' | 'trash' | 'download' | 'info' | 'alert' | 'panel' | 'shield' | 'grid' | 'sliders' | 'folder' | 'server' | 'mail' | 'phone' | 'globe' | 'clock' | 'arrow-l' | 'more' | 'move';
+		| 'branch' | 'trash' | 'download' | 'info' | 'alert' | 'panel' | 'shield' | 'grid' | 'sliders' | 'folder' | 'server' | 'mail' | 'phone' | 'globe' | 'clock' | 'arrow-l' | 'more' | 'move' | 'cube';
 
 	// One-stroke, 24px grid. Keep in step with the mockup (spec §6).
 	const PATHS: Record<IconName, string> = {
@@ -42,6 +42,7 @@
 		'arrow-l': '<path d="M19 12H5M11 18l-6-6 6-6"/>',
 		more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
 		move: '<path d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20"/>',
+		cube: '<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="M3.27 6.96 12 12.01l8.73-5.05M12 22.08V12"/>',
 	};
 </script>
 
