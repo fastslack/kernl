@@ -19,6 +19,8 @@ import { describe, it, expect } from "bun:test";
 import {
   runBatchPool,
   isContentRefusal,
+  unchangedPct,
+  untranslatedCounts,
   type BatchRunner,
   type TranslateProgress,
 } from "../assets/extensions/leisure/cinema/_module/translate.js";
@@ -258,5 +260,31 @@ describe("runBatchPool — progress", () => {
       ok,
     );
     expect(r.translations).toHaveLength(texts.length);
+  });
+});
+
+describe("unchangedPct", () => {
+  it("ignores cues with no words, which no model can translate", () => {
+    // A quiet archive.org reel: most cues are "[...]", the speech is translated.
+    const src = ["[...]", "[...]", "[...]", "9. 10.", "♪", "We can get there faster.", "Yes, sir."];
+    const out = ["[...]", "[...]", "[...]", "9. 10.", "♪", "Podemos llegar antes.", "Sí, señor."];
+    expect(unchangedPct(src, out)).toBe(0);
+  });
+
+  it("still catches a model that echoed the input", () => {
+    const src = ["[...]", "Hello there.", "How are you?", "Fine."];
+    expect(unchangedPct(src, [...src])).toBe(100);
+  });
+
+  it("counts empty answers, which reach the viewer in the source language", () => {
+    // A reasoning model that spent its output budget thinking: most answers empty.
+    const src = ["Here it is at last.", "Forward to it.", "That's Betty.", "[...]"];
+    const out = ["Aquí está por fin.", "", "", "[...]"];
+    expect(unchangedPct(src, out)).toBeCloseTo(66.67, 1);
+    expect(untranslatedCounts(src, out)).toEqual({ wordy: 3, echoed: 0, empty: 2 });
+  });
+
+  it("is zero when nothing has words", () => {
+    expect(unchangedPct(["[...]", "♪"], ["[...]", "♪"])).toBe(0);
   });
 });

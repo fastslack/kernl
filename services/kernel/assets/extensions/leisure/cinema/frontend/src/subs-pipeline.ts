@@ -774,6 +774,9 @@ export function createSubsPipeline(host: SubsHost) {
       src: subSourceLang.v,
       tgt: subTargetLang.v,
       engine: subEngine.v,
+      // File the result under the video, not under the subtitle file it was
+      // read from — otherwise the track list never shows the translation.
+      video: upstream,
     });
     // The model picked in the player runs every batch; no pick = the chain.
     if (subEngine.v === 'llm' && subTranslateModel) {
@@ -786,6 +789,7 @@ export function createSubsPipeline(host: SubsHost) {
     const translateUrl = `/api/cinema/media/translate-srt?${translateParams.toString()}`;
     // (Same: keep blockerUrl active for dedup; don't replace it.)
     let finalVtt: string;
+    let translatedKey = '';
     try {
       const r = await apiFetch(translateUrl, { credentials: 'omit', signal: myAbort.signal });
       if (!r.ok) {
@@ -793,6 +797,7 @@ export function createSubsPipeline(host: SubsHost) {
         stopProgress(e.error ?? `translate http ${r.status}`);
         return;
       }
+      translatedKey = r.headers.get('x-subs-key') ?? '';
       finalVtt = await r.text();
     } catch (err: any) {
       if (err?.name === 'AbortError') return;
@@ -808,7 +813,7 @@ export function createSubsPipeline(host: SubsHost) {
     // Install cues. Done — clear progress and refresh the cached subs
     // list (so the new translation appears in the SELECT row).
     stopProgress();
-    installVttCues(finalVtt);
+    installVttCues(finalVtt, subTargetLang.v);
     // Mark the trackSrc URL as loaded so the reactive doesn't refetch.
     if (blockerUrl) { lastLoadedTrackUrl = blockerUrl; }
     inflightTrackUrl = '';
@@ -816,6 +821,11 @@ export function createSubsPipeline(host: SubsHost) {
     // adds a synthetic entry if the backend doesn't list this sub.
     // refreshCachedSubs runs after for backend-truth updates.
     await refreshCachedSubs();
+    // Make the new track the active one. Without this the controller still
+    // pointed at the track the translation was read from, and re-showed it
+    // when the job settled: the run finished and the English came back.
+    const made = subsCtl.v?.tracks.find((t) => t.id === translatedKey);
+    if (made) await subsCtl.v?.show(made);
     ensureCurrentSubInCacheList();
     // Cues are installed → resume from 0:00 with subs visible.
     resumePlaybackIfArmed();
@@ -843,11 +853,11 @@ export function createSubsPipeline(host: SubsHost) {
    * controller so the track list, the CC state and what's on screen can't
    * drift apart — they used to be three separate sources of truth.
    */
-  function installVttCues(rawVtt: string): void {
+  function installVttCues(rawVtt: string, lang?: string): void {
     if (!host.video()) return;
     if (!subsCtl.v) subsCtl.v = new SubsController(cinemaAdapter(), () => { subsTick.v++; });
     subsCtl.v.setVideo(host.video());
-    subsCtl.v.showVtt(rawVtt, { lang: subSourceLang.v || 'en' });
+    subsCtl.v.showVtt(rawVtt, { lang: lang || subSourceLang.v || 'en' });
     subsTick.v++;
     // The backend list may not report a just-generated sub yet — keep the
     // synthetic fallback so the viewer can still toggle it.

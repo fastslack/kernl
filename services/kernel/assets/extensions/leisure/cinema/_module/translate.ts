@@ -125,6 +125,9 @@ CUES:
 ${lines}`;
 }
 
+/** Output tokens a reasoning model may spend thinking before it answers. */
+const REASONING_HEADROOM = 4096;
+
 async function translateBatchLlm(
   texts: string[],
   opts: TranslateOpts,
@@ -135,19 +138,40 @@ async function translateBatchLlm(
   if (!client) {
     throw new Error(`translate llm: ${opts.pinned!.provider}/${opts.pinned!.model} is not usable right now — check Settings → AI`);
   }
-  const result = await client.chat({
+  const ask = (chunk: string[], headroom: number) => client.chat({
     system: SYSTEM_PROMPT,
-    user: buildPrompt(texts, opts),
+    user: buildPrompt(chunk, opts),
     temperature: 0.1,
     // Cap predicted tokens so a runaway model can't blow context on a small
-    // chunk. 60 tokens/cue floor covers cues up to ~40 chars; the floor of
-    // 400 covers very small batches at the end of a file.
-    maxTokens: Math.max(400, texts.length * 60),
+    // chunk: 60 tokens/cue for the answer, plus headroom for models that
+    // reason before answering (MiniMax-M3, DeepSeek, Kimi…). Without that
+    // headroom the reasoning ate the whole 60/cue and every batch came back
+    // cut off — 21 of 153 cues translated, the rest silently left in English.
+    maxTokens: chunk.length * 60 + headroom,
     caller: "subs:translate",
     ...(opts.pinned ? { model: opts.pinned.model } : {}),
   });
+  const result = await ask(texts, REASONING_HEADROOM);
+  const translations = parseNumberedLines(result.text, texts.length);
+
+  // A reasoning model can still run out of room on a long think and answer
+  // only part of the list. Ask again for just the cues that came back empty —
+  // a shorter list, with twice the headroom — instead of shipping them in
+  // the source language.
+  const missing = texts
+    .map((t, i) => (/\p{L}{2,}/u.test(t) && !translations[i]?.trim() ? i : -1))
+    .filter((i) => i >= 0);
+  if (missing.length > 0) {
+    try {
+      const again = await ask(missing.map((i) => texts[i]), REASONING_HEADROOM * 2);
+      const filled = parseNumberedLines(again.text, missing.length);
+      missing.forEach((idx, k) => { if (filled[k]?.trim()) translations[idx] = filled[k]; });
+    } catch (e) {
+      log.warn(`translate llm: refill of ${missing.length} empty cue(s) failed — ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
   return {
-    translations: parseNumberedLines(result.text, texts.length),
+    translations,
     provider: result.provider,
     model: result.model,
   };
@@ -233,6 +257,38 @@ const BATCH_RETRY_MS = 800;
 export function isContentRefusal(msg: string): boolean {
   return /usage policy|content[ _-]?policy|unable to respond to this request|\baup\b|\brefus(e|ed|al)\b|declined to (answer|respond)/i
     .test(msg);
+}
+
+/**
+ * Share (0–100) of the cues that would reach the viewer untranslated, counting
+ * only cues with words in them. An empty answer counts: the route falls back to
+ * the source text for it, so it shows up in English all the same. Speech
+ * recognition fills silent stretches with "[...]", music notes and numbers,
+ * which no model translates; counting those made a correct translation of a
+ * quiet film read as "the model echoed the input".
+ */
+export function unchangedPct(source: string[], translated: string[]): number {
+  const { wordy, echoed, empty } = untranslatedCounts(source, translated);
+  return wordy > 0 ? ((echoed + empty) / wordy) * 100 : 0;
+}
+
+/** The parts of unchangedPct, so the error can say which one it was. */
+export function untranslatedCounts(
+  source: string[],
+  translated: string[],
+): { wordy: number; echoed: number; empty: number } {
+  let wordy = 0;
+  let echoed = 0;
+  let empty = 0;
+  for (let i = 0; i < source.length; i++) {
+    const before = source[i]?.trim() ?? "";
+    if (!/\p{L}{2,}/u.test(before)) continue;
+    wordy++;
+    const after = translated[i]?.trim() ?? "";
+    if (!after) empty++;
+    else if (after === before) echoed++;
+  }
+  return { wordy, echoed, empty };
 }
 
 /** One batch, one call. Injected so the pool can be tested without a provider. */

@@ -14,6 +14,8 @@ import {
 import { parseSubs, encodeVtt, langName } from "./subtitles.js";
 import {
   translateBatch,
+  unchangedPct,
+  untranslatedCounts,
   isLlmChainAvailable,
   type TranslateEngine,
   type TranslateProgress,
@@ -1022,6 +1024,12 @@ export function registerCinemaMediaRoutes(
       const src = (url.searchParams.get("src") ?? "en").toLowerCase();
       const tgt = (url.searchParams.get("tgt") ?? "es").toLowerCase();
       const passthrough = url.searchParams.get("passthrough") === "1";
+      // The video these subtitles belong to, when `url` is not the video
+      // itself (a subtitle file shipped with the item, a cached transcript).
+      // /subs/list matches on the video URL, so the sidecar must carry it or
+      // the finished translation never appears in the player's track list.
+      const videoParam = (url.searchParams.get("video") ?? "").trim();
+      const videoUrl = /^https?:\/\//i.test(videoParam) ? videoParam : "";
       // Legacy engine names (grok/lmstudio/ollama/openai/claude) all route
       // through the central LlmClient now — collapse them to "llm" so the
       // chain at /models decides the actual provider. Default stays "nllb"
@@ -1050,11 +1058,23 @@ export function registerCinemaMediaRoutes(
 
       if (existsSync(cachePath)) {
         const cached = await readFile(cachePath, "utf8");
+        // A translation cached before `video` existed was filed under the
+        // subtitle file's URL; re-file it under the video so it gets listed.
+        if (videoUrl && !passthrough) {
+          const sidecarPath = path.join(cacheDir, `${cacheKey}.json`);
+          try {
+            const sc = existsSync(sidecarPath)
+              ? JSON.parse(await readFile(sidecarPath, "utf8")) as SubsSidecar
+              : null;
+            if (sc && sc.url !== videoUrl) await writeSubsSidecar(cacheDir, { ...sc, url: videoUrl });
+          } catch { /* listing is best effort */ }
+        }
         res.writeHead(200, {
           "content-type": "text/vtt; charset=utf-8",
           "access-control-allow-origin": "*",
           "cache-control": "public, max-age=86400",
           "x-translate-cache": "hit",
+          "x-subs-key": cacheKey,
         });
         res.end(cached);
         return;
@@ -1140,24 +1160,31 @@ export function registerCinemaMediaRoutes(
             error: `${engine} returned all-empty translations (model likely unavailable or input rejected).`,
           });
         }
-        let identical = 0;
-        for (let i = 0; i < translations.length; i++) {
-          if (translations[i] && translations[i].trim() === cues[i]?.text?.trim()) identical++;
-        }
-        const identicalPct = (identical / translations.length) * 100;
-        if (identicalPct > 50 && src !== tgt) {
-          // Distinguish the two ways this guard trips. "Batches that never got
-          // an answer keep their source text" and "the model echoed the input"
-          // look identical from the cue ratio alone, and only the first one
-          // tells you to go look at provider errors.
+        // Only cues with words count, and an empty answer counts as
+        // untranslated (it is shown in the source language) — see unchangedPct.
+        const sourceTexts = cues.map((c) => c.text);
+        const identicalPct = unchangedPct(sourceTexts, translations);
+        // Empty answers get a tighter bar than echoes: a cue left as it was
+        // can be legitimate (a name, "OK"), an empty answer never is — and a
+        // quarter of the film in the wrong language is not a translation.
+        const counts = untranslatedCounts(sourceTexts, translations);
+        const emptyPct = counts.wordy > 0 ? (counts.empty / counts.wordy) * 100 : 0;
+        if ((identicalPct > 50 || emptyPct > 25) && src !== tgt) {
+          // Distinguish the ways this guard trips. "Batches that never got an
+          // answer keep their source text", "the answers came back cut off"
+          // and "the model echoed the input" look identical from the cue
+          // ratio alone, and each sends you somewhere different.
           const fb = result.fallbackBatches ?? 0;
           const tb = result.totalBatches ?? 0;
+          const { echoed, empty } = counts;
           const because = fb > 0
             ? `${fb}/${tb} batch(es) never got an answer from the provider and kept their source text`
-            : `the model echoed the input`;
-          log.warn(`translate-srt: rejecting run — ${identicalPct.toFixed(0)}% unchanged; ${because}`);
+            : empty > echoed
+              ? `the model's answers came back empty or cut short — try another model`
+              : `the model echoed the input`;
+          log.warn(`translate-srt: rejecting run — ${identicalPct.toFixed(0)}% untranslated; ${because}`);
           return server.json(res, 502, {
-            error: `${engine}: ${identicalPct.toFixed(0)}% of cues unchanged — ${because}.`,
+            error: `${engine}: ${identicalPct.toFixed(0)}% of cues untranslated — ${because}.`,
             fallback_batches: fb,
             total_batches: tb,
             sample,
@@ -1178,8 +1205,8 @@ export function registerCinemaMediaRoutes(
       // associated with the video the user is watching. For the auto+
       // translate path the upstream is the kernel's own /transcribe URL
       // — try to extract the embedded video URL so the sidecar lines up.
-      let sidecarUrl = target;
-      try {
+      let sidecarUrl = videoUrl || target;
+      if (!videoUrl) try {
         const u = new URL(target);
         const inner = u.searchParams.get("url");
         if (inner && u.pathname.includes("/api/cinema/media/transcribe")) {
@@ -1221,6 +1248,7 @@ export function registerCinemaMediaRoutes(
         "access-control-allow-origin": "*",
         "cache-control": "public, max-age=86400",
         "x-translate-cache": "miss",
+        "x-subs-key": cacheKey,
         "x-translate-engine": engineHeader,
         "x-translate-model": actualModel ?? "",
         "x-translate-langs": `${src}->${tgt}`,
@@ -1421,14 +1449,15 @@ export function registerCinemaMediaRoutes(
           error: `${tEngine} returned all-empty translations (model unavailable or input rejected).`,
         });
       }
-      let identical = 0;
-      for (let i = 0; i < translations.length; i++) {
-        if (translations[i] && translations[i].trim() === cues[i]?.text?.trim()) identical++;
-      }
-      const identicalPct = (identical / translations.length) * 100;
-      if (identicalPct > 50 && srcLang !== tgtLang) {
+      // Same bar as /translate-srt: only cues with words count, and an empty
+      // answer is as untranslated as an echoed one.
+      const srcTexts = cues.map((c) => c.text);
+      const identicalPct = unchangedPct(srcTexts, translations);
+      const tc = untranslatedCounts(srcTexts, translations);
+      const emptyPct = tc.wordy > 0 ? (tc.empty / tc.wordy) * 100 : 0;
+      if ((identicalPct > 50 || emptyPct > 25) && srcLang !== tgtLang) {
         return server.json(res, 502, {
-          error: `${tEngine}: ${identicalPct.toFixed(0)}% of cues unchanged (passthrough — model failed silently).`,
+          error: `${tEngine}: ${identicalPct.toFixed(0)}% of cues untranslated (${tc.empty > tc.echoed ? "answers came back empty or cut short — try another model" : "model failed silently"}).`,
         });
       }
 
