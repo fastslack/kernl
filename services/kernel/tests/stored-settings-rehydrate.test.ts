@@ -3,7 +3,7 @@ import { Database } from "bun:sqlite";
 import { rehydrateStoredSettings } from "../src/core/bootstrap/stored-settings.js";
 import type { KernelConfig } from "../src/core/config.js";
 
-const KEYS = ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "SOME_SETTING", "CHAT_PREFERRED_PROVIDER", "CHAT_PREFERRED_MODEL", "EMBEDDINGS_PROVIDER"];
+const KEYS = ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "SOME_SETTING", "CHAT_PREFERRED_PROVIDER", "CHAT_PREFERRED_MODEL", "EMBEDDINGS_PROVIDER", "KERNEL_DEFAULT_LANGUAGE"];
 let saved: Record<string, string | undefined>;
 let db: InstanceType<typeof Database>;
 
@@ -59,6 +59,13 @@ describe("rehydrateStoredSettings", () => {
     rehydrateStoredSettings(db, cfg);
     expect(process.env.GOOGLE_CLIENT_ID).toBe("from-env");
     expect(cfg.google.clientId).toBe("from-env");
+  });
+
+  it("sets the language saved in Settings before any extension starts", () => {
+    db.run("INSERT INTO app_settings VALUES ('KERNEL_DEFAULT_LANGUAGE', 'es')");
+    const cfg = { ...config(), language: "en" } as unknown as KernelConfig;
+    rehydrateStoredSettings(db, cfg);
+    expect(cfg.language).toBe("es");
   });
 
   it("brings back the model last picked in a chat", () => {
