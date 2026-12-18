@@ -197,11 +197,12 @@ export class OutboxService {
     return (this.db.prepare(sql).all(...params) as Row[]).map(toItem);
   }
 
-  pendingCount(projectId?: string): number {
-    const r = (projectId
-      ? this.db.prepare("SELECT COUNT(*) AS c FROM outbox_items WHERE status = 'draft' AND project_id = ?").get(projectId)
-      : this.db.prepare("SELECT COUNT(*) AS c FROM outbox_items WHERE status = 'draft'").get()) as { c: number };
-    return r.c;
+  pendingCount(projectId?: string, flowId?: string): number {
+    let sql = "SELECT COUNT(*) AS c FROM outbox_items WHERE status = 'draft'";
+    const params: string[] = [];
+    if (projectId) { sql += " AND project_id = ?"; params.push(projectId); }
+    if (flowId) { sql += " AND flow_id = ?"; params.push(flowId); }
+    return (this.db.prepare(sql).get(...params) as { c: number }).c;
   }
 
   preview(id: string): OutboxPreview {

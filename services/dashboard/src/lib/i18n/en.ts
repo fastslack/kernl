@@ -43,6 +43,7 @@ const en = {
   "nav.view.ai-overview": "Overview",
   "nav.view.agents": "Agents",
   "nav.view.offices": "Offices",
+  "nav.view.office": "Control panel",
   "nav.view.agents-flow": "3D",
   "nav.view.autogenesis": "Evolutions",
   "nav.view.ranks": "Ranks",

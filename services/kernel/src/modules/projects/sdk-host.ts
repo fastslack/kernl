@@ -16,6 +16,7 @@ const info = (p: Project): ProjectInfo => ({
 export function projectsHostFor(
   svc: ProjectsService, outbox: OutboxService, records: RecordsFn,
   accounts?: ProjectAccountsService | null, ofRepo?: (pathOrRemote: string) => string | undefined,
+  boards?: import("./office-board.js").OfficeBoardRegistry | null,
 ): ProjectsHost {
   return {
     get: (idOrSlug) => { const p = svc.get(idOrSlug); return p ? info(p) : undefined; },
@@ -30,6 +31,10 @@ export function projectsHostFor(
     registerOutboxChannel: (channel, handler) => outbox.registerChannel(channel, handler),
     registerOutboxPolicy: (name, fn) => outbox.registerPolicy(name, fn),
     unregisterOutboxPolicy: (name) => outbox.unregisterPolicy(name),
+    approveOutbox: (id) => outbox.approve(id),
+    rejectOutbox: (id, note) => outbox.reject(id, note),
+    registerOfficeBoard: (flowId, provider, match) => boards?.register(flowId, provider, match),
+    unregisterOfficeBoard: (flowId) => boards?.unregister(flowId),
     ofRepo: (pathOrRemote) => ofRepo?.(pathOrRemote),
     accountEnv: (projectId) => accounts?.env(projectId) ?? {},
     account: (projectId, provider) => {

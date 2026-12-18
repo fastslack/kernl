@@ -6,6 +6,11 @@
  */
 import { getHost } from "./host.js";
 import type { OutboxChannelHandler, OutboxItem, OutboxPolicy } from "../modules/projects/types.js";
+import type { OfficeBoardMatch, OfficeBoardProvider } from "../modules/projects/office-board.js";
+
+export type {
+  OfficeBoard, OfficeBoardContext, OfficeBoardMatch, OfficeBoardProvider, OfficeNeed, OfficeResult, OfficeStage, StageTone,
+} from "../modules/projects/office-board.js";
 
 export type { OutboxChannelHandler, OutboxChoice, OutboxItem, OutboxPreview, ProjectBrief } from "../modules/projects/types.js";
 
@@ -18,7 +23,8 @@ export interface ProjectInfo {
 }
 
 export interface OutboxProposal {
-  project_id: string;
+  /** null: a draft of the office itself, outside any project. */
+  project_id: string | null;
   flow_id: string;
   agent_id?: string;
   run_id?: string;
@@ -43,6 +49,12 @@ export interface ProjectsHost {
   registerOutboxPolicy?(name: string, fn: OutboxPolicy): void;
   /** Optional: older kernels lack it. */
   unregisterOutboxPolicy?(name: string): void;
+  approveOutbox?(id: string): Promise<OutboxItem>;
+  rejectOutbox?(id: string, note: string): OutboxItem;
+  /** What an office shows on its control panel (stages, needs, results). Optional: older kernels lack it. */
+  registerOfficeBoard?(flowId: string, provider: OfficeBoardProvider, match?: OfficeBoardMatch): void;
+  /** Optional: older kernels lack it. */
+  unregisterOfficeBoard?(flowId: string): void;
   /** The project a repo belongs to (registered path or git remote). Optional: older kernels lack it. */
   ofRepo?(pathOrRemote: string): string | undefined;
   /** The environment a deploy for the project runs with (its own Cloudflare, Datadog, AWS, git). Optional. */
@@ -92,5 +104,43 @@ export const outbox = {
   registerPolicy: (name: string, fn: OutboxPolicy): void => { host().registerOutboxPolicy?.(name, fn); },
   /** Call from shutdown(): the policy stops approving at once. */
   unregisterPolicy: (name: string): void => { host().unregisterOutboxPolicy?.(name); },
+  /**
+   * The person decided on the extension's own page: the draft leaves the inbox the same way as if they had decided
+   * there. Never call these for an agent. false: this kernel cannot (the draft stays in the inbox).
+   */
+  approve: async (id: string): Promise<boolean> => {
+    const h = host();
+    if (!h.approveOutbox) return false;
+    await h.approveOutbox(id);
+    return true;
+  },
+  reject: (id: string, note = ""): boolean => {
+    const h = host();
+    if (!h.rejectOutbox) return false;
+    h.rejectOutbox(id, note);
+    return true;
+  },
 };
 export type { OutboxPolicy, OutboxPolicyDecision } from "../modules/projects/types.js";
+
+/**
+ * An office's control panel. The kernel draws the team, what waits in the
+ * inbox and the activity by itself; the office adds what only it knows: the
+ * stages of its work with their counts, what it is missing, its numbers.
+ */
+export const offices = {
+  /**
+   * Describe an office's work to its control panel. The provider runs on every
+   * read: keep it to SQL. On a kernel without control panels it does nothing.
+   * `match` also gives the board to an office a person built by hand around the extension's tools.
+   * Returns whether this kernel took it.
+   */
+  registerBoard: (flowId: string, provider: OfficeBoardProvider, match?: OfficeBoardMatch): boolean => {
+    const h = getHost().projects?.();
+    if (!h?.registerOfficeBoard) return false;
+    h.registerOfficeBoard(flowId, provider, match);
+    return true;
+  },
+  /** Call from shutdown(). */
+  unregisterBoard: (flowId: string): void => { getHost().projects?.()?.unregisterOfficeBoard?.(flowId); },
+};

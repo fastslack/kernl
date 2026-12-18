@@ -98,6 +98,8 @@
   let kind: Kind | '' = '';
   let view: View = 'open';
   let fProject = '';
+  /** One office's items only (?office=<flow id>): where its control panel sends the operator. */
+  let fOffice = '';
   /** The project filter's value for items that belong to none. */
   const NO_PROJECT = '-';
   /** Who asks, and the repo it is about: what tells items apart when they all belong to one project. */
@@ -352,14 +354,14 @@
   $: projectCounts = new Map(valueCounts(ofKind.filter((i) => (!fWho || whoOf(i) === fWho) && (!fRepo || repoOf(i) === fRepo)).map((i) => projectOf(i) || NO_PROJECT)).map((v) => [v.value, v.n]));
   $: whos = valueCounts(ofKind.filter((i) => inProject(i)).filter((i) => !fRepo || repoOf(i) === fRepo).map(whoOf), fWho);
   $: repos = valueCounts(ofKind.filter((i) => inProject(i)).filter((i) => !fWho || whoOf(i) === fWho).map(repoOf), fRepo);
-  $: inFacets = (i: InboxItem) => inProject(i) && (!fWho || whoOf(i) === fWho) && (!fRepo || repoOf(i) === fRepo);
+  $: inFacets = (i: InboxItem) => inProject(i) && (!fOffice || (i.raw?.flow_id ?? '') === fOffice) && (!fWho || whoOf(i) === fWho) && (!fRepo || repoOf(i) === fRepo);
   $: counts = Object.fromEntries(KINDS.map((k) => [k.id, (fChannel ? [...scoped, ...unchanneled] : scoped).filter((i) => kindOf(i) === k.id && inFacets(i)).length])) as Record<Kind, number>;
   $: visible = ofKind.filter(inFacets);
   $: selected = visible.find((i) => i.key === selectedKey) ?? (loading ? null : visible[0] ?? null);
   /** What hides part of the list, said in words on top of it. */
-  $: hiding = [fProject && (fProject === NO_PROJECT ? $t('inbox.handoff.no_project') : projectName(fProject)), fWho, fRepo, kind && $t(`inbox.kind.${kind}`), fChannel && channel(fChannel, $t).label, search.trim() && `«${search.trim()}»`,
+  $: hiding = [fOffice && (flowName(fOffice) || fOffice), fProject && (fProject === NO_PROJECT ? $t('inbox.handoff.no_project') : projectName(fProject)), fWho, fRepo, kind && $t(`inbox.kind.${kind}`), fChannel && channel(fChannel, $t).label, search.trim() && `«${search.trim()}»`,
     ...Object.values(filter)].filter(Boolean) as string[];
-  function showAll() { kind = ''; fProject = ''; fWho = ''; fRepo = ''; fChannel = ''; search = ''; filter = { paso: '', perfil: '', especialidad: '' }; clearPicks(); }
+  function showAll() { kind = ''; fOffice = ''; fProject = ''; fWho = ''; fRepo = ''; fChannel = ''; search = ''; filter = { paso: '', perfil: '', especialidad: '' }; clearPicks(); }
   $: channelsPresent = [...new Set(src.outbox.map((o) => o.channel))].sort();
   $: seqFacets = facets(visible.filter((i) => i.kind === 'approve').map((i) => i.raw));
   $: pickedItems = visible.filter((i) => picked.has(i.key)).map((i) => i.raw as OutboxItem);
@@ -481,6 +483,7 @@
     const k = u.searchParams.get('kind');
     if (k && KINDS.some((x) => x.id === k)) kind = k as Kind;
     fProject = u.searchParams.get('project') ?? '';
+    fOffice = u.searchParams.get('office') ?? '';
     fChannel = u.searchParams.get('channel') ?? '';
     const item = u.searchParams.get('item');
     if (item) { wantKey = `approve:${item}`; u.searchParams.delete('item'); history.replaceState(history.state, '', u.toString()); }
