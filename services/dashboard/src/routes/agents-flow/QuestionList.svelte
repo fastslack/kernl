@@ -27,11 +27,13 @@
 
   /** Set by a list grouped by age: each card gets its age accent and its wait worded. null = no age styling. */
   export let now: number | null = null;
+  /** false: the wait is worded, but no card is accented or folded by its age. */
+  export let aged = true;
 
   $: groups = groupQuestions(questions);
 
   const ageOf = (q: PendingQuestion, at: number | null): AgeBucket | null =>
-    at === null ? null : ageBucket(waitingSince(q), at);
+    at === null || !aged ? null : ageBucket(waitingSince(q), at);
   function waitOf(q: PendingQuestion, at: number | null): string {
     if (at === null) return '';
     const p = waitParts(waitingSince(q), at);

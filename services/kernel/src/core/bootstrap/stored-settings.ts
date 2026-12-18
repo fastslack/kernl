@@ -15,6 +15,7 @@ import type { SqliteDb } from "../db/sqlite.js";
 import type { KernelConfig } from "../config.js";
 import { legacyCredentialTarget } from "../llm/credentials-legacy.js";
 import { embeddingsConfigFromEnv } from "../config.js";
+import { isKernelLanguage } from "../../sdk/lang.js";
 
 /** Fill unset environment keys from stored settings; returns how many were restored. */
 export function rehydrateStoredSettings(sqlite: SqliteDb, config: KernelConfig): number {
@@ -38,6 +39,10 @@ export function rehydrateStoredSettings(sqlite: SqliteDb, config: KernelConfig):
   // Config fields read once from the environment, which modules copy at init.
   if (!config.google.clientId) config.google.clientId = process.env.GOOGLE_CLIENT_ID ?? "";
   if (!config.google.clientSecret) config.google.clientSecret = process.env.GOOGLE_CLIENT_SECRET ?? "";
+  // Extensions start before the HTTP layer re-read the language, and one that
+  // copied it spoke English on an instance set to Spanish until the next start.
+  const language = process.env.KERNEL_DEFAULT_LANGUAGE;
+  if (isKernelLanguage(language)) config.language = language;
   // The embeddings provider picked in Settings → AI: config read it before the
   // database opened, so a stored "auto" came back as the "local" default on
   // every restart, and switching providers re-embeds everything.

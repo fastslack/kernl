@@ -2,9 +2,7 @@ import type { InboxKey } from "./inbox.en.js";
 
 // Exactly the keys of inbox.en.ts: a missing or extra key is a compile error.
 const es: Record<InboxKey, string> = {
-  "inbox.header.eyebrow": "Nada sale sin tu ok",
   "inbox.header.title": "Bandeja",
-  "inbox.header.sub": "Lo que espera algo de vos: responder, aprobar, resolver.",
   "inbox.kind.answer": "Responder",
   "inbox.kind.approve": "Aprobar",
   "inbox.kind.failed": "Con error",
@@ -85,7 +83,6 @@ const es: Record<InboxKey, string> = {
   "inbox.empty.open": "No hay nada esperándote.",
   "inbox.empty.settled": "Nada por acá todavía.",
   "inbox.detail.label": "Detalle",
-  "inbox.detail.answer": "Para seguir",
   "inbox.detail.task": "Cuándo",
   "inbox.detail.empty_open": "Nada esperándote. Cuando un agente prepare algo, aparece acá y te llega un aviso.",
   "inbox.detail.empty_pick": "Elegí algo de la lista.",
@@ -251,6 +248,7 @@ const es: Record<InboxKey, string> = {
   "inbox.sent.see_agent": "Ver a {name}",
   "inbox.close": "Cerrar",
   "inbox.track.label": "Seguimiento",
+  "inbox.track.stuck_n": "{n} para destrabar",
   "inbox.track.step.created": "Issue creado",
   "inbox.track.step.taken": "Lo tomó la oficina",
   "inbox.track.step.coding": "Programando",
