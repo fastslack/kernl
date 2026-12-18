@@ -9,6 +9,8 @@
 	export let selectedOfficeId: string | null = null;
 	export let selectedAgentId: string | null = null;
 	export let collapsed = false;
+	export let title = '';
+	export let readOnly = false;
 
 	const dispatch = createEventDispatcher<{
 		officeselect: { id: string };
@@ -114,14 +116,15 @@
 
 {#if collapsed}
 	<aside class="rail rail--collapsed" aria-label={$t('office.rail.title')}>
-		<button class="k-icon-btn" type="button" aria-label={$t('office.rail.expand')} on:click={() => dispatch('togglecollapse')}>
+		<button class="k-icon-btn" type="button" title={$t('office.rail.expand')} aria-label={$t('office.rail.expand')} on:click={() => dispatch('togglecollapse')}>
 			<Icon name="panel" />
+			{#if title}<span class="collapsed-label">{title}</span>{/if}
 		</button>
 	</aside>
 {:else}
 	<aside class="rail" aria-label={$t('office.rail.title')}>
 		<header class="rail-head">
-			<h2 class="rail-title">{$t('office.rail.title')} <span class="rail-count">{model.offices.length}</span></h2>
+			<h2 class="rail-title">{title || $t('office.rail.title')} <span class="rail-count">{model.offices.length}</span></h2>
 			<button class="k-icon-btn" type="button" aria-label={$t('office.rail.collapse')} on:click={() => dispatch('togglecollapse')}>
 				<Icon name="panel" />
 			</button>
@@ -168,26 +171,33 @@
 					<div class="rail-row" class:rail-row--sel={selectedOfficeId === office.id}>
 						<button
 							class="rail-toggle"
+							class:chevronOnly={!!$$slots.office}
+							aria-label={$$slots.office ? office.name : undefined}
 							type="button"
 							data-rail-item
 							aria-expanded={open}
-							on:click={() => { toggle(office.id); dispatch('officeselect', { id: office.id }); }}
+							on:click={() => { toggle(office.id); if (!$$slots.office) dispatch('officeselect', { id: office.id }); }}
 							on:keydown={(e) => navigate(e, office.id)}
 						>
 							<span class="rail-chev" class:rail-chev--open={open}><Icon name="chev-r" size={14} /></span>
-							<span class="rail-dot" style="background:{office.color}"></span>
-							<span class="rail-name">{office.name}</span>
-							<span
-								class="rail-num"
-								title={$t('office.rail.working_count', { w: office.working, n: office.agents.length })}
-								aria-label={$t('office.rail.working_count', { w: office.working, n: office.agents.length })}
-							>
-								{#if office.working > 0}<span class="rail-num-working">{office.working}</span>/{/if}{office.agents.length}
-							</span>
+							{#if !$$slots.office}
+								<span class="rail-dot" style="background:{office.color}"></span>
+								<span class="rail-name">{office.name}</span>
+								<span
+									class="rail-num"
+									title={$t('office.rail.working_count', { w: office.working, n: office.agents.length })}
+									aria-label={$t('office.rail.working_count', { w: office.working, n: office.agents.length })}
+								>
+									{#if office.working > 0}<span class="rail-num-working">{office.working}</span>/{/if}{office.agents.length}
+								</span>
+							{/if}
 						</button>
-						<button class="k-icon-btn rail-edit" type="button" aria-label={$t('office.rail.edit', { name: office.name })} on:click={() => dispatch('officeedit', { id: office.id })}>
-							<Icon name="pencil" size={13} />
-						</button>
+						<slot name="office" {office} />
+						{#if !readOnly}
+							<button class="k-icon-btn rail-edit" type="button" aria-label={$t('office.rail.edit', { name: office.name })} on:click={() => dispatch('officeedit', { id: office.id })}>
+								<Icon name="pencil" size={13} />
+							</button>
+						{/if}
 					</div>
 					{#if open && office.agents.length > 0}
 						<ul class="rail-agents">
@@ -196,7 +206,8 @@
 									<RailAgentRow
 										{agent}
 										selected={selectedAgentId === agent.id}
-										moveTargets={targetsFor(office.id)}
+										{readOnly}
+										moveTargets={readOnly ? [] : targetsFor(office.id)}
 										menuOpen={menuFor === agent.id}
 										on:select={() => dispatch('agentselect', { id: agent.id })}
 										on:menu={() => (menuFor = menuFor === agent.id ? null : agent.id)}
@@ -248,7 +259,8 @@
 								<RailAgentRow
 									{agent}
 									selected={selectedAgentId === agent.id}
-									moveTargets={targetsFor(null)}
+									{readOnly}
+									moveTargets={readOnly ? [] : targetsFor(null)}
 									menuOpen={menuFor === agent.id}
 									on:select={() => dispatch('agentselect', { id: agent.id })}
 									on:menu={() => (menuFor = menuFor === agent.id ? null : agent.id)}
@@ -264,11 +276,13 @@
 			{/if}
 		</div>
 
-		<footer class="rail-foot">
-			<button class="k-btn k-btn--block" type="button" on:click={() => dispatch('newoffice')}>
-				<Icon name="plus" />{$t('office.rail.new')}
-			</button>
-		</footer>
+		{#if !readOnly}
+			<footer class="rail-foot">
+				<button class="k-btn k-btn--block" type="button" on:click={() => dispatch('newoffice')}>
+					<Icon name="plus" />{$t('office.rail.new')}
+				</button>
+			</footer>
+		{/if}
 	</aside>
 {/if}
 
@@ -278,6 +292,11 @@
 		background: var(--surface-1); border-right: 1px solid var(--border); z-index: var(--z-chrome);
 	}
 	.rail--collapsed { grid-template-rows: 64px; width: 52px; place-items: center start; padding-left: 10px; }
+	.collapsed-label { display: none; }
+	@media (max-width: 900px) {
+		.rail--collapsed .k-icon-btn:has(.collapsed-label) { width: auto; gap: 8px; padding: 0 8px; }
+		.collapsed-label { display: inline; font: 600 13px var(--font-body); }
+	}
 	.rail-head { display: flex; align-items: center; justify-content: space-between; padding: 0 10px 0 16px; border-bottom: 1px solid var(--border); }
 	.rail-title { margin: 0; font: 600 14px/1 var(--font-display); color: var(--text-1); display: flex; align-items: baseline; gap: 8px; }
 	.rail-count { font: 400 12px/1 var(--font-mono); color: var(--text-3); }
@@ -300,6 +319,7 @@
 		padding: 10px 8px; border: 0; border-radius: var(--radius-sm); background: transparent;
 		color: var(--text-1); font: 600 13.5px/1.3 var(--font-body); text-align: left; cursor: pointer;
 	}
+	.rail-toggle.chevronOnly { flex: none; grid-template-columns: 14px; padding: 12px 5px; }
 	.rail-toggle:hover { background: var(--surface-2); }
 	.rail-row--sel .rail-toggle:hover { background: color-mix(in srgb, var(--gold) 12%, transparent); }
 	.rail-toggle:focus-visible { outline: 2px solid var(--teal); outline-offset: -2px; }

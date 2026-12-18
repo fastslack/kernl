@@ -7,6 +7,7 @@
 
 	export let agent: RailAgent;
 	export let selected = false;
+	export let readOnly = false;
 	export let moveTargets: Array<{ id: string; name: string; color: string }> = [];
 	export let menuOpen = false;
 
@@ -35,7 +36,7 @@
 		class="ra-main"
 		type="button"
 		data-rail-item
-		draggable="true"
+		draggable={!readOnly}
 		aria-current={selected ? 'true' : undefined}
 		on:click={() => dispatch('select')}
 		on:keydown={(e) => dispatch('navkey', e)}

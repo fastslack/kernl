@@ -8,14 +8,22 @@
 	import { t } from '$lib/i18n/index.js';
 	import { urlForOption } from '$lib/agent-helpers.js';
 	import QuestionAgeGroups from '../../../routes/agents-flow/QuestionAgeGroups.svelte';
+	import QuestionList from '../../../routes/agents-flow/QuestionList.svelte';
 	import type { PendingQuestion } from '../../../routes/agents-flow/world-types.js';
 
 	export let questions: PendingQuestion[] = [];
 	export let agentNames: Record<string, string> = {};
 	export let color = '#f0b874';
 	export let onChanged: () => void = () => {};
+	/** One question picked from a list that already counts and dates them: the card alone, unfolded. */
+	export let solo = false;
+	/** Every question open right now: what an opinion's "also settles" may point at. */
+	export let open: PendingQuestion[] | null = null;
 
 	$: owed = questions.filter((q) => q.status === 'owed');
+	// The wait is worded again on every reload of the list.
+	const clock = (_list: PendingQuestion[]) => Date.now();
+	$: now = clock(questions);
 	const nameOf = (id: string) => agentNames[id] ?? id.slice(0, 8);
 
 	let busy: Record<string, boolean> = {};
@@ -67,12 +75,15 @@
 	<div class="ol-empty">{$t('office.chief.no_questions')}</div>
 {/if}
 
-{#if questions.length > 0}
+{#if solo && questions.length > 0}
+	<QuestionList {questions} open={open ?? questions} {nameOf} colorOf={() => color} {busy} {send} {now} aged={false}
+		onAnswer={answer} onDismiss={dismiss} onFree={free} onTake={take} onDone={done} />
+{:else if questions.length > 0}
 	<h4 class="ol-h oq-h">
 		{$t('office.chief.needs_answer', { n: String(questions.length) })}
 		{#if owed.length > 0}<span class="ol-chip" style="--c:#FB923C"><i aria-hidden="true"></i>{$t('office.chief.owed_title', { n: String(owed.length) })}</span>{/if}
 	</h4>
-	<QuestionAgeGroups {questions} open={questions} {nameOf} colorOf={() => color} {busy} {send}
+	<QuestionAgeGroups {questions} open={open ?? questions} {nameOf} colorOf={() => color} {busy} {send}
 		onAnswer={answer} onDismiss={dismiss} onFree={free} onTake={take} onDone={done} />
 {/if}
 

@@ -1,7 +1,5 @@
 const en = {
-  "inbox.header.eyebrow": "Nothing goes out without your ok",
   "inbox.header.title": "Inbox",
-  "inbox.header.sub": "What is waiting on you: answer, approve, resolve.",
   "inbox.kind.answer": "Answer",
   "inbox.kind.approve": "Approve",
   "inbox.kind.failed": "Failed",
@@ -82,7 +80,6 @@ const en = {
   "inbox.empty.open": "Nothing is waiting on you.",
   "inbox.empty.settled": "Nothing here yet.",
   "inbox.detail.label": "Detail",
-  "inbox.detail.answer": "To continue",
   "inbox.detail.task": "When",
   "inbox.detail.empty_open": "Nothing is waiting on you. When an agent prepares something, it shows up here and you get a notification.",
   "inbox.detail.empty_pick": "Pick something from the list.",
@@ -248,6 +245,7 @@ const en = {
   "inbox.sent.see_agent": "See {name}",
   "inbox.close": "Close",
   "inbox.track.label": "Progress",
+  "inbox.track.stuck_n": "{n} stuck",
   "inbox.track.step.created": "Issue created",
   "inbox.track.step.taken": "Taken by the office",
   "inbox.track.step.coding": "Coding",

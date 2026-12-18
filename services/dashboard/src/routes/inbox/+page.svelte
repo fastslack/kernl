@@ -19,7 +19,7 @@
   import HandoffForm from '$lib/outbox/HandoffForm.svelte';
   import { officeFlows, issueOffice, type OfficeFlow } from '$lib/outbox/destinations.js';
   import TrackSteps from '$lib/outbox/TrackSteps.svelte';
-  import { issueOf, trackOf, type EngineTicket } from '$lib/outbox/track.js';
+  import { STEPS, issueOf, trackOf, type EngineTicket } from '$lib/outbox/track.js';
   import { holderOfLetter, holderOfTickets, intakeOf, knownRuns, leadOf, type AgentRow, type RunRow } from '$lib/outbox/holder.js';
   import type { Follow, Opener, SentTo } from '$lib/outbox/open.js';
   import { rpcOrCall } from '$lib/ws.js';
@@ -52,21 +52,26 @@
   let notice = '';
   type Shipment = SentTo & { at: string };
   let shipments: Shipment[] = [];
-  let expanded = new Set<string>();
-  let shipmentList: HTMLDivElement;
+  /** The one followed request that is open; the rest stay on one line. */
+  let expanded = '';
+  let shipmentList: HTMLUListElement | undefined;
+  let trackFolded = false;
+  try { trackFolded = localStorage.getItem('inbox.trackFolded') === '1'; } catch { /* storage off */ }
+  function foldTrack() {
+    trackFolded = !trackFolded;
+    try { localStorage.setItem('inbox.trackFolded', trackFolded ? '1' : '0'); } catch { /* storage off */ }
+  }
   function toggleShipment(id: string) {
-    if (expanded.has(id)) expanded.delete(id);
-    else expanded.add(id);
-    expanded = new Set(expanded);
+    expanded = expanded === id ? '' : id;
   }
   function dismissShipment(id: string) {
     shipments = shipments.filter(item => item.id !== id);
-    expanded.delete(id);
+    if (expanded === id) expanded = '';
   }
   function pinShipment(item: Shipment) {
     shipments = [item, ...shipments.filter(x => x.id !== item.id)];
-    expanded = new Set(expanded).add(item.id);
-    if (shipmentList) shipmentList.scrollTop = 0;
+    trackFolded = false;
+    void tick().then(() => shipmentList?.querySelector(`[data-id="${CSS.escape(item.id)}"]`)?.scrollIntoView({ block: 'nearest' }));
   }
   function shipmentOf(item: OutboxItem): Shipment {
     const office = issueOffice(item, flows, projects);
@@ -87,7 +92,6 @@
     }).sort((a, b) => b.at.localeCompare(a.at));
     if (!active.length) return;
     shipments = [...shipments, ...active];
-    if (shipments.length === 1) expanded = new Set([shipments[0].id]);
     void loadRuns();
   }
   /** The engine's tickets, what the progress of a sent request reads; null = not read, or no engine here. */
@@ -252,7 +256,10 @@
     }
     return null;
   };
-  $: tracked = shipments.map(item => ({ item, follow: followOf(item) }));
+  // What is stuck goes first: it is the part that may need the operator.
+  const isStuck = (x: { follow: Follow | null }) => x.follow?.track?.tone === 'stuck';
+  $: tracked = shipments.map(item => ({ item, follow: followOf(item) })).sort((a, b) => Number(isStuck(b)) - Number(isStuck(a)));
+  $: stuckCount = tracked.filter(isStuck).length;
   // A run that starts or ends moves the board: read it then, not at the next poll.
   let seenEvent = '';
   let soon: ReturnType<typeof setTimeout> | undefined;
@@ -501,14 +508,10 @@
 
 <div class="ol-page fill bx">
   <div class="ol-strip no-cta">
-    <div class="ol-ttl">
-      <p class="ol-eyebrow">{$t('inbox.header.eyebrow')}</p>
-      <h1 class="ol-title">{$t('inbox.header.title')}</h1>
-      <p class="ol-sub">{$t('inbox.header.sub')}</p>
-    </div>
+    <h1 class="ol-title">{$t('inbox.header.title')}</h1>
     <div class="ol-kpis" role="tablist" aria-label={$t('inbox.filter.kind')}>
       {#each KINDS as k (k.id)}
-        <button role="tab" aria-selected={kind === k.id} class="ol-kpi" class:on={kind === k.id} class:alert={k.id === 'failed' && counts[k.id] > 0}
+        <button role="tab" aria-selected={kind === k.id} class="ol-kpi" class:on={kind === k.id} class:alert={k.id === 'failed' && counts[k.id] > 0} class:zero={!counts[k.id]}
           style="--c:{k.hue}" on:click={() => setKind(k.id)} disabled={view !== 'open' && k.id !== 'approve'}>
           <b>{counts[k.id] ?? 0}</b><small>{$t(`inbox.kind.${k.id}`)}</small>
         </button>
@@ -558,35 +561,51 @@
   {#if error}<p class="banner err" role="alert">{error}</p>{/if}
 
   {#if tracked.length}
-    <div class="shipments" bind:this={shipmentList} role="region" aria-label={$t('inbox.track.label')}>
-      {#each tracked as { item, follow } (item.id)}
-        {@const issue = issueOf(item.ref)}
-        {@const shown = expanded.has(item.id)}
-        <div class="sentbar">
-          <div class="sent-h">
-            <button type="button" class="shipment-toggle" aria-expanded={shown} on:click={() => toggleShipment(item.id)} title={item.title}>
-              <span class="caret" aria-hidden="true">›</span>
-              <b>{item.office ? $t('inbox.sent.to', { office: item.office }) : $t('inbox.track.label')}</b>
-              <span class="sent-t">{item.title}</span>
-            </button>
-            {#if issue}<a href={issue.url} target="_blank" rel="noreferrer">{issue.label}</a>{/if}
-            {#if !shown && follow?.track}<span class="tn-{follow.track.tone}">{follow.track.now} {follow.track.parts}</span>{/if}
-            {#if !shown && follow?.holder && follow.onAgent}
-              <button class="ol-btn ghost sm" class:working={follow.holder.running} on:click={follow.onAgent} title={follow.step || $t('inbox.open.agent')}>{follow.holder.name}</button>
-            {/if}
-            {#if shown}
-              {#if item.ref}<button class="ol-btn ghost sm" on:click={() => showSent(item.id)}>{$t('inbox.sent.see_sent')}</button>{/if}
-              {#if item.flowId}<button class="ol-btn ghost sm" on:click={() => open.office(item.flowId)}>{$t('inbox.open.office')}</button>{/if}
-            {/if}
-            <button class="sent-x" aria-label="{$t('inbox.close')} · {item.title}" on:click={() => dismissShipment(item.id)}>×</button>
-          </div>
-          {#if shown}
-            {#if follow}<TrackSteps {...follow} compact />
-            {:else}<span class="sent-note">{item.title} · {ago(item.at, $t)}</span>{/if}
-          {/if}
-        </div>
-      {/each}
-    </div>
+    <section class="track" aria-label={$t('inbox.track.label')}>
+      <button type="button" class="track-h" aria-expanded={!trackFolded} on:click={foldTrack}>
+        <span class="caret" aria-hidden="true">›</span><b>{$t('inbox.track.label')}</b><span class="n">{tracked.length}</span>
+        {#if stuckCount}<span class="tn-stuck">{$t('inbox.track.stuck_n', { n: stuckCount })}</span>{/if}
+      </button>
+      {#if !trackFolded}
+        <ul class="track-l" class:tall={!!expanded} bind:this={shipmentList}>
+          {#each tracked as { item, follow } (item.id)}
+            {@const issue = issueOf(item.ref)}
+            {@const shown = expanded === item.id}
+            {@const tk = follow?.track}
+            <li class="trk" class:shown data-id={item.id}>
+              <div class="trk-r">
+                <button type="button" class="trk-t" aria-expanded={shown} on:click={() => toggleShipment(item.id)} title={item.title}>
+                  <span class="caret" aria-hidden="true">›</span>
+                  <span class="bar b-{tk?.tone ?? 'closed'}" aria-hidden="true">{#each STEPS as _, n}<i class:f={!!tk && (n <= tk.step || tk.tone === 'done')}></i>{/each}</span>
+                  <span class="txt">{item.title}</span>
+                </button>
+                <span class="trk-s tn-{tk?.tone ?? 'closed'}">
+                  {#if tk}<b>{tk.now}</b>{#if tk.parts}<small>{tk.parts}</small>{/if}{#if tk.since}<small>{ago(tk.since, $t)}</small>{/if}
+                  {:else}<b>{item.office ? $t('inbox.sent.to', { office: item.office }) : ''}</b><small>{ago(item.at, $t)}</small>{/if}
+                </span>
+                <span class="trk-i">{#if issue}<a href={issue.url} target="_blank" rel="noreferrer">{issue.label}</a>{/if}</span>
+                <span class="trk-a">
+                  {#if follow?.onAnswer}<button class="answer" on:click={follow.onAnswer}>{$t('inbox.kind.answer')}</button>
+                  {:else if follow?.holder && follow.onAgent}<button class="holder" class:working={follow.holder.running} on:click={follow.onAgent} title={follow.step || $t('inbox.open.agent')}>{follow.holder.name}</button>{/if}
+                </span>
+                <button class="sent-x" aria-label="{$t('inbox.close')} · {item.title}" on:click={() => dismissShipment(item.id)}>×</button>
+              </div>
+              {#if shown}
+                <div class="trk-d">
+                  {#if follow}<TrackSteps {...follow} compact />{/if}
+                  {#if item.ref || item.flowId}
+                    <div class="trk-b">
+                      {#if item.ref}<button class="lnk" on:click={() => showSent(item.id)}>{$t('inbox.sent.see_sent')}</button>{/if}
+                      {#if item.flowId}<button class="lnk" on:click={() => open.office(item.flowId)}>{$t('inbox.open.office')}</button>{/if}
+                    </div>
+                  {/if}
+                </div>
+              {/if}
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </section>
   {/if}
 
   <div class="layout">
@@ -644,10 +663,10 @@
               <div class="cell">
               <button class="body" on:click={(e) => onRowClick(e, i)}>
                 <b class="t">{#if i.kind === 'approve' && isRehearsal(i.raw)}<span class="ensayo">{$t('inbox.rehearsal')}</span>{/if}{r.title}</b>
-                {#if r.line}<small class="line {r.tone ? `tn-${r.tone}` : ''}">→ {r.line}</small>{/if}
               </button>
                 <small class="meta">
-                  {#if r.k !== 'approve'}<span class="kind">{$t(`inbox.kind.${r.k}`)}</span>{/if}
+                  {#if r.k === 'failed'}<span class="kind">{$t('inbox.kind.failed')}</span>{/if}
+                  {#if r.line}<span class="line {r.tone ? `tn-${r.tone}` : ''}" title={r.line}>{r.line}</span>{/if}
                   {#if r.k === 'approve' || r.k === 'failed' || r.k === 'answer'}{#if r.agentId}<button class="who go" title={$t('inbox.open.agent')} on:click={() => open.agent(r.agentId)}>{r.who}</button>{:else}<span class="who">{r.who}</span>{/if}{/if}
                   {#if r.to}<button class="to go" title={$t('inbox.open.office')} on:click={() => open.office(r.toId)}>→ {r.to}</button>{/if}
                   {#each r.meta as m}{#if m.project}<button class="go" title={$t('inbox.open.project')} on:click={() => open.project(m.project)}>{m.t}</button>{:else if m.office}<button class="go" title={$t('inbox.open.office')} on:click={() => open.office(m.office ?? '')}>{m.t}</button>{:else}<span>{m.t}</span>{/if}{/each}
@@ -675,15 +694,16 @@
           {/key}
         {:else}
           {@const row = rows.get(i.key)}
+          {#if i.kind !== 'answer'}
           <div class="ohead" style="--oc:{HUE[kindOf(i)]}">
             <div class="ol-mhead">
               <span class="ol-mark lg" aria-hidden="true">{row?.mark}</span>
               <div class="ol-ttl">
-                <p class="ol-eyebrow">{$t(`inbox.kind.${kindOf(i)}`)}{#if i.kind === 'answer' && row} · <button class="lk" title={$t('inbox.open.agent')} on:click={() => open.agent(row.agentId)}>{row.who}</button>{/if}{#each row?.meta ?? [] as m}{' · '}{#if m.project}<button class="lk" title={$t('inbox.open.project')} on:click={() => open.project(m.project)}>{m.t}</button>{:else if m.office}<button class="lk" title={$t('inbox.open.office')} on:click={() => open.office(m.office ?? '')}>{m.t}</button>{:else}{m.t}{/if}{/each}</p>
+                <p class="ol-eyebrow">{$t(`inbox.kind.${kindOf(i)}`)}{#each row?.meta ?? [] as m}{' · '}{#if m.project}<button class="lk" title={$t('inbox.open.project')} on:click={() => open.project(m.project)}>{m.t}</button>{:else if m.office}<button class="lk" title={$t('inbox.open.office')} on:click={() => open.office(m.office ?? '')}>{m.t}</button>{:else}{m.t}{/if}{/each}</p>
                 <h2 class="otitle">{i.title}</h2>
               </div>
             </div>
-            <p class="ointent"><b>{i.kind === 'answer' ? $t('inbox.detail.answer') : i.kind === 'task' ? $t('inbox.detail.task') : $t('inbox.row.reminder.who')}</b> {row?.line}</p>
+            <p class="ointent"><b>{i.kind === 'task' ? $t('inbox.detail.task') : $t('inbox.row.reminder.who')}</b> {row?.line}</p>
             {#if i.kind === 'task'}
               {#if handing}
                 <HandoffForm {projects} {flows} allowNone bind:project={handProject} bind:flow={handFlow} bind:note={handNote} {busy} onSubmit={handoffTask} onCancel={() => (handing = false)} />
@@ -703,9 +723,10 @@
               </div>
             {/if}
           </div>
+          {/if}
           <div class="obody">
             {#if i.kind === 'answer'}
-              <OfficeQuestions questions={[r]} {agentNames} onChanged={() => { next(); void load(); }} />
+              <OfficeQuestions questions={[r]} open={src.questions} solo {agentNames} onChanged={() => { next(); void load(); }} />
             {:else if i.kind === 'task'}
               <pre>{r.description || $t('inbox.task.no_description')}</pre>
             {:else if r.body}
@@ -722,9 +743,12 @@
 </div>
 
 <style>
-  .bx { height: calc(100vh - 92px); position: relative; }
-  .bx h1 { margin: 2px 0 0; }
+  .bx { height: calc(100vh - var(--header-h) - 2 * var(--page-pad)); padding: 0; gap: 10px; position: relative; }
+  .bx h1 { margin: 0; }
   .bx .ol-kpis { grid-template-columns: repeat(5, minmax(92px, 1fr)); }
+  .bx .ol-kpi { flex-direction: row; align-items: center; gap: 8px; height: 34px; padding: 0 12px; border-radius: 10px; }
+  .bx .ol-kpi b { font-size: 16px; } .bx .ol-kpi small { font-size: 12px; }
+  .bx .ol-kpi.zero:not(.on) { --c: #94A3B8 !important; background: var(--surface-1); }
   .bx .ol-kpi:disabled { opacity: .35; cursor: default; transform: none; box-shadow: none; }
   .ol-seg { flex-wrap: wrap; }
   .bx .ol-search { width: min(260px, 100%); height: 34px; }
@@ -740,7 +764,7 @@
   /* rows: full-bleed lines split by hairlines, a kind-colored edge, the mark doubles as the batch picker */
   .rows { list-style: none; margin: 0; padding: 0; }
   .bx-row {
-    position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 10px; padding: 9px 12px 9px 14px;
+    position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px; padding: 7px 12px 7px 14px;
     border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent); transition: background .12s;
   }
   .bx-row::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--kc); opacity: .35; transition: opacity .12s; }
@@ -752,7 +776,7 @@
   .bx-row.urgent .who { color: #fda4af; }
 
   .mk {
-    position: relative; flex: none; display: grid; place-items: center; width: 30px; height: 30px; margin-top: 1px; border-radius: 9px; padding: 0; cursor: pointer;
+    position: relative; flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; padding: 0; cursor: pointer;
     font: 800 11px var(--font-display); color: color-mix(in srgb, var(--oc) 60%, white); background: color-mix(in srgb, var(--oc) 20%, var(--surface-2));
     border: 1px solid color-mix(in srgb, var(--oc) 40%, transparent); transition: background .12s, border-color .12s, transform .12s;
   }
@@ -768,6 +792,7 @@
   /* The whole row picks the item; the names under it sit above that and open their own panel. */
   .body::after { content: ''; position: absolute; inset: 0; }
   .mk { z-index: 1; }
+  .meta > :not(.line) { flex: none; max-width: 170px; overflow: hidden; text-overflow: ellipsis; }
   .meta .go { position: relative; z-index: 1; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
   .meta .go.who { font-weight: 700; }
   .meta .go:hover, .lk:hover { color: var(--text-1); text-decoration: underline; text-underline-offset: 3px; }
@@ -775,7 +800,7 @@
   .meta .go:focus-visible, .lk:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; border-radius: 3px; }
   .body { min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 0; border: 0; background: none; color: var(--text-1); text-align: left; font: inherit; cursor: pointer; }
   .t { font: 700 13px/1.3 var(--font-display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .line { font-size: 11.5px; color: color-mix(in srgb, var(--oc) 55%, var(--text-2)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .line { flex: 0 1 auto; min-width: 90px; color: color-mix(in srgb, var(--oc) 55%, var(--text-2)); overflow: hidden; text-overflow: ellipsis; }
   .meta { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 11px; color: var(--text-3); white-space: nowrap; overflow: hidden; }
   .meta .who { color: var(--text-2); font-weight: 700; }
   .meta .kind { padding: 0 6px; border-radius: 5px; font-size: 9.5px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: color-mix(in srgb, var(--kc) 75%, white); background: color-mix(in srgb, var(--kc) 16%, transparent); }
@@ -798,22 +823,34 @@
   @keyframes bx-in { from { opacity: 0; transform: translateY(-4px); } }
 
   .tn-live { color: #67e8f9; } .tn-wait { color: #fcd34d; } .tn-stuck { color: #fda4af; } .tn-done { color: #6ee7b7; } .tn-closed { color: var(--text-3); }
-  .shipments { flex: none; display: flex; flex-direction: column; gap: 5px; max-height: 38vh; overflow: auto; overscroll-behavior: contain; }
-  .sentbar { flex: none; min-width: 0; display: grid; gap: 5px; padding: 5px 9px; border-radius: 11px;
-    background: linear-gradient(90deg, color-mix(in srgb, #34D399 12%, var(--surface-1)), var(--surface-1)); border: 1px solid color-mix(in srgb, #34D399 38%, var(--border)); }
-  .sent-h, .shipment-toggle { display: flex; align-items: center; gap: 9px; font-size: 12px; min-width: 0; }
-  .sent-h { flex-wrap: wrap; row-gap: 4px; }
-  .shipment-toggle { flex: 1 1 310px; background: none; border: none; padding: 0; min-height: 28px; font-family: inherit; color: #6ee7b7; cursor: pointer; text-align: left; }
-  .shipment-toggle b { max-width: 55%; }
-  .caret { font-size: 20px; }
-  .shipment-toggle[aria-expanded=true] .caret { transform: rotate(90deg); }
-  .sent-h a { color: #93c5fd; }
-  .sent-h .working { color: #6ee7b7; border-color: #34d39999; }
-  .sent-t, .shipment-toggle b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .sent-t { flex: 1; color: var(--text-1); }
-  .sent-note { font-size: 12px; color: var(--text-2); overflow-wrap: anywhere; }
+  /* What was sent, one line per request, in columns: where it is, its issue, who has it or the answer it waits for. */
+  .track { flex: none; overflow: hidden; border-radius: 12px; }
+  .caret { flex: none; width: 10px; font-size: 16px; line-height: 1; color: var(--text-3); transition: transform .12s; }
+  [aria-expanded=true] > .caret { transform: rotate(90deg); }
+  .track-h { display: flex; align-items: center; gap: 8px; width: 100%; height: 30px; padding: 0 12px; border: 0; background: var(--surface-2); color: var(--text-1); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+  .track-h .n { color: var(--text-3); font-variant-numeric: tabular-nums; }
+  .track-l { list-style: none; margin: 0; padding: 0; max-height: 158px; overflow: auto; overscroll-behavior: contain; }
+  .track-l.tall { max-height: 36vh; }
+  .trk { border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent); }
+  .trk.shown { background: color-mix(in srgb, var(--surface-2) 55%, transparent); }
+  .trk-r { display: grid; grid-template-columns: minmax(0, 1fr) 230px 150px 150px 24px; align-items: center; gap: 12px; height: 34px; padding: 0 8px 0 12px; font-size: 12px; }
+  .trk-r:hover { background: color-mix(in srgb, var(--surface-2) 70%, transparent); }
+  .trk-t { display: flex; align-items: center; gap: 8px; min-width: 0; height: 100%; padding: 0; border: 0; background: none; color: var(--text-1); font: inherit; text-align: left; cursor: pointer; }
+  .txt, .trk-s, .trk-i, .holder { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar { --c: #22D3EE; flex: none; display: grid; grid-template-columns: repeat(6, 9px); gap: 2px; }
+  .bar i { height: 5px; border-radius: 2px; background: var(--border-h); } .bar i.f { background: var(--c); }
+  .b-wait { --c: #FBBF24; } .b-stuck { --c: #F43F5E; } .b-done { --c: #34D399; } .b-closed { --c: #94A3B8; }
+  .trk-s b { font-weight: 600; } .trk-s small { margin-left: 8px; font-size: 11px; color: var(--text-3); }
+  .trk-i a { color: #93c5fd; text-decoration: none; } .trk-i a:hover { text-decoration: underline; }
+  .trk-a { display: flex; justify-content: flex-end; min-width: 0; }
+  .answer, .holder { max-width: 100%; height: 24px; padding: 0 10px; border-radius: 7px; font: 700 11.5px var(--font-body); cursor: pointer; }
+  .answer { color: #1a1306; background: #FBBF24; border: 1px solid #FBBF24; } .answer:hover { filter: brightness(1.1); }
+  .holder { color: var(--text-2); background: none; border: 1px solid var(--border-h); } .holder:hover { color: var(--text-1); }
+  .holder.working { color: #6ee7b7; border-color: #34d39999; }
+  .trk-d { display: grid; gap: 8px; padding: 4px 12px 10px 30px; }
+  .trk-b { display: flex; gap: 16px; }
   .pin { margin: 10px 12px 0; }
-  .sent-x { margin-left: auto; width: 28px; height: 28px; border: 0; border-radius: 8px; background: none; color: var(--text-2); font-size: 18px; cursor: pointer; } .sent-x:hover { background: var(--surface-2); color: var(--text-1); }
+  .sent-x { width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--text-3); font-size: 16px; line-height: 1; cursor: pointer; } .sent-x:hover { background: var(--surface-2); color: var(--text-1); }
 
   .detail { position: relative; }
   .note { margin: 10px 14px 0; }
@@ -843,13 +880,21 @@
   .choice label { font-size: 12.5px; font-weight: 700; color: var(--text-1); }
   .choice input { height: 32px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--border-h); background: var(--surface-1); color: var(--text-1); font: inherit; font-size: 13px; }
   .row-end { display: flex; gap: 6px; justify-content: flex-end; }
+  .track button:focus-visible, .track a:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
   .mk:focus-visible, .body:focus-visible, .lnk:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
 
+  @media (max-width: 1400px) { .bx .ol-tools { gap: 8px; } .bx .ol-search { width: 165px; } .mini { max-width: 130px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } }
   @media (max-width: 1100px) { .bx .ol-kpis { grid-template-columns: repeat(5, minmax(0, 1fr)); } .hist { margin-left: 0; } }
   @media (max-width: 900px) {
     .bx { height: auto; }
+    .bx .ol-kpi { flex-direction: column; align-items: flex-start; gap: 0; height: auto; padding: 5px 8px; }
+    .bx .ol-kpi small { font-size: 10px; }
+    .bx .ol-search { width: 100%; }
     .layout { grid-template-columns: 1fr; }
     .list { max-height: 50vh; }
+    .trk-r { grid-template-columns: minmax(0, 1fr) auto 24px; height: auto; gap: 2px 10px; padding: 6px 8px 6px 12px; }
+    .trk-t { grid-column: 1 / 3; grid-row: 1; min-height: 26px; } .sent-x { grid-column: 3; grid-row: 1; }
+    .trk-s { grid-column: 1; grid-row: 2; padding-left: 18px; } .trk-a { grid-column: 2 / 4; grid-row: 2; } .trk-i { grid-column: 1; grid-row: 3; padding-left: 18px; }
   }
   @media (prefers-reduced-motion: reduce) { .bx-row, .mk, .mk .tick, .bulk { transition: none; animation: none; } }
 </style>

@@ -48,6 +48,8 @@
 
   --sidebar-w: 88px;
   --header-h: 60px;
+  /* The one margin between the menus and a page; pages that fill the window subtract it. */
+  --page-pad: 14px;
   --radius: 10px;
   --radius-sm: 6px;
 }
@@ -655,7 +657,7 @@ html, body {
   display: flex;
   gap: 0;
   border-bottom: 1px solid var(--border);
-  margin: -24px -24px 20px -24px;
+  margin: calc(-1 * var(--page-pad)) calc(-1 * var(--page-pad)) 14px;
   padding: 0 24px;
   overflow-x: auto;
   flex-shrink: 0;
@@ -697,7 +699,7 @@ html, body {
   grid-column: 2;
   grid-row: 2;
   overflow-y: auto;
-  padding: 24px;
+  padding: var(--page-pad);
 }
 
 /* Full-bleed mode: switch to flex, no padding, no scroll */
@@ -744,7 +746,7 @@ html, body {
    propio aire: sin esto queda pegado al borde de la ventana en /architecture,
    que es la única vista full-bleed con rail. */
 .main-content.full-bleed-mode > .content-frame.with-rail {
-  padding: 24px 0 24px 24px;
+  padding: var(--page-pad) 0 var(--page-pad) var(--page-pad);
 }
 
 /* Inner wrapper must propagate flex height in full-bleed mode */

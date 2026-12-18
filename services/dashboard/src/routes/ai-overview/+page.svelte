@@ -2,9 +2,8 @@
   /*
     /ai-overview — how the AI side of this Kernl is doing, on one screen.
 
-    The header combines actions and live metrics. Below it, three columns
-    show what is running and what just ran; the offices by
-    activity; the models of the last 7 days and the agents that need a look
+    The header combines actions and live metrics. The rail ranks offices by activity.
+    Two columns show current and recent runs, the models of the last 7 days and the agents that need a look
     (auto-paused, failing in a row, or a poor success rate). A click on an
     agent or an office opens the 3D's own panel on the right, here; the chief's
     office opens the same way to answer the questions waiting on the operator.
@@ -15,6 +14,8 @@
   import { runPreview } from '$lib/run-preview.js';
   import { locale } from '$lib/i18n';
   import { PALETTE } from '$lib/components/bench/model.js';
+  import OfficeRail from '$lib/components/office/OfficeRail.svelte';
+  import { buildRailModel } from '$lib/office/rail-model.js';
   import type WorldSidePanelsT from '../agents-flow/WorldSidePanels.svelte';
 
   interface Agent { id: string; builtin_handler?: string; name: string; flow_id?: string; active?: number; role?: string; consecutive_failures?: number; auto_paused_at?: string; auto_pause_reason?: string; model?: string }
@@ -98,6 +99,9 @@
   function side(e: MouseEvent, f: (p: WorldSidePanelsT) => void) {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
     e.preventDefault();
+    openPanel(f);
+  }
+  function openPanel(f: (p: WorldSidePanelsT) => void) {
     if (panels) f(panels); else pendingOpen = f;
   }
 
@@ -146,14 +150,39 @@
   $: maxModelCost = Math.max(0.01, ...topModels.map((m) => m.costUsd));
   $: days7 = Array.from({ length: 7 }, (_, i) => { const k = day(Date.now() - (6 - i) * 86_400_000); const r = byDay.find((d) => d.key === k); return { key: k, cost: r?.costUsd ?? 0, calls: r?.calls ?? 0 }; });
   $: maxDay = Math.max(0.01, ...days7.map((d) => d.cost));
-  $: officeRows = flows.map((f) => {
-    const members = activeAgents.filter((a) => a.flow_id === f.id);
-    const ids = new Set(members.map((a) => a.id));
-    const working = liveRuns.filter((r) => ids.has(r.agent_id)).length;
-    const recent = runs.filter((r) => ids.has(r.agent_id)).length;
-    return { f, members: members.length, working, recent };
-  }).filter((o) => o.members > 0).sort((a, b) => Number(!!a.f.paused) - Number(!!b.f.paused) || b.working - a.working || b.recent - a.recent || a.f.name.localeCompare(b.f.name));
-  $: maxRecent = Math.max(1, ...officeRows.map((o) => o.recent));
+  $: recent = runs.reduce((counts, run) => {
+    const id = agentById.get(run.agent_id)?.flow_id;
+    if (id) counts.set(id, (counts.get(id) ?? 0) + 1);
+    return counts;
+  }, new Map<string, number>());
+  $: railModel = buildRailModel({
+    agents: activeAgents.map(a => ({ ...a, active: 1, flow_id: a.flow_id ?? '' })),
+    flows: flows.map(f => ({ ...f, active: f.active ?? 1 })),
+    ranks: [],
+    runningIds: new Set(liveRuns.map(r => r.agent_id)),
+  });
+  $: offices = railModel.offices.filter(o => o.agents.length).sort((a, b) =>
+    Number(a.paused) - Number(b.paused) || b.working - a.working ||
+    (recent.get(b.id) ?? 0) - (recent.get(a.id) ?? 0));
+  $: memberCounts = new Map(offices.map(o => [o.id, o.agents.length]));
+  $: maxRecent = Math.max(1, ...offices.map(o => recent.get(o.id) ?? 0));
+  const railKey = 'kernl.overview.railCollapsed';
+  let rail: OfficeRail;
+  let collapsed = false;
+  onMount(() => {
+    collapsed = matchMedia('(max-width: 900px)').matches;
+    try { collapsed ||= localStorage.getItem(railKey) === '1'; } catch { /* private mode */ }
+  });
+  function toggleRail() {
+    collapsed = !collapsed;
+    try { localStorage.setItem(railKey, collapsed ? '1' : '0'); } catch { /* private mode */ }
+  }
+  function searchOffices(e: KeyboardEvent) {
+    if (panels?.isOpen() || e.key !== '/' || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey ||
+        (e.target instanceof Element && e.target.closest('input, textarea, [contenteditable], [role="dialog"]'))) return;
+    e.preventDefault();
+    rail.focusSearch();
+  }
   $: attention = activeAgents.map((a) => {
     const s = stats[a.id];
     const why = a.auto_paused_at ? `${tx.autoPaused}${a.auto_pause_reason ? `: ${a.auto_pause_reason}` : ''}`
@@ -189,7 +218,23 @@
   const statusTxt = (s: string) => (s === 'completed' ? tx.ok : s === 'failed' ? tx.failed : s === 'running' ? tx.running : tx.cancelled);
 </script>
 
-<div class="ai">
+<svelte:window on:keydown={searchOffices} />
+<div class="ai" class:collapsed>
+  <div class="office-pane">
+    <OfficeRail bind:this={rail} model={{ ...railModel, offices, unassigned: [] }} title={tx.officesT}
+      readOnly {collapsed} on:togglecollapse={toggleRail}
+      on:agentselect={({ detail }) => openPanel(p => p.openAgent(detail.id))}>
+      <a slot="office" let:office class="activity" class:busy={office.working > 0} class:off={office.paused && !office.working}
+        style="--oc: {office.color || '#94A3B8'}" href="/agents-flow?office={office.id}"
+        on:click={(e) => side(e, (p) => p.openOffice(office.id))}>
+        <span class="swatch"></span>
+        <b>{office.name}</b>
+        <small>{fill(tx.agentsN, { n: memberCounts.get(office.id) ?? 0 })}</small>
+        <span class="state">{office.working ? fill(tx.nowN, { n: office.working }) : office.paused ? tx.paused : tx.idle}</span>
+        <span class="ol-meter" aria-hidden="true"><i style="width: {100 * (recent.get(office.id) ?? 0) / maxRecent}%"></i></span>
+      </a>
+    </OfficeRail>
+  </div>
   <!-- The page scrolls inside .body when it does not fit (narrow screens); the side panels stay docked to .ai's visible box. -->
   <div class="body">
   <header class="hero">
@@ -289,27 +334,6 @@
       {/if}
     </section>
 
-    <!-- ── offices ── -->
-    <section class="ol-card card" style="--oc: {PALETTE.emerald}">
-      <h2 class="ol-h">{tx.officesT}<em>{officesOn}/{flows.length}</em></h2>
-      <ul class="ol-list offices">
-        {#each officeRows as o (o.f.id)}
-          <li class:off={!!o.f.paused}>
-            <a class="ol-row" style="--oc: {o.f.color || '#94A3B8'}" href="/agents-flow?office={o.f.id}" on:click={(e) => side(e, (p) => p.openOffice(o.f.id))}>
-              <span class="ol-mark" aria-hidden="true">{mark(o.f.name)}</span>
-              <span class="ol-row-txt"><b>{o.f.name}</b><small>{fill(tx.agentsN, { n: o.members })}{o.f.paused ? ` · ${tx.paused}` : ''}</small></span>
-              <span class="ol-meter act" aria-hidden="true"><i style="width: {(100 * o.recent) / maxRecent}%"></i></span>
-              {#if o.working}
-                <span class="ol-st live now" style="--sc: #34D399"><i aria-hidden="true"></i>{fill(tx.nowN, { n: o.working })}</span>
-              {:else}
-                <span class="ol-st now" style="--sc: {o.f.paused ? '#64748B' : '#94A3B8'}"><i aria-hidden="true"></i>{o.f.paused ? tx.paused : tx.idle}</span>
-              {/if}
-            </a>
-          </li>
-        {/each}
-      </ul>
-    </section>
-
     <!-- ── models + attention ── -->
     <section class="ol-card card" style="--oc: {PALETTE.gold}">
       <h2 class="ol-h">{tx.models}<em>{money(cost7)}</em></h2>
@@ -362,7 +386,20 @@
 
 <style>
 
-  .ai { height: 100%; min-height: 0; overflow: hidden; position: relative; }
+  .ai { display: grid; grid-template-columns: 272px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); height: 100%; min-height: 0; overflow: hidden; position: relative; }
+  .ai.collapsed { grid-template-columns: 52px minmax(0, 1fr); }
+  .office-pane { min-height: 0; min-width: 0; }
+  .activity { flex: 1; min-width: 0; display: grid; grid-template-columns: 10px 1fr auto; gap: 3px 8px; align-items: center; padding: 8px; border-radius: var(--radius-sm); color: var(--text-1); }
+  .swatch { width: 10px; height: 10px; background: var(--oc); border-radius: 3px; }
+  .activity b { grid-column: 2 / 4; font-size: 13px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .activity small { grid-column: 2; font-size: 11px; color: var(--text-2); }
+  .activity .ol-meter { grid-column: 2 / 4; width: 100%; height: 3px; margin-top: 3px; }
+  .state { color: var(--text-2); font-size: 11px; }
+  .off { opacity: .65; }
+  .busy { background: color-mix(in srgb, var(--green) 7%, transparent); }
+  .busy .state { color: var(--green); font-weight: 700; }
+  .busy .state::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: currentColor; margin-right: 5px; box-shadow: 0 0 7px currentColor; }
+  .activity:hover { background: color-mix(in srgb, var(--oc) 14%, var(--surface-2)); }
   .body { height: 100%; min-height: 0; box-sizing: border-box; padding: 12px 18px 14px; display: flex; flex-direction: column; gap: 10px; }
   .num { font-variant-numeric: tabular-nums; }
   a { text-decoration: none; }
@@ -382,8 +419,8 @@
   .micro i, .history i { flex: 1; background: var(--c); height: 100%; }
   .micro i { border-radius: 2px 2px 0 0; }
   .history .bad { background: #fb7185; min-width: 2px; }
-  @media (max-width: 1450px) { .micro { display: none; } }
-  @media (max-width: 1320px) {
+  @media (max-width: 1670px) { .micro { display: none; } }
+  @media (max-width: 1570px) {
     .hero { grid-template-columns: 1fr; gap: 9px; }
     .controls { display: flex; justify-content: space-between; flex-wrap: wrap; }
     .status { gap: 18px; }
@@ -402,7 +439,7 @@
   .badge { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px;
     display: grid; place-items: center; font: 800 10px/1 inherit; font-style: normal; color: #fff; background: #F43F5E; box-shadow: 0 0 10px -2px #F43F5E; }
 
-  .cols { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 12px; }
+  .cols { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(330px, 1fr); grid-template-rows: minmax(0, 1fr); gap: 12px; }
   .card { min-height: 0; gap: 6px; overflow: hidden; }
   .ol-h { flex: none; }
   .ol-h.sub { margin-top: 6px; }
@@ -444,11 +481,6 @@
   .meta { display: flex; flex-direction: column; align-items: flex-end; font-size: 11px; color: var(--text-2); }
   .meta small { font-size: 10px; color: var(--text-3); }
 
-  .offices { flex: 1; overflow: auto; }
-  .offices li.off { opacity: .5; }
-  .act { flex: none; width: 60px; }
-  .now { min-width: 64px; justify-content: flex-end; }
-
   .days { flex: none; height: 64px; display: flex; align-items: flex-end; gap: 6px; padding: 2px 2px 0; }
   .days .col { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 3px; }
   .days i { width: 100%; border-radius: 4px 4px 2px 2px; background: linear-gradient(#FBBF24, color-mix(in srgb, #FB923C 70%, transparent)); box-shadow: 0 0 10px -2px #FBBF24; }
@@ -465,6 +497,12 @@
   @keyframes shimmer { to { background-position: -200% 0; } }
   @media (prefers-reduced-motion: reduce) { .loading { animation: none; } a.ol-kpi { transition: none; } }
   @media (max-height: 760px) { .ol-kpi b { font-size: 18px; } .days { height: 48px; } }
+  @media (max-width: 900px) {
+    .ai, .ai.collapsed { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+    .office-pane { height: 48vh; border-bottom: 1px solid var(--border); }
+    .collapsed .office-pane { height: 42px; }
+    .office-pane :global(.rail--collapsed) { grid-template-rows: 1fr; width: 100%; }
+  }
   /* Narrow: one column that scrolls; every card takes its content's height, capped, and scrolls its own list. */
   @media (max-width: 1100px) {
     .body { overflow-y: auto; overscroll-behavior: contain; }
@@ -473,13 +511,13 @@
     .card { max-height: 70vh; }
     .livelist { max-height: 30vh; }
     .scripts { max-height: 180px; }
-    .runs, .offices, .attn { flex: 0 1 auto; }
+    .runs, .attn { flex: 0 1 auto; }
   }
   @media (max-width: 700px) {
     .body { padding: 10px 12px 12px; }
     .ol-kpis.tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .ol-kpi b { font-size: 19px; }
-    .offices .act { display: none; }
+
     .bar { width: 48px; }
   }
 </style>
