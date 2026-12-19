@@ -45,7 +45,7 @@ const limitError = (partial = false) => {
 let db: Database;
 let fallbackCalls: Array<{ model?: string; messages: ChatMessage[]; tools?: unknown }>;
 
-function makeService(opts: { stream: () => Promise<unknown>; chain?: typeof CHAIN; openai?: boolean }) {
+function makeService(opts: { stream: (...args: never[]) => Promise<unknown>; chain?: typeof CHAIN; openai?: boolean }) {
   const svc = new ChatService(db as unknown as never, () => null, new EventBus(), config(opts.chain ?? CHAIN));
   const claude = {
     name: "claude-code",
