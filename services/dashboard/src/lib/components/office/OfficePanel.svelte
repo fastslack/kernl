@@ -72,7 +72,7 @@
 		type TeamSchedule,
 	} from '$lib/office/team-model.js';
 	import { placeMenu, type MenuPlacement } from '$lib/office/menu-placement.js';
-	import { fetchPanel } from '$lib/panels/client.js';
+	import { probePanel } from '$lib/panels/client.js';
 	import { pipelineView, workAreas, settingsViews, todayViews as viewsForToday } from '$lib/panels/views.js';
 	import { textOf } from '$lib/panels/template.js';
 	import type { RailAgent } from '$lib/office/rail-model.js';
@@ -160,7 +160,15 @@
 		workTitle = '';
 		panelsFor = '';
 		flowView = null;
-		const res = await fetchPanel(flowId);
+		// A read that fails (the kernel busy for seconds, an extension reloading) is tried again; only "no panel" is final.
+		let res: Awaited<ReturnType<typeof probePanel>>['panel'] = null;
+		for (const wait of [0, 2000, 5000, 15000, 30000]) {
+			if (wait) await new Promise((r) => setTimeout(r, wait));
+			if (office?.id !== flowId) return;
+			const got = await probePanel(flowId);
+			res = got.panel;
+			if (!got.failed) break;
+		}
 		if (office?.id !== flowId) return;
 		hasPanels = !!res?.spec && workAreas(res.spec).length > 0;
 		todayViews = res?.spec ? viewsForToday(res.spec) : { kpis: null, timeline: null, board: null };

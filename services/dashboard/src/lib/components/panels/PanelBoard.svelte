@@ -10,7 +10,7 @@
   import { locale } from '$lib/i18n/index.js';
   import { renderText, textOf } from '$lib/panels/template.js';
   import { groupBy } from '$lib/panels/rows.js';
-  import type { PanelView } from '$lib/panels/types.js';
+  import type { PanelView, Text } from '$lib/panels/types.js';
   import { tone, humanize, RED } from '$lib/panels/look.js';
   import { pipelineOf, splitTitle, agentOf, checksOf, type Lane } from '$lib/panels/pipeline.js';
   import { flowEdges, reworkInto } from '$lib/panels/flowgraph.js';
@@ -23,6 +23,8 @@
   export let rows: Array<Record<string, unknown>> = [];
   /** Real total per column when the source sends only some cards; absent → the cards are all there is. */
   export let counts: Record<string, number> | null = null;
+  /** One line from the source on why the board looks as it does (no new tickets until tomorrow, say). */
+  export let notice: { tone: 'info' | 'warn'; text: Text } | null = null;
   const totalOf = (column: string, shown: number) => {
     const n = counts?.[column];
     return typeof n === 'number' && n > shown ? n : shown;
@@ -94,6 +96,9 @@
 </script>
 
 <div class="pb" class:pb--sum={summary}>
+  {#if notice && textOf(notice.text, $locale)}
+    <p class="pb-notice" class:pb-notice--warn={notice.tone === 'warn'} role="status"><i aria-hidden="true"></i>{textOf(notice.text, $locale)}</p>
+  {/if}
   <div class="pb-bar">
     <span class="pb-sum"><b>{pipe.summary.open}</b> {nl ? 'open' : en ? 'open' : 'en curso'}</span>
     <span class="pb-sum pb-sum--live" class:off={!pipe.summary.live}><i aria-hidden="true"></i><b>{pipe.summary.live}</b> {nl ? 'nu in behandeling' : en ? 'being worked now' : 'trabajando ahora'}</span>
@@ -202,6 +207,11 @@
   .pb-stage-n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-transform: capitalize; }
   .pb-stage-live { color: #34D399; font-size: 11px; }
   .pb-stage b { font: 700 14px 'JetBrains Mono', monospace; color: var(--tone); }
+  .pb-notice { display: flex; align-items: center; gap: 10px; margin: 0; padding: 9px 14px; border-radius: 12px; font: 600 13.5px/1.45 'Manrope', sans-serif;
+    color: var(--text-1); background: linear-gradient(160deg, color-mix(in srgb, #60A5FA 12%, var(--surface-1)), var(--surface-1) 70%); border: 1px solid color-mix(in srgb, #60A5FA 35%, var(--border)); }
+  .pb-notice i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #60A5FA; box-shadow: 0 0 10px #60A5FA; }
+  .pb-notice--warn { background: linear-gradient(160deg, color-mix(in srgb, #FBBF24 14%, var(--surface-1)), var(--surface-1) 70%); border-color: color-mix(in srgb, #FBBF24 45%, var(--border)); }
+  .pb-notice--warn i { background: #FBBF24; box-shadow: 0 0 10px #FBBF24; }
   .pb-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font: 600 11.5px 'Manrope', sans-serif; color: var(--text-2); }
   .pb-sum { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 10px; border-radius: 999px; background: var(--surface-1); border: 1px solid var(--border); white-space: nowrap; }
   .pb-sum b { font-weight: 800; color: var(--text-1); }

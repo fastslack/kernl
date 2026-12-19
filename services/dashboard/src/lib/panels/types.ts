@@ -18,6 +18,8 @@ export interface PanelView {
   id: string; title: Text; icon?: string;
   component: 'table' | 'board' | 'detail' | 'form' | 'timeline' | 'kpis' | 'graph';
   data?: string; join?: Record<string, string>; columns?: string; order?: string[]; counts?: string;
+  /** Board only: a source ref to { tone?, text } — a line above the counters on why the board looks as it does. */
+  notice?: string;
   fields?: Array<{ key: string; label?: Text; sub?: string }>;
   card?: { title: string; subtitle?: string; badges?: string[]; links?: Array<{ label: Text; href: string }> };
   /** The key `detail` opens a row under, when not the row's own ("{{issue}}"). */

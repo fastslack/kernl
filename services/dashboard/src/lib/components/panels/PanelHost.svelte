@@ -11,7 +11,7 @@
   import { toRows, joinRows } from '$lib/panels/rows.js';
   import { tabViews, firstView, isEmptySource, pipelineView, workAreas, areaOf } from '$lib/panels/views.js';
   import { pickBoardMode } from '$lib/panels/board-mode.js';
-  import type { PanelSpec, PanelView } from '$lib/panels/types.js';
+  import type { PanelSpec, PanelView, Text } from '$lib/panels/types.js';
   import PanelTable from './PanelTable.svelte';
   import PanelBoard from './PanelBoard.svelte';
   import PanelDetail from './PanelDetail.svelte';
@@ -40,6 +40,7 @@
   let raw: unknown = null;
   /** A board's real total per column, when its source caps the cards it sends. */
   let counts: Record<string, number> | null = null;
+  let notice: { tone: 'info' | 'warn'; text: Text } | null = null;
   let error = '';
   let stop: (() => void) | null = null;
   let stops: Array<() => void> = [];
@@ -110,6 +111,7 @@
     rows = [];
     raw = null;
     counts = null;
+    notice = null;
     stopAll();
     const v = spec?.views.find((x) => x.id === id);
     if (id === '__activity') { void fetchAudit(flowId).then((a) => (audit = a)); return; }
@@ -125,6 +127,13 @@
     stops.push(pollSource(flowId, source, { select }, (d) => { raw = d; base = toRows(d); error = ''; recompute(); }, (m) => (error = m)));
     for (const src of Object.keys(v.join ?? {})) {
       stops.push(pollSource(flowId, src, { select: '$' }, (d) => { extra[src] = toRows(d); recompute(); }, () => {}));
+    }
+    if (v.notice) {
+      const [nSource, nSelect] = splitRef(v.notice);
+      stops.push(pollSource(flowId, nSource, { select: nSelect }, (d) => {
+        const n = d && typeof d === 'object' && !Array.isArray(d) ? (d as Record<string, unknown>) : null;
+        notice = n && n.text ? { tone: n.tone === 'warn' ? 'warn' : 'info', text: n.text as Text } : null;
+      }, () => {}));
     }
     if (v.counts) {
       const [cSource, cSelect] = splitRef(v.counts);
@@ -185,7 +194,7 @@
       {:else if view.component === 'table'}
         <PanelTable {view} {rows} {flowId} actions={spec?.actions ?? {}} on:open={(e) => (detailKey = e.detail)} />
       {:else if view.component === 'board'}
-        <PanelBoard bind:this={board} {startInTrack} summary={compact} {view} {rows} {counts} on:open={(e) => (detailKey = e.detail)} />
+        <PanelBoard bind:this={board} {startInTrack} summary={compact} {view} {rows} {counts} {notice} on:open={(e) => (detailKey = e.detail)} />
       {:else if view.component === 'timeline'}
         {#key view.id}<PanelTimeline {view} {rows} on:open={(e) => (detailKey = e.detail)} />{/key}
       {:else if view.component === 'graph'}

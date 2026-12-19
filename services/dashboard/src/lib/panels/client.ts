@@ -9,6 +9,15 @@ export async function fetchPanel(flowId: string): Promise<{ spec: PanelSpec; upd
   catch { return null; }
 }
 
+/**
+ * The office's panel, telling "it has none" (404) apart from "it could not be read" (a busy or restarting kernel, the
+ * network): a probe that took the second for the first hid the office's panels and 3D flow until it was reopened.
+ */
+export async function probePanel(flowId: string): Promise<{ panel: { spec: PanelSpec; updatedAt: string } | null; failed: boolean }> {
+  try { return { panel: (await apiFetch(base(flowId))) as { spec: PanelSpec; updatedAt: string }, failed: false }; }
+  catch (e) { return { panel: null, failed: (e as { status?: number }).status !== 404 }; }
+}
+
 export async function readSource(flowId: string, source: string, opts: { select?: string; since?: string; key?: string } = {}):
   Promise<{ version: string; data?: unknown; unchanged?: true }> {
   const q = new URLSearchParams();
