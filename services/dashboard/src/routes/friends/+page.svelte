@@ -10,8 +10,7 @@
   import { onMount } from 'svelte';
   import { confirm as confirmDialog } from '$shared/feedback';
   import { apiFetchRaw, readApiError } from '$lib/api.js';
-  import ViewHeader from '$shared/components/ViewHeader.svelte';
-  import Panel from '$shared/components/Panel.svelte';
+  import { PageShell, StatTile, Card, PALETTE } from '$shared/components/page/index';
   import Skeleton from '$shared/components/Skeleton.svelte';
   import TorCard from './TorCard.svelte';
 
@@ -279,22 +278,29 @@
 
   $: trustedCount = friends.filter((f) => f.trust === 'trusted').length;
   $: pending = friends.filter((f) => f.trust === 'pending');
+  const TRUST_COLOR = { trusted: PALETTE.emerald, pending: PALETTE.orange, revoked: PALETTE.rose } as const;
 </script>
 
-<ViewHeader
+<PageShell
   title="Friends"
   sub="{friends.length} instance{friends.length === 1 ? '' : 's'} · {trustedCount} trusted"
-/>
-<div class="dashboard-body">
+  flow
+>
+  <svelte:fragment slot="tiles">
+    <StatTile color={PALETTE.sky} value={friends.length} label="Instances" />
+    <StatTile color={PALETTE.emerald} value={trustedCount} label="Trusted" />
+    <StatTile color={PALETTE.orange} value={pending.length} label="Waiting for you" alert={pending.length > 0} />
+  </svelte:fragment>
+<div class="fr-body">
 
 {#if error}
-  <div class="banner err">{error}</div>
+  <p class="ol-banner" role="alert">{error}</p>
 {/if}
 
 <!-- ── Your identity: the string you hand to someone ───────────── -->
-<section class="identity">
+<section class="ol-card identity" style="--oc: {PALETTE.cyan}">
   <div class="id-head">
-    <span class="id-label">this instance</span>
+    <span class="ol-eyebrow">this instance</span>
     {#if descriptor?.name}<span class="id-name">{descriptor.name}</span>{/if}
   </div>
 
@@ -311,11 +317,11 @@
     {#if descriptor?.reach?.length}
       <div class="reach">
         {#each descriptor.reach as r (r.url)}
-          <span class="chip" class:onion={r.kind === 'onion'} title={r.url}>{r.kind === 'lan' ? `lan · ${hostOf(r.url)}` : r.kind}</span>
+          <span class="ol-chip soft" style="--c: {r.kind === 'onion' ? PALETTE.violet : PALETTE.cyan}" title={r.url}>{r.kind === 'lan' ? `lan · ${hostOf(r.url)}` : r.kind}</span>
         {/each}
       </div>
     {:else}
-      <span class="chip warn">no reachable address</span>
+      <span class="ol-chip soft" style="--c: {PALETTE.orange}">no reachable address</span>
     {/if}
   </div>
 
@@ -333,11 +339,11 @@
 </section>
 
 <!-- ── Add ─────────────────────────────────────────────────────── -->
-<Panel title="Add an instance">
+<Card title="Add an instance" color={PALETTE.emerald} scroll={false}>
   <form class="add" on:submit|preventDefault={addFriend}>
-    <input class="inp mono grow" bind:value={newNpub} placeholder="npub1…" spellcheck="false" />
-    <input class="inp" bind:value={newPetname} placeholder="name (optional)" />
-    <button class="btn" type="submit" disabled={adding || !newNpub.trim()}>Add</button>
+    <input class="ol-input mono grow" bind:value={newNpub} placeholder="npub1…" spellcheck="false" />
+    <input class="ol-input" bind:value={newPetname} placeholder="name (optional)" />
+    <button class="ol-btn" type="submit" disabled={adding || !newNpub.trim()}>Add</button>
   </form>
   {#if pending.length}
     <p class="hint">
@@ -345,13 +351,13 @@
       {pending.length === 1 ? 'it' : 'them'}. Nothing is shared until you do.
     </p>
   {/if}
-</Panel>
+</Card>
 
 <!-- ── The list ────────────────────────────────────────────────── -->
 {#if loading}
-  <Panel><Skeleton variant="rows" rows={4} /></Panel>
+  <Card scroll={false}><Skeleton variant="rows" rows={4} /></Card>
 {:else if friends.length === 0}
-  <Panel>
+  <Card scroll={false}>
     <div class="empty">
       <p class="empty-title">No instances yet.</p>
       <p class="hint">
@@ -360,13 +366,13 @@
         whichever works — without either of you opening a port.
       </p>
     </div>
-  </Panel>
+  </Card>
 {:else}
   <div class="list">
     {#each friends as f (f.npub)}
       {@const p = probes[f.npub]}
-      <article class="row" class:revoked={f.trust === 'revoked'}>
-        <span class="dot {f.trust}" class:live={p?.reachable}></span>
+      <article class="ol-card row" style="--oc: {TRUST_COLOR[f.trust] ?? PALETTE.slate}" class:revoked={f.trust === 'revoked'}>
+        <span class="ol-st" class:live={p?.reachable} style="--sc: {TRUST_COLOR[f.trust] ?? PALETTE.slate}"><i></i></span>
 
         <div class="who">
           <span class="petname">{f.petname || 'unnamed'}</span>
@@ -374,19 +380,19 @@
         </div>
 
         <div class="state">
-          <span class="pill {f.trust}">{f.trust}</span>
-          {#if via(f)}<span class="chip sm" class:onion={via(f) === 'onion'}>{via(f)}</span>{/if}
+          <span class="ol-chip" style="--c: {TRUST_COLOR[f.trust] ?? PALETTE.slate}">{f.trust}</span>
+          {#if via(f)}<span class="ol-chip soft" style="--c: {via(f) === 'onion' ? PALETTE.violet : PALETTE.cyan}">{via(f)}</span>{/if}
           <span class="seen">{p?.busy ? 'probing…' : ago(f.last_seen_at)}</span>
         </div>
 
         <div class="actions">
-          <button class="btn ghost" on:click={() => probe(f)} disabled={p?.busy}>Probe</button>
+          <button class="ol-btn ghost sm" on:click={() => probe(f)} disabled={p?.busy}>Probe</button>
           {#if f.trust === 'trusted'}
-            <button class="btn ghost" on:click={() => setTrust(f, 'revoked')}>Revoke</button>
+            <button class="ol-btn ghost sm" on:click={() => setTrust(f, 'revoked')}>Revoke</button>
           {:else}
-            <button class="btn ghost accent" on:click={() => setTrust(f, 'trusted')}>Trust</button>
+            <button class="ol-btn sm" on:click={() => setTrust(f, 'trusted')}>Trust</button>
           {/if}
-          <button class="btn ghost danger" on:click={() => remove(f)}>Remove</button>
+          <button class="ol-btn danger sm" on:click={() => remove(f)}>Remove</button>
         </div>
 
         {#if (p && !p.busy && p.reachable === false) || (f.last_error && f.trust === 'trusted')}
@@ -401,13 +407,13 @@
             <label class="addr-label" for="addr-{f.npub}">Address on your network</label>
             <input
               id="addr-{f.npub}"
-              class="inp mono"
+              class="ol-input mono"
               bind:value={addrDraft[f.npub]}
               placeholder="192.168.0.9:3086"
               spellcheck="false"
             />
-            <button class="btn" type="submit" disabled={addrBusy[f.npub]}>{addrBusy[f.npub] ? 'Saving…' : 'Save & probe'}</button>
-            <button class="btn ghost" type="button" on:click={() => (addrOpen = { ...addrOpen, [f.npub]: false })}>Cancel</button>
+            <button class="ol-btn sm" type="submit" disabled={addrBusy[f.npub]}>{addrBusy[f.npub] ? 'Saving…' : 'Save & probe'}</button>
+            <button class="ol-btn ghost sm" type="button" on:click={() => (addrOpen = { ...addrOpen, [f.npub]: false })}>Cancel</button>
             <p class="addr-help">Leave it empty to go back to finding it automatically.</p>
           </form>
         {:else if f.manual_url}
@@ -422,151 +428,53 @@
     {/each}
   </div>
 {/if}
-
-
 </div>
+</PageShell>
 <style>
-  /* ── Identity ─────────────────────────────────────────────── */
-  .identity {
-    background:
-      radial-gradient(120% 140% at 0% 0%, rgba(61, 214, 200, 0.10), transparent 60%),
-      var(--panel, #14161f);
-    border: 1px solid var(--border, #22263a);
-    border-radius: var(--radius, 10px);
-    padding: 20px 22px;
-    margin-bottom: 16px;
-  }
-  .id-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 12px; }
-  .id-label {
-    font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.12em;
-    text-transform: uppercase; color: var(--text-3);
-  }
-  .id-name { font-family: var(--font-display); font-size: 18px; color: var(--text-1); }
+  .fr-body { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 
+  /* ── Identity: the key you hand to someone ─────────────────── */
+  .identity { padding: 16px 18px; }
+  .id-head { display: flex; align-items: baseline; gap: 10px; }
+  .id-name { font: 700 18px var(--font-display); color: var(--text-1); }
   .key {
-    display: flex; align-items: center; gap: 14px; width: 100%;
-    background: var(--bg, #0d0f16); border: 1px solid var(--border, #22263a);
-    border-radius: var(--radius-sm, 6px); padding: 14px 16px; cursor: pointer;
-    text-align: left; transition: border-color 120ms ease;
+    display: flex; align-items: center; gap: 14px; width: 100%; padding: 13px 15px; cursor: pointer; text-align: left;
+    background: color-mix(in srgb, var(--surface-1) 60%, #000); border: 1px solid var(--border-h); border-radius: 10px; transition: border-color .15s;
   }
-  .key:hover { border-color: var(--teal, #3DD6C8); }
-  .key code {
-    flex: 1; font-family: var(--font-mono); font-size: 13px; color: var(--teal, #3DD6C8);
-    word-break: break-all; line-height: 1.5;
-  }
-  .copy {
-    font-family: var(--font-mono); font-size: 11px; text-transform: uppercase;
-    letter-spacing: 0.1em; color: var(--text-3); flex: none;
-  }
-  .key:hover .copy { color: var(--teal, #3DD6C8); }
-
-  .id-foot { display: flex; align-items: flex-start; gap: 16px; margin-top: 14px; flex-wrap: wrap; }
+  .key:hover { border-color: var(--gold); }
+  .key code { flex: 1; font-family: var(--font-mono); font-size: 13px; line-height: 1.5; color: #67e8f9; word-break: break-all; }
+  .copy { flex: none; font: 800 10px var(--font-body); letter-spacing: .1em; text-transform: uppercase; color: var(--text-3); }
+  .key:hover .copy { color: var(--gold); }
+  .id-foot { display: flex; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
   .id-foot .hint { flex: 1; min-width: 260px; margin: 0; }
   .reach { display: flex; gap: 6px; flex-wrap: wrap; }
 
-  /* ── Chips & pills ────────────────────────────────────────── */
-  .chip {
-    font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.06em;
-    padding: 3px 9px; border-radius: 999px;
-    border: 1px solid var(--border, #22263a); color: var(--text-2);
-  }
-  .chip.sm { font-size: 10px; padding: 2px 7px; }
-  .chip.onion { border-color: var(--purple, #8B7CF6); color: var(--purple, #8B7CF6); }
-  .chip.warn { border-color: var(--orange, #F0883E); color: var(--orange, #F0883E); }
-
-  .pill {
-    font-family: var(--font-mono); font-size: 10px; text-transform: uppercase;
-    letter-spacing: 0.08em; padding: 2px 8px; border-radius: 4px;
-  }
-  .pill.trusted { background: rgba(61, 214, 140, 0.12); color: var(--green, #3DD68C); }
-  .pill.pending { background: rgba(240, 136, 62, 0.12); color: var(--orange, #F0883E); }
-  .pill.revoked { background: rgba(240, 71, 112, 0.12); color: var(--red, #F04770); }
-
   /* ── List ─────────────────────────────────────────────────── */
-  .list { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
-  .row {
-    display: grid;
-    grid-template-columns: auto minmax(160px, 1fr) auto auto;
-    align-items: center; gap: 14px;
-    background: var(--panel, #14161f);
-    border: 1px solid var(--border, #22263a);
-    border-radius: var(--radius, 10px);
-    padding: 14px 16px;
-  }
-  .row.revoked { opacity: 0.55; }
-  .row-err {
-    grid-column: 1 / -1; margin: 0;
-    font-size: 12.5px; line-height: 1.5; color: var(--orange, #F0883E);
-  }
-
-  .addr {
-    grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
-  }
+  .list { display: flex; flex-direction: column; gap: 8px; }
+  .row { display: grid; grid-template-columns: auto minmax(160px, 1fr) auto auto; align-items: center; gap: 10px 14px; }
+  .row.revoked { opacity: .55; }
+  .row-err { grid-column: 1 / -1; margin: 0; font-size: 12.5px; line-height: 1.5; color: #fdba74; }
+  .addr { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .addr-label { font-size: 12.5px; color: var(--text-2); }
-  .addr .inp { width: 220px; }
+  .addr .ol-input { width: 220px; }
   .addr-help { flex-basis: 100%; margin: 0; font-size: 12px; color: var(--text-3); }
   .addr-set { grid-column: 1 / -1; margin: 0; font-size: 12.5px; color: var(--text-2); }
-  .addr-set code { font-family: var(--font-mono); color: var(--teal, #3DD6C8); }
-  .link {
-    background: none; border: 0; padding: 0; margin-left: 6px; cursor: pointer;
-    color: var(--teal, #3DD6C8); font-size: 12.5px; text-decoration: underline;
-  }
-
-  .dot {
-    width: 8px; height: 8px; border-radius: 50%; flex: none;
-    background: var(--text-3, #4A4F6A);
-  }
-  .dot.trusted { background: var(--green, #3DD68C); }
-  .dot.pending { background: var(--orange, #F0883E); }
-  .dot.revoked { background: var(--red, #F04770); }
-  .dot.live { box-shadow: 0 0 0 4px rgba(61, 214, 140, 0.15); }
-
+  .addr-set code { font-family: var(--font-mono); color: #67e8f9; }
+  .link { margin-left: 6px; padding: 0; background: none; border: 0; cursor: pointer; color: #93c5fd; font-size: 12.5px; text-decoration: underline; }
   .who { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-  .petname { font-family: var(--font-display); font-size: 14px; color: var(--text-1); }
-  .npub {
-    font-family: var(--font-mono); font-size: 11px; color: var(--text-3);
-    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  }
-
+  .petname { font: 700 14px var(--font-display); color: var(--text-1); }
+  .npub { font-family: var(--font-mono); font-size: 11px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .state { display: flex; align-items: center; gap: 8px; }
-  .seen { font-family: var(--font-mono); font-size: 11px; color: var(--text-3); }
-
+  .seen { font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
   .actions { display: flex; gap: 6px; }
+  .ol-btn.sm { height: 28px; padding: 0 11px; font-size: 11.5px; }
 
-  /* ── Controls ─────────────────────────────────────────────── */
+  /* ── Add ──────────────────────────────────────────────────── */
   .add { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-  .inp {
-    background: var(--bg, #0d0f16); border: 1px solid var(--border, #22263a);
-    color: var(--text-1); padding: 8px 11px; border-radius: var(--radius-sm, 6px);
-    font-family: var(--font-body); font-size: 13px;
-  }
-  .inp.mono { font-family: var(--font-mono); }
-  .inp.grow { flex: 1; min-width: 280px; }
-  .inp:focus { outline: none; border-color: var(--teal, #3DD6C8); }
+  .ol-input.grow { flex: 1; min-width: 280px; }
 
-  .btn {
-    background: var(--teal, #3DD6C8); color: #06231f; border: 0;
-    padding: 8px 16px; border-radius: var(--radius-sm, 6px);
-    font-family: var(--font-body); font-size: 13px; font-weight: 600; cursor: pointer;
-  }
-  .btn:disabled { opacity: 0.45; cursor: default; }
-  .btn.ghost {
-    background: none; border: 1px solid var(--border, #22263a);
-    color: var(--text-2); font-weight: 500; padding: 6px 12px; font-size: 12px;
-  }
-  .btn.ghost:hover:not(:disabled) { border-color: var(--text-2); color: var(--text-1); }
-  .btn.ghost.accent { color: var(--green, #3DD68C); border-color: rgba(61, 214, 140, 0.35); }
-  .btn.ghost.danger { color: var(--red, #F04770); }
-
-  .hint { color: var(--text-2); font-size: 12.5px; line-height: 1.6; margin: 10px 0 0; }
-  .empty { padding: 8px 0; }
-  .empty-title { font-family: var(--font-display); font-size: 15px; color: var(--text-1); margin: 0; }
-
-  .banner {
-    padding: 10px 14px; border-radius: var(--radius-sm, 6px);
-    font-family: var(--font-mono); font-size: 12px; margin-bottom: 14px;
-  }
-  .banner.err { background: rgba(240, 71, 112, 0.1); color: var(--red, #F04770); }
+  .hint { color: var(--text-2); font-size: 12.5px; line-height: 1.6; margin: 0; }
+  .empty-title { margin: 0 0 6px; font: 700 15px var(--font-display); color: var(--text-1); }
 
   @media (max-width: 720px) {
     .row { grid-template-columns: auto 1fr; }

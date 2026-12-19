@@ -3,9 +3,7 @@
   import { toast, confirm as confirmDialog, describeError } from '$shared/feedback';
   import { rssRegistry } from '$lib/stores.js';
   import { rpcOrCall } from '$lib/ws.js';
-  import ViewHeader from '$shared/components/ViewHeader.svelte';
-  import Panel from '$shared/components/Panel.svelte';
-  import KpiCard from '$shared/components/KpiCard.svelte';
+  import { PageShell, StatTile, Card, Btn, PALETTE } from '$shared/components/page/index';
   import Empty from '$shared/components/Empty.svelte';
 
   interface Feed {
@@ -198,10 +196,9 @@
   }
 
   function statusColor(s: string): string {
-    return s === 'active' ? 'var(--green)' :
-           s === 'disabled' ? 'var(--text-3)' :
-           s === 'error' ? 'var(--orange)' :
-           s === 'dead' ? 'var(--red)' : 'var(--text-2)';
+    return s === 'active' ? PALETTE.emerald :
+           s === 'error' ? PALETTE.orange :
+           s === 'dead' ? PALETTE.rose : PALETTE.slate;
   }
   function timeAgo(iso: string | null): string {
     if (!iso) return 'never';
@@ -217,41 +214,40 @@
   onMount(load);
 </script>
 
-<ViewHeader title="RSS Sources" sub="Feed catalog · health · ingestion" />
-<div class="dashboard-body">
+<PageShell title="RSS Sources" sub="Feed catalog · health · ingestion" flow>
+  <svelte:fragment slot="tiles">
+    <StatTile color={PALETTE.gold} value={stats.total_feeds ?? feeds.length} label="Sources · feeds tracked" />
+    <StatTile color={PALETTE.emerald} value={stats.active_feeds ?? activeCount} label="Active · enabled" />
+    <StatTile color={PALETTE.orange} value={stats.error_feeds ?? errorCount} label="With errors · need attention" alert={(stats.error_feeds ?? errorCount) > 0} />
+    <StatTile color={PALETTE.violet} value={stats.total_items ?? 0} label="Items stored · all feeds" />
+    <StatTile color={PALETTE.cyan} value={stats.items_last_24h ?? 0} label="Last 24h · new items" />
+  </svelte:fragment>
+  <svelte:fragment slot="actions">
+    <Btn on:click={refreshAll} disabled={refreshing}>{refreshing ? 'Refreshing…' : '↻ Refresh all'}</Btn>
+    <Btn variant="primary" on:click={() => showAddModal = true}>+ Add feed</Btn>
+  </svelte:fragment>
 
-<div class="kpi-row anim">
-  <KpiCard label="Sources" value={stats.total_feeds ?? feeds.length} sub="feeds tracked" accent="--gold" color="var(--gold)" />
-  <KpiCard label="Active" value={stats.active_feeds ?? activeCount} sub="enabled" accent="--green" color="var(--green)" />
-  <KpiCard label="With errors" value={stats.error_feeds ?? errorCount} sub="need attention" accent="--orange" color="var(--orange)" />
-  <KpiCard label="Items stored" value={stats.total_items ?? 0} sub="across all feeds" accent="--purple" color="var(--purple)" />
-  <KpiCard label="Last 24h" value={stats.items_last_24h ?? 0} sub="new items" accent="--teal" color="var(--teal)" />
-</div>
-
-<Panel cls="anim" style="padding:12px;margin-bottom:16px">
-  <div class="toolbar">
-    <input class="search-input" type="text" placeholder="Search feeds…" bind:value={search} />
-    <select class="search-input" bind:value={selectedCat}>
+<div class="rss-body">
+  <div class="ol-tools">
+    <label class="ol-search"><span aria-hidden="true">⌕</span>
+      <input type="text" placeholder="Search feeds…" bind:value={search} />
+    </label>
+    <select class="ol-select" bind:value={selectedCat} aria-label="Category">
       <option value="">All categories</option>
       {#each cats as c}
         <option value={c.id}>{c.icon} {c.name}</option>
       {/each}
     </select>
-    <select class="search-input" bind:value={selectedStatus}>
+    <select class="ol-select" bind:value={selectedStatus} aria-label="Status">
       <option value="">All statuses</option>
       <option value="active">Active</option>
       <option value="disabled">Disabled</option>
       <option value="error">Error</option>
       <option value="dead">Dead</option>
     </select>
-    <button class="btn-primary" on:click={refreshAll} disabled={refreshing}>
-      {refreshing ? 'Refreshing…' : '↻ Refresh all'}
-    </button>
-    <button class="btn-add" on:click={() => showAddModal = true}>+ Add feed</button>
   </div>
-</Panel>
 
-<Panel cls="anim" title="Feeds ({filtered.length})" dotColor="var(--gold)">
+<Card title="Feeds" count={filtered.length} color={PALETTE.gold} scroll={false}>
   {#if filtered.length === 0}
     <Empty message="No feeds match the filters." />
   {:else}
@@ -282,11 +278,11 @@
             </div>
           </div>
           <div class="num quality">
-            <div class="quality-bar"><div class="quality-fill" style="width:{feed.quality_score}%; background:{feed.quality_score >= 80 ? 'var(--green)' : feed.quality_score >= 60 ? 'var(--gold)' : 'var(--orange)'}"></div></div>
+            <div class="quality-bar"><div class="quality-fill" style="width:{feed.quality_score}%; --q:{feed.quality_score >= 80 ? PALETTE.emerald : feed.quality_score >= 60 ? PALETTE.gold : PALETTE.orange}"></div></div>
             <span class="quality-num">{feed.quality_score}</span>
           </div>
           <div>
-            <button class="status-pill" style="--c:{statusColor(feed.status)}"
+            <button class="ol-chip status-pill" style="--c:{statusColor(feed.status)}"
                     disabled={togglingId === feed.id}
                     on:click={() => toggleFeed(feed)}>
               {togglingId === feed.id ? '…' : feed.status}
@@ -308,25 +304,25 @@
       {/each}
     </div>
   {/if}
-</Panel>
+</Card>
 
 <!-- ── Add feed modal ── -->
 {#if showAddModal}
   <div class="modal-backdrop" role="presentation" on:click={() => showAddModal = false}></div>
   <div class="modal" role="dialog" aria-modal="true">
-    <div class="modal-head">
-      <h2>Add RSS feed</h2>
+    <div class="modal-head ol-mhead">
+      <div class="ol-ttl"><p class="ol-eyebrow">RSS Sources</p><h2 class="ol-title">Add RSS feed</h2></div>
       <button class="x" on:click={() => showAddModal = false}>×</button>
     </div>
 
     <label class="field">
       <span>Feed URL</span>
       <div class="row-input">
-        <input class="search-input" type="text"
+        <input class="ol-input" type="text"
                placeholder="https://example.com/feed.xml"
                bind:value={addUrl}
                on:keydown={(e) => e.key === 'Enter' && previewAddUrl()} />
-        <button class="btn-primary" on:click={previewAddUrl} disabled={addPreviewing || !addUrl.trim()}>
+        <button class="ol-btn" on:click={previewAddUrl} disabled={addPreviewing || !addUrl.trim()}>
           {addPreviewing ? '…' : 'Preview'}
         </button>
       </div>
@@ -348,7 +344,7 @@
           <div class="form-grid">
             <label class="field">
               <span>Category</span>
-              <select class="search-input" bind:value={addCategory}>
+              <select class="ol-select" bind:value={addCategory}>
                 <option value="">—</option>
                 {#each cats as c}
                   <option value={c.id}>{c.icon} {c.name}</option>
@@ -357,11 +353,11 @@
             </label>
             <label class="field">
               <span>Language</span>
-              <input class="search-input" type="text" maxlength="2" bind:value={addLang} />
+              <input class="ol-input" type="text" maxlength="2" bind:value={addLang} />
             </label>
             <label class="field">
               <span>Update frequency</span>
-              <select class="search-input" bind:value={addFreq}>
+              <select class="ol-select" bind:value={addFreq}>
                 <option value="realtime">Realtime</option>
                 <option value="hourly">Hourly</option>
                 <option value="daily">Daily</option>
@@ -371,49 +367,27 @@
           </div>
 
           <div class="modal-actions">
-            <button class="btn-ghost" on:click={() => showAddModal = false}>Cancel</button>
-            <button class="btn-primary" on:click={commitAdd}>Add feed</button>
+            <button class="ol-btn ghost" on:click={() => showAddModal = false}>Cancel</button>
+            <button class="ol-btn" on:click={commitAdd}>Add feed</button>
           </div>
         </div>
       {/if}
     {/if}
   </div>
 {/if}
-
-
 </div>
+</PageShell>
 <style>
-  .toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-  .toolbar .search-input { flex: 1; min-width: 180px; }
-  .toolbar select.search-input { min-width: 130px; flex: 0 0 auto; }
-  .btn-primary {
-    background: linear-gradient(135deg, var(--gold), #C99840);
-    color: #1a1410; border: none; padding: 8px 14px; border-radius: 8px;
-    font-weight: 700; font-size: 12px; cursor: pointer;
-  }
-  .btn-primary:hover:not(:disabled) { filter: brightness(1.1); }
-  .btn-primary:disabled { opacity: .5; cursor: wait; }
-  .btn-add {
-    background: transparent; border: 1px solid var(--gold);
-    color: var(--gold); padding: 8px 14px; border-radius: 8px;
-    font-weight: 700; font-size: 12px; cursor: pointer;
-  }
-  .btn-add:hover { background: rgba(212,168,75,.10); }
-  .btn-ghost {
-    background: transparent; border: 1px solid var(--border);
-    color: var(--text-2); padding: 8px 14px; border-radius: 8px;
-    font-size: 12px; cursor: pointer;
-  }
-  .btn-ghost:hover { border-color: var(--border-h); color: var(--text-1); }
+  .rss-body { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 
-  .feeds-table { display: grid; grid-template-columns: minmax(0,1fr) 130px 90px 100px 60px 200px; gap: 0; margin-top: 12px; }
+  .feeds-table { display: grid; grid-template-columns: minmax(0,1fr) 130px 90px 100px 60px 200px; gap: 0; }
   .th, .tr {
     display: contents;
   }
   .th > span {
     padding: 8px 10px;
     font-size: 10px; text-transform: uppercase; letter-spacing: .5px;
-    color: var(--text-3); font-weight: 700;
+    color: var(--text-3); font-weight: 800; letter-spacing: .08em;
     border-bottom: 1px solid var(--border);
   }
   .th .num { text-align: left; }
@@ -425,8 +399,8 @@
     align-self: center;
     font-size: 12.5px;
   }
-  .tr.err > * { background: rgba(240,136,62,.04); }
-  .tr:hover > * { background: var(--surface-2); }
+  .tr.err > * { background: color-mix(in srgb, #FB923C 5%, transparent); }
+  .tr:hover > * { background: color-mix(in srgb, #FBBF24 5%, transparent); }
 
   .src-line1 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
   .src-name { font-weight: 600; color: var(--text-1); }
@@ -438,30 +412,24 @@
   .err-msg { color: var(--orange); font-size: 11px; }
 
   .quality { display: flex; align-items: center; gap: 8px; }
-  .quality-bar { flex: 1; height: 6px; background: var(--surface-3); border-radius: 3px; overflow: hidden; }
-  .quality-fill { height: 100%; transition: width .3s; }
+  .quality-bar { flex: 1; height: 5px; background: var(--surface-2); border-radius: 3px; overflow: hidden; }
+  .quality-fill { height: 100%; transition: width .3s; background: var(--q); box-shadow: 0 0 8px var(--q); }
   .quality-num { font-family: var(--font-mono); font-size: 11px; color: var(--text-2); width: 24px; text-align: right; }
 
-  .status-pill {
-    background: rgba(255,255,255,.04);
-    color: var(--c, var(--text-2));
-    border: 1px solid var(--c, var(--border));
-    padding: 3px 10px; border-radius: 12px;
-    font-size: 10px; font-weight: 700; text-transform: uppercase;
-    cursor: pointer; transition: all .15s;
-  }
+  .status-pill { cursor: pointer; transition: filter .15s; }
   .status-pill:hover { filter: brightness(1.2); }
+  .status-pill:disabled { cursor: wait; }
 
   .muted { color: var(--text-3); font-family: var(--font-mono); font-size: 11px; }
 
   .actions { display: flex; justify-content: flex-end; gap: 4px; }
   .action-btn {
-    background: transparent; border: 1px solid var(--border);
-    color: var(--text-2); padding: 4px 10px; border-radius: 6px;
+    background: var(--surface-2); border: 1px solid var(--border-h);
+    color: var(--text-2); padding: 4px 10px; border-radius: 8px;
     font-size: 11px; cursor: pointer; transition: all .15s;
     min-width: 44px;
   }
-  .action-btn:hover { border-color: var(--border-h); color: var(--text-1); }
+  .action-btn:hover { border-color: color-mix(in srgb, var(--gold) 50%, var(--border-h)); color: var(--text-1); }
   .action-btn.danger:hover { border-color: var(--red); color: var(--red); }
   .action-btn:disabled { opacity: .6; cursor: wait; }
 
@@ -484,18 +452,18 @@
   @keyframes modalIn { from { opacity: 0; transform: translate(-50%, 12px); } to { opacity: 1; transform: translate(-50%, 0); } }
 
   .modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
-  .modal-head h2 { font-family: var(--font-display); font-size: 20px; font-weight: 700; }
-  .x { background: transparent; border: none; color: var(--text-3); font-size: 22px; cursor: pointer; line-height: 1; }
+    .x { background: transparent; border: none; color: var(--text-3); font-size: 22px; cursor: pointer; line-height: 1; }
   .x:hover { color: var(--text-1); }
 
   .field { display: block; margin-bottom: 14px; }
-  .field span { display: block; font-size: 11px; text-transform: uppercase; color: var(--text-3); margin-bottom: 6px; font-weight: 600; letter-spacing: .4px; }
+  .field span { display: block; font: 800 10px var(--font-body); text-transform: uppercase; color: var(--text-3); margin-bottom: 6px; letter-spacing: .08em; }
+  .field .ol-input, .field .ol-select { width: 100%; }
   .row-input { display: flex; gap: 8px; }
-  .row-input .search-input { flex: 1; }
+  .row-input .ol-input { flex: 1; }
 
   .preview { padding: 14px; border-radius: 10px; margin-top: 12px; }
-  .preview.err { background: rgba(240,71,112,.08); border: 1px solid rgba(240,71,112,.3); color: var(--red); }
-  .preview.ok { background: rgba(61,214,140,.05); border: 1px solid rgba(61,214,140,.25); }
+  .preview.err { background: color-mix(in srgb, #F43F5E 10%, var(--surface-1)); border: 1px solid color-mix(in srgb, #F43F5E 35%, transparent); color: #fda4af; }
+  .preview.ok { background: color-mix(in srgb, #34D399 6%, var(--surface-1)); border: 1px solid color-mix(in srgb, #34D399 28%, transparent); }
   .preview-title { font-weight: 700; font-size: 14px; margin-bottom: 4px; color: var(--text-1); }
   .preview-sub { color: var(--text-3); font-size: 12px; margin-bottom: 10px; }
   .preview-list { display: flex; flex-direction: column; gap: 4px; margin: 10px 0; }
