@@ -86,7 +86,7 @@ html, body {
 .app-shell {
   display: grid;
   grid-template-columns: var(--sidebar-w) 1fr;
-  grid-template-rows: var(--header-h) 1fr;
+  grid-template-rows: var(--header-h) minmax(0, 1fr);
   flex: 1;
   min-height: 0;
   overflow: hidden;
@@ -698,7 +698,11 @@ html, body {
 .main-content {
   grid-column: 2;
   grid-row: 2;
-  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
   padding: var(--page-pad);
 }
 
@@ -727,16 +731,17 @@ html, body {
 }
 .content-frame.with-rail {
   display: grid;
-  grid-template-columns: 210px 1fr;
+  grid-template-columns: 210px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   gap: 12px;
   min-height: 0;
 }
 @media (max-width: 700px) {
-  .content-frame.with-rail { grid-template-columns: 1fr; }
+  .content-frame.with-rail { grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr); }
 }
 
-/* Full-bleed content fills remaining space */
-.main-content.full-bleed-mode > .content-frame {
+/* Each page owns its scroll regions, including pages with a side rail. */
+.main-content > .content-frame {
   flex: 1;
   min-height: 0;
   overflow: hidden;
@@ -749,8 +754,8 @@ html, body {
   padding: var(--page-pad) 0 var(--page-pad) var(--page-pad);
 }
 
-/* Inner wrapper must propagate flex height in full-bleed mode */
-.main-content.full-bleed-mode .main-inner {
+.main-content .main-inner {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   flex: 1;
@@ -769,10 +774,11 @@ html, body {
    shell ahora lo usa para envolver el <slot/>. */
 .sidenav-layout {
   flex: 1; min-height: 0;
-  display: grid; grid-template-columns: 210px 1fr; gap: 12px;
+  display: grid; grid-template-columns: 210px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr); gap: 12px;
 }
 @media (max-width: 700px) {
-  .sidenav-layout { grid-template-columns: 1fr; }
+  .sidenav-layout { grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr); }
 }
 .main-inner.navigating-fade {
   opacity: 0.5;
@@ -1719,3 +1725,160 @@ pre.code-view.md-codeblock:only-child { margin: 0; }
 }
 
 .k-form :where(label) { font: 500 12.5px/1.35 var(--font-body); color: var(--text-2); }
+
+.mobile-trigger, .mobile-inbox { display: none; }
+@media (max-width: 900px) {
+  .app-root { height: 100dvh; }
+  .app-shell { grid-template-columns: 0 minmax(0,1fr); --page-pad: 12px; }
+  .app-shell > .header { padding-inline: 6px; gap: 6px; }
+  .mobile-trigger, .mobile-inbox {
+    display: inline-flex; align-items: center; justify-content: center; min-width: 40px;
+    height: 44px; color: var(--text-1); font-size: 13px; text-decoration: none;
+  }
+  .mobile-trigger { font-size: 22px; background: var(--surface-2); border-radius: 8px; border: 1px solid var(--border); }
+  .header .header-logo, .header .header-nav-group, .header .hdr-cluster + .hdr-cluster::before,
+  .header .search-label, .header .search-trigger kbd, .app-shell:not(.mobileMenu) > .sidebar,
+  .app-shell:not(.mobileMenu) .header-right > :not(.hdr-actions) { display: none; }
+  .header .header-right .hdr-actions { padding: 0; }
+  .header .search-trigger { min-width: 40px; width: 40px; height: 40px; justify-content: center; padding: 0; }
+  .header .search-icon { font-size: 22px; }
+  .mobileMenu > .sidebar {
+    position: fixed; top: calc(var(--header-h) + 102px); bottom: 0; left: 0;
+    width: 88px; z-index: 99; box-shadow: 6px 12px 18px #0004;
+  }
+  .mobileMenu .header-right {
+    position: fixed; top: var(--header-h); inset-inline: 0; height: 102px; flex-wrap: wrap;
+    background: var(--surface-1); padding: 4px; overflow: auto;
+  }
+  .app-shell .main-content, .app-shell .main-inner { min-width: 0; }
+}
+
+/* Shared navigation, including the personal start page. */
+.nav-item.nav-today { text-decoration: none; flex: none; }
+.nav-item .nav-icon { display: inline-flex; }
+@media (min-width: 901px) {
+  .app-shell { grid-template-columns: var(--sidebar-w) minmax(0,1fr); }
+  .app-shell .sidebar { padding-block: 10px; }
+  .sidebar .nav { gap: 4px; padding-inline: 8px; }
+  .sidebar .nav-item { min-height: 58px; justify-content: center; gap: 5px; border-radius: 9px; padding: 8px 2px; }
+  .sidebar .nav-item.active { color: var(--teal); background: color-mix(in srgb, var(--teal) 11%, var(--surface-1)); }
+  .sidebar .nav-item.active::before { left: -8px; background: var(--teal); height: 30px; }
+  .sidebar .nav-item:hover { color: var(--text-1); }
+  .header .tabrail-track { border: none; background: transparent; gap: 4px; }
+  .header .tabrail-tab { border-radius: 7px; min-height: 34px; font-size: 13px; }
+  .header .tabrail-tab.active { color: var(--text-1); background: var(--surface-3); box-shadow: inset 0 -2px var(--teal); }
+  .header .header-logo-img { height: 36px; }
+}
+
+/* Headers stay in the frame. Only their data area can scroll. */
+.dashboard-body, .main-inner > .gate-wrap {
+  flex: 1; min-height: 0; min-width: 0; overflow: auto;
+  overscroll-behavior: contain; scrollbar-width: thin;
+}
+.main-inner > .gate-wrap { min-height: 0; align-items: safe center; }
+.main-inner > .view-header { flex: none; max-height: 25%; overflow:auto; margin-bottom:10px; }
+.main-inner > .card-tabs { flex:none; max-height:22%; overflow:auto; }
+.dashboard-body > .kpi-row, .ext-page-host > .kpi-row {
+  flex-wrap:nowrap; overflow:auto; gap:8px; margin-bottom:10px;
+}
+.dashboard-body > .kpi-row .kpi, .ext-page-host > .kpi-row .kpi { padding:10px; }
+.dashboard-body > .panel { min-width:0; overflow:auto; }
+@media (max-width:900px), (max-height:560px) {
+  .main-inner > .view-header .view-sub { display:none; }
+  .main-inner > .view-header .view-title { font-size:19px; }
+  .main-inner > :is(.ol-page,.agp,.ev,.workspace-page,.rk,.mail-page,.S) > .ol-strip {
+    max-height:32%; overflow:auto; flex:none; min-width:0;
+  }
+  .main-inner .ol-strip > .ol-kpis { display:flex; overflow:auto; }
+  .main-inner .ol-strip > .ol-kpis > .ol-kpi { flex:1 0 92px; }
+  .main-inner > :is(.ol-page,.S,.rk,.agp) > .ol-tools { max-height:25%; overflow:auto; }
+}
+
+/* Extensions can supply either a page shell or a flat sequence of panels. */
+.ext-page-host > :is(.view-header,.tasks-header,.fin-header),
+.ext-page-host > :is(.cf,.ah,.tc) > :is(.cf-head,.ah-head,header):first-child {
+  position:sticky; top:0; z-index:5; background:var(--bg); margin-bottom:8px;
+  max-height:25dvh; overflow:auto;
+}
+.ext-page-host > :is(.view-header,.tasks-header,.fin-header) { padding-bottom:5px; }
+.ext-page-host > :is(.grid-2,.overview-grid) > * { min-width:0; }
+.ext-page-host > .panel { overflow:auto; }
+.ext-page-host[data-view="archives"] > .page {
+  display:flex; flex-direction:column; height:100%; min-height:0;
+}
+.ext-page-host[data-view="archives"] .page > .chrome { flex:none; max-height:35%; overflow:auto; }
+.ext-page-host[data-view="archives"] .page > .grid { min-height:0; overflow:auto; align-content:start; }
+.ext-page-host[data-view="tasks"] { display:flex; flex-direction:column; }
+.ext-page-host[data-view="tasks"] > :is(.status-pills,.toolbar,.stats-row) { max-height:16%; overflow:auto; flex:none; }
+.ext-page-host[data-view="tasks"] > .task-list { min-height:0; flex:1; overflow:auto; }
+.ext-page-host[data-view="tasks"] > .task-list > * { flex-shrink:0; }
+.ext-page-host[data-view="tv"] .tv .deck { min-width:0; overflow:auto; }
+.ext-page-host[data-view="devops"] .dv .dv-grid { min-width:0; overflow:auto; }
+.ext-page-host[data-view="crm"] .so .so-grid { min-width:0; overflow:auto; }
+.ext-page-host[data-view="planner"] .ol-page .ks-body { min-height:0; overflow:auto; }
+.ext-page-host[data-view="growth"] .ge .ol-page > .ol-strip,
+.ext-page-host[data-view="planner"] .ol-page > .ol-strip,
+.ext-page-host:is([data-view="music"],[data-view="books"]) .page > .mode-bar {
+  position:sticky; top:0; z-index:3; background:var(--bg);
+}
+@media (max-width:900px), (max-height:560px) {
+  .ext-page-host > .view-header .view-sub { display:none; }
+  .ext-page-host .ol-strip > .ol-kpis { display:flex; overflow:auto; }
+  .ext-page-host .ol-strip > .ol-kpis > .ol-kpi { flex:1 0 94px; }
+  .ext-page-host .ol-strip { max-height:26dvh; overflow:auto; flex:none; }
+  .ext-page-host[data-view="tv"] .tv .masthead { overflow:auto; }
+  .ext-page-host[data-view="devops"] .dv .dv-top { max-height:30%; overflow:auto; }
+}
+
+/* The shared page shell is also bundled by independently updated extensions. */
+.main-inner .ol-page.ks-page { overflow:hidden; }
+.main-inner .ol-page.ks-page > .ks-body {
+  flex:1; min-height:0; min-width:0; overflow:auto; overscroll-behavior:contain;
+}
+.main-inner .ol-page.ks-page > .ol-strip { flex:none; max-height:32%; overflow:auto; }
+.ext-page-host[data-view="training"] .trn-tabs,
+.ext-page-host[data-view="tv"] .tv .upnext { overflow:auto; }
+.ext-page-host[data-view="livetv"] .livetv { height:100%; min-height:0; overflow:auto; }
+.ext-page-host[data-view="tv"] .tv { height:100%; min-height:0; }
+.ext-page-host:is([data-view="music"],[data-view="books"]) > .page {
+  display:flex; flex-direction:column; gap:6px; padding:10px 14px; max-width:none;
+}
+.ext-page-host:is([data-view="music"],[data-view="books"]) .page > .hero {
+  flex:none; max-height:15%; overflow:auto; gap:10px; padding:4px 0; margin:0;
+}
+.ext-page-host:is([data-view="music"],[data-view="books"]) .hero .hero-title { font-size:22px; }
+.ext-page-host:is([data-view="music"],[data-view="books"]) .page > :is(.mode-bar,.tag-row,.ctrls,.pager) {
+  flex:none; margin:0; padding:0; gap:6px; max-height:15%; overflow:auto; flex-wrap:nowrap;
+}
+.ext-page-host:is([data-view="music"],[data-view="books"]) .page > :is(.mode-bar,.tag-row,.ctrls) > * { flex-shrink:0; }
+.ext-page-host[data-view="music"] .page > .tag-search { margin:0; flex:none; }
+.ext-page-host:is([data-view="music"],[data-view="books"]) .page > .grid {
+  flex:1; min-height:0; overflow:auto; align-content:start; gap:12px;
+}
+@media (max-width:900px), (max-height:560px) {
+  .ext-page-host:is([data-view="music"],[data-view="books"]) .hero :is(.hero-sub,.hero-kicker) { display:none; }
+  .ext-page-host:is([data-view="music"],[data-view="books"]) .page > .hero { flex-direction:row; }
+  .ext-page-host:is([data-view="music"],[data-view="books"]) .page > .grid { grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); }
+}
+
+/* Let catalog rows keep their intrinsic height inside a bounded grid. */
+.ext-page-host:is([data-view="music"],[data-view="books"],[data-view="archives"]) .page > .grid {
+  grid-auto-rows:max-content;
+}
+.ext-page-host:is([data-view="music"],[data-view="books"]) .page .hero-stats { gap:6px; }
+.ext-page-host:is([data-view="music"],[data-view="books"]) .hero-stats .stat { min-width:0; padding:3px 6px; }
+.ext-page-host:is([data-view="music"],[data-view="books"]) .hero-stats .stat-num { font-size:14px; }
+.ext-page-host:is([data-view="music"],[data-view="books"]) .hero .hero-text { min-width:max-content; }
+.ext-page-host:is([data-view="music"],[data-view="books"]) .hero .hero-title { margin:0; }
+.ext-page-host[data-view="planner"] .pl-board { overflow:auto !important; }
+.main-inner .ol-page.ks-page.flow { overflow:hidden !important; }
+.main-inner .ol-page.ks-page.flow > .ks-body { flex:1 1 0% !important; min-height:0; overflow:auto !important; grid-auto-rows:max-content; }
+@media (max-width:700px) {
+  .ext-page-host[data-view="rss-reader"] .rr,
+  .ext-page-host[data-view="rss-reader"] .rr.reading {
+    position:relative !important; inset:auto !important; height:100% !important; grid-template-columns:minmax(0,1fr) !important;
+    grid-template-rows:28% minmax(0,1fr); transition:none;
+  }
+  .ext-page-host[data-view="rss-reader"] .rr > .rr-sb { min-height:0; overflow:auto; }
+  .ext-page-host[data-view="rss-reader"] .rr .rr-list-head { overflow:auto; }
+}

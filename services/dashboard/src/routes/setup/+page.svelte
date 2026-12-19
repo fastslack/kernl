@@ -38,10 +38,9 @@
 
   // Step 0 — language
   type Lang = 'es' | 'en' | 'nl';
-  let chosenLang: Lang = 'es';
+  $: chosenLang = $locale === 'es' || $locale === 'nl' ? $locale : 'en';
   $: chosenLangLabel = chosenLang === 'es' ? $t('setup.lang_es') : chosenLang === 'nl' ? $t('setup.lang_nl') : $t('setup.lang_en');
   async function pickLang(l: Lang): Promise<void> {
-    chosenLang = l;
     await setUserLocale(l as Locale); // persists in localStorage immediately
   }
 
@@ -123,7 +122,7 @@
   $: canConfigureAi = canDoSetupStep($session, 'llm');
 
   function scrollTop(): void {
-    if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (typeof window !== 'undefined') document.querySelector('.wizard .content')?.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   // ── Step transitions ──────────────────────────────────────────
@@ -168,7 +167,6 @@
   }
 
   onMount(() => {
-    chosenLang = $locale === 'en' ? 'en' : $locale === 'nl' ? 'nl' : 'es';
     whoReady = Promise.all([loadSession(), loadLlmReady()]);
     // The provider catalog is a system read; only load it for whoever may
     // configure the AI (a null session is the pre-users install: everyone).
@@ -181,7 +179,7 @@
     step === S.lang ? $t('setup.step_language')
     : step === S.edition ? $t('setup.step_edition')
     : step === S.llm ? $t('setup.step_llm')
-    : step === S.team ? 'Your team'
+    : step === S.team ? $t('ux.team')
     : step === S.mail ? $t('setup.step_mail')
     : step === S.whatsapp ? $t('setup.step_whatsapp')
     : $t('setup.step_done');
@@ -232,7 +230,7 @@
       </div>
     </div>
 
-    <div class="lang-toggle" role="group" aria-label="Language">
+    <div class="lang-toggle" role="group" aria-label={$t('setup.step_language')}>
       <button
         type="button"
         class:active={$locale === 'es'}
@@ -274,7 +272,7 @@
           <button
             type="button"
             class="option-card"
-            class:selected={chosenLang === 'es'}
+            class:selected={chosenLang === 'es'} aria-pressed={chosenLang === 'es'}
             on:click={() => pickLang('es')}>
             <span class="opt-radio" aria-hidden="true"></span>
             <div class="opt-body">
@@ -287,7 +285,7 @@
           <button
             type="button"
             class="option-card"
-            class:selected={chosenLang === 'en'}
+            class:selected={chosenLang === 'en'} aria-pressed={chosenLang === 'en'}
             on:click={() => pickLang('en')}>
             <span class="opt-radio" aria-hidden="true"></span>
             <div class="opt-body">
@@ -300,7 +298,7 @@
           <button
             type="button"
             class="option-card"
-            class:selected={chosenLang === 'nl'}
+            class:selected={chosenLang === 'nl'} aria-pressed={chosenLang === 'nl'}
             on:click={() => pickLang('nl')}>
             <span class="opt-radio" aria-hidden="true"></span>
             <div class="opt-body">
@@ -364,12 +362,13 @@
     {:else if step === S.team}
       <!-- ───────────────────── Step 3 ─ Hire a team ─── -->
       <section class="step-card">
-        <OfficeStep mode={edition} on:done={next} />
+        <OfficeStep mode={edition} on:done={() => { step = S.done; scrollTop(); }} />
       </section>
 
     {:else if step === S.mail}
       <!-- ─────────────────────── Step 4 ─ Connect mail ─── -->
       <section class="step-card llm-step">
+        <button class="btn-ghost" on:click={() => { step = S.done; scrollTop(); }}>{$t('ux.later')}</button>
         <MailConnectCard mode="step" on:connected={next} on:skip={next} />
       </section>
 
@@ -411,6 +410,13 @@
           {/if}
         </div>
 
+        {#if aiSkipped || (!canConfigureAi && llmReady !== true)}
+          {#if !canConfigureAi}<p>{$t('ux.needed')}</p>{/if}
+          <details><summary>{$t('ux.demo')}</summary><p>{$t('ux.prompt')}</p><p>{$t('ux.agenda')}</p></details>
+        {/if}
+        {#if visible.includes('mail') || visible.includes('whatsapp')}
+          <button class="btn-ghost" on:click={() => { step = visible.includes('mail') ? S.mail : S.whatsapp; scrollTop(); }}>{$t('ux.integrations')}</button>
+        {/if}
         {#if canSeeSetupChecklist($session)}<SetupChecklist />{/if}
 
         <div class="step-nav center">
@@ -435,7 +441,7 @@
 <style>
   .wizard {
     position: relative;
-    min-height: 100vh;
+    height:100dvh; display:flex; flex-direction:column; box-sizing:border-box;
     background: radial-gradient(ellipse at top, #161a30 0%, #0d1020 50%, #07080c 100%);
     color: #e4e7f1;
     font-family: ui-sans-serif, system-ui, -apple-system, "Inter", "Segoe UI", sans-serif;
@@ -515,7 +521,7 @@
   }
   .step-count {
     font-size: 11px;
-    color: #6c7191;
+    color: #abb2d0;
     letter-spacing: 0.08em;
     text-transform: uppercase;
   }
@@ -644,7 +650,7 @@
     font-size: 11px;
     font-weight: 700;
     letter-spacing: 0.16em;
-    color: #6c7191;
+    color: #abb2d0;
     font-family: ui-monospace, "SF Mono", Menlo, monospace;
     align-self: flex-start;
     margin-top: 4px;
@@ -704,14 +710,11 @@
   .reset-hint {
     margin-top: 28px;
     font-size: 11px;
-    color: #6c7191;
+    color: #abb2d0;
     font-family: ui-monospace, "SF Mono", Menlo, monospace;
   }
-  .reset-hint code {
-    background: rgba(0,0,0,0.4);
-    padding: 1px 6px;
-    border-radius: 3px;
-  }
+  .reset-hint a { color: #b9bdff; }
+  .step-card summary { cursor: pointer; padding: 10px; }
 
   /* ── Buttons ───────────────────────────────────────────── */
   /* Sticks to the bottom of the card. The provider step is tall enough that
@@ -791,4 +794,7 @@
     .step-card { padding: 24px 20px; }
     .topbar { flex-wrap: wrap; }
   }
+  .wizard { padding:14px; }
+  .wizard .content { width:100%; min-height:0; overflow:auto; flex:1; padding-bottom:24px; }
+  .wizard .topbar, .wizard .progress-shell { width:100%; margin:0 auto 12px; flex:none; max-height:20%; overflow:auto; }
 </style>

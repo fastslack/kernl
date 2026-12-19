@@ -231,7 +231,7 @@
   .rows li.open .name { color: #a5f3fc; }
   .row { display: flex; align-items: center; gap: 8px; min-height: 30px; }
   .name { font-size: 13px; font-weight: 600; width: 84px; flex: none; color: var(--text-1); }
-  .state { flex: 1; min-width: 0; font-size: 12.5px; line-height: 1.35; color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+  .state { flex: 1; min-width: 0; font-size: 12.5px; line-height: 1.35; color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
   .state.ok { color: var(--text-1); }
   .state.bad { color: var(--danger, #e5484d); }
   .acts { display: flex; gap: 6px; flex: none; }

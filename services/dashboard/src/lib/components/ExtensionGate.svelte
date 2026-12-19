@@ -15,9 +15,9 @@
     },
     es: {
       title: 'Extensión no disponible',
-      body: 'This view belongs to an extension that is not installed or not active. Install or enable it from the Marketplace to unlock it.',
+      body: 'Esta página no está disponible. Si pertenece a una extensión, comprobá en el Marketplace que esté instalada y activa.',
       marketplace: 'Ir al Marketplace',
-      home: 'Back to home',
+      home: 'Volver al inicio',
     },
     nl: {
       title: 'Extensie niet beschikbaar',

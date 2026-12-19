@@ -41,6 +41,6 @@
   strong { display: flex; align-items: center; gap: 7px; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--text-2); }
   i { width: 6px; height: 6px; background: currentColor; border-radius: 50%; }
   .running { color: #6ee7b7; }
-  p { margin: 5px 0 0; font-size: 12px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
-  @media (max-height: 680px) { canvas { width: 108px; } p { -webkit-line-clamp: 2; } }
+  p { margin: 5px 0 0; font-size: 12px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+  @media (max-height: 680px) { canvas { width: 108px; } p { -webkit-line-clamp: 2; line-clamp: 2; } }
 </style>

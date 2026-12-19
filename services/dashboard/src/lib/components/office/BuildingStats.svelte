@@ -84,13 +84,13 @@
 
 <style>
 	.bs {
-		display: flex; align-items: center; gap: 2px; min-width: 0; overflow: hidden;
+		display: flex; align-items: center; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: thin;
 		padding: 2px; border: 1px solid var(--border); border-radius: 9px;
 		background: color-mix(in srgb, var(--surface-2) 70%, transparent);
 		font: 400 11px/1.2 var(--font-body); color: var(--text-2); font-variant-numeric: tabular-nums;
 	}
 	.bs-group {
-		display: flex; align-items: center; gap: 0; min-width: 0; padding: 2px 4px; border-radius: 7px;
+		display: flex; align-items: center; gap: 0; flex: none; padding: 2px 4px; border-radius: 7px;
 		cursor: pointer; border: 1px solid transparent; transition: background .15s, border-color .15s; white-space: nowrap;
 	}
 	.bs-group:hover, .bs-group:focus-visible { background: var(--surface-3); border-color: var(--border-h); outline: none; }
@@ -142,6 +142,7 @@
 	}
 	@media (max-width: 700px) {
 		.bs { width: 100%; }
+		.bs-group, .bs-act { min-height: 36px; }
 	}
 	@media (prefers-reduced-motion: reduce) { .bs-badge i { animation: none; } .bs-group { transition: none; } }
 </style>

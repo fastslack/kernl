@@ -34,8 +34,8 @@
     goto(id === 'processes' ? '/system' : `/system?tab=${id}`, { noScroll: true, keepFocus: true });
   }
 
-  $: providers = ai?.providers ?? {};
-  $: configuredProviders = Object.values(providers).filter((p: any) => p.configured).length;
+  $: providers = (ai?.providers ?? {}) as Record<string, { configured?: boolean }>;
+  $: configuredProviders = Object.values(providers).filter(p => p?.configured).length;
 
   $: intervals = procs.filter((p: any) => p.type === 'interval');
   $: listeners = procs.filter((p: any) => p.type === 'event-listener');
@@ -93,6 +93,7 @@
     on:click={() => gotoTab('storage')}
   >{$t('storage.tab')}</button>
 </div>
+<div class="dashboard-body">
 
 {#if activeTab === 'automation'}
   <AutomationsPanel />
@@ -223,6 +224,8 @@
   {/if}
 {/if}
 
+
+</div>
 <style>
   /* Card tabs: una sección, una pantalla. Mismo lenguaje visual que el strip
      de Settings (`.card-tab` en settings/+page.svelte). */

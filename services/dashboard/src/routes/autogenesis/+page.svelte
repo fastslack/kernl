@@ -616,7 +616,7 @@
 
   @media (max-height: 760px) { .ol-kpi b { font-size: 18px; } .head { padding: 7px 12px; } }
   @media (max-width: 1100px) {
-    .ev { height: auto; overflow: visible; }
-    .body, .panes { grid-template-columns: 1fr; } .agents { max-height: 40vh; } .card { max-height: 70vh; }
+    .ev .body { min-width:0; overflow:auto; }
+    .body, .panes { grid-template-columns:minmax(0,1fr); grid-auto-rows:minmax(240px,auto); } .agents { max-height: 40vh; } .card { max-height: 70vh; }
   }
 </style>

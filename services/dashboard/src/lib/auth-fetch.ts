@@ -35,7 +35,7 @@ export function installAuthFetch(on428: () => void, onForbidden?: (required: str
 	(window as any).__kernelAuthPatched = true;
 	const origFetch = window.fetch.bind(window);
 	let redirecting = false; // prevent N parallel 401s from racing N redirects
-	window.fetch = async (input: RequestInfo | URL, init: RequestInit = {}) => {
+	(window as Window).fetch = async (input: RequestInfo | URL, init: RequestInit = {}) => {
 		if (!isKernelApiUrl(requestUrl(input), location.host)) return origFetch(input as any, init);
 
 		const token = getAuthToken();

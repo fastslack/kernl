@@ -218,6 +218,7 @@
 </script>
 
 <ViewHeader title="RSS Sources" sub="Feed catalog · health · ingestion" />
+<div class="dashboard-body">
 
 <div class="kpi-row anim">
   <KpiCard label="Sources" value={stats.total_feeds ?? feeds.length} sub="feeds tracked" accent="--gold" color="var(--gold)" />
@@ -379,6 +380,8 @@
   </div>
 {/if}
 
+
+</div>
 <style>
   .toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
   .toolbar .search-input { flex: 1; min-width: 180px; }

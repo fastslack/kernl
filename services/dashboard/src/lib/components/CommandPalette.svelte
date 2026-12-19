@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '$lib/i18n';
   import { createEventDispatcher } from 'svelte';
 
   export let open = false;
@@ -64,32 +65,28 @@
   class="cmd-overlay"
   class:open
   on:click|self={close}
-  on:keydown={handleKeydown}
-  role="dialog"
-  aria-label="Command palette"
+  role="presentation"
 >
-  <div class="cmd-modal">
+  <div class="cmd-modal" role="dialog" aria-modal="true" aria-label={$t('ui.commands')}>
     <input
       bind:this={cmdInput}
       bind:value={query}
       class="cmd-input"
-      placeholder="Search views or actions..."
+      placeholder={$t('ui.searchCommands')} aria-label={$t('ui.searchCommands')}
       autocomplete="off"
       on:keydown={handleKeydown}
     />
     <div class="cmd-results">
       {#each filtered as cmd, i}
-        <div
+        <button type="button" style="width:100%;background-color:transparent;border:0;color:inherit;text-align:left;font:inherit"
           class="cmd-item"
           class:cmd-item-selected={i === selectedIndex}
           on:click={() => selectItem(cmd)}
-          role="button"
-          tabindex="0"
-          on:keypress={() => selectItem(cmd)}
+          on:keydown={e => { if (e.key === 'Escape') close(); }}
         >
           <span class="cmd-item-icon">→</span>
           <span>{cmd.label}</span>
-        </div>
+        </button>
       {/each}
     </div>
   </div>

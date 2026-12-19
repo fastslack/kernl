@@ -74,7 +74,7 @@
 </script>
 
 {#if info}
-	<div class="ext-page-host" bind:this={container}></div>
+	<div class="ext-page-host" data-view={segment} bind:this={container}></div>
 	{#if loading}
 		<div class="ext-page-state">▮ loading extension…</div>
 	{:else if loadErr}
@@ -89,6 +89,7 @@
 
 <style>
 	.ext-page-host {
+        min-width: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin;
 		height: 100%;
 		min-height: 0;
 	}

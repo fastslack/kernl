@@ -231,7 +231,7 @@
 </div>
 
 <style>
-  .explorer { display: grid; grid-template-columns: 260px 1fr; gap: 12px; height: calc(100vh - 150px); min-height: 480px; }
+  .explorer { display: grid; grid-template-columns: min(260px,35%) minmax(0,1fr); gap:10px; flex:1; min-height:0; }
   .side { display: flex; flex-direction: column; gap: 12px; overflow: auto; }
   .search { display: flex; gap: 6px; }
   .search input { flex: 1; min-width: 0; background: var(--surface-2); border: 1px solid var(--border); color: var(--text-1); border-radius: 8px; padding: 7px 10px; }
@@ -268,4 +268,5 @@
     .stage { height: 60vh; }
     .detail { position: static; width: auto; margin: 8px; }
   }
+  .detail { max-width:calc(100% - 20px); }
 </style>

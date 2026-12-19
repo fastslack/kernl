@@ -69,7 +69,7 @@ function stableHash(obj: unknown, depth = 0): string {
 	return '{' + sorted.join(',') + '}';
 }
 
-function updateIfChanged(store: { set: (v: unknown) => void }, key: string, newData: unknown): boolean {
+function updateIfChanged<T>(store: { set: (v: T) => void }, key: string, newData: T): boolean {
 	const newHash = stableHash(newData);
 	if (lastHash[key] === newHash) {
 		return false;
@@ -316,26 +316,26 @@ function handleMtwMessage(msg: any, onMessage?: () => void) {
 	// Special event types embedded in data (agentFlow, archEvent, notification)
 	if (typeof msgData === 'object' && msgData !== null && 'type' in (msgData as any)) {
 		const inner = msgData as Record<string, unknown>;
-		if (inner.type === 'agentFlow') {
+		if (inner.type === 'agentFlow' || inner.type === 'archEvent') {
+			const { event, ts, data } = inner;
+			if (typeof event !== 'string' || typeof ts !== 'string' || !data || typeof data !== 'object') return;
+			const item = { event, ts, data: data as Record<string, unknown> };
+			if (inner.type === 'archEvent') {
+				archEvents.update(events => [item, ...events].slice(0, 200));
+				return;
+			}
 			// The broker delivers each event once, but a page can hold more
 			// than one live socket (a dev reload re-runs this module while the
 			// old socket keeps writing into the same store). Every copy used to
 			// spawn its own truck, packet and LIVE row, all on the same spot.
 			if (seenFlowEvent(inner)) return;
 			agentFlowEvents.update(events => {
-				const updated = [{ event: inner.event, data: inner.data, ts: inner.ts }, ...events];
+				const updated = [item, ...events];
 				// 100 was too tight: a rounds=10/15/20 meeting plus background
 				// agent activity easily exceeds it within minutes, evicting
 				// meeting_ended before AgentWorld3D's processEvents picked it
 				// up — the live meeting indicator would then stay stuck.
 				return updated.slice(0, 1000);
-			});
-			return;
-		}
-		if (inner.type === 'archEvent') {
-			archEvents.update(events => {
-				const updated = [{ event: inner.event, data: inner.data, ts: inner.ts }, ...events];
-				return updated.slice(0, 200);
 			});
 			return;
 		}
@@ -351,7 +351,8 @@ function handleMtwMessage(msg: any, onMessage?: () => void) {
 	const key = dynamicChannelMap[channel] || channel;
 	let changed = false;
 	if (key === 'data') {
-		changed = updateIfChanged(data, 'data', msgData);
+		if (msgData !== null && (typeof msgData !== 'object' || Array.isArray(msgData))) return;
+		changed = updateIfChanged(data, 'data', msgData as Record<string, unknown> | null);
 	} else if (key in storeMap) {
 		changed = updateIfChanged(storeMap[key], key, msgData);
 	} else {

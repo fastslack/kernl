@@ -285,6 +285,7 @@
   title="Friends"
   sub="{friends.length} instance{friends.length === 1 ? '' : 's'} · {trustedCount} trusted"
 />
+<div class="dashboard-body">
 
 {#if error}
   <div class="banner err">{error}</div>
@@ -422,6 +423,8 @@
   </div>
 {/if}
 
+
+</div>
 <style>
   /* ── Identity ─────────────────────────────────────────────── */
   .identity {

@@ -4,6 +4,7 @@
   // only draws it. The {#if} lives in here, not around the component, so the
   // `out:scale` dissolve still plays: Svelte 4 transitions are local, and one
   // on a component's root would be skipped when the parent's block removes it.
+  import { t } from '$lib/i18n/index.js';
   import { scale } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
 
@@ -17,7 +18,7 @@
 </script>
 
 {#if show}
-  <div class="boot" out:scale={{ duration: 700, start: 1.05, opacity: 0, easing: quintOut }} aria-hidden="true">
+  <div class="boot" out:scale={{ duration: 700, start: 1.05, opacity: 0, easing: quintOut }} aria-hidden={!bootError && !dataError}>
     <div class="boot-grid"></div>
     <div class="boot-vignette"></div>
     <div class="boot-core">
@@ -36,10 +37,10 @@
         <div class="boot-title"><span>Kernl</span></div>
         <div class="boot-sub">H&middot;Q&nbsp;&nbsp;T A C T I C A L&nbsp;&nbsp;U P L I N K</div>
         {#if bootError || dataError}
-          <div class="boot-err">
+          <div class="boot-err" role="alert">
             <span class="boot-err-icon">&#9888;</span>
-            <span class="boot-err-msg">{bootError ?? 'Could not load agent data.'}</span>
-            <button class="boot-retry" on:click={onRetry}>Reintentar</button>
+            <span class="boot-err-msg">{bootError ?? $t('office.directory.error')}</span>
+            <button class="boot-retry" on:click={onRetry}>{$t('ux.retry')}</button>
           </div>
         {:else}
           <ul class="boot-log boot-log-live">

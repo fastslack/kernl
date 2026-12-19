@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, onDestroy, type ComponentProps } from 'svelte';
+  import { tick, onMount, onDestroy, type ComponentProps } from 'svelte';
   import { goto } from '$app/navigation';
   import { rpcOrCall } from '$lib/ws.js';
   import { listEmailSuggestions, fetchGoogleSyncStatus, apiFetchRaw } from '$lib/api';
@@ -241,9 +241,35 @@
     loadAttention();
   }
 
+  let detailVersion = 0;
+  let detailError = false;
+  let backButton: HTMLButtonElement;
+  let returnTo: HTMLElement | null = null;
+
+  async function closeDetail() {
+    detailVersion++;
+    selectedId = null;
+    selectedEmail = null;
+    thread = null;
+    moreOpen = detailError = false;
+    await tick();
+    returnTo?.focus({ preventScroll: true });
+  }
+
   async function loadDetail(gmailId: string) {
-    const d = await api('/api/emails/detail?gmail_id=' + encodeURIComponent(gmailId));
-    if (d) { selectedEmail = d; selectedId = d.gmail_id; thread = null; }
+    const version = ++detailVersion;
+    const previous = selectedId;
+    moreOpen = detailError = false;
+    try {
+      const d = await api('/api/emails/detail?gmail_id=' + encodeURIComponent(gmailId));
+      if (version !== detailVersion || previous !== selectedId) return;
+      if (!d?.gmail_id) throw new Error('Missing email');
+      selectedEmail = d;
+      selectedId = d.gmail_id;
+      thread = null;
+    } catch {
+      if (version === detailVersion && previous === selectedId) detailError = true;
+    }
   }
   async function loadThread() {
     if (!selectedEmail?.thread_id) return;
@@ -363,7 +389,15 @@
   // there is nothing to tell apart, and the row stays hidden.
   $: visibleTabs = CATEGORY_TABS.filter((c) => c.id === 'primary' || (counts.categories?.[c.id]?.total ?? 0) > 0);
   $: showTabs = folder === 'inbox' && visibleTabs.length > 1;
-  function selectEmail(gmailId: string) { selectedId = gmailId; loadDetail(gmailId); }
+  async function selectEmail(gmailId: string, trigger: HTMLElement) {
+    returnTo = trigger;
+    selectedId = gmailId;
+    selectedEmail = null;
+    thread = null;
+    void loadDetail(gmailId);
+    await tick();
+    if (backButton?.offsetWidth) backButton.focus();
+  }
   function doSearch() { page = 1; loadFolder(); }
 
   // ── Formatting ───────────────────────────────────
@@ -476,7 +510,12 @@
   function handleKey(e: KeyboardEvent) {
     const tag = (e.target as HTMLElement)?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA') return;
-    if (!selectedEmail) return;
+    if (e.key === 'Escape' && selectedId) {
+      if (moreOpen) moreOpen = false;
+      else void closeDetail();
+      return;
+    }
+    if (!selectedEmail || e.ctrlKey || e.metaKey || e.altKey) return;
     const id = selectedEmail.gmail_id;
     switch (e.key) {
       case 'r': reply(selectedEmail); break;
@@ -563,7 +602,7 @@
   </div>
 {/if}
 
-<div class="mail-shell">
+<div class="mail-shell" class:reading={!!selectedId}>
   <!-- ── Sidebar ──────────────────────── -->
   <aside class="mail-sidebar">
     <button class="folder-item suggestions-link" style="--fc: #A78BFA" on:click={() => goto('/mail/suggestions')}>
@@ -664,7 +703,7 @@
             <button
               class="mail-row"
               class:selected={selectedId === item.gmail_id}
-              on:click={() => selectEmail(item.gmail_id)}
+              on:click={event => selectEmail(item.gmail_id, event.currentTarget)}
             >
               <span class="mail-mark" style="--h: {hue(item.from_name || item.from_email)}; --u: {item.urgency ? urgencyColor(item.urgency) : 'transparent'}" title={urgencyLabel(item.urgency)} aria-hidden="true">{initials(item.from_name || item.from_email)}</span>
               <div class="mail-row-content">
@@ -711,15 +750,13 @@
         {#if !syncExplainsEmpty}<div class="mail-empty">{$t('mail.empty.folder')}</div>{/if}
       {:else}
         {#each emails as em (em.gmail_id)}
-          <button
-            class="mail-row"
-            class:selected={selectedId === em.gmail_id}
-            class:unread={!em.is_read}
-            on:click={() => selectEmail(em.gmail_id)}
-          >
-            <span class="star" class:starred={em.is_starred} on:click|stopPropagation={() => toggleStar(em.gmail_id)}>
+          <div class="mail-entry">
+            <button class="star" aria-label={$t('mail.tb.star_title')} aria-pressed={!!em.is_starred}
+              class:starred={em.is_starred} on:click={() => toggleStar(em.gmail_id)}>
               {em.is_starred ? '★' : '☆'}
-            </span>
+            </button>
+          <button class="mail-row" class:selected={selectedId === em.gmail_id} class:unread={!em.is_read}
+            on:click={event => selectEmail(em.gmail_id, event.currentTarget)}>
             <span class="mail-mark" style="--h: {hue(em.contact_name || em.from_name || em.from_email)}; --u: {em.urgency ? urgencyColor(em.urgency) : 'transparent'}" title={urgencyLabel(em.urgency)} aria-hidden="true">{initials(em.contact_name || em.from_name || em.from_email)}</span>
             <div class="mail-row-content">
               <div class="mail-row-top">
@@ -738,6 +775,7 @@
             </div>
             {#if em.has_attachments}<span class="attach-icon">📎</span>{/if}
           </button>
+          </div>
         {/each}
       {/if}
     </div>
@@ -745,42 +783,53 @@
 
   <!-- ── Detail Pane ──────────────────── -->
   <div class="mail-detail">
-    {#if !selectedEmail}
+    {#if selectedId}
+      <button class="mail-back" bind:this={backButton} on:click={closeDetail}>← {$t('action.back')}</button>
+    {/if}
+    {#if selectedId && detailError}
+      <div class="detail-empty" role="alert">{$t('mail.err.load')}
+        <button class="tb" on:click={() => selectedId && loadDetail(selectedId)}>{$t('action.retry')}</button>
+      </div>
+    {:else if selectedId && !selectedEmail}
+      <div class="detail-empty" role="status">{$t('live.loading')}</div>
+    {:else if !selectedEmail}
       <div class="detail-empty">{$t('mail.detail.empty')}</div>
     {:else}
+      {@const email = selectedEmail}
       <!-- Toolbar -->
       <div class="detail-toolbar">
-        <button class="tb" on:click={() => reply(selectedEmail)} title={$t('mail.tb.reply_title')}>{$t('mail.tb.reply')}</button>
-        <button class="tb" on:click={() => reply(selectedEmail, true)} title={$t('mail.tb.reply_all_title')}>{$t('mail.tb.reply_all')}</button>
-        <button class="tb" on:click={() => forward(selectedEmail)} title={$t('mail.tb.forward_title')}>{$t('mail.tb.forward')}</button>
-        <button class="tb" on:click={() => toggleStar(selectedEmail.gmail_id)} title={$t('mail.tb.star_title')}>{selectedEmail.is_starred ? '★' : '☆'}</button>
-        <button class="tb" on:click={() => archive(selectedEmail.gmail_id)} title={$t('mail.tb.archive_title')}>📥</button>
-        <button class="tb" on:click={() => trash(selectedEmail.gmail_id)} title={$t('mail.tb.trash_title')}>🗑</button>
+        <button class="tb" on:click={() => reply(email)} title={$t('mail.tb.reply_title')}>{$t('mail.tb.reply')}</button>
+        <button class="tb" on:click={() => reply(email, true)} title={$t('mail.tb.reply_all_title')}>{$t('mail.tb.reply_all')}</button>
+        <button class="tb" on:click={() => forward(email)} title={$t('mail.tb.forward_title')}>{$t('mail.tb.forward')}</button>
+        <button class="tb" on:click={() => toggleStar(email.gmail_id)} title={$t('mail.tb.star_title')}>{email.is_starred ? '★' : '☆'}</button>
+        <button class="tb" on:click={() => archive(email.gmail_id)} title={$t('mail.tb.archive_title')}>📥</button>
+        <button class="tb" on:click={() => trash(email.gmail_id)} title={$t('mail.tb.trash_title')}>🗑</button>
 
         {#if folder === 'trash' || folder === 'archived'}
-          <button class="tb" on:click={() => restore(selectedEmail.gmail_id)}>{$t('mail.tb.restore')}</button>
+          <button class="tb" on:click={() => restore(email.gmail_id)}>{$t('mail.tb.restore')}</button>
         {/if}
 
         <div class="more-wrap">
-          <button class="tb" on:click={() => moreOpen = !moreOpen}>⋯</button>
+          <button class="tb" aria-label={$t('ui.more')} aria-expanded={moreOpen} on:click={() => moreOpen = !moreOpen}>⋯</button>
           {#if moreOpen}
-            <div class="more-menu" on:mouseleave={() => moreOpen = false}>
-              <button on:click={() => { toggleRead(selectedEmail.gmail_id); moreOpen = false; }}>{selectedEmail.is_read ? $t('mail.more.mark_unread') : $t('mail.more.mark_read')}</button>
-              <button on:click={() => { markImportant(selectedEmail.gmail_id); moreOpen = false; }}>{$t('mail.more.important')}</button>
-              <button on:click={() => { snooze(selectedEmail.gmail_id, 1); moreOpen = false; }}>{$t('mail.more.snooze', { n: 1 })}</button>
-              <button on:click={() => { snooze(selectedEmail.gmail_id, 3); moreOpen = false; }}>{$t('mail.more.snooze', { n: 3 })}</button>
-              <button on:click={() => { blockSender(selectedEmail.from_email); moreOpen = false; }}>{$t('mail.more.block')}</button>
+            <div class="more-menu" role="group" aria-label={$t('ui.more')}>
+              <button on:click={() => { toggleRead(email.gmail_id); moreOpen = false; }}>{email.is_read ? $t('mail.more.mark_unread') : $t('mail.more.mark_read')}</button>
+              <button on:click={() => { markImportant(email.gmail_id); moreOpen = false; }}>{$t('mail.more.important')}</button>
+              <button on:click={() => { snooze(email.gmail_id, 1); moreOpen = false; }}>{$t('mail.more.snooze', { n: 1 })}</button>
+              <button on:click={() => { snooze(email.gmail_id, 3); moreOpen = false; }}>{$t('mail.more.snooze', { n: 3 })}</button>
+              <button on:click={() => { blockSender(email.from_email); moreOpen = false; }}>{$t('mail.more.block')}</button>
               <div class="menu-sep"></div>
-              <button on:click={() => { addNote(selectedEmail.gmail_id); moreOpen = false; }}>{$t('mail.more.add_note')}</button>
-              <button on:click={() => { createTask(selectedEmail.gmail_id); moreOpen = false; }}>{$t('mail.more.create_task')}</button>
-              <button on:click={() => { createReminder(selectedEmail.gmail_id); moreOpen = false; }}>{$t('mail.more.create_reminder')}</button>
-              <button on:click={() => { forwardChannel(selectedEmail.gmail_id); moreOpen = false; }}>{$t('mail.more.send_channels')}</button>
+              <button on:click={() => { addNote(email.gmail_id); moreOpen = false; }}>{$t('mail.more.add_note')}</button>
+              <button on:click={() => { createTask(email.gmail_id); moreOpen = false; }}>{$t('mail.more.create_task')}</button>
+              <button on:click={() => { createReminder(email.gmail_id); moreOpen = false; }}>{$t('mail.more.create_reminder')}</button>
+              <button on:click={() => { forwardChannel(email.gmail_id); moreOpen = false; }}>{$t('mail.more.send_channels')}</button>
             </div>
           {/if}
         </div>
       </div>
 
-      <!-- Header -->
+      {#key email.gmail_id}
+      <div class="detail-scroll">
       <div class="detail-header">
         <h2 class="detail-subject">{selectedEmail.subject || $t('mail.no_subject')}</h2>
         <div class="detail-from-row">
@@ -818,28 +867,29 @@
       {/if}
 
       <!-- Draft Reply Preview -->
-      {#if selectedEmail.draft_comm_id}
-        {#await api('/api/dashboard/comms/get?id=' + encodeURIComponent(selectedEmail.draft_comm_id)) then draft}
+      {#if email.draft_comm_id}
+        {@const draftId = email.draft_comm_id}
+        {#await api('/api/dashboard/comms/get?id=' + encodeURIComponent(draftId)) then draft}
           {#if draft && draft.status === 'draft'}
             <div class="draft-preview">
               <div class="draft-preview-header">{$t('mail.draft.preview_title')}</div>
               <div class="draft-preview-body">{draft.body || $t('mailbody.empty')}</div>
               <div class="draft-preview-actions">
-                <button class="draft-btn approve" on:click={() => approveDraft(selectedEmail.draft_comm_id)} disabled={sendingDraft}>
+                <button class="draft-btn approve" on:click={() => approveDraft(draftId)} disabled={sendingDraft}>
                   {sendingDraft ? $t('mail.draft.sending') : $t('mail.draft.approve_send')}
                 </button>
-                <button class="draft-btn edit" on:click={() => { editingDraftId = selectedEmail.draft_comm_id; editDraftBody = draft.body || ''; }}>
+                <button class="draft-btn edit" on:click={() => { editingDraftId = draftId; editDraftBody = draft.body || ''; }}>
                   {$t('mail.draft.edit_draft')}
                 </button>
-                <button class="draft-btn dismiss" on:click={() => dismissDraft(selectedEmail.gmail_id)}>
+                <button class="draft-btn dismiss" on:click={() => dismissDraft(email.gmail_id)}>
                   {$t('mail.draft.dismiss')}
                 </button>
               </div>
-              {#if editingDraftId === selectedEmail.draft_comm_id}
+              {#if editingDraftId === draftId}
                 <div class="draft-editor">
                   <textarea bind:value={editDraftBody} rows="6"></textarea>
                   <div class="draft-editor-actions">
-                    <button class="draft-btn approve" on:click={() => saveDraftEdit(selectedEmail.draft_comm_id)}>{$t('action.save')}</button>
+                    <button class="draft-btn approve" on:click={() => saveDraftEdit(draftId)}>{$t('action.save')}</button>
                     <button class="draft-btn dismiss" on:click={() => editingDraftId = null}>{$t('action.cancel')}</button>
                   </div>
                 </div>
@@ -913,6 +963,8 @@
           {/each}
         </div>
       {/if}
+      </div>
+      {/key}
     {/if}
   </div>
 </div>
@@ -1224,7 +1276,6 @@
   .linked-item { display: block; font-size: 12px; color: var(--text); padding: 3px 0; background: none; border: none; cursor: pointer; text-align: left; }
 
   /* ── Urgency & Triage ── */
-  .urgency-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; margin-right: 6px; margin-top: 4px; }
   .attention-badge { font-size: 9px; color: #f97316; margin-left: 6px; background: rgba(249,115,22,.1); border-radius: 8px; padding: 1px 6px; font-weight: 600; }
   .urgency-tag { font-size: 10px; padding: 2px 8px; border-radius: 10px; border: 1px solid; font-weight: 600; text-transform: uppercase; letter-spacing: 0.3px; }
 
@@ -1256,6 +1307,29 @@
   /* ── Responsive ── */
   @media (max-width: 900px) {
     .mail-sidebar { width: 160px; min-width: 160px; }
-    .mail-detail { display: none; }
+    .mail-shell:not(.reading) .mail-detail, .reading .mail-list, .reading .mail-sidebar { display:none; }
+    .reading .mail-detail { min-width:0; width:100%; flex:1; min-height:0; }
+    .reading .mail-back { display:block; flex:none; text-align:left; min-height:36px; background:var(--surface-2); color:var(--text-1); border:0; padding:6px 12px; cursor:pointer; }
+    .mail-page { padding:8px; gap:6px; }
+    .mail-page:has(.reading) > .ol-strip { display:none; }
+  }
+  @media (max-width:550px) {
+    .mail-shell { flex-direction:column; }
+    .mail-shell .mail-sidebar { width:100%; flex:0 0 26%; min-height:0; }
+    .mail-shell .mail-list { min-width:0; min-height:0; }
+  }
+  .mail-back { display:none; }
+  .mail-entry { display:flex; align-items:center; }
+  .mail-entry .star { margin:0; width:32px; min-height:44px; }
+  .mail-entry .mail-row { min-width:0; flex:1; padding-left:6px; }
+  .detail-scroll { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; overflow-wrap:anywhere; }
+  .detail-scroll .detail-body { overflow:visible; }
+  .more-menu { max-height:40dvh; overflow:auto; }
+  .detail-toolbar { position:relative; }
+  .detail-toolbar .more-wrap { position:static; }
+  .mail-detail .more-menu { right:6px; }
+  @media (max-height:540px) {
+    .detail-toolbar { gap:1px; padding:2px; }
+    .detail-toolbar .tb { padding:4px; }
   }
 </style>

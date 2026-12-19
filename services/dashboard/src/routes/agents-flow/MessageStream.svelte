@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '$lib/i18n';
   import { createEventDispatcher } from 'svelte';
   import type { AgentFlowEvent } from '$lib/stores.js';
   import CopyTextBtn from '$lib/components/CopyTextBtn.svelte';
@@ -201,10 +202,17 @@
 <div class="stream-panel" class:stream-closed={!open} style="height:{open ? height : 40}px">
   <!-- Resize handle -->
   {#if open}
-    <div class="stream-resize" on:mousedown={onResizeStart} role="separator" aria-orientation="horizontal"></div>
+    <button type="button" class="stream-resize" on:mousedown={onResizeStart}
+      aria-label={$t('ui.resize')} title={$t('ui.resize')}
+      on:click={e => { if (!e.detail) height = height > 160 ? 120 : Math.min(280, window.innerHeight * .7); }}
+      on:keydown={e => {
+        if (!['ArrowDown', 'ArrowUp'].includes(e.key)) return;
+        e.preventDefault();
+        height = Math.max(120, Math.min(window.innerHeight * .7, height + (e.key === 'ArrowUp' ? 24 : -24)));
+      }}></button>
   {/if}
   <div class="stream-header">
-    <button class="stream-toggle" on:click={() => { open = !open; }}>
+    <button class="stream-toggle" aria-expanded={open} aria-label={$t('ui.stream')} on:click={() => { open = !open; }}>
       <span class="stream-toggle-arrow" class:rotated={open}>&#9650;</span>
     </button>
     <span class="stream-title">Message Stream</span>
@@ -269,7 +277,7 @@
                 <span class="stream-meta-acc"></span>
               </div>
               <div class="stream-event-icon" style="background:{color}">{(evt.event_subtype || evt.event_type).toUpperCase().slice(0, 6)}</div>
-              <div class="stream-event-agent">{evt.agent_name}</div>
+              <button type="button" class="stream-event-agent">{evt.agent_name}</div>
               <div class="stream-event-detail">{evt.detail}</div>
               <div class="stream-expand-icon">{expandedEvents.has(10000 + i) ? '▾' : '▸'}</div>
             </div>
@@ -327,10 +335,10 @@
                 <span class="stream-meta-acc" title="Run total so far">{acc && !isEnd ? 'Σ ' + fmtTokens(acc) : ''}</span>
               </div>
               <div class="stream-event-icon" style="background:{color}">{icon}</div>
-              <div class="stream-event-agent" style="color:{pal.color}"
+              <button type="button" class="stream-event-agent" style="color:{pal.color}"
                 on:click|stopPropagation={() => dispatch('selectAgent', agentId)}>
                 {eventAgentName(evt)}
-              </div>
+              </button>
               <div class="stream-event-detail" class:stream-detail-tool={isStep && String(evt.data.type) === 'tool_call'}>
                 {eventDetail(evt)}
               </div>
@@ -367,7 +375,9 @@
     position: relative;
   }
   .stream-panel.stream-closed { height: 40px !important; }
+  .stream-event-agent, .stream-resize { border:0; padding:0; background:transparent; font-family:inherit; }
   .stream-resize {
+    width:100%;
     position: absolute;
     top: -3px; left: 0; right: 0;
     height: 6px;

@@ -25,6 +25,7 @@
 </script>
 
 <ViewHeader title="House" sub="Home management" />
+<div class="dashboard-body">
 
 {#if !hd && !waited}
   <Skeleton variant="cards" rows={6} />
@@ -112,3 +113,5 @@
   </Panel>
 {/if}
 {/if}
+
+</div>

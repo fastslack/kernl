@@ -142,6 +142,7 @@ export async function initLocale(): Promise<void> {
     const res = await fetch("/api/config/public");
     if (res.ok) {
       const data = (await res.json()) as { language?: string };
+      if (localStorage.getItem("kernel_locale") !== saved) return;
       if (data.language && isLocale(data.language)) {
         await loadLocale(data.language);
         return;
@@ -151,6 +152,7 @@ export async function initLocale(): Promise<void> {
     // Ignore — fall through to the browser locale.
   }
 
+  if (localStorage.getItem("kernel_locale") !== saved) return;
   const browser = navigator.language.split("-")[0];
   if (isLocale(browser)) {
     await loadLocale(browser);

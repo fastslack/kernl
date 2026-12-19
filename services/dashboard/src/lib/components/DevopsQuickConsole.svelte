@@ -2,6 +2,7 @@
   // Surface C — a global DevOps quick console. A small floating button (shown
   // only when the paid DevOps page is active) opens a compact "pick a repo →
   // task → run" panel that dispatches the DevOps Lead, from anywhere in the app.
+  import { post } from '$lib/api.js';
   import { rpcOrCall } from '$lib/ws.js';
   import { extPages } from '$lib/ext-host.js';
 
@@ -18,7 +19,7 @@
 
   async function load() {
     try {
-      const b: any = await rpcOrCall('devops.board', {});
+      const b: any = await rpcOrCall('devops.board', {}, () => post('/api/rpc/devops.board', {}));
       repos = b?.repos ?? [];
       office = b?.office ?? [];
       if (repos.length && !repos.some((r) => r.id === repoId)) repoId = repos[0].id;
@@ -40,7 +41,8 @@
     err = '';
     const goal = `Work on repository "${repo.name}" at ${repo.path}.\n\n${task.trim()}`;
     try {
-      await rpcOrCall('agents.run', { agent_id: lead.id, goal });
+      const payload = { agent_id: lead.id, goal };
+      await rpcOrCall('agents.run', payload, () => post('/api/agents/run', payload));
       sent = `Sent to ${lead.name}`;
       task = '';
       setTimeout(() => { open = false; sent = ''; }, 1400);

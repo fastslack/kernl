@@ -190,4 +190,5 @@
 	.S-empty { height: 100%; min-height: 160px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: var(--text-3); font-size: 13px; }
 	.S-empty span { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; font-size: 20px; color: #C4B5FD; background: color-mix(in srgb, #A78BFA 14%, var(--surface-1)); border: 1px solid color-mix(in srgb, #A78BFA 35%, transparent); }
 	@media (max-width: 800px) { .S-body { flex-direction: column; } }
+  .S-body .S-main { overflow:auto; }
 </style>

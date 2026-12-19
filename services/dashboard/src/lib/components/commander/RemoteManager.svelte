@@ -173,8 +173,8 @@
 
 <svelte:window on:keydown={onKey} />
 
-<div class="rm-overlay" on:click|self={onClose} role="dialog" aria-modal="true">
-	<div class="rm-dialog">
+<div class="rm-overlay" on:click|self={onClose} role="presentation">
+	<div class="rm-dialog" role="dialog" aria-modal="true" aria-label={$t('ui.rm')}>
 		<div class="rm-header">
 			<span class="rm-title">{$t('commander.rm.title')}</span>
 			<button class="rm-close" on:click={onClose} aria-label={$t('action.close')}>×</button>

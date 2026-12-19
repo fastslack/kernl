@@ -6,6 +6,8 @@
 	import { filterRail, type RailAgent, type RailModel } from '$lib/office/rail-model.js';
 
 	export let model: RailModel;
+	export let loading = false;
+	export let error = false;
 	export let selectedOfficeId: string | null = null;
 	export let selectedAgentId: string | null = null;
 	export let collapsed = false;
@@ -124,7 +126,7 @@
 {:else}
 	<aside class="rail" aria-label={$t('office.rail.title')}>
 		<header class="rail-head">
-			<h2 class="rail-title">{title || $t('office.rail.title')} <span class="rail-count">{model.offices.length}</span></h2>
+			<h2 class="rail-title">{title || $t('office.rail.title')} <span class="rail-count">{loading || error ? '—' : model.offices.length}</span></h2>
 			<button class="k-icon-btn" type="button" aria-label={$t('office.rail.collapse')} on:click={() => dispatch('togglecollapse')}>
 				<Icon name="panel" />
 			</button>
@@ -153,7 +155,9 @@
 		</div>
 
 		<div class="rail-list" bind:this={listEl} on:scroll={() => (menuFor = null)}>
-			{#if model.offices.length === 0 && !searching}
+			{#if loading || error}
+				<p class="rail-empty" role="status">{$t(error ? 'office.directory.error' : 'live.loading')}</p>
+			{:else if model.offices.length === 0 && !searching}
 				<p class="rail-empty">{$t('office.rail.empty')}</p>
 			{/if}
 

@@ -76,6 +76,8 @@
     color: var(--text-3); margin: 8px 4px 4px; padding-top: 8px; border-top: 1px solid var(--border);
   }
   @media (max-width: 700px) {
-    .sidenav { flex-direction: column; max-height: 220px; }
+    .sidenav { flex-direction:row; max-width:100%; overflow:auto; padding:4px; }
+    .sidenav-item { width:auto; flex:none; white-space:nowrap; }
+    .sidenav-divider { display:none; }
   }
 </style>

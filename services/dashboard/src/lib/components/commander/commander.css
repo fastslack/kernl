@@ -1349,3 +1349,7 @@
 		width: 140px;
 	}
 }
+
+@media (max-width:900px), (max-height:560px) {
+  .cmd-statusbar, .cmd-pane { overflow:auto; }
+}

@@ -106,6 +106,7 @@
   title="Memory"
   sub={`${summary.total} fact${summary.total === 1 ? '' : 's'} distilled across ${summary.categories.length} categor${summary.categories.length === 1 ? 'y' : 'ies'}`}
 />
+<div class="dashboard-body">
 
 {#if error}
   <ErrorState {error} title="Failed to load memory" on:retry={load} />
@@ -184,13 +185,9 @@
   {/if}
 {/if}
 
+
+</div>
 <style>
-  .loading-view {
-    padding: 32px;
-    text-align: center;
-    color: var(--text-2);
-    font-size: 13px;
-  }
 
   .chips {
     display: flex;

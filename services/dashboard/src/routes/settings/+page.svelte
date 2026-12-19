@@ -220,6 +220,13 @@
       if (res.ok) licenseState = ((await res.json()) as { status: string }).status;
     } catch { /* the badge is a hint; the section still loads its own status */ }
   }
+  let start = '';
+  onMount(() => {
+    try { start = localStorage.getItem('kernl.start') ?? ''; } catch { /* private browsing */ }
+  });
+  function saveStart() {
+    try { localStorage.setItem('kernl.start', start); } catch { msg = $t('ux.stale'); msgType = 'err'; }
+  }
   onMount(loadLicenseState);
   $: navSections = visibleSections.map((id) => ({ id, label: id === 'access' ? $t('access.nav') : $t(`settings.nav.${id}`), icon: SECTION_ICONS[id] }));
   $: extNav = extSections.map((s) => ({ id: `ext-${s.id}`, label: loc(s.label), icon: s.icon ?? '' }));
@@ -708,6 +715,24 @@
           </div>
         {/if}
 
+        {#if activeSection === 'general'}
+          <div class="shortcuts">
+            <label>{$t('ux.start')}
+              <select bind:value={start} on:change={() => queueMicrotask(saveStart)}>
+                <option value="">{$t('ux.auto')}</option>
+                <option value="/today">{$t('today.today')}</option>
+                <option value="/inbox">{$t('inbox.header.title')}</option>
+                <option value="/ai-overview">{$t('nav.view.ai-overview')}</option>
+                <option value="/agents-flow">{$t('nav.view.agents-flow')}</option>
+              </select>
+            </label>
+            {#each searchIndex.filter(r => r.key === 'KERNEL_DEFAULT_LANGUAGE') as language (language.key)}
+              <button class="btn-sm" on:click={() => jumpTo(language)}>{$t('setup.step_language')}</button>
+            {/each}
+            <a href="/settings?section=ai&card=providers">{$t('llm.connections')}</a>
+            <a href="/settings?section=mail&card=mail-connect">{$t('nav.view.mail')}</a>
+          </div>
+        {/if}
         <!-- ═══ Edition (first card of General only, so it doesn't repeat per tab) ═══ -->
         {#if activeSection === 'general' && activeCard === cardTabs[0]?.id}
           <EditionCard />
@@ -1034,7 +1059,7 @@
 </div>
 
 <style>
-  .st-page { display: flex; flex-direction: column; height: calc(100vh - 56px - 48px); overflow: hidden; }
+  .st-page { display: flex; flex-direction: column; height:100%; min-height:0; overflow: hidden; }
   .st-header { flex-shrink: 0; padding: 12px 0 8px; display: flex; align-items: baseline; gap: 10px; }
   .st-title { font-family: var(--font-display); font-size: 18px; font-weight: 700; margin: 0; }
   .st-sub { font-size: 11px; color: var(--text-3); }
@@ -1240,4 +1265,7 @@
     .fld-lang { grid-template-columns: 1fr; }
   }
   .fld-voice { display: flex; flex-direction: column; gap: 8px; padding: 10px 0; }
+  .shortcuts { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 12px 0; }
+  .shortcuts select { padding: 8px; color: var(--text-1); background: var(--surface-1); }
+  .shortcuts a { color: var(--text-1); text-decoration: underline; }
 </style>

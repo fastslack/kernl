@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '$lib/i18n/index.js';
   import CardDetails from './CardDetails.svelte';
   import { goto } from '$app/navigation';
   import { marketplace, activeTheme } from '$lib/stores.js';
@@ -9,7 +10,7 @@
   import Badge from '$shared/components/Badge.svelte';
   import Empty from '$shared/components/Empty.svelte';
   import {
-    marketplaceInstall, marketplaceUninstall, marketplaceEnable, marketplaceDisable,
+    marketplaceUninstall, marketplaceEnable, marketplaceDisable,
     marketplaceActivateTheme, marketplaceDeactivateTheme, marketplaceExport, marketplaceReview,
   } from '$lib/api.js';
 
@@ -24,14 +25,14 @@
   type TabId = 'all' | 'extension' | 'agent' | 'flow' | 'theme' | 'template' | 'installed';
   let activeTab: TabId = 'all';
 
-  const TABS: Array<{ id: TabId; label: string; icon: string }> = [
-    { id: 'all', label: 'All', icon: '🏪' },
-    { id: 'extension', label: 'Extensions', icon: '🔧' },
-    { id: 'agent', label: 'Agents', icon: '🤖' },
-    { id: 'flow', label: 'Flows', icon: '⬡' },
-    { id: 'theme', label: 'Themes', icon: '🎨' },
-    { id: 'template', label: 'Templates', icon: '📄' },
-    { id: 'installed', label: 'My Items', icon: '📦' },
+  const TABS: Array<{ id: TabId; icon: string }> = [
+    { id: 'all', icon: '🏪' },
+    { id: 'extension', icon: '🔧' },
+    { id: 'agent', icon: '🤖' },
+    { id: 'flow', icon: '⬡' },
+    { id: 'theme', icon: '🎨' },
+    { id: 'template', icon: '📄' },
+    { id: 'installed', icon: '📦' },
   ];
 
   // ── Search & Filter ───────────────────────────────────
@@ -89,8 +90,7 @@
     loadingId = id;
     actionMsg[id] = { text: '', ok: true };
     try {
-      if (action === 'install') await marketplaceInstall(id);
-      else if (action === 'uninstall') await marketplaceUninstall(id);
+      if (action === 'uninstall') await marketplaceUninstall(id);
       else if (action === 'enable') await marketplaceEnable(id);
       else if (action === 'disable') await marketplaceDisable(id);
       else if (action === 'activate-theme') await marketplaceActivateTheme(id);
@@ -131,7 +131,7 @@
       URL.revokeObjectURL(url);
     } catch (e: any) {
       const d = describeError(e);
-      toast.error(d.title, { detail: d.detail, action: { label: 'Retry', run: () => void doExport(id, name) } });
+      toast.error(d.title, { detail: d.detail, action: { label: $t('ux.retry'), run: () => void doExport(id, name) } });
     }
   }
 
@@ -184,29 +184,22 @@
   };
 </script>
 
-<ViewHeader title="Marketplace" sub="Browse, install and manage extensions, agents, flows, themes & templates" />
-
+<ViewHeader title={$t('ux.legacy')} sub="" />
+<div class="dashboard-body">
 <div class="legacy-banner anim">
-  <span class="legacy-icon">ⓘ</span>
-  <div class="legacy-text">
-    <strong>Superseded by Extensions.</strong>
-    This page catalogs legacy marketplace items. All new installs &amp; admin
-    (upload bundles, enable/disable, uninstall) happen in
-    <a href="/extensions">/extensions</a>, the unified registry.
-  </div>
-  <button class="legacy-cta" on:click={() => goto('/extensions')}>Go to Extensions →</button>
+  <button class="legacy-cta" on:click={() => goto('/extensions')}>{$t('ux.install')} →</button>
 </div>
 
 {#if !mp}
-  <Panel cls="anim"><Empty message="Loading marketplace..." /></Panel>
+  <Panel cls="anim"><Empty message={$t('live.loading')} /></Panel>
 {:else}
   <!-- Stats bar -->
   <div class="mp-stats">
     <div class="mp-stat"><span class="mp-stat-val">{stats.total}</span><span class="mp-stat-lbl">Total</span></div>
-    <div class="mp-stat"><span class="mp-stat-val">{stats.installed}</span><span class="mp-stat-lbl">Installed</span></div>
-    <div class="mp-stat"><span class="mp-stat-val">{stats.active}</span><span class="mp-stat-lbl">Active</span></div>
+    <div class="mp-stat"><span class="mp-stat-val">{stats.installed}</span><span class="mp-stat-lbl">{$t('ux.installed')}</span></div>
+    <div class="mp-stat"><span class="mp-stat-val">{stats.active}</span><span class="mp-stat-lbl">{$t('ux.active')}</span></div>
     {#each Object.entries(stats.byType ?? {}) as [type, count]}
-      <div class="mp-stat"><span class="mp-stat-val">{count}</span><span class="mp-stat-lbl">{type}</span></div>
+      <div class="mp-stat"><span class="mp-stat-val">{count}</span><span class="mp-stat-lbl">{TABS.some(tab => tab.id === type) ? $t(`ux.${type}`) : type}</span></div>
     {/each}
   </div>
 
@@ -219,7 +212,7 @@
         on:click={() => { activeTab = tab.id; cancelPreview(); }}
       >
         <span>{tab.icon}</span>
-        <span>{tab.label}</span>
+        <span>{$t(`ux.${tab.id}`)}</span>
         <span class="mp-tab-count">{typeCounts[tab.id] ?? 0}</span>
       </button>
     {/each}
@@ -227,52 +220,51 @@
 
   <!-- Search -->
   <div class="search-input-row" style="margin-bottom:16px">
-    <input class="search-input" bind:value={search} placeholder="Search by name, description, or tags..." />
+    <input class="search-input" bind:value={search} placeholder={$t('ux.find')} aria-label={$t('ux.find')} />
   </div>
 
   <!-- Theme Picker (when themes tab) -->
   {#if activeTab === 'theme' && themes.length > 0}
     <div class="mp-theme-picker">
-      <div class="section-label">Theme Picker</div>
+      <div class="section-label">{$t('ux.theme')}</div>
       <div class="mp-theme-grid">
         {#each themes as theme}
           {@const isActive = theme.active === 1}
           {@const isPreviewing = previewingThemeId === theme.item_id}
           {@const colors = JSON.parse(theme.preview_colors ?? '[]')}
-          <button
+          <div
             class="mp-theme-card"
             class:active={isActive}
             class:previewing={isPreviewing}
-            on:click={() => previewTheme(theme)}
           >
-            <div class="mp-theme-swatches">
+            <button type="button" class="mp-theme-swatches" aria-label={theme.name} on:click={() => previewTheme(theme)}>
               {#each colors as color}
                 <div class="mp-swatch" style="background:{color}"></div>
               {/each}
-            </div>
+            </button>
             <div class="mp-theme-name">
               {theme.icon} {theme.name}
-              {#if isActive}<Badge text="Active" variant="done" />{/if}
+              {#if isActive}<Badge text={$t('ux.active')} variant="done" />{/if}
             </div>
             <div class="mp-theme-actions">
               {#if isPreviewing}
                 <button class="search-btn mp-btn-sm" on:click|stopPropagation={() => doAction(theme.item_id, 'activate-theme')}>
-                  Apply
+                  {$t('ux.apply')}
                 </button>
                 <button class="header-btn mp-btn-sm" on:click|stopPropagation={cancelPreview}>
-                  Cancel
+                  {$t('action.cancel')}
                 </button>
               {:else if isActive}
                 <button class="header-btn mp-btn-sm" on:click|stopPropagation={() => doAction(theme.item_id, 'deactivate-theme')}>
-                  Reset
+                  {$t('ux.reset')}
                 </button>
               {:else}
                 <button class="header-btn mp-btn-sm" on:click|stopPropagation={() => previewTheme(theme)}>
-                  Preview
+                  {$t('ux.preview')}
                 </button>
               {/if}
             </div>
-          </button>
+          </div>
         {/each}
       </div>
     </div>
@@ -288,7 +280,7 @@
       <div class="mp-section">
         <div class="mp-section-header mp-section-installed">
           <span class="mp-section-icon">✓</span>
-          <span class="mp-section-title">Installed</span>
+          <span class="mp-section-title">{$t('ux.installed')}</span>
           <span class="mp-section-count">{filteredInstalled.length}</span>
         </div>
         <div class="mp-grid">
@@ -297,11 +289,11 @@
               <!-- Status indicator -->
               <div class="mp-installed-indicator">
                 {#if item.status === 'active'}
-                  <span class="mp-status-dot mp-dot-active"></span> Active
+                  <span class="mp-status-dot mp-dot-active"></span> {$t('ux.active')}
                 {:else if item.status === 'disabled'}
                   <span class="mp-status-dot mp-dot-disabled"></span> Disabled
                 {:else}
-                  <span class="mp-status-dot mp-dot-installed"></span> Installed
+                  <span class="mp-status-dot mp-dot-installed"></span> {$t('ux.installed')}
                 {/if}
               </div>
 
@@ -317,7 +309,7 @@
               <!-- Badges -->
               <div class="mp-card-badges">
                 <Badge text={item.type} variant="low" />
-                {#if item.verified}<Badge text="Verified" variant="done" />{/if}
+                {#if item.verified}<Badge text={$t('ux.verified')} variant="done" />{/if}
               </div>
 
               <!-- Description -->
@@ -330,35 +322,35 @@
                 {#if item.status === 'installed'}
                   <button class="mp-btn-primary" disabled={loadingId === item.id}
                     on:click={() => doAction(item.id, 'enable')}>
-                    ▶ Enable
+                    ▶ {$t('ux.enable')}
                   </button>
                   <button class="mp-btn-ghost mp-btn-danger"
                     on:click={() => doAction(item.id, 'uninstall')}>
-                    Uninstall
+                    {$t('ux.uninstall')}
                   </button>
                 {:else if item.status === 'active'}
                   <button class="mp-btn-ghost mp-btn-warn"
                     on:click={() => doAction(item.id, 'disable')}>
-                    Pause
+                    {$t('action.pause')}
                   </button>
                   {#if item.type === 'theme'}
                     <button class="mp-btn-ghost"
                       on:click={() => doAction(item.id, 'deactivate-theme')}>
-                      Reset Theme
+                      {$t('ux.reset')}
                     </button>
                   {/if}
                 {:else if item.status === 'disabled'}
                   <button class="mp-btn-primary" disabled={loadingId === item.id}
                     on:click={() => doAction(item.id, 'enable')}>
-                    ▶ Enable
+                    ▶ {$t('ux.enable')}
                   </button>
                   <button class="mp-btn-ghost mp-btn-danger"
                     on:click={() => doAction(item.id, 'uninstall')}>
-                    Uninstall
+                    {$t('ux.uninstall')}
                   </button>
                 {/if}
                 <button class="mp-btn-ghost" on:click={() => doExport(item.id, item.name)}>
-                  ↗ Export
+                  ↗ {$t('action.export')}
                 </button>
               </div>
 
@@ -379,7 +371,7 @@
       <div class="mp-section">
         <div class="mp-section-header mp-section-available">
           <span class="mp-section-icon">↓</span>
-          <span class="mp-section-title">Available in Marketplace</span>
+          <span class="mp-section-title">{$t('ux.available')}</span>
           <span class="mp-section-count">{filteredAvailable.length}</span>
         </div>
         <div class="mp-grid">
@@ -397,7 +389,7 @@
               <!-- Badges -->
               <div class="mp-card-badges">
                 <Badge text={item.type} variant="low" />
-                {#if item.verified}<Badge text="Verified" variant="done" />{/if}
+                {#if item.verified}<Badge text={$t('ux.verified')} variant="done" />{/if}
                 {#if item.featured}<Badge text="Featured" variant="medium" />{/if}
                 <span class="mp-price-tag">{fmtPrice(item.price_cents, item.currency)}</span>
               </div>
@@ -418,12 +410,11 @@
 
               <!-- Actions -->
               <div class="mp-card-actions">
-                <button class="mp-btn-install" disabled={loadingId === item.id}
-                  on:click={() => doAction(item.id, 'install')}>
-                  {loadingId === item.id ? 'Installing...' : '↓ Install'}
+                <button class="mp-btn-install" on:click={() => goto('/extensions')}>
+                  {$t('ux.install')}
                 </button>
                 <button class="mp-btn-ghost" on:click={() => doExport(item.id, item.name)}>
-                  ↗ Export
+                  ↗ {$t('action.export')}
                 </button>
               </div>
 
@@ -441,6 +432,8 @@
   {/if}
 {/if}
 
+
+</div>
 <style>
   /* ── Legacy banner ──────────────────────── */
   .legacy-banner {
@@ -450,13 +443,10 @@
     border-radius: 8px; padding: 12px 16px; margin-bottom: 16px;
     font-size: 13px; color: var(--text-1);
   }
-  .legacy-icon { font-size: 18px; color: var(--amber); }
-  .legacy-text { flex: 1; line-height: 1.45; }
-  .legacy-text a { color: var(--blue); text-decoration: underline; }
   .legacy-cta {
-    background: var(--blue); color: var(--bg-1); border: none;
+    background: var(--gold); color: var(--bg); border: none;
     border-radius: 6px; padding: 6px 12px; font-weight: 600;
-    cursor: pointer; white-space: nowrap;
+    cursor: pointer; white-space: normal;
   }
   .legacy-cta:hover { opacity: .9; }
 
@@ -491,6 +481,7 @@
 
   /* ── Tabs ────────────────────────────────── */
   .mp-tabs {
+    flex-wrap: wrap;
     display: flex;
     gap: 4px;
     margin-bottom: 16px;
@@ -700,6 +691,7 @@
     color: var(--text-2);
     line-height: 1.5;
     display: -webkit-box;
+    line-clamp: 3;
     -webkit-line-clamp: 3;
     -webkit-box-orient: vertical;
     overflow: hidden;
@@ -809,7 +801,7 @@
   .mp-theme-swatches {
     display: flex;
     gap: 3px;
-    height: 24px;
+    height: 32px; background: transparent; border: 0; padding: 0; cursor: pointer;
     border-radius: 4px;
     overflow: hidden;
   }

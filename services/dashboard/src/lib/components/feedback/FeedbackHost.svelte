@@ -140,12 +140,12 @@
     {#if dialog.o.body}<p class="fb-dbody">{dialog.o.body}</p>{/if}
     {#if dialog.kind === 'confirm' && dialog.o.typeToConfirm}
       <label class="fb-label">{$t('feedback.type_to_confirm', { name: dialog.o.typeToConfirm })}
-        <input class="fb-input" bind:value={typed} autofocus />
+        <input class="fb-input" bind:value={typed} />
       </label>
     {/if}
     {#if dialog.kind === 'ask'}
       <label class="fb-label">{dialog.o.label}
-        <input class="fb-input" bind:value placeholder={dialog.o.placeholder ?? ''} autofocus on:keydown={(e) => e.key === 'Enter' && close(true)} />
+        <input class="fb-input" bind:value placeholder={dialog.o.placeholder ?? ''} on:keydown={(e) => e.key === 'Enter' && close(true)} />
       </label>
       {#if dialog.o.help}<p class="fb-help">{dialog.o.help}</p>{/if}
       {#if askError}<p class="fb-err" role="alert">{askError}</p>{/if}

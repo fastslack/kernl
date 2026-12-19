@@ -44,8 +44,8 @@
 
 <svelte:window on:keydown={onKey} />
 
-<div class="bm-overlay" on:click|self={onClose} role="dialog" aria-modal="true">
-	<div class="bm-dialog">
+<div class="bm-overlay" on:click|self={onClose} role="presentation">
+	<div class="bm-dialog" role="dialog" aria-modal="true" aria-label={$t('ui.bm')}>
 		<div class="bm-header">
 			<button class="bm-tab" class:active={tab === 'bookmarks'} on:click={() => (tab = 'bookmarks')}>
 				{$t('commander.bm.tab.bookmarks')}

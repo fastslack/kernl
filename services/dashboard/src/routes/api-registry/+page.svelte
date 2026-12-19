@@ -54,6 +54,7 @@
 </script>
 
 <ViewHeader title="API Repository" sub="Browse and configure external APIs" />
+<div class="dashboard-body">
 
 {#if !data}
   <Panel cls="anim"><Empty message="API Registry not available." /></Panel>
@@ -153,6 +154,8 @@
   </Panel>
 {/if}
 
+
+</div>
 <style>
   .api-card:hover {
     border-color: var(--teal) !important;

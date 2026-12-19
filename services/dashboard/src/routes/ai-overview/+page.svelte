@@ -520,4 +520,13 @@
 
     .bar { width: 48px; }
   }
+  @media (max-width:1100px), (max-height:560px) {
+    .body { overflow:hidden; min-width:0; padding:8px; }
+    .body .hero { max-height:35%; overflow:auto; min-width:0; }
+    .body .cols { flex:1; min-height:0; overflow:auto; grid-auto-rows:max-content; }
+    .body .cols .card { overflow:auto; }
+    .body .ol-kpis.tiles { display:flex; overflow:auto; }
+    .body .tiles .ol-kpi { flex:1 0 100px; }
+  }
+  @media (max-width:900px) { .ai .office-pane { height:28dvh; } .ai.collapsed .office-pane { height:42px; } }
 </style>

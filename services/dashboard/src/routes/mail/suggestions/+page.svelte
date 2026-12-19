@@ -393,4 +393,5 @@
   .btn:disabled { opacity: 0.5; cursor: not-allowed; }
   .btn.approve { color: #6ee7b7; }
   .btn.dismiss { color: #fca5a5; }
+  .head { position:sticky; top:0; z-index:2; background:var(--bg); }
 </style>

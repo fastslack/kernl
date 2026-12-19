@@ -339,6 +339,7 @@
 </script>
 
 <ViewHeader title="Local Files" sub="File intelligence & organization" />
+<div class="dashboard-body">
 
 <!-- ── Add Directory Form ──────────────────────── -->
 {#if showAddForm}
@@ -773,6 +774,8 @@
   {/if}
 {/if}
 
+
+</div>
 <style>
   /* ── Tab Bar ──────────────────────────────────── */
   .tab-bar {

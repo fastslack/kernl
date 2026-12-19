@@ -1802,6 +1802,7 @@
     {/if}
   </div>
 </nav>
+<div class="dashboard-body">
 
 <!-- Only surfaced when there's something wrong: no stat cards full of zeros. -->
 {#if errorCount > 0 && tab !== 'discover'}
@@ -2310,6 +2311,8 @@
   </div>
 {/if}
 
+
+</div>
 <!-- Catalog preview: the drawer for something that isn't installed yet -->
 {#if previewed}
   {@const vm = previewed}
@@ -3121,6 +3124,8 @@
 {/if}
 
 <style>
+  .bar, .tabs { flex:none; max-height:24%; }
+  @media (max-width:900px), (max-height:560px) { .bar, .tabs { overflow:auto; } }
   :global(:root) {
     --ext-module:   #5B9BF7;
     /* Aliases the global --skill token so the hub, the per-agent panel in the

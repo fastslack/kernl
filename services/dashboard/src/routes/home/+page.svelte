@@ -22,6 +22,7 @@
   $: tasks = d?.tasks ?? {};
   $: crm = d?.crm ?? {};
   $: reminders = d?.reminders ?? {};
+  const unchecked = (it: { checked?: boolean | number }) => !it.checked;
   $: shopping = d?.shopping ?? {};
   $: agenda = d?.agenda ?? {};
 
@@ -855,7 +856,7 @@
                 {/if}
                 <!-- Shopping list items with checkbox -->
                 {#if list.items?.length}
-                  {#each list.items.filter(it => !it.checked).slice(0, 4) as item}
+                  {#each list.items.filter(unchecked).slice(0, 4) as item}
                     <div class="hp-row shop-item">
                       <button class="shop-check" title={$t('home.shopping.check_off')}
                         disabled={actionLoading['shop-' + item.id]}
@@ -1571,4 +1572,6 @@
     from { opacity: 0; transform: translateY(12px); }
     to { opacity: 1; transform: translateY(0); }
   }
+  .home-panels { flex:1; min-height:0; overflow:auto; align-content:start; }
+  .home-hero, .panel-selector-bar { flex:none; max-height:28%; overflow:auto; }
 </style>

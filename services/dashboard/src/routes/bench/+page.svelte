@@ -193,6 +193,7 @@
       </div>
     </div>
   </header>
+<div class="bench-data">
 
   {#if error}<div class="banner" role="alert">{error}</div>{/if}
   {#if oldSuite}<div class="banner">{$t('bench.oldSuite')}</div>{/if}
@@ -262,6 +263,8 @@
       </div>
     </section>
   {/if}
+</div>
+
 </div>
 
 <style>
@@ -355,5 +358,10 @@
     .mid, .low { grid-template-columns: minmax(0, 1fr); }
     .tasks { min-height: 420px; }
     .prog { width: 230px; }
+  }
+  .bench-data { display:contents; }
+  @media (max-width:1100px), (max-height:600px) {
+    .bench .top { flex:none; max-height:36%; overflow:auto; }
+    .bench-data { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; min-height:0; overflow:auto; }
   }
 </style>

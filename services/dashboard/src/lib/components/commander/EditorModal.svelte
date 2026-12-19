@@ -147,8 +147,8 @@
 
 <svelte:window on:keydown={onKey} />
 
-<div class="ed-overlay" on:click|self={onClose} role="dialog" aria-modal="true">
-	<div class="ed-dialog">
+<div class="ed-overlay" on:click|self={onClose} role="presentation">
+	<div class="ed-dialog" role="dialog" aria-modal="true" aria-label={$t('ui.ed')}>
 		<div class="ed-header">
 			<span class="ed-title">{basenameHostPath(path)}</span>
 			<span class="ed-meta">

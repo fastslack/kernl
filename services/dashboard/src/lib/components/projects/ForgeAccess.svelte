@@ -187,7 +187,7 @@
   .rows li.open { padding: 8px 10px 10px; border-color: rgba(34, 211, 238, 0.45); background: linear-gradient(160deg, color-mix(in srgb, #22d3ee 6%, var(--surface-1)), var(--surface-1) 60%); }
   .row { display: flex; align-items: center; gap: 8px; min-height: 30px; }
   .name { font-size: 13px; font-weight: 600; width: 84px; flex: none; color: var(--text-1); }
-  .state { flex: 1; min-width: 0; font-size: 12.5px; line-height: 1.35; color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+  .state { flex: 1; min-width: 0; font-size: 12.5px; line-height: 1.35; color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
   .state.ok { color: var(--text-1); }
   .acts { display: flex; gap: 6px; flex: none; }
   .modes { display: flex; gap: 16px; margin: 10px 0 0; font-size: 12.5px; color: var(--text-1); }

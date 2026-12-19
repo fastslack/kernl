@@ -4,7 +4,7 @@
  */
 import { OFFICE_PALETTE } from './office-palette.js';
 import { checkEvery, everyFor, parseEvery, type CadenceChoice } from './cadence.js';
-import type { OfficeKind } from './office-kinds.js';
+import { officeKindOf, type OfficeKind } from './office-kinds.js';
 import type { Isolation, OfficeDefinition, OfficeTemplate } from './office-api.js';
 
 export const LEAD_TOOLS = ['kernel_agents_run', 'kernel_agents_list', 'kernel_notes_create'] as const;
@@ -86,7 +86,7 @@ export function wizardFromTemplate(template: OfficeTemplate, current: WizardStat
 	return {
 		...current,
 		templateId: template.id,
-		kind: def.kind ?? template.kind,
+		kind: officeKindOf({ kind: def.kind ?? template.kind }),
 		color: template.color || current.color,
 		agents,
 		chain: def.agents.length > 1,
@@ -101,7 +101,7 @@ export function wizardFromDraft(def: OfficeDefinition, current: WizardState): Wi
 		templateId: null,
 		name: def.name || current.name,
 		purpose: def.description ?? current.purpose,
-		kind: def.kind ?? current.kind,
+		kind: officeKindOf({ kind: def.kind ?? current.kind }),
 		agents: rowsFrom(def),
 		chain: (lead?.chainTo?.length ?? 0) > 0,
 		...cadenceFrom(def.cron?.every),

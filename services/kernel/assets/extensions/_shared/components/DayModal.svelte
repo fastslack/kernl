@@ -76,13 +76,14 @@
     onCreate({ type: newType, title: t, time: newTime });
     newTitle = ''; newTime = ''; showAdd = false;
   }
+  function focusRename(input: HTMLInputElement) { input.focus(); input.select(); }
 </script>
 
 <svelte:window on:keydown={handleKeydown} />
 
 {#if open}
-  <div class="day-modal-overlay" on:click={onClose} on:keypress={() => {}} role="dialog" aria-label={tr('aria.label')}>
-    <div class="day-modal" on:click|stopPropagation={() => {}} on:keypress={() => {}} role="document">
+  <div class="day-modal-overlay" on:click|self={onClose} role="presentation">
+    <div class="day-modal" role="dialog" aria-modal="true" aria-label={tr('aria.label')}>
       <div class="day-modal-header">
         <div class="day-modal-title">
           {dateLabel}
@@ -104,7 +105,7 @@
                     bind:value={renameValue}
                     on:keydown={(e) => e.key === 'Enter' && commitRename(ev)}
                     on:blur={() => commitRename(ev)}
-                    autofocus
+                    use:focusRename
                   />
                 {:else}
                   <div class="tl-ev-title">{ev.title}</div>

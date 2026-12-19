@@ -1,4 +1,17 @@
 <script lang="ts">
+  import { t } from '$lib/i18n';
+  function seekByKey(event: KeyboardEvent) {
+    const end = $duration || 0;
+    const values: Record<string, number> = {
+      ArrowLeft: $currentTime - 5, ArrowDown: $currentTime - 5,
+      ArrowRight: $currentTime + 5, ArrowUp: $currentTime + 5,
+      Home: 0, End: end,
+    };
+    if (!Object.hasOwn(values, event.key)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    seek(Math.max(0, Math.min(end, values[event.key])));
+  }
   /**
    * Persistent music player. Mounted ONCE in the root layout so the audio
    * element survives route changes — letting users keep listening while
@@ -319,7 +332,7 @@
         <span class="t-cur">{fmtTime($currentTime)}</span>
         <div
           class="seek-rail"
-          on:click={onSeekClick}
+          on:click={onSeekClick} on:keydown={seekByKey} aria-label={$t('ui.seek')} aria-valuetext={fmtTime($currentTime)}
           on:mousemove={onSeekMove}
           on:mouseleave={onSeekLeave}
           role="slider"
@@ -353,7 +366,7 @@
     </div>
 
     {#if $errorMsg}
-      <div class="drawer-err" on:click={() => errorMsg.set(null)}>⚠ {$errorMsg} <span class="dim">(click to dismiss)</span></div>
+      <button type="button" class="drawer-err" on:click={() => errorMsg.set(null)}>⚠ {$errorMsg} <span class="dim">{$t('action.close')}</span></button>
     {/if}
   </div>
 {/if}
@@ -495,7 +508,7 @@
           <span class="t-cur">{fmtTime($currentTime)}</span>
           <div
             class="seek-rail tall"
-            on:click={onSeekClick}
+            on:click={onSeekClick} on:keydown={seekByKey} aria-label={$t('ui.seek')} aria-valuetext={fmtTime($currentTime)}
             on:mousemove={onSeekMove}
             on:mouseleave={onSeekLeave}
             role="slider"
@@ -568,18 +581,18 @@
     </div>
 
     {#if $errorMsg}
-      <div class="full-err" on:click={() => errorMsg.set(null)}>⚠ {$errorMsg}</div>
+      <button type="button" class="full-err" on:click={() => errorMsg.set(null)}>⚠ {$errorMsg}</button>
     {/if}
   </div>
 {/if}
 
-<style>
-  /* ── Distinctive type — Fraunces is a variable serif with serious
-       personality (curves, optical sizes), ideal for a vinyl-listening
-       header. Loaded scoped to the player so it doesn't pollute the rest
-       of the kernel. */
-  @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,400;9..144,500;9..144,600;9..144,700&display=swap');
+<svelte:head>
+  {#if $album && $displayMode !== 'hidden'}
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,400;9..144,500;9..144,600;9..144,700&amp;display=swap" />
+  {/if}
+</svelte:head>
 
+<style>
   :global(:root) {
     --mp-bg-1: #0d0c0a;
     --mp-bg-2: #1a1614;

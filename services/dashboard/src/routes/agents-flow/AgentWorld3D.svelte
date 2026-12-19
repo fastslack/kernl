@@ -204,7 +204,7 @@
   let deskGroups = new Map<string, any>();
   let deskLabels = new Map<string, any>();
   let deskPos = new Map<string, { x: number; y: number; z: number }>();
-  let sittingWorkers = new Map<string, import('./office3d/walkers.js').SittingWorkerEntry>();
+  let sittingWorkers = new Map<string, import('./office3d/walkers/index.js').SittingWorkerEntry>();
   // Optional InstancedMesh pool — when non-null, all sitting humanoids share
   // 13 InstancedMesh draw calls instead of ~14 meshes per worker. Toggle
   // with USE_HUMANOID_POOL below to A/B benchmark.
@@ -2777,7 +2777,7 @@
       mouse.x = ((e.clientX - r.left) / r.width) * 2 - 1;
       mouse.y = -((e.clientY - r.top) / r.height) * 2 + 1;
       ray.setFromCamera(mouse, camera);
-      const hits = ray.intersectObjects(getRayTargets(), true);
+      const hits: import("three").Intersection[] = ray.intersectObjects(getRayTargets(), true);
       hoveredMyOffice = false;
       hoveredMeetingRoomIdx = -1;
       hoveredTopAgent = false;

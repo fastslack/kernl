@@ -5,6 +5,7 @@
   import { goto } from '$app/navigation';
   import { get } from 'svelte/store';
   import { agentFlowEvents, type AgentFlowEvent } from '$lib/stores.js';
+  import { loadOfficeGraph } from '$lib/office/load-graph';
   import { runAgent } from '$lib/api.js';
   import { rpcOrCall } from '$lib/ws.js';
   import MessageStream from './MessageStream.svelte';
@@ -324,19 +325,12 @@
   // ── Fetch ──────────────────────────────────────
   // The runs this tab had seen start when the last poll that answered was asked for (see openRuns).
   let polledRunStarts = new Set<string>();
+  const lifetime = new AbortController();
   async function fetchGraph() {
     const seen = new Set(get(agentFlowEvents).filter(e => e.event === 'agent:flow:run_started').map(e => String(e.data.run_id)));
-    try {
-      const args: Record<string, unknown> = selectedFlowId ? { flow_id: selectedFlowId } : {};
-      const data = await rpcOrCall<GraphData | null>('agents.graph', args, async () => {
-        const url = selectedFlowId ? `/api/agents/graph?flow_id=${selectedFlowId}` : '/api/agents/graph';
-        const res = await fetch(url);
-        if (!res.ok) return null;
-        return await res.json() as GraphData;
-      });
-      if (data) polledRunStarts = seen;
-      return data;
-    } catch { return null; }
+    const data = await loadOfficeGraph<GraphData>(selectedFlowId, lifetime.signal);
+    if (data) polledRunStarts = seen;
+    return data;
   }
 
   function assignColors(ag: AgentData[]) {
@@ -566,17 +560,20 @@
   }
 
   async function refresh() {
+    if (!graphData) dataLoaded = false;
     dataError = false;
     const fresh = await fetchGraph();
+    if (lifetime.signal.aborted) return;
     if (fresh) {
+      const initial = !graphData;
       graphData = fresh;
-      flows = graphData.flows ?? flows;
-      ranks = graphData.ranks ?? ranks;
-      assignColors(graphData.agents);
+      flows = fresh.flows ?? flows;
+      ranks = fresh.ranks ?? ranks;
+      assignColors(fresh.agents);
       applyDeepLinksOnce();
-    } else {
-      dataError = true;
+      if (initial) void loadPanelAnchors();
     }
+    dataError = !graphData;
     dataLoaded = true;
   }
 
@@ -787,20 +784,8 @@
   onMount(async () => {
     loadTemplates();
     void loadLicense();
-    graphData = await fetchGraph();
-    if (graphData) {
-      flows = graphData.flows ?? [];
-      ranks = graphData.ranks ?? [];
-      assignColors(graphData.agents);
-      applyDeepLinksOnce();
-      void loadPanelAnchors();
-    } else {
-      dataError = true;
-    }
-    // Signal the 3D loader that the first fetch is done — even an empty/failed
-    // result counts, so it can reveal the (empty) office or an error instead of
-    // spinning forever.
-    dataLoaded = true;
+    await refresh();
+    if (lifetime.signal.aborted) return;
     // Optional host→3D bridge: an external extension can expose a host engine's
     // state to animate the Resolver. In core this is a no-op.
     const pollHost = async () => {
@@ -811,6 +796,10 @@
     pollHost();
     hostTimer = setInterval(pollHost, 3000);
     pollTimer = setInterval(async () => {
+      if (!graphData) {
+        if (dataLoaded) await refresh();
+        return;
+      }
       const newData = await fetchGraph();
       if (!newData) return;
       const agentKey = (list: AgentData[]) => JSON.stringify(list.map(a => `${a.id}:${a.active}:${a.flow_id ?? ''}`));
@@ -858,7 +847,7 @@
     return JSON.stringify(evt.data).slice(0, 150);
   }
 
-  onDestroy(() => { if (pollTimer) clearInterval(pollTimer); if (hostTimer) clearInterval(hostTimer); });
+  onDestroy(() => { lifetime.abort(); if (pollTimer) clearInterval(pollTimer); if (hostTimer) clearInterval(hostTimer); });
 </script>
 
 <svelte:head>
@@ -873,6 +862,8 @@
     <OfficeRail
       bind:this={rail}
       model={railModel}
+      loading={!dataLoaded}
+      error={dataError}
       selectedOfficeId={panelOfficeId}
       {selectedAgentId}
       collapsed={railCollapsed}
@@ -1127,4 +1118,5 @@
     .office-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(120px, 28%) minmax(0, 1fr); }
     .office-layout--collapsed { grid-template-columns: 52px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
   }
+  .office-rail-container { overflow:auto; }
 </style>

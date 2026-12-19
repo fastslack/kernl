@@ -1176,7 +1176,7 @@
 
 <svelte:window on:keydown|capture={onKey} />
 <div class="p3">
-<div class="p3-view" bind:this={host} on:contextmenu|preventDefault on:pointermove={onMove} on:pointerleave={() => { tip = null; edgeTip = null; hoverStage = ''; }} on:pointerdown={(e) => (downAt = { x: e.clientX, y: e.clientY })} on:pointerup={onUp}>
+<div class="p3-view" role="group" aria-label={nl ? "3D-weergave" : en ? "3D view" : "Vista 3D"} bind:this={host} on:contextmenu|preventDefault on:pointermove={onMove} on:pointerleave={() => { tip = null; edgeTip = null; hoverStage = ''; }} on:pointerdown={(e) => (downAt = { x: e.clientX, y: e.clientY })} on:pointerup={onUp}>
   <div class="p3-legend" aria-hidden="true">
     <span><i style="--c:{LIVE}"></i>{nl ? 'nu in behandeling' : en ? 'worked now' : 'trabajando ahora'}</span>
     <span><i style="--c:{CHK}"></i>{nl ? 'checks' : en ? 'checks' : 'chequeos'}</span>

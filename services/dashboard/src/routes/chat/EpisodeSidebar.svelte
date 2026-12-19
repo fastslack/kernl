@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '$lib/i18n/index.js';
   /**
    * The chat's conversation list: search, source filter, sections per source
    * (3D office, chats, MCP, messaging, setup — each foldable), select, new,
@@ -15,7 +16,7 @@
   import { toast, describeError } from '$shared/feedback';
   import { readApiError } from '$lib/api.js';
   import {
-    groupEpisodes, countBySource, modelLine, sourceOf, SOURCE_LABEL, type EpisodeSource,
+    groupEpisodes, countBySource, modelLine, sourceOf, type EpisodeSource,
   } from '$lib/chat-groups.js';
 
   export let episodes: any[] = [];
@@ -54,7 +55,7 @@
   }
   function rowTitle(ep: any): string {
     if (ep.title) return ep.title;
-    return sourceOf(ep) === 'office3d' ? 'No messages yet' : 'New conversation';
+    return $t('ux.new');
   }
 
   // ── Delete episode ─────────────────────────────────
@@ -84,7 +85,7 @@
       deleteConfirmId = null;
     } catch (err) {
       const d = describeError(err);
-      toast.error(d.title, { detail: d.detail, action: { label: 'Retry', run: () => { void confirmDelete(id, ev); } } });
+      toast.error(d.title, { detail: d.detail, action: { label: $t('ux.retry'), run: () => { void confirmDelete(id, ev); } } });
     } finally {
       deletingEpisodeId = null;
     }
@@ -97,9 +98,9 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" class="cx-side-icon">
         <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
       </svg>
-      <span>Conversations</span>
+      <span>{$t('ux.threads')}</span>
     </div>
-    <button class="cx-new" on:click={onNew} title="New conversation">
+    <button class="cx-new" on:click={onNew} title={$t('ux.new')}>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14">
         <path d="M12 5v14M5 12h14"/>
       </svg>
@@ -115,14 +116,14 @@
       class="cx-search"
       type="text"
       bind:value={searchQuery}
-      placeholder="Search chats..."
+      placeholder={$t('ux.search')} aria-label={$t('ux.search')}
     />
   </div>
 
   {#if chips.length > 1}
-    <div class="cx-chips" role="group" aria-label="Filter by origin">
+    <div class="cx-chips" role="group" aria-label={$t('ux.origin')}>
       <button class="cx-chip" class:on={!sourceFilter} aria-pressed={!sourceFilter} on:click={() => (sourceFilter = null)}>
-        All <span class="cx-chip-n">{episodes.length}</span>
+        {$t('ux.all')} <span class="cx-chip-n">{episodes.length}</span>
       </button>
       {#each chips as c (c.source)}
         <button
@@ -131,7 +132,7 @@
           aria-pressed={sourceFilter === c.source}
           on:click={() => (sourceFilter = sourceFilter === c.source ? null : c.source)}
         >
-          {SOURCE_LABEL[c.source]} <span class="cx-chip-n">{c.count}</span>
+          {$t(`ux.${c.source}`)} <span class="cx-chip-n">{c.count}</span>
         </button>
       {/each}
     </div>
@@ -146,7 +147,7 @@
         on:click={() => toggleFold(g.source)}
       >
         <svg class="cx-group-caret" class:open={!folded[g.source]} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" width="10" height="10" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
-        <span class="cx-group-name">{g.label}</span>
+        <span class="cx-group-name">{$t(`ux.${g.source}`)}</span>
         <span class="cx-group-n">{g.episodes.length}</span>
       </button>
       {#if !folded[g.source]}
@@ -158,7 +159,7 @@
         role="button"
         tabindex="0"
         on:click={() => onSelect(ep.id)}
-        on:keydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(ep.id); } }}
+        on:keydown={(e) => { if (e.target !== e.currentTarget) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(ep.id); } }}
         style="animation-delay: {Math.min(i, 10) * 30}ms"
       >
         <div class="cx-ep-avatar" style="color: {providerColor(ep.llm_provider)}">
@@ -169,7 +170,7 @@
           <div class="cx-ep-sub">
             {#if rowTag(ep)}<span class="cx-ep-tag">{rowTag(ep)}</span>{/if}
             <span class="cx-ep-model" title={modelLine(ep)}>{modelLine(ep)}</span>
-            <span class="cx-ep-count" title="{ep.message_count} messages">{ep.message_count}</span>
+            <span class="cx-ep-count" title={$t('ux.messages', { n: ep.message_count })}>{ep.message_count}</span>
             <span class="cx-ep-time">{timeAgo(ep.updated_at)}</span>
           </div>
         </div>
@@ -179,8 +180,8 @@
           <div class="cx-ep-actions cx-ep-actions-confirm">
             <button
               class="cx-ep-act cx-ep-act-confirm"
-              title="Confirm delete"
-              aria-label="Confirm delete"
+              title={$t('ux.confirmDelete')}
+              aria-label={$t('ux.confirmDelete')}
               disabled={deletingEpisodeId === ep.id}
               on:click={(e) => confirmDelete(ep.id, e)}
             >
@@ -192,8 +193,8 @@
             </button>
             <button
               class="cx-ep-act cx-ep-act-cancel"
-              title="Cancel"
-              aria-label="Cancel delete"
+              title={$t('action.cancel')}
+              aria-label={$t('action.cancel')}
               on:click={cancelDelete}
             >
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" width="14" height="14" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
@@ -207,8 +208,8 @@
             {/if}
             <button
               class="cx-ep-act cx-ep-act-trash"
-              title="Delete conversation"
-              aria-label="Delete conversation"
+              title={$t('ux.delete')}
+              aria-label={$t('ux.delete')}
               on:click={(e) => askDelete(ep.id, e)}
             >
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="14" height="14" aria-hidden="true">
@@ -225,17 +226,17 @@
     {#if !shownCount}
       <div class="cx-list-empty">
         {#if searchQuery || sourceFilter}
-          <span>No matches</span>
+          <span>{$t('ux.empty')}</span>
         {:else}
-          <span>No conversations yet</span>
-          <button class="cx-list-empty-btn" on:click={onNew}>Start one</button>
+          <span>{$t('ux.none')}</span>
+          <button class="cx-list-empty-btn" on:click={onNew}>{$t('ux.new')}</button>
         {/if}
       </div>
     {/if}
   </div>
 
   <!-- Sidebar toggle -->
-  <button class="cx-collapse" on:click={() => sidebarCollapsed = !sidebarCollapsed} title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}>
+  <button class="cx-collapse" on:click={() => sidebarCollapsed = !sidebarCollapsed} aria-expanded={!sidebarCollapsed} title={$t('ux.threads')}>
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14">
       {#if sidebarCollapsed}
         <path d="m9 18 6-6-6-6"/>
@@ -652,5 +653,13 @@
   .cx-collapse:hover {
     color: var(--gold);
     background: var(--surface-3);
+  }
+  .cx-collapse:focus-visible { opacity: 1; }
+  :global(.cx.sidebar-collapsed) .cx-side { visibility: hidden; }
+  @media (max-width: 900px) {
+    .cx-side { width: 100%; transition: none; }
+    .cx-collapse, :global(.cx.sidebar-collapsed) .cx-side { display: none; }
+    .cx-ep-act-trash { opacity: 1; }
+    .cx-new, .cx-ep-act { min-width: 38px; min-height: 38px; }
   }
 </style>

@@ -66,8 +66,8 @@
 
 <svelte:window on:keydown={onKey} />
 
-<div class="pv-overlay" on:click|self={onClose} role="dialog" aria-modal="true">
-	<div class="pv-dialog">
+<div class="pv-overlay" on:click|self={onClose} role="presentation">
+	<div class="pv-dialog" role="dialog" aria-modal="true" aria-label={$t('ui.pv')}>
 		<div class="pv-header">
 			<span class="pv-title">{result?.name ?? basenameHostPath(path)}</span>
 			<span class="pv-meta">

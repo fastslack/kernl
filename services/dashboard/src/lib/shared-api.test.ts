@@ -36,7 +36,7 @@ describe("jsonApi success", () => {
 		const { fetchRaw, calls } = fake(() => json({ items: [1, 2] }));
 		const api = jsonApi(fetchRaw);
 		const signal = new AbortController().signal;
-		expect(await api.getJson("/api/x", { signal })).toEqual({ items: [1, 2] });
+		expect(await api.getJson<{ items: number[] }>("/api/x", { signal })).toEqual({ items: [1, 2] });
 		expect(calls[0].path).toBe("/api/x");
 		expect(calls[0].init?.signal).toBe(signal);
 	});

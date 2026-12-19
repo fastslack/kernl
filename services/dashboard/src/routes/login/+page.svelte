@@ -158,7 +158,7 @@
 
 <style>
   .login-shell {
-    min-height: 100vh;
+    height:100dvh; box-sizing:border-box; grid-template-rows:minmax(0,1fr); grid-template-columns:minmax(0,1fr);
     display: grid;
     place-items: center;
     background: var(--bg, #07080C);
@@ -250,4 +250,5 @@
   .where-row { display: flex; gap: 6px; align-items: baseline; margin-top: 3px !important; }
   .where-os { flex: 0 0 48px; opacity: 0.7; }
   .hint { margin-top: 6px !important; font-style: italic; }
+  .login-card { box-sizing:border-box; max-height:100%; overflow:auto; }
 </style>

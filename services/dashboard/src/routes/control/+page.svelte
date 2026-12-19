@@ -255,6 +255,7 @@
   </section>
 
   <!-- ── 2. Vital signs across the configuration ─────────────────── -->
+  <div class="metrics">
   <section class="vitals">
     <a class="vt" href="/settings?section=ai" style="--hue:{P.cyan}">
       <span class="vk">{$t('sh.v.ai')}</span>
@@ -408,6 +409,7 @@
       {/each}
     </div>
   </section>
+  </div>
 </div>
 
 <style>
@@ -418,6 +420,7 @@
     display: grid; grid-template-rows: auto auto minmax(0, 1fr) minmax(0, 1fr) auto; gap: 10px;
     height: 100%; min-height: 0; box-sizing: border-box; padding: 12px 18px 14px; overflow: hidden;
   }
+  .metrics { display:contents; }
   .num { font-variant-numeric: tabular-nums; }
 
   /* 1 ── pulse + checks + license, one line */
@@ -493,7 +496,7 @@
   /* 3–4 ── two card rows sharing the height */
   .rowA { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.8fr); gap: 10px; min-height: 0; }
   .rowB { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; min-height: 0; }
-  .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 10px 13px; display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; overflow: hidden; }
+  .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 10px 13px; display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; overflow: auto; }
   .card header { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: none; }
   .card h2 { margin: 0; font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: var(--text-2); display: flex; align-items: center; gap: 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .card h2::before { content: ''; width: 3px; height: 11px; border-radius: 2px; background: linear-gradient(#22D3EE, #A78BFA); flex: none; }
@@ -536,7 +539,9 @@
   .sc-t { font-size: 10.5px; font-weight: 700; color: var(--text-1); text-align: center; line-height: 1.2; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
   @media (max-width: 1100px), (max-height: 760px) {
-    .home { display: flex; flex-direction: column; height: auto; overflow: visible; }
+    .home { display:flex; flex-direction:column; padding:8px; }
+    .top { flex:none; max-height:32%; overflow:auto; }
+    .metrics { display:grid; gap:10px; grid-template-columns:minmax(0,1fr); flex:1; min-height:0; overflow:auto; }
     .top, .rowA, .rowB { grid-template-columns: minmax(0, 1fr); }
     .hero { grid-template-columns: auto minmax(0, 1fr); }
     .checks { grid-column: 1 / -1; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
@@ -546,5 +551,10 @@
   @media (prefers-reduced-motion: reduce) {
     .arc, .vt, .sc, .lic { transition: none; }
     .vt:hover, .sc:hover, .lic:hover { transform: none; }
+  }
+  @media (max-width:1100px), (max-height:760px) {
+    .top { grid-auto-rows:max-content; }
+    .top .hero { overflow:auto; }
+    .metrics { grid-auto-rows:max-content; }
   }
 </style>

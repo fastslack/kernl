@@ -289,7 +289,7 @@
     scheduleSave({ mcpServers: mergedMcps, plugins: mergedPlugins });
   }
 
-  function scheduleSave(patch: Partial<{ skills: string[]; plugins: string[]; mcpServers: Record<string, unknown> }>) {
+  function scheduleSave(patch: Parameters<typeof saveVars>[0]) {
     const key = Object.keys(patch)[0] ?? 'all';
     if (saveTimers[key]) clearTimeout(saveTimers[key]);
     saveTimers[key] = setTimeout(() => {
@@ -1531,7 +1531,7 @@
     margin: 2px 0 6px; /* tighter */
     /* 2 lines max, ellipsis */
     display: -webkit-box;
-    -webkit-line-clamp: 2;
+    -webkit-line-clamp: 2; line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
   }

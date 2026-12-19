@@ -435,6 +435,7 @@
       <button class="primary" on:click={beginCreate}>{$t('mailacc.add')}</button>
     {/if}
   </header>
+<div class="dashboard-body">
 
   {#if isNew || editId !== null}
     <section class="form-section">
@@ -712,10 +713,12 @@
   </section>
 </div>
 
+</div>
+
 <style>
   /* Full width, dense: every mailbox and its health fit one screen. */
   /* /mail is a full-bleed view: the layout doesn't scroll it, so the page does. */
-  .accounts-page { padding: 12px 20px; height: 100%; overflow-y: auto; box-sizing: border-box; }
+  .accounts-page { padding: 12px 20px; height: 100%; min-height:0; display:flex; flex-direction:column; box-sizing: border-box; }
   .page-header { display: flex; align-items: center; gap: 18px; margin-bottom: 12px; flex-wrap: wrap; }
   .ph-title { display: flex; align-items: baseline; gap: 12px; }
   .page-header h1 { font-size: 19px; margin: 0; color: var(--text-1); }
@@ -857,4 +860,6 @@
   .test-result.ok { background: rgba(34,197,94,.1); color: #22c55e; border: 1px solid rgba(34,197,94,.3); }
   .test-result.err { background: rgba(239,68,68,.1); color: #ef4444; border: 1px solid rgba(239,68,68,.3); }
   .test-result pre { margin: 6px 0 0; font-size: 11px; color: var(--text-2); white-space: pre-wrap; word-break: break-word; }
+  .accounts-list { overflow:auto; }
+  .page-header { max-height:35%; overflow:auto; flex:none; }
 </style>

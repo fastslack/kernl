@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '$lib/i18n/index.js';
   import ChatComposer from '$lib/components/ChatComposer.svelte';
   import type { ComposerSendDetail } from '$lib/attachments/types.js';
 
@@ -30,9 +31,9 @@
     attachments
     {dropTarget}
     voice
-    placeholder="Message…"
-    hint="Enter to send · Shift+Enter newline · drop or paste files to attach"
-    sendLabel="Send message"
+    placeholder={$t('ux.message')}
+    hint={$t('ux.hint')}
+    sendLabel={$t('ux.send')}
     on:spoken={() => onSpoken()}
     on:send={(e) => onSend(e.detail)}
   />
@@ -47,5 +48,9 @@
     background: linear-gradient(180deg, transparent 0%, var(--bg) 20%);
     /* The composer's accent follows this page's gold. */
     --flow-color: var(--gold);
+  }
+  @media (max-width: 900px) {
+    .cx-input-area { min-width: 0; padding: 0 8px max(8px,env(safe-area-inset-bottom)); }
+    .cx-input-area :global(textarea) { font-size: 16px; }
   }
 </style>

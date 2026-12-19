@@ -1,11 +1,12 @@
 <script lang="ts" context="module">
 	export type IconName =
-		| 'plus' | 'users' | 'activity' | 'eye' | 'help' | 'search' | 'lock' | 'inbox' | 'star'
+		| 'chat' | 'plus' | 'users' | 'activity' | 'eye' | 'help' | 'search' | 'lock' | 'inbox' | 'star'
 		| 'chev-r' | 'chev-d' | 'pencil' | 'x' | 'play' | 'check' | 'spark' | 'fit' | 'minus'
 		| 'branch' | 'trash' | 'download' | 'info' | 'alert' | 'panel' | 'shield' | 'grid' | 'sliders' | 'folder' | 'server' | 'mail' | 'phone' | 'globe' | 'clock' | 'arrow-l' | 'more' | 'move' | 'cube';
 
 	// One-stroke, 24px grid. Keep in step with the mockup (spec §6).
 	const PATHS: Record<IconName, string> = {
+		chat: '<path d="M21 11a9 9 0 0 1-9 9 10 10 0 0 1-4-.8L3 21l1.5-5A9 9 0 1 1 21 11Z"/><path d="M8 10h8M8 14h5"/>',
 		plus: '<path d="M12 5v14M5 12h14"/>',
 		users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
 		activity: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',

@@ -150,6 +150,7 @@
       {showForm ? 'Cancel' : '+ Register a repo'}
     </button>
   </header>
+<div class="dashboard-body">
 
   {#if showForm}
     <section class="rp-form" aria-label="Register a repo">
@@ -285,8 +286,10 @@
   {#if toast}<div class="rp-toast" role="status" aria-live="polite">{toast}</div>{/if}
 </div>
 
+</div>
+
 <style>
-  .rp { padding: 20px 24px; max-width: 1000px; }
+  .rp { display:flex; flex-direction:column; min-height:0; flex:1; }
   .rp-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; margin-bottom: 18px; }
   h1 { margin: 0 0 4px; font-size: 20px; color: var(--text-1); }
   .rp-lede { margin: 0; font-size: 12px; line-height: 1.55; color: var(--text-3); max-width: 62ch; }
@@ -358,5 +361,10 @@
     .rp-row2 { grid-template-columns: 1fr; }
     .rp-item { flex-direction: column; }
     .rp-item-actions { flex-direction: row; align-self: flex-start; gap: 14px; }
+  }
+  .rp-head { flex:none; max-height:30%; overflow:auto; margin-bottom:8px; }
+  @media (max-width:700px) {
+    .rp-item > .rp-item-main { width:100%; }
+    .rp-item .rp-item-actions { max-width:100%; flex-wrap:wrap; }
   }
 </style>

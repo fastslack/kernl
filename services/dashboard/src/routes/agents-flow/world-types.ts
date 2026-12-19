@@ -11,6 +11,7 @@ export type WorldAgent = {
   provider: string; model: string; active: number;
   builtin_handler: string; flow_id: string;
   role?: string;
+  skin_id?: string;
   rank_id?: string;
   executor_type?: 'native' | 'claude_code' | string;
   model_chain?: string;

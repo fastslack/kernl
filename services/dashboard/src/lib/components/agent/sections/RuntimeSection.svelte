@@ -513,19 +513,6 @@
   .rt-add:hover:not(:disabled){color:#a9bcf0;text-decoration:underline}
   .rt-add:disabled{opacity:.5;cursor:wait}
 
-  .rt-seg{display:flex;gap:0;border-radius:6px;overflow:hidden;border:1px solid rgba(120,130,160,.28);width:100%}
-  .rt-seg-b{
-    flex:1;padding:7px 10px;background:rgba(20,24,38,.85);
-    border:none;border-right:1px solid rgba(120,130,160,.18);
-    color:#8a8fa8;cursor:pointer;text-align:left;
-    display:flex;flex-direction:column;gap:2px;
-  }
-  .rt-seg-t{font:700 11.5px 'Manrope',sans-serif}
-  .rt-seg-d{font:500 10px/1.35 'Manrope',sans-serif;opacity:.8}
-  .rt-seg-b:last-child{border-right:none}
-  .rt-seg-b:hover{color:#d8dae3;background:rgba(26,31,48,.9)}
-  .rt-seg-b.on{color:#0a0e14;background:#9fb4e8}
-  .rt-seg-b:focus-visible{outline:2px solid rgba(120,170,255,.7);outline-offset:-2px}
 
   .rt-num{
     display:flex;align-items:center;gap:8px;
@@ -548,5 +535,4 @@
     font:500 10.5px/1.45 'Manrope',sans-serif;color:#f0a4ad;
     background:rgba(239,93,110,.08);border:1px solid rgba(239,93,110,.25);
   }
-  .rt-note{margin:0;font:500 10.5px/1.4 'Manrope',sans-serif;color:#6a6f82}
 </style>

@@ -556,7 +556,7 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
-    height: calc(100vh - 120px);
+    height:100%; min-height:0;
     padding: 12px;
     box-sizing: border-box;
   }
@@ -754,4 +754,9 @@
 
   .ol-empty code { font-family: 'Fira Code', monospace; font-size: 11.5px; }
   @media (prefers-reduced-motion: reduce) { .modal, .modal-backdrop { animation: none; } }
+  .panes { grid-template-columns:minmax(180px,23%) minmax(0,1fr); }
+  @media (max-width:700px) {
+    .panes { grid-template-columns:minmax(0,1fr); grid-template-rows:32% minmax(0,1fr); }
+    .tree-head { max-height:45%; overflow:auto; }
+  }
 </style>

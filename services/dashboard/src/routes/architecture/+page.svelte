@@ -1132,7 +1132,7 @@
   {/if}
 
   <div class="hud bl">
-    <div class="legend-title" style="cursor:pointer" on:click={() => layersPanelOpen = !layersPanelOpen}>{$t('arch.legend.layers')} {layersPanelOpen ? '[-]' : '[+]'}</div>
+    <button type="button" aria-expanded={layersPanelOpen} class="legend-title" style="cursor:pointer" on:click={() => layersPanelOpen = !layersPanelOpen}>{$t('arch.legend.layers')} {layersPanelOpen ? '[-]' : '[+]'}</button>
     {#if layersPanelOpen}
       <div class="layers-panel">
         {#each Object.entries(layers) as [key, val]}
@@ -1145,9 +1145,9 @@
     {/if}
     <div class="legend-title" style="margin-top:8px">{$t('arch.legend.neighborhoods')}</div>
     {#each Object.entries(NEIGHBORHOODS) as [hoodId, h]}
-      <div class="legend-item legend-hood" class:legend-hood-active={activeHood === hoodId} on:click={() => toggleHoodFilter(hoodId)} style="cursor:pointer">
+      <button type="button" aria-pressed={activeHood === hoodId} class="legend-item legend-hood" class:legend-hood-active={activeHood === hoodId} on:click={() => toggleHoodFilter(hoodId)} style="cursor:pointer">
         <span class="legend-dot" style="background:{h.color}"></span>{$t(`arch.hood.${hoodId}`)}
-      </div>
+      </button>
     {/each}
     <div class="legend-title" style="margin-top:8px">{$t('arch.legend.beams')}</div>
     {#each Object.entries(BEAM_COLORS).filter(([k]) => k !== 'ambient') as [k, c]}
@@ -1176,13 +1176,13 @@
     <div class="legend-title">{$t('arch.comms.title')}</div>
     <div class="event-log">
       {#each eventLog as evt}
-        <div class="ev-row" class:ev-highlighted={highlightedEvt && highlightedEvt.source === evt.source && highlightedEvt.target === evt.target} on:click={() => onEventLogClick(evt)} style="cursor:pointer">
+        <button type="button" class="ev-row" class:ev-highlighted={highlightedEvt && highlightedEvt.source === evt.source && highlightedEvt.target === evt.target} on:click={() => onEventLogClick(evt)} style="cursor:pointer">
           <span class="ev-ts">{fmtTs(evt.ts)}</span>
           <span class="ev-src" style="color:{BEAM_COLORS[evt.event] ?? '#5b9bf7'}">{evt.source}</span>
           <span class="ev-arrow">-></span>
           <span class="ev-tgt">{evt.target}</span>
           {#if evt.label}<span class="ev-label">{evt.label}</span>{/if}
-        </div>
+        </button>
       {/each}
       {#if eventLog.length === 0}<div class="ev-empty">{$t('arch.comms.empty')}</div>{/if}
     </div>
@@ -1302,4 +1302,12 @@
   @keyframes evSlideIn { from { opacity: 0; transform: translateX(10px); } to { opacity: 1; transform: translateX(0); } }
   @keyframes arrowPulse { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }
   @keyframes tourFadeIn { from { opacity: 0; transform: translate(-50%, -50%) scale(0.9); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
+  .arch-page { container-type:size; }
+  .hud.bl, .hud.br { max-height:55%; overflow:auto; }
+  @container (max-width:900px) or (max-height:520px) {
+    .hud.tl, .hud.tr, .hud.bl, .hud.br { max-width:46%; max-height:36%; overflow:auto; padding:6px; }
+    .hud.tr { flex-wrap:wrap; }
+    .minimap-slot { width:18%; height:20%; bottom:40%; }
+  }
+  .hud button:is(.legend-title,.legend-hood,.ev-row) { width:100%; text-align:left; background:transparent; border:0; font-family:inherit; }
 </style>

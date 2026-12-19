@@ -102,6 +102,7 @@
   /** Which members have been created so far — drives the staggered reveal. */
   let hired = 0;
   let firstAnswer = '';
+  let example = false;
   let error = '';
 
   async function call(url: string, body?: unknown): Promise<any> {
@@ -159,7 +160,7 @@
       if (!episodeId) throw new Error($t('setup.team_no_convo'));
       const reply = await call('/api/chat/message', {
         episode_id: episodeId,
-        message: `You are ${lead.name}, ${$t(lead.roleKey).toLowerCase()}. In one short sentence, introduce yourself and say what you will do for me first. Answer in the same language as this role title.`,
+        message: example ? $t('ux.prompt') : `You are ${lead.name}, ${$t(lead.roleKey).toLowerCase()}. In one short sentence, introduce yourself and say what you will do for me first. Answer in the same language as this role title.`,
       });
       firstAnswer = String(reply?.message?.content ?? '').trim();
       phase = firstAnswer ? 'ready' : 'failed';
@@ -186,11 +187,12 @@
       </p>
     </header>
 
-    <div class="teams" role="list">
+    <label><input type="checkbox" bind:checked={example} /> {$t('ux.example')}</label>
+    {#if example}<p class="lede">{$t('ux.prompt')}</p>{/if}
+    <div class="teams">
       {#each teams as team, i (team.id)}
         <button
           class="team"
-          role="listitem"
           style="--accent: {team.color}; --delay: {reduceMotion() ? 0 : i * 60}ms"
           on:click={() => hire(team)}
         >
@@ -247,7 +249,11 @@
     {#if phase === 'ready' && firstAnswer}
       <figure class="greeting" style="--accent: {picked.color}">
         <figcaption>{$t('setup.team_says', { name: picked.members[0].name })}</figcaption>
-        <blockquote>{firstAnswer}</blockquote>
+        {#if example}
+          <textarea aria-label={$t('ux.example')} rows="6" bind:value={firstAnswer}></textarea>
+        {:else}
+          <blockquote>{firstAnswer}</blockquote>
+        {/if}
       </figure>
     {/if}
 
@@ -349,4 +355,5 @@
     .team:hover, .team:focus-visible { transform: none; }
     .arriving li { transition: opacity 120ms linear; transform: none; }
   }
+  .greeting textarea { width: 100%; padding: 12px; color: inherit; background: var(--surface-1); }
 </style>

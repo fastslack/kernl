@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '$lib/i18n/index.js';
   import { onMount, onDestroy, tick, afterUpdate } from 'svelte';
   import ToolCardGroup from '$lib/components/ToolCardGroup.svelte';
   import { collapseRepeats } from '$lib/collapse-repeats.js';
@@ -59,6 +60,20 @@
   /** The chat panel — files dropped anywhere on it join the draft. */
   let mainEl: HTMLElement | null = null;
   let sidebarCollapsed = false;
+  const drafts = new Map<string, string>();
+  let failedTurns: Record<string, { text: string; files: string }> = {};
+  let lastText = '';
+  let listError = false;
+  function openThread(id: string) {
+    if (sending) return;
+    if (matchMedia('(max-width: 900px)').matches) sidebarCollapsed = true;
+    return selectEpisode(id);
+  }
+  async function showThreads() {
+    sidebarCollapsed = false;
+    await tick();
+    document.querySelector<HTMLElement>('.cx-ep.active, .cx-search')?.focus();
+  }
 
   $: selectedEp = episodes.find(e => e.id === selectedEpisodeId);
 
@@ -67,7 +82,7 @@
     piiStatus = await getPiiStatus().catch(() => null);
     void modelPicker?.loadAvailableProviders();
     // Focus input on load
-    setTimeout(() => inputArea?.focus(), 100);
+    if (!matchMedia('(max-width: 900px)').matches) inputArea?.focus();
   });
 
   // Auto-scroll when messages change
@@ -79,7 +94,10 @@
   onDestroy(() => clearTimeout(retitleTimer));
 
   async function loadEpisodes() {
-    episodes = await getChatEpisodes().catch(() => []);
+    try {
+      episodes = await getChatEpisodes();
+      listError = false;
+    } catch { listError = true; return; }
     if (!selectedEpisodeId && episodes.length) {
       await selectEpisode(episodes[0].id);
     }
@@ -98,31 +116,41 @@
   async function selectEpisode(id: string) {
     // Same episode = a retry: keep the error (and ErrorState mounted) until it succeeds.
     const isRetry = id === selectedEpisodeId;
-    if (!isRetry) messagesError = null;
+    if (!isRetry) {
+      if (selectedEpisodeId) drafts.set(selectedEpisodeId, input);
+      input = drafts.get(id) ?? '';
+      messagesError = null;
+    }
     selectedEpisodeId = id;
     loading = true;
     try {
       const msgs = await fetchMessages(id);
+      if (id !== selectedEpisodeId) return;
       messages = msgs.filter(m => m.role !== 'system');
       messagesError = null;
     } catch (e) {
       if (id === selectedEpisodeId) { messagesError = e; messages = []; }
-    } finally { loading = false; }
+    } finally { if (id === selectedEpisodeId) loading = false; }
     // An auto-retry must not steal scroll or focus from the user.
-    if (isRetry) return;
+    if (isRetry || id !== selectedEpisodeId) return;
     await tick();
     scrollBottom();
     inputArea?.focus();
   }
 
   async function newEpisode() {
-    const ep = await startChatEpisode() as any;
+    if (sending) return;
+    const ep = await startChatEpisode().catch((err) => { toast.error(describeError(err).title); return null; }) as any;
+    if (!ep) return;
     episodes = [ep, ...episodes];
-    await selectEpisode(ep.id);
+    await openThread(ep.id);
   }
 
   /** The sidebar has already deleted it on the kernel; this drops it here. */
   async function onEpisodeDeleted(id: string) {
+    drafts.delete(id);
+    delete failedTurns[id];
+    if (id === selectedEpisodeId) input = '';
     // Drop from local list
     episodes = episodes.filter(e => e.id !== id);
     // If the deleted one was active, pick the next one or clear
@@ -165,6 +193,7 @@
   function reportTurnError(message: string, detail?: string) {
     if (turnErrorShown) return;
     turnErrorShown = true;
+    if (selectedEpisodeId) failedTurns[selectedEpisodeId] = { text: lastText, files: turnLost };
     toast.error(message + turnLost, detail ? { detail } : undefined);
   }
 
@@ -178,7 +207,9 @@
     const attachmentIds = detail.attachmentIds;
     if (!msg && attachmentIds.length === 0) return;
     turnErrorShown = false;
-    turnLost = attachmentIds.length ? ' — the attachments were not sent; attach them again to retry.' : '';
+    turnLost = attachmentIds.length ? ' · ' + $t('ux.files') + ' ' + detail.attachments.map(a => a.filename).join(', ') : '';
+    lastText = msg;
+    drafts.delete(selectedEpisodeId);
 
     input = '';
     // The local echo draws its strip from the metas the composer handed over;
@@ -205,8 +236,8 @@
         if (data.message) {
           messages = [...messages, { role: 'assistant', content: data.message.content, created_at: new Date().toISOString() }];
           if (splitter && typeof data.message.content === 'string') speakText(data.message.content);
-        } else if (data.error) {
-          reportTurnError(String(data.error));
+        } else {
+          reportTurnError(String(data.error || $t('ux.unconfirmed')));
         }
       }
     } catch (e: any) {
@@ -215,6 +246,10 @@
       const d = describeError(e);
       reportTurnError(d.title, d.detail);
     } finally {
+      if (!turnErrorShown && selectedEpisodeId && failedTurns[selectedEpisodeId]?.text === msg) {
+        delete failedTurns[selectedEpisodeId];
+        failedTurns = { ...failedTurns };
+      }
       splitter = null;
       sending = false;
       streamingActive = false;
@@ -242,6 +277,7 @@
       for await (const ev of stream) {
         await handleStreamEvent(ev);
       }
+      if (streamingActive) reportTurnError($t('ux.unconfirmed'));
     } catch (e: any) {
       if (e?.name !== 'AbortError') throw e;
     }
@@ -359,17 +395,23 @@
   /** A locked chat's pick opened a new episode on the chosen model. */
   async function onModelForked(ep: any) {
     episodes = [ep, ...episodes];
-    await selectEpisode(ep.id);
+    await openThread(ep.id);
   }
 </script>
 
+<svelte:window on:keydown={(e) => {
+  if (e.key === 'Escape' && sidebarCollapsed && !provMenuOpen && !sending && matchMedia('(max-width: 900px)').matches) void showThreads();
+}} />
+{#if listError}
+  <div role="alert">{$t('ux.stale')} <button on:click={loadEpisodes}>{$t('ux.retry')}</button></div>
+{/if}
 <div class="cx" class:sidebar-collapsed={sidebarCollapsed}>
   <!-- Sidebar -->
   <EpisodeSidebar
     {episodes}
     {selectedEpisodeId}
     bind:sidebarCollapsed
-    onSelect={selectEpisode}
+    onSelect={openThread}
     onNew={newEpisode}
     onDeleted={onEpisodeDeleted}
   />
@@ -380,14 +422,14 @@
     <header class="cx-head">
       <div class="cx-head-left">
         {#if sidebarCollapsed}
-          <button class="cx-head-menu" on:click={() => sidebarCollapsed = false}>
+          <button class="cx-head-menu" aria-label={$t('ux.threads')} disabled={sending} on:click={showThreads}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18">
               <path d="M3 12h18M3 6h18M3 18h18"/>
             </svg>
           </button>
         {/if}
         <div class="cx-head-info">
-          <h1 class="cx-head-title">{selectedEp?.title || 'Select a conversation'}</h1>
+          <h1 class="cx-head-title">{selectedEp?.title || $t('ux.threads')}</h1>
           {#if selectedEp}
             <div class="cx-head-meta">
               <div class="cx-prov-wrap">
@@ -399,17 +441,17 @@
                   bind:this={provMenuTrigger}
                   on:click={() => modelPicker.toggleProvMenu()}
                   on:keydown={(e) => modelPicker.onProvMenuKey(e)}
-                  disabled={providerSwitching}
+                  disabled={providerSwitching || sending}
                   title={modelLocked
-                    ? 'This conversation is fixed to this model — open to start a new chat with another one'
-                    : 'Pick the LLM that answers this conversation'}
+                    ? $t('ux.locked')
+                    : $t('ux.choose')}
                   aria-haspopup="listbox"
                   aria-expanded={provMenuOpen}
                 >
                   <span class="cx-prov-dot"></span>
                   <span class="cx-prov-name">{currentProvider?.name ?? selectedEp.llm_provider ?? 'default'}</span>
                   {#if selectedEp.llm_model}
-                    <span class="cx-prov-model" title="Active model">{selectedEp.llm_model}</span>
+                    <span class="cx-prov-model" title={$t('ux.model')}>{selectedEp.llm_model}</span>
                   {/if}
                   {#if modelLocked}
                     <svg class="cx-prov-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" width="11" height="11" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
@@ -420,7 +462,7 @@
 
               </div>
               {#if providerError}
-                <span class="cx-badge cx-badge-warn" title={providerError}>switch failed</span>
+                <span class="cx-badge cx-badge-warn" title={providerError}>{$t('inbox.kind.failed')}</span>
               {/if}
               {#if piiStatus}
                 <span class="cx-badge" class:cx-badge-safe={piiStatus.enabled} class:cx-badge-warn={!piiStatus.enabled}>
@@ -431,10 +473,10 @@
                       <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m4 4 16 16"/>
                     {/if}
                   </svg>
-                  PII {piiStatus.enabled ? 'protected' : 'exposed'}
+                  {$t(piiStatus.enabled ? 'ux.safe' : 'ux.exposed')}
                 </span>
               {/if}
-              <span class="cx-badge">{messages.length} messages</span>
+              <span class="cx-badge">{$t('ux.messages', { n: messages.length })}</span>
             </div>
           {/if}
         </div>
@@ -458,13 +500,13 @@
               <path d="M24 64l-8 12V56" stroke="var(--text-3)" opacity="0.3"/>
             </svg>
           </div>
-          <h2 class="cx-empty-title">Start a conversation</h2>
-          <p class="cx-empty-desc">Select a chat from the sidebar or create a new one to begin.</p>
+          <h2 class="cx-empty-title">{$t('ux.new')}</h2>
+
           <button class="cx-empty-action" on:click={newEpisode}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16">
               <path d="M12 5v14M5 12h14"/>
             </svg>
-            New conversation
+            {$t('ux.new')}
           </button>
         </div>
       {:else if !messages.length}
@@ -476,8 +518,8 @@
               <path d="M32 39H44" stroke="var(--text-3)" stroke-width="1.5" stroke-linecap="round" opacity="0.2"/>
             </svg>
           </div>
-          <h2 class="cx-empty-title">Ready to chat</h2>
-          <p class="cx-empty-desc">Type your first message below. Shift+Enter for new lines.</p>
+          <h2 class="cx-empty-title">{$t('ux.new')}</h2>
+          <p class="cx-empty-desc">{$t('ux.hint')}</p>
         </div>
       {:else}
         {#each messages as m, i (m.created_at + m.role + i)}
@@ -503,7 +545,7 @@
             <!-- Content -->
             <div class="cx-msg-body">
               <div class="cx-msg-role">
-                {m.role === 'user' ? 'You' : (selectedEp?.llm_provider || 'Assistant')}
+                {m.role === 'user' ? $t('ux.you') : (selectedEp?.llm_provider || 'Assistant')}
                 <span class="cx-msg-ts">{fmtTime(m.created_at)}</span>
               </div>
               {#if m.role === 'user'}
@@ -615,7 +657,18 @@
 
     <!-- Input area -->
     {#if selectedEpisodeId}
-      <ChatInputArea
+      {#if failedTurns[selectedEpisodeId]}
+        {@const failed = failedTurns[selectedEpisodeId]}
+        <div class="failed-turn" role="alert">
+          {$t('ux.unconfirmed')} · {$t('ux.check')}{failed.files}
+          {#if failed.text}
+            <button disabled={!!input || sending} on:click={() => { input = failed.text; inputArea?.focus(); }}>{$t('ux.recover')}</button>
+          {/if}
+          <button on:click={() => { if (selectedEpisodeId) { delete failedTurns[selectedEpisodeId]; failedTurns = { ...failedTurns }; } }}>{$t('ux.close')}</button>
+        </div>
+      {/if}
+      {#key selectedEpisodeId}
+        <ChatInputArea
         bind:this={inputArea}
         bind:input
         {sending}
@@ -623,6 +676,7 @@
         onSend={doSend}
         {onSpoken}
       />
+      {/key}
     {/if}
   </main>
 </div>
@@ -1360,5 +1414,16 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  .failed-turn { padding: 10px; color: var(--text-1); background: var(--surface-2); }
+  .failed-turn button { padding: 8px; text-decoration: underline; }
+  @media (max-width: 900px) {
+    .cx:not(.sidebar-collapsed) .cx-main { display: none; }
+    .cx, .cx-main, .cx-head-left { min-width: 0; width: 100%; }
+    .cx-head, .cx-messages { padding: 10px; }
+    .cx-head-meta { flex-wrap: wrap; gap: 4px; }
+    .cx-prov-trigger { max-width: 100%; }
+    .cx-head-menu { flex: none; width: 44px; height: 44px; }
+    .cx-msg-body { min-width: 0; overflow-wrap: anywhere; }
   }
 </style>

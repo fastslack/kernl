@@ -52,11 +52,10 @@
 <svelte:window on:keydown={closeOnEscape} />
 
 {#if emailModalOpen}
-  <div class="email-modal-backdrop" on:click={closeEmailModal} role="presentation">
+  <div class="email-modal-backdrop" on:click|self={closeEmailModal} role="presentation">
     <div
       class="email-modal"
       bind:this={emailDialog}
-      on:click|stopPropagation
       role="dialog"
       aria-modal="true"
       aria-label="Email enviado"
