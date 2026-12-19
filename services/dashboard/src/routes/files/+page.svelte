@@ -2,9 +2,7 @@
   import { onMount } from 'svelte';
   import { files } from '$lib/stores.js';
   import { rpcOrCall } from '$lib/ws.js';
-  import ViewHeader from '$shared/components/ViewHeader.svelte';
-  import Panel from '$shared/components/Panel.svelte';
-  import KpiCard from '$shared/components/KpiCard.svelte';
+  import { PageShell, StatTile, Card, Btn, PALETTE } from '$shared/components/page/index';
   import Badge from '$shared/components/Badge.svelte';
   import Skeleton from '$shared/components/Skeleton.svelte';
   import ErrorState from '$shared/components/ErrorState.svelte';
@@ -336,17 +334,43 @@
     const sep = hostPathSep(dir);
     return '...' + sep + parts.slice(-2).join(sep);
   }
+  const FILE_TABS = [['overview', 'Overview'], ['browse', 'Browse'], ['search', 'Search'], ['organize', 'Organize']] as const;
+  // The old panels' dot colors, as office-look card hues.
+  const HUE: Record<string, string> = {
+    'var(--gold)': PALETTE.gold, 'var(--blue)': PALETTE.sky, 'var(--teal)': PALETTE.cyan, 'var(--red)': PALETTE.rose,
+    'var(--text-3)': PALETTE.slate, 'var(--purple)': PALETTE.violet, 'var(--green)': PALETTE.emerald,
+  };
 </script>
 
-<ViewHeader title="Local Files" sub="File intelligence & organization" />
-<div class="dashboard-body">
+<PageShell title="Local Files" sub="File intelligence & organization" flow>
+  <svelte:fragment slot="tiles">
+    {#if fd && hasData && tab === 'overview'}
+      <StatTile color={PALETTE.sky} value={fd.totalFiles.toLocaleString()} label="Total Files" />
+      <StatTile color={PALETTE.violet} value={fmtBytes(totalSize)} label="Total Size" />
+      <StatTile color={PALETTE.cyan} value={byCategory.length} label="Categories" />
+      <StatTile color={dupGroups > 0 ? PALETTE.orange : PALETTE.slate} value={dupGroups} label="Duplicates" />
+      <StatTile color={dupWaste > 0 ? PALETTE.rose : PALETTE.slate} value={fmtBytes(dupWaste)} label="Wasted" />
+      <StatTile color={PALETTE.emerald} value={scanConfigs.length} label="Scans" />
+    {/if}
+  </svelte:fragment>
+  <svelte:fragment slot="actions">
+    {#if fd && hasData}
+      <div class="ol-seg" role="tablist">
+        {#each FILE_TABS as [id, label]}
+          <button type="button" role="tab" class:on={tab === id} aria-selected={tab === id} on:click={() => tab = id}>{label}</button>
+        {/each}
+      </div>
+      <Btn variant="primary" on:click={() => showAddForm = true}>+ Add Directory</Btn>
+    {/if}
+  </svelte:fragment>
+<div class="files-body">
 
 <!-- ── Add Directory Form ──────────────────────── -->
 {#if showAddForm}
   <div class="add-form anim">
     <div class="add-form-header">
       <span class="add-form-title">Add Directory to Index</span>
-      <button class="btn-ghost" on:click={() => showAddForm = false}>Cancel</button>
+      <button class="ol-btn ghost" on:click={() => showAddForm = false}>Cancel</button>
     </div>
     <div class="form-row">
       <div class="form-field">
@@ -371,7 +395,7 @@
         <label><input type="checkbox" bind:checked={formScanContent} /> Content</label>
       </div>
     </div>
-    <button class="btn-primary" on:click={addScanConfig} disabled={adding || !formLabel.trim() || !formPath.trim()}>
+    <button class="ol-btn" on:click={addScanConfig} disabled={adding || !formLabel.trim() || !formPath.trim()}>
       {adding ? 'Adding & scanning...' : 'Add & Scan'}
     </button>
   </div>
@@ -392,50 +416,29 @@
       <div class="hero-icon">📂</div>
       <h2 class="hero-title">Index your files to get started</h2>
       <p class="hero-sub">Scan directories to build a searchable index with duplicate detection, semantic search, and AI-powered virtual reorganization.</p>
-      <button class="btn-primary mt12" on:click={() => showAddForm = true}>+ Add Directory</button>
+      <button class="ol-btn mt12" on:click={() => showAddForm = true}>+ Add Directory</button>
     </div>
     {#if scanConfigs.length > 0}
-      <Panel title="Pending Scans" dotColor="var(--gold)" cls="anim d2">
+      <Card title="Pending Scans" color={HUE['var(--gold)']} scroll={false}>
         {#each scanConfigs as sc}
           <div class="scan-card row">
             <span class="scan-label">{sc.label}</span>
             <span class="scan-path-inline">{sc.base_path}</span>
-            <button class="btn-scan" on:click={() => runScan(sc.id)} disabled={scanning[sc.id]}>
+            <button class="ol-btn ghost sm" on:click={() => runScan(sc.id)} disabled={scanning[sc.id]}>
               {scanning[sc.id] ? 'Scanning...' : 'Scan'}
             </button>
           </div>
         {/each}
-      </Panel>
+      </Card>
     {/if}
   </div>
 
 {:else}
-  <!-- ── Tab Bar ──────────────────────────────────── -->
-  <div class="tab-bar anim">
-    <div class="tabs-left">
-      <button class="tab" class:active={tab === 'overview'} on:click={() => tab = 'overview'}>Overview</button>
-      <button class="tab" class:active={tab === 'browse'} on:click={() => tab = 'browse'}>Browse</button>
-      <button class="tab" class:active={tab === 'search'} on:click={() => tab = 'search'}>Search</button>
-      <button class="tab" class:active={tab === 'organize'} on:click={() => tab = 'organize'}>Organize</button>
-    </div>
-    <div class="tabs-right">
-      <button class="btn-primary btn-sm" on:click={() => showAddForm = true}>+ Add Directory</button>
-    </div>
-  </div>
-
   <!-- ═══════════════ OVERVIEW TAB ═══════════════ -->
   {#if tab === 'overview'}
-    <div class="kpi-row anim">
-      <KpiCard label="Total Files" value={fd.totalFiles.toLocaleString()} accent="--blue" color="var(--blue)" />
-      <KpiCard label="Total Size" value={fmtBytes(totalSize)} accent="--purple" color="var(--purple)" />
-      <KpiCard label="Categories" value={byCategory.length} accent="--teal" color="var(--teal)" />
-      <KpiCard label="Duplicates" value={dupGroups} accent="--orange" color={dupGroups > 0 ? 'var(--orange)' : 'var(--text-1)'} />
-      <KpiCard label="Wasted" value={fmtBytes(dupWaste)} accent="--red" color={dupWaste > 0 ? 'var(--red)' : 'var(--text-1)'} />
-      <KpiCard label="Scans" value={scanConfigs.length} accent="--green" color="var(--green)" />
-    </div>
 
     {#if byCategory.length}
-      <Panel title="Storage by Category" dotColor="var(--blue)" cls="anim d2">
+      <Card title="Storage by Category" color={HUE['var(--blue)']} scroll={false}>
         <div class="cat-grid">
           {#each byCategory as cat}
             <button class="cat-row clickable" on:click={() => switchToBrowseWithCategory(cat.category)}>
@@ -452,12 +455,12 @@
             </button>
           {/each}
         </div>
-      </Panel>
+      </Card>
     {/if}
 
     <div class="two-col anim d3">
       {#if topExtensions.length}
-        <Panel title="Top File Types" dotColor="var(--teal)">
+        <Card title="Top File Types" color={HUE['var(--teal)']} scroll={false}>
           <div class="ext-list">
             {#each topExtensions.slice(0, 10) as ext, i}
               <button class="ext-row clickable" on:click={() => switchToBrowseWithExtension(ext.extension)}>
@@ -469,11 +472,11 @@
               </button>
             {/each}
           </div>
-        </Panel>
+        </Card>
       {/if}
 
       {#if largestFiles.length}
-        <Panel title="Largest Files" dotColor="var(--red)">
+        <Card title="Largest Files" color={HUE['var(--red)']} scroll={false}>
           {#each largestFiles.slice(0, 8) as f, i}
             <div class="file-row">
               <span class="file-rank" style="color:var(--red)">{i + 1}</span>
@@ -484,19 +487,19 @@
               <span class="file-size" style="color:var(--red)">{fmtBytes(f.size_bytes)}</span>
             </div>
           {/each}
-        </Panel>
+        </Card>
       {/if}
     </div>
 
     {#if scanConfigs.length}
-      <Panel title="Scan Configurations" dotColor="var(--text-3)" cls="anim d4">
+      <Card title="Scan Configurations" color={HUE['var(--text-3)']} scroll={false}>
         <div class="scan-grid">
           {#each scanConfigs as sc}
             <div class="scan-card">
               <div class="scan-card-header">
                 <span class="scan-card-icon">📁</span>
                 <span class="scan-label">{sc.label}</span>
-                <button class="btn-scan sm" on:click={() => runScan(sc.id)} disabled={scanning[sc.id]}>{scanning[sc.id] ? '...' : 'Re-scan'}</button>
+                <button class="ol-btn ghost sm scan-sm" on:click={() => runScan(sc.id)} disabled={scanning[sc.id]}>{scanning[sc.id] ? '...' : 'Re-scan'}</button>
               </div>
               <div class="scan-path">{sc.base_path}</div>
               <div class="scan-status">
@@ -506,7 +509,7 @@
             </div>
           {/each}
         </div>
-      </Panel>
+      </Card>
     {/if}
 
     {#if dupGroups > 0}
@@ -641,7 +644,7 @@
   <!-- ═══════════════ SEARCH TAB ═══════════════ -->
   {:else if tab === 'search'}
     <div class="search-section anim">
-      <Panel title="Semantic File Search" dotColor="var(--purple)" cls="anim">
+      <Card title="Semantic File Search" color={HUE['var(--purple)']} scroll={false}>
         <p class="search-hint">Search by meaning — finds files based on content similarity using AI embeddings and Neo4j vector search.</p>
         <div class="search-input-row">
           <input class="search-input" bind:value={searchQuery} placeholder="e.g. 'tax documents 2024', 'python machine learning', 'invoice PDF'..." on:keypress={e => { if (e.key === 'Enter') runSearch(); }} />
@@ -649,14 +652,14 @@
             {searching ? 'Searching...' : 'Search'}
           </button>
         </div>
-      </Panel>
+      </Card>
 
       {#if searchDone && searchResults.length === 0}
         <div class="empty-state">No results found. Try generating embeddings first from the Organize tab.</div>
       {/if}
 
       {#if searchResults.length > 0}
-        <Panel title="Results ({searchResults.length})" dotColor="var(--green)" cls="anim d2">
+        <Card title="Results ({searchResults.length})" color={HUE['var(--green)']} scroll={false}>
           {#each searchResults as r, i}
             <div class="search-result">
               <div class="sr-rank">{i + 1}</div>
@@ -681,35 +684,35 @@
               </div>
             </div>
           {/each}
-        </Panel>
+        </Card>
       {/if}
     </div>
 
   <!-- ═══════════════ ORGANIZE TAB ═══════════════ -->
   {:else if tab === 'organize'}
     <div class="organize-section anim">
-      <Panel title="Virtual Reorganization" dotColor="var(--gold)" cls="anim">
+      <Card title="Virtual Reorganization" color={HUE['var(--gold)']} scroll={false}>
         <p class="org-hint">
           Generate an AI-powered virtual folder structure based on file categories, extensions, and content similarity.
           Files stay in their real locations — this is a proposed organization visible only in the graph.
         </p>
         <div class="org-actions">
-          <button class="btn-primary" on:click={generateEmbeddings} disabled={generatingEmbeddings}>
+          <button class="ol-btn" on:click={generateEmbeddings} disabled={generatingEmbeddings}>
             {generatingEmbeddings ? 'Generating embeddings...' : 'Generate Embeddings'}
           </button>
-          <button class="btn-primary gold" on:click={runReorganize} disabled={organizing}>
+          <button class="ol-btn" on:click={runReorganize} disabled={organizing}>
             {organizing ? 'Reorganizing...' : 'Generate Virtual Structure'}
           </button>
           {#if treeLoaded}
-            <button class="btn-ghost" on:click={loadVirtualTree}>Refresh Tree</button>
+            <button class="ol-btn ghost" on:click={loadVirtualTree}>Refresh Tree</button>
           {/if}
         </div>
-      </Panel>
+      </Card>
 
       {#if treeError}
         <ErrorState error={treeError} on:retry={loadVirtualTree} />
       {:else if virtualTree.length > 0}
-        <Panel title="Virtual Folder Structure" dotColor="var(--teal)" cls="anim d2">
+        <Card title="Virtual Folder Structure" color={HUE['var(--teal)']} scroll={false}>
           <div class="vtree">
             {#each virtualTree.filter(n => n.level === 0) as folder}
               <div class="vtree-folder">
@@ -766,34 +769,19 @@
               </div>
             {/each}
           </div>
-        </Panel>
+        </Card>
       {:else if treeLoaded}
         <div class="empty-state">No virtual structure yet. Click "Generate Virtual Structure" to create one.</div>
       {/if}
     </div>
   {/if}
 {/if}
-
-
 </div>
+</PageShell>
 <style>
+  .files-body { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .files-body > :global(.ol-card) + :global(.ol-card) { margin-top: 0; }
   /* ── Tab Bar ──────────────────────────────────── */
-  .tab-bar {
-    display: flex; justify-content: space-between; align-items: center;
-    border-bottom: 1px solid var(--border); margin-bottom: 20px; padding-bottom: 0;
-  }
-  .tabs-left { display: flex; gap: 0; }
-  .tabs-right { padding-bottom: 8px; }
-  .tab {
-    padding: 10px 18px; font-size: 11px; font-weight: 600; color: var(--text-3);
-    cursor: pointer; border: none; border-bottom: 2px solid transparent;
-    background: none; text-transform: uppercase; letter-spacing: 0.5px;
-    white-space: nowrap; transition: color .15s, border-color .15s;
-  }
-  .tab:hover { color: var(--text-2); }
-  .tab.active { color: var(--gold); border-bottom-color: var(--gold); }
-
-  /* ── Onboarding ────────────────────────────────── */
   .onboarding { max-width: 680px; margin: 0 auto; }
   .onboarding-hero { text-align: center; padding: 32px 0 24px; }
   .hero-icon { font-size: 56px; margin-bottom: 12px; }
@@ -841,8 +829,8 @@
 
   /* ── Scan Cards ────────────────────────────────── */
   .scan-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
-  .scan-card { background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 12px; transition: border-color .2s; }
-  .scan-card:hover { border-color: var(--blue); }
+  .scan-card { background: linear-gradient(160deg, color-mix(in srgb, #22D3EE 7%, var(--surface-2)), var(--surface-2) 70%); border: 1px solid color-mix(in srgb, #22D3EE 16%, transparent); border-radius: 10px; padding: 10px 12px; transition: border-color .15s; }
+  .scan-card:hover { border-color: color-mix(in srgb, #22D3EE 55%, transparent); }
   .scan-card.row { display: flex; align-items: center; gap: 12px; }
   .scan-card-header { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
   .scan-card-icon { font-size: 16px; }
@@ -866,22 +854,22 @@
 
   .browse-sidebar {
     display: flex; flex-direction: column; gap: 2px;
-    background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius);
-    padding: 14px; max-height: calc(100vh - 180px); overflow-y: auto;
+    background: var(--surface-1); border: 1px solid color-mix(in srgb, #22D3EE 14%, var(--border)); border-radius: 14px;
+    padding: 12px 14px; max-height: calc(100vh - 180px); overflow-y: auto;
   }
   .sidebar-section { margin-bottom: 14px; }
-  .sidebar-title { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; color: var(--text-3); margin-bottom: 8px; }
+  .sidebar-title { font: 800 10px var(--font-body); text-transform: uppercase; letter-spacing: .08em; color: var(--text-3); margin-bottom: 8px; }
 
   .filter-pills { display: flex; flex-wrap: wrap; gap: 4px; }
   .ext-pills { max-height: 200px; overflow-y: auto; }
   .pill {
-    background: var(--surface-2); border: 1px solid var(--border); border-radius: 14px;
-    padding: 4px 10px; font-size: 11px; color: var(--text-2); cursor: pointer;
+    background: var(--surface-2); border: 1px solid var(--border-h); border-radius: 999px;
+    padding: 4px 10px; font-size: 11px; font-weight: 700; color: var(--text-2); cursor: pointer;
     transition: all .15s; display: flex; align-items: center; gap: 4px; white-space: nowrap;
   }
   .pill.sm { padding: 3px 8px; font-size: 10px; }
   .pill:hover { border-color: var(--gold); color: var(--text-1); }
-  .pill.on { background: color-mix(in srgb, var(--gold) 15%, var(--surface-2)); border-color: var(--gold); color: var(--gold); }
+  .pill.on { background: linear-gradient(180deg, color-mix(in srgb, var(--gold) 22%, var(--surface-2)), color-mix(in srgb, var(--gold) 10%, var(--surface-2))); border-color: var(--gold); color: var(--text-1); box-shadow: 0 0 0 1px var(--gold) inset; }
   .pill-cnt { font-size: 9px; opacity: .6; }
 
   .sort-row { display: flex; gap: 6px; align-items: center; }
@@ -964,23 +952,14 @@
   .vtree-more { font-size: 11px; color: var(--text-3); font-style: italic; padding: 4px 0; }
 
   /* ── Buttons ─────────────────────────────────── */
-  .btn-primary { background: var(--blue); color: #fff; border: none; border-radius: 6px; padding: 8px 16px; font-size: 13px; font-weight: 600; cursor: pointer; transition: opacity .15s; }
-  .btn-primary:hover { opacity: .85; }
-  .btn-primary:disabled { opacity: .5; cursor: not-allowed; }
-  .btn-primary.btn-sm { padding: 5px 12px; font-size: 12px; }
-  .btn-primary.gold { background: var(--gold); }
-  .btn-ghost { background: none; border: 1px solid var(--border); border-radius: 6px; padding: 6px 14px; font-size: 12px; color: var(--text-2); cursor: pointer; }
-  .btn-ghost:hover { border-color: var(--text-3); }
-  .btn-scan { background: var(--green); color: #fff; border: none; border-radius: 5px; padding: 5px 12px; font-size: 11px; font-weight: 600; cursor: pointer; transition: opacity .15s; white-space: nowrap; }
-  .btn-scan:hover { opacity: .85; }
-  .btn-scan:disabled { opacity: .5; cursor: not-allowed; }
-  .btn-scan.sm { padding: 3px 8px; font-size: 10px; margin-left: auto; }
+  .ol-btn.sm { height: 28px; padding: 0 11px; font-size: 11.5px; }
+  .ol-btn.scan-sm { margin-left: auto; }
   .mt12 { margin-top: 12px; }
 
   /* ── Add Directory Form ──────────────────────── */
-  .add-form { background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 16px 20px; margin-bottom: 16px; }
+  .add-form { background: radial-gradient(120% 120% at 0% 0%, color-mix(in srgb, #FBBF24 8%, transparent), transparent 55%), var(--surface-1); border: 1px solid color-mix(in srgb, #FBBF24 22%, var(--border)); border-radius: 14px; padding: 14px 16px; }
   .add-form-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
-  .add-form-title { font-size: 14px; font-weight: 600; color: var(--text-1); }
+  .add-form-title { font: 800 11px var(--font-body); text-transform: uppercase; letter-spacing: .08em; color: var(--text-2); }
   .form-row { display: flex; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
   .form-field { display: flex; flex-direction: column; gap: 4px; min-width: 160px; }
   .form-field.grow { flex: 1; }
@@ -988,10 +967,10 @@
   .form-field label { font-size: 11px; font-weight: 500; color: var(--text-2); display: flex; align-items: center; gap: 6px; }
   .form-field .hint { color: var(--text-3); font-weight: 400; }
   .form-field input[type="text"] {
-    background: var(--bg); border: 1px solid var(--border); border-radius: 5px;
-    padding: 7px 10px; font-size: 13px; color: var(--text-1);
+    background: var(--surface-1); border: 1px solid var(--border-h); border-radius: 10px;
+    height: 36px; padding: 0 12px; font-size: 13px; color: var(--text-1); box-sizing: border-box;
     font-family: inherit; outline: none; transition: border-color .15s;
   }
-  .form-field input[type="text"]:focus { border-color: var(--blue); }
-  .form-field input[type="checkbox"] { accent-color: var(--blue); }
+  .form-field input[type="text"]:focus { border-color: var(--gold); }
+  .form-field input[type="checkbox"] { accent-color: var(--gold); }
 </style>
