@@ -422,11 +422,16 @@ export function registerAgentRoutes(
   });
 
   // A letter to an office's lead from the operator's inbox (a task handed to an office). Signed by the chief.
-  server.route<{ subject?: unknown; body?: unknown; project_id?: unknown }>("POST", "/api/agents/flows/:id/handoff", ({ params: { id }, body }) => {
+  server.route<{ subject?: unknown; body?: unknown; project_id?: unknown; request_id?: unknown }>("POST", "/api/agents/flows/:id/handoff", ({ params: { id }, body }) => {
     const subject = typeof body?.subject === "string" ? body.subject.trim() : "";
     const text = typeof body?.body === "string" ? body.body.trim() : "";
     if (!subject || !text) throw new HttpError(400, "subject and body are required");
+    const requestId = body?.request_id;
+    if (requestId !== undefined && (typeof requestId !== "string" || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(requestId))) {
+      throw new HttpError(400, "Invalid request_id");
+    }
     const r = service.postToOffice(id, {
+      request_id: requestId,
       agent_id: "", subject: subject.slice(0, 300), body: text.slice(0, 20_000),
       project_id: typeof body?.project_id === "string" && body.project_id ? body.project_id : null,
     });

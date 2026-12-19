@@ -7,6 +7,7 @@
   Nothing is copied: each action goes to the source that owns the item (lib/inbox/inbox.ts sorts).
 -->
 <script lang="ts">
+  import { snapshot, decideBatch } from '$lib/inbox/snapshot';
   import { onMount, onDestroy, tick } from 'svelte';
   import { apiFetchRaw, readApiError, fetchAllTasks, updateTaskStatus, updateTaskField, deleteTask, dismissReminder, snoozeReminder } from '$lib/api.js';
   import { data, agentFlowEvents } from '$lib/stores.js';
@@ -48,6 +49,16 @@
   let flows: OfficeFlow[] = [];
   let projects: OutboxProject[] = [];
   let loading = true;
+  let request = 0;
+  let filtersOpen = false;
+  let reading = false;
+  let last: Partial<Record<Kind, number>> = {};
+  let stale: Kind[] = [];
+  let pendingUpdate: (() => Promise<void>) | null = null;
+  function backToList() {
+    reading = false;
+    void tick().then(() => document.querySelector<HTMLElement>('.bx-row.on [role="button"], .bx-row.on button:not(.mk)')?.focus());
+  }
   let error = '';
   let notice = '';
   type Shipment = SentTo & { at: string };
@@ -56,7 +67,7 @@
   let expanded = '';
   let shipmentList: HTMLUListElement | undefined;
   let trackFolded = false;
-  try { trackFolded = localStorage.getItem('inbox.trackFolded') === '1'; } catch { /* storage off */ }
+  try { trackFolded = (localStorage.getItem('inbox.trackFolded') ?? (matchMedia('(max-width: 900px)').matches ? '1' : '0')) === '1'; } catch { /* storage off */ }
   function foldTrack() {
     trackFolded = !trackFolded;
     try { localStorage.setItem('inbox.trackFolded', trackFolded ? '1' : '0'); } catch { /* storage off */ }
@@ -139,25 +150,33 @@
   }
 
   async function load() {
+    const current = ++request;
     try {
-      // What waits on you, whole, and the latest of what is settled. One list of the latest 500 left the drafts out
-      // once the sent and rejected mails filled it.
-      const [open, settled, qp, qo, tk, ag, fl, pr] = await Promise.all([
-        Promise.all(['draft', 'failed', 'approved', 'sending'].map((st) => call(`/api/outbox?status=${st}&limit=500`).catch(() => ({ items: [] })))),
-        // The list comes by creation date: an old request sent today is past the latest 150, so requests are read on their own.
-        Promise.all(['status=sent', 'status=rejected', 'status=sent&channel=web_change'].map((q) => call(`/api/outbox?${q}&limit=150`).catch(() => ({ items: [] })))),
-        call('/api/agents/questions?status=pending&limit=200').catch(() => ({ questions: [] })),
-        call('/api/agents/questions?status=owed&limit=200').catch(() => ({ questions: [] })),
-        fetchAllTasks().catch(() => []),
+      const statuses = ['draft', 'failed', 'approved', 'sending', 'sent', 'rejected', 'sent&channel=web_change'];
+      const [outbox, questions, tasks, ag, fl, pr] = await Promise.all([
+        snapshot(async () => {
+          const pages = await Promise.all(statuses.map(st =>
+            call(`/api/outbox?status=${st}&limit=${st.startsWith('sent') || st === 'rejected' ? 150 : 500}`)));
+          const items: OutboxItem[] = pages.flatMap(page => [...page.items]);
+          return [...new Map(items.map(o => [o.id, o])).values()].sort((a,b) => b.created_at.localeCompare(a.created_at));
+        }, src.outbox, last.approve),
+        snapshot(async () => {
+          const pages = await Promise.all(['owed', 'pending'].map(st => call(`/api/agents/questions?status=${st}&limit=200`)));
+          return pages.flatMap(page => [...page.questions]);
+        }, src.questions, last.answer),
+        snapshot(fetchAllTasks, src.tasks, last.task),
         Object.keys(agentNames).length ? null : call('/api/agents').catch(() => null),
         flows.length ? null : call('/api/agents/flows').catch(() => null),
         projects.length ? null : call('/api/projects').catch(() => null),
       ]);
-      src = {
-        outbox: [...new Map([...open, ...settled].flatMap((r) => (r.items ?? []) as OutboxItem[]).map((o) => [o.id, o])).values()].sort((a, b) => (a.created_at < b.created_at ? 1 : -1)),
-        questions: [...(qo.questions ?? []), ...(qp.questions ?? [])],
-        tasks: tk ?? [],
-      };
+      if (current !== request) return;
+      src = { outbox: outbox.value, questions: questions.value, tasks: tasks.value };
+      last = { approve: outbox.last, failed: outbox.last, answer: questions.last, task: tasks.last };
+      const unavailable: Kind[] = [];
+      if (outbox.stale) unavailable.push('approve', 'failed');
+      if (questions.stale) unavailable.push('answer');
+      if (tasks.stale) unavailable.push('task');
+      stale = unavailable;
       if (ag) agentNames = Object.fromEntries((ag.agents ?? []).map((a: { id: string; name: string }) => [a.id, a.name]));
       if (fl) flows = officeFlows(fl);
       if (pr) {
@@ -171,18 +190,17 @@
         if (it) {
           view = it.status === 'draft' || it.status === 'failed' ? 'open' : it.status === 'sending' ? 'approved' : (it.status as View);
           kind = ''; fProject = ''; fWho = ''; fRepo = ''; fChannel = ''; search = '';
-          selectedKey = wantKey;
+          selectedKey = wantKey; reading = true;
         }
-        wantKey = '';
+        if (!outbox.stale) wantKey = '';
       }
       // Picks that left the list (approved elsewhere, sent) drop out of the batch.
       const live = new Set(src.outbox.filter((o) => o.status === 'draft').map((o) => `approve:${o.id}`));
       if ([...picked].some((k) => !live.has(k))) picked = new Set([...picked].filter((k) => live.has(k)));
-      error = '';
     } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
+      if (current === request) error = e instanceof Error ? e.message : String(e);
     } finally {
-      loading = false;
+      if (current === request) loading = false;
     }
   }
 
@@ -285,7 +303,7 @@
   /** An item on its own view, whatever the filters were. */
   function showItem(v: View, key: string) {
     setView(v); showAll();
-    selectedKey = key;
+    pick(key);
     void scrollToSelected();
   }
 
@@ -375,7 +393,7 @@
   $: summary = batchSummary(pickedItems);
   $: pickable = (i: InboxItem) => i.kind === 'approve' && i.raw.status === 'draft';
 
-  function pick(key: string) { selectedKey = key; handing = false; handNote = ''; notice = ''; }
+  function pick(key: string) { reading = true; selectedKey = key; handing = false; handNote = ''; notice = ''; }
   function next() {
     const cur = selected?.key ?? '';
     const idx = visible.findIndex((x) => x.key === cur);
@@ -406,24 +424,29 @@
   const clearPicks = () => { picked = new Set(); batch = null; anchor = ''; };
 
   async function act(fn: () => Promise<void>, ok: string) {
+    if (busy) return;
     busy = true; error = ''; notice = '';
-    try { await fn(); notice = ok; next(); await load(); } catch (e) { error = e instanceof Error ? e.message : String(e); } finally { busy = false; }
+    try { await fn(); notice = ok; next(); } catch (e) { error = e instanceof Error ? e.message : String(e); } finally { await load(); busy = false; }
   }
 
   // ── Batch over the picked drafts, one by one as the single approve does, so the outbox's pacing is the same ──
-  const approveBatch = () => act(async () => {
-    const failed: string[] = [];
-    for (const it of pickedItems.filter((x) => !isRehearsal(x))) {
-      const res = await call(`/api/outbox/${it.id}/approve`, { method: 'POST', body: '{}' }).catch((e) => ({ item: { status: 'failed', error: String(e) } }));
-      if (res?.item?.status === 'failed') failed.push(it.preview?.title || it.id);
+  async function decide(action: 'approve' | 'reject') {
+    const items = pickedItems.filter(x => action === 'reject' || !isRehearsal(x));
+    const body = JSON.stringify(action === 'approve' ? {} : { note: batchNote.trim() });
+    const result = await decideBatch(items, async it => {
+      const res = await call(`/api/outbox/${it.id}/${action}`, { method: 'POST', body });
+      if (!res?.item?.status) throw Error($t('ux.unconfirmed'));
+      return res.item.status !== 'failed';
+    });
+    clearPicks();
+    picked = new Set(result.failed.map(it => `approve:${it.id}`));
+    if (result.failed.length || result.unknown.length) {
+      const names = [...result.failed, ...result.unknown].map(it => it.preview?.title || it.id);
+      throw Error(`${$t('ux.done')}: ${result.completed} · ${$t('inbox.kind.failed')}: ${result.failed.length} · ${$t('ux.unconfirmed')}: ${result.unknown.length}. ${names.join(', ')}. ${$t('ux.check')}`);
     }
-    clearPicks();
-    if (failed.length) throw new Error($t('inbox.batch.failed', { n: failed.length, list: failed.slice(0, 3).join(', ') }));
-  }, $t('inbox.notice.approved'));
-  const rejectBatch = () => act(async () => {
-    for (const it of pickedItems) await call(`/api/outbox/${it.id}/reject`, { method: 'POST', body: JSON.stringify({ note: batchNote.trim() }) });
-    clearPicks();
-  }, $t('inbox.notice.rejected'));
+  }
+  const approveBatch = () => act(() => decide('approve'), $t('inbox.notice.approved'));
+  const rejectBatch = () => act(() => decide('reject'), $t('inbox.notice.rejected'));
   /** A test copy of every picked draft to the operator's inbox; the drafts keep waiting. */
   const testBatch = async () => {
     busy = true; error = '';
@@ -436,10 +459,11 @@
   };
 
   // ── Tasks and reminders ───────────────────────────────
+  const handoffRequests = new Map<string, string>();
   function openHandoff() { handing = true; handNote = ''; handProject = ''; }
   const handoffTask = () => {
     const i = selected;
-    if (!i || i.kind !== 'task' || !handFlow) return;
+    if (!i || i.kind !== 'task' || !handFlow || pendingUpdate) return;
     const flowId = handFlow;
     const office = flowName(flowId) || $t('inbox.handoff.the_office');
     const forProject = projectName(handProject);
@@ -454,12 +478,29 @@
         '', `## ${task.title}`, '', task.description || $t('inbox.handoff.msg.no_description'),
         ...(task.due_date ? ['', $t('inbox.handoff.msg.due', { date: fmt(task.due_date) })] : []),
       ].join('\n');
-      await call(`/api/agents/flows/${handFlow}/handoff`, { method: 'POST', body: JSON.stringify({ subject: $t('inbox.handoff.msg.subject', { title: task.title }), body, ...(handProject ? { project_id: handProject } : {}) }) });
-      await updateTaskStatus(task.id, 'in_progress');
-      const left = handNote.trim() ? $t('inbox.handoff.task_note_with', { where, note: handNote.trim() }) : $t('inbox.handoff.task_note', { where });
-      await updateTaskField(task.id, 'description', `${task.description ? `${task.description}\n\n` : ''}${left}`);
+      const letter = { subject: $t('inbox.handoff.msg.subject', { title: task.title }), body, ...(handProject ? { project_id: handProject } : {}) };
+      const key = JSON.stringify([task.id, flowId, letter]);
+      const requestId = handoffRequests.get(key) ?? crypto.randomUUID();
+      handoffRequests.set(key, requestId);
+      try {
+        await call(`/api/agents/flows/${flowId}/handoff`, { method: 'POST', body: JSON.stringify({ ...letter, request_id: requestId }) });
+      } catch (e) {
+        throw Error(`${e instanceof Error ? e.message : String(e)} · ${$t('ux.check')}`);
+      }
       handing = false;
-      void onSent({ id: task.id, office: where, flowId, title: task.title, ref: '' });
+      const left = handNote.trim() ? $t('inbox.handoff.task_note_with', { where, note: handNote.trim() }) : $t('inbox.handoff.task_note', { where });
+      let marked = false;
+      pendingUpdate = async () => {
+        if (!marked) { await updateTaskStatus(task.id, 'in_progress'); marked = true; }
+        const latest = (await fetchAllTasks()).find(t => t.id === task.id);
+        if (!latest) throw Error($t('ux.sent'));
+        const description = latest.description || '';
+        if (!description.includes(left)) await updateTaskField(task.id, 'description', [description, left].filter(Boolean).join('\n\n'));
+        handoffRequests.delete(key);
+        pendingUpdate = null;
+        void onSent({ id: task.id, office: where, flowId, title: task.title, ref: '' });
+      };
+      await pendingUpdate();
     }, '');
   };
   const taskDone = (i: InboxItem) => act(async () => { await updateTaskStatus(i.id, 'done'); }, $t('inbox.task.done'));
@@ -477,6 +518,7 @@
     if (open.busy()) return; // an open panel owns the keyboard
     const t = e.target as HTMLElement;
     if (e.metaKey || e.ctrlKey || e.altKey || (t && (['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName) || t.isContentEditable))) return;
+    if (e.key === 'Escape' && matchMedia('(max-width: 900px)').matches && reading && !handing) { backToList(); return; }
     if (e.key === 'Escape' && picked.size) { clearPicks(); return; }
     if (e.key === 'j' || e.key === 'k') {
       const idx = visible.findIndex((x) => x.key === selected?.key);
@@ -506,20 +548,21 @@
 
 <svelte:window on:keydown={onKey} />
 
-<div class="ol-page fill bx">
+<div class="ol-page fill bx" class:reading={reading && !!selected}>
   <div class="ol-strip no-cta">
     <h1 class="ol-title">{$t('inbox.header.title')}</h1>
     <div class="ol-kpis" role="tablist" aria-label={$t('inbox.filter.kind')}>
       {#each KINDS as k (k.id)}
         <button role="tab" aria-selected={kind === k.id} class="ol-kpi" class:on={kind === k.id} class:alert={k.id === 'failed' && counts[k.id] > 0} class:zero={!counts[k.id]}
           style="--c:{k.hue}" on:click={() => setKind(k.id)} disabled={view !== 'open' && k.id !== 'approve'}>
-          <b>{counts[k.id] ?? 0}</b><small>{$t(`inbox.kind.${k.id}`)}</small>
+          <b>{loading || stale.includes(k.id) ? '—' : counts[k.id] ?? 0}</b><small>{$t(`inbox.kind.${k.id}`)}</small>
         </button>
       {/each}
     </div>
   </div>
 
-  <div class="ol-tools">
+  <button class="mobile-only ol-btn ghost" aria-expanded={filtersOpen} on:click={() => filtersOpen = !filtersOpen}>{$t('ux.filters')} · {$t(`inbox.view.${view}`)} ({hiding.length})</button>
+  <div class="ol-tools" class:filtersOpen>
     <label class="ol-search"><span aria-hidden="true">⌕</span><input type="search" bind:value={search} placeholder={$t('inbox.search.placeholder')} aria-label={$t('inbox.search.label')} /></label>
     {#if projects.length}
       <select class="mini" class:set={fProject} bind:value={fProject} aria-label={$t('inbox.project')}>
@@ -558,6 +601,19 @@
     </div>
   </div>
 
+  {#if stale.length}
+    <div class="banner err" role="alert">
+      {$t('ux.stale')} · {#each stale as k}
+        {$t(`inbox.kind.${k}`)} ({last[k] ? new Date(last[k] ?? 0).toLocaleTimeString($dateLocale) : $t('ux.none')})
+      {/each}
+      <button class="ol-btn ghost" disabled={busy} on:click={() => load()}>{$t('ux.retry')}</button>
+    </div>
+  {/if}
+  {#if pendingUpdate}
+    <div class="banner err" role="status">{$t('ux.sent')}
+      <button class="ol-btn ghost" disabled={busy} on:click={() => pendingUpdate && act(pendingUpdate, '')}>{$t('ux.resume')}</button>
+    </div>
+  {/if}
   {#if error}<p class="banner err" role="alert">{error}</p>{/if}
 
   {#if tracked.length}
@@ -613,7 +669,7 @@
       {#if hiding.length && !loading}
         <div class="hiding"><span>{#each rich($t('inbox.hiding', { total: base.length }), { n: visible.length }) as p}{#if p.b}<b>{p.s}</b>{:else}{p.s}{/if}{/each} {hiding.join(' · ')}</span><button class="ol-btn ghost sm" on:click={showAll}>{$t('inbox.show_all')}</button></div>
       {/if}
-      {#if picked.size}
+      {#if picked.size && !stale.includes('approve')}
         <div class="bulk" role="toolbar" aria-label={$t('inbox.bulk.label')}>
           <span class="bulk-n">{#each rich($t(picked.size === 1 ? 'inbox.bulk.picked.one' : 'inbox.bulk.picked.other'), { n: picked.size }) as p}{#if p.b}<b>{p.s}</b>{:else}{p.s}{/if}{/each}</span>
           <button class="lnk" on:click={pickAll}>{$t('inbox.bulk.all')}</button>
@@ -644,7 +700,7 @@
       {#if loading}
         <div class="pad"><Skeleton variant="rows" rows={7} /></div>
       {:else if visible.length === 0}
-        <p class="ol-empty">{base.length ? $t('inbox.empty.filtered') : view === 'open' ? $t('inbox.empty.open') : $t('inbox.empty.settled')}</p>
+        <p class="ol-empty">{stale.length ? $t('ux.stale') : base.length ? $t('inbox.empty.filtered') : view === 'open' ? $t('inbox.empty.open') : $t('inbox.empty.settled')}</p>
       {/if}
       <ul class="rows">
         {#each visible as i (i.key)}
@@ -680,11 +736,14 @@
     </section>
 
     <section class="detail" aria-label={$t('inbox.detail.label')} bind:this={detailEl}>
+      <button class="mobile-only ol-btn ghost" on:click={backToList}>← {$t('inbox.header.title')}</button>
       {#if notice}<p class="banner ok note" aria-live="polite">✓ {notice}</p>{/if}
       {#if selected}
         {@const i = selected}
         {@const r = i.raw}
-        {#if i.kind === 'approve'}
+        {#if stale.includes(kindOf(i))}
+          <p class="banner err">{$t('ux.stale')} · {i.title}</p>
+        {:else if i.kind === 'approve'}
           {#key i.key}
             {#if r.status === 'sent' && issueOf(r.sent_ref) && !shipments.some(s => s.id === r.id)}
               <button class="ol-btn ghost sm pin" on:click={() => pinShipment(shipmentOf(r))}>＋ {$t('inbox.track.label')}</button>
@@ -710,7 +769,7 @@
               {:else}
                 <div class="acts">
                   <button class="ol-btn danger sm" disabled={busy} on:click={() => taskDrop(i)}>{$t('inbox.discard')}</button>
-                  <button class="ol-btn ghost sm" on:click={openHandoff}>{$t('inbox.handoff.title')}</button>
+                  <button class="ol-btn ghost sm" disabled={!!pendingUpdate || busy} on:click={openHandoff}>{$t('inbox.handoff.title')}</button>
                   <span class="spacer"></span>
                   <button class="ol-btn go" disabled={busy} on:click={() => taskDone(i)}>{$t('inbox.task.done')}</button>
                 </div>
@@ -735,7 +794,7 @@
           </div>
         {/if}
       {:else if !loading}
-        <div class="ol-empty"><p>{view === 'open' ? $t('inbox.detail.empty_open') : $t('inbox.detail.empty_pick')}</p></div>
+        <div class="ol-empty"><p>{stale.length ? $t('ux.stale') : view === 'open' ? $t('inbox.detail.empty_open') : $t('inbox.detail.empty_pick')}</p></div>
       {/if}
     </section>
   </div>
@@ -743,7 +802,7 @@
 </div>
 
 <style>
-  .bx { height: calc(100vh - var(--header-h) - 2 * var(--page-pad)); padding: 0; gap: 10px; position: relative; }
+  .bx { height:100%; padding: 0; gap: 10px; position: relative; }
   .bx h1 { margin: 0; }
   .bx .ol-kpis { grid-template-columns: repeat(5, minmax(92px, 1fr)); }
   .bx .ol-kpi { flex-direction: row; align-items: center; gap: 8px; height: 34px; padding: 0 12px; border-radius: 10px; }
@@ -886,7 +945,7 @@
   @media (max-width: 1400px) { .bx .ol-tools { gap: 8px; } .bx .ol-search { width: 165px; } .mini { max-width: 130px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } }
   @media (max-width: 1100px) { .bx .ol-kpis { grid-template-columns: repeat(5, minmax(0, 1fr)); } .hist { margin-left: 0; } }
   @media (max-width: 900px) {
-    .bx { height: auto; }
+    .bx { gap:6px; }
     .bx .ol-kpi { flex-direction: column; align-items: flex-start; gap: 0; height: auto; padding: 5px 8px; }
     .bx .ol-kpi small { font-size: 10px; }
     .bx .ol-search { width: 100%; }
@@ -897,4 +956,28 @@
     .trk-s { grid-column: 1; grid-row: 2; padding-left: 18px; } .trk-a { grid-column: 2 / 4; grid-row: 2; } .trk-i { grid-column: 1; grid-row: 3; padding-left: 18px; }
   }
   @media (prefers-reduced-motion: reduce) { .bx-row, .mk, .mk .tick, .bulk { transition: none; animation: none; } }
+  .mobile-only { display: none; }
+  @media (max-width: 900px) {
+    .mobile-only { display: inline-flex; min-height: 40px; }
+    .bx .ol-tools:not(.filtersOpen), .bx:not(.reading) .detail, .bx.reading .list,
+    .bx.reading .track, .bx.reading .ol-strip, .bx.reading > .mobile-only, .bx.reading .ol-tools { display: none; }
+    .bx .ol-kpis { grid-template-columns: repeat(auto-fit,minmax(95px,1fr)); width: 100%; }
+    .bx .ol-kpi { min-height: 46px; align-items: center; }
+    .bx .ol-kpi small { font-size: 12px; white-space: normal; overflow: visible; }
+    .bx .ol-strip { flex-direction: column; align-items: stretch; gap: 6px; }
+    .bx .list { max-height: none; }
+    .bx .mini { max-width: 100%; min-height: 40px; }
+    .bx .hist { flex-wrap: wrap; }
+    .bx .detail { min-width: 0; overflow-wrap: anywhere; }
+  }
+  .layout { grid-template-rows:minmax(0,1fr); }
+  .bx .ol-tools { flex:none; max-height:25%; overflow:auto; }
+  @media (max-width:900px), (max-height:560px) {
+    .bx .track-l, .bx .track-l.tall { max-height:14dvh; }
+    .bx .ol-strip { flex:none; max-height:24%; overflow:auto; }
+    .bx .ol-kpis { display:flex; overflow-x:auto; }
+    .bx .ol-kpi { flex:1 0 85px; }
+    .bx .mobile-only { flex:none; }
+    .bx .ol-tools.filtersOpen ~ .track { display:none; }
+  }
 </style>

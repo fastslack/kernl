@@ -41,6 +41,15 @@ describe("AgentService.postToOffice", () => {
     expect(db.prepare("SELECT COUNT(*) AS c FROM agent_office_inbox").get()).toEqual({ c: 0 });
   });
 
+  it("reconciles a lost handoff response without delivering twice", () => {
+    const input = { agent_id: author, subject: "brief", body: "details", project_id: null, request_id: crypto.randomUUID() };
+    const first = svc.postToOffice(flow, input);
+    expect(first.ok).toBe(true);
+    expect(svc.postToOffice(flow, input)).toEqual(first);
+    expect(svc.postToOffice(flow, { ...input, body: "changed" }).ok).toBe(false);
+    expect(unread(lead)).toHaveLength(1);
+  });
+
   it("names the offices that can take a letter: an active lead, and not the headquarters agent", () => {
     const solo = svc.createFlow({ name: "Sin líder" }).id;
     svc.createAgent({ name: "Solo", flow_id: solo, role: "worker" });

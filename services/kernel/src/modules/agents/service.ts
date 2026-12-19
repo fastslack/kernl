@@ -1162,7 +1162,7 @@ export class AgentService {
    * way). Signed by `agent_id` when that agent still exists and is not the lead; otherwise by the chief or another
    * agent of the office, since the inbox needs a sender.
    */
-  postToOffice(flowId: string, input: { agent_id: string; subject: string; body: string; project_id: string | null }):
+  postToOffice(flowId: string, input: { request_id?: string; agent_id: string; subject: string; body: string; project_id: string | null }):
     { ok: boolean; to_agent_id?: string; error?: string } {
     const flow = this.getFlow(flowId);
     if (!flow || flow.active !== 1) return { ok: false, error: `Office not found: ${flowId}` };
@@ -1177,7 +1177,18 @@ export class AgentService {
       .get(flowId, lead.id) as { id: string } | undefined;
     const from = [author?.id, top?.id, peer?.id].find((id) => id && id !== lead.id);
     if (!from) return { ok: false, error: `No hay quién firme la carta a ${flow.name}` };
-    const r = this.postToColleague({ from_agent_id: from, to_agent_id: lead.id, subject: input.subject, body: input.body, project_id: input.project_id });
+    // A lost HTTP response must not deliver the same letter or start its conversation twice.
+    const messageId = input.request_id ? `handoff:${flowId}:${input.request_id}` : undefined;
+    if (messageId) {
+      const prior = this.getInboxMessage(messageId);
+      if (prior) {
+        if (prior.subject !== input.subject.slice(0, 300) || prior.body !== input.body || prior.project_id !== input.project_id) {
+          return { ok: false, error: "Request already used for a different letter" };
+        }
+        return { ok: true, to_agent_id: prior.to_agent_id };
+      }
+    }
+    const r = this.postToColleague({ from_agent_id: from, to_agent_id: lead.id, subject: input.subject, body: input.body, project_id: input.project_id }, messageId);
     return r.message ? { ok: true, to_agent_id: lead.id } : { ok: false, error: r.error ?? "La carta no salió" };
   }
 
@@ -1200,7 +1211,7 @@ export class AgentService {
     conversation_id?: string;
     /** Project the letter is about (src/modules/projects). null = none. */
     project_id?: string | null;
-  }): { message: AgentOfficeInboxMessage | null; conversation_message?: AgentMessage; conversation?: AgentConversation; error?: string } {
+  }, messageId?: string): { message: AgentOfficeInboxMessage | null; conversation_message?: AgentMessage; conversation?: AgentConversation; error?: string } {
     const from = this.getAgent(input.from_agent_id);
     const to = this.getAgent(input.to_agent_id);
     if (!from) return { message: null, error: `Sender agent not found: ${input.from_agent_id}` };
@@ -1219,7 +1230,7 @@ export class AgentService {
     const inboxFlowId = from.flow_id || to.flow_id || "";
 
     const msg: AgentOfficeInboxMessage = {
-      id: newId(),
+      id: messageId ?? newId(),
       flow_id: inboxFlowId,
       from_agent_id: from.id,
       to_agent_id: to.id,
