@@ -35,6 +35,8 @@ const en = {
   "notifications.priority.high": "high",
   "notifications.priority.normal": "normal",
   "notifications.priority.low": "low",
+  "notifications.kpi.total": "in total",
+  "notifications.detail.pick": "Pick a notification on the left",
 } as const;
 
 export type NotificationsKey = keyof typeof en;

@@ -38,6 +38,8 @@ const es: Record<NotificationsKey, string> = {
   "notifications.priority.high": "alta",
   "notifications.priority.normal": "normal",
   "notifications.priority.low": "baja",
+  "notifications.kpi.total": "en total",
+  "notifications.detail.pick": "Elegí una notificación de la lista",
 };
 
 export default es;

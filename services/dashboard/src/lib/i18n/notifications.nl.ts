@@ -38,6 +38,8 @@ const nl: Record<NotificationsKey, string> = {
   "notifications.priority.high": "hoog",
   "notifications.priority.normal": "normaal",
   "notifications.priority.low": "laag",
+  "notifications.kpi.total": "in totaal",
+  "notifications.detail.pick": "Kies een melding in de lijst",
 };
 
 export default nl;
