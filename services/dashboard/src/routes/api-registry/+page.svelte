@@ -1,9 +1,7 @@
 <script lang="ts">
   import { apiRegistry } from '$lib/stores.js';
   import { rpcOrCall } from '$lib/ws.js';
-  import ViewHeader from '$shared/components/ViewHeader.svelte';
-  import Panel from '$shared/components/Panel.svelte';
-  import KpiCard from '$shared/components/KpiCard.svelte';
+  import { PageShell, StatTile, Card, Btn, PALETTE } from '$shared/components/page/index';
   import Empty from '$shared/components/Empty.svelte';
 
   $: data = ($apiRegistry as any);
@@ -53,111 +51,84 @@
   }
 </script>
 
-<ViewHeader title="API Repository" sub="Browse and configure external APIs" />
-<div class="dashboard-body">
-
-{#if !data}
-  <Panel cls="anim"><Empty message="API Registry not available." /></Panel>
-{:else}
-  <!-- KPI Row -->
-  <div class="kpi-row anim">
-    <KpiCard label="Total APIs" value={stats.totalApis ?? apis.length} sub="available" accent="--teal" color="var(--teal)" />
-    <KpiCard label="Categories" value={stats.totalCategories ?? cats.length} sub="types" accent="--purple" color="var(--purple)" />
-    <KpiCard label="With Keys" value={stats.withKeys ?? 0} sub="configured" accent="--green" color="var(--green)" />
-    <KpiCard label="Free APIs" value={stats.freeApis ?? 0} sub="no auth needed" accent="--gold" color="var(--gold)" />
-  </div>
-
-  <!-- Search bar -->
-  <Panel cls="anim" style="padding:12px;margin-bottom:16px">
-    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-      <input 
-        type="text" 
-        class="search-input"
-        placeholder="Search APIs..."
-        style="flex:1;min-width:200px"
-        bind:value={search}
-      />
-      <select 
-        class="search-input"
-        style="min-width:150px"
-        bind:value={selectedCat}
-      >
-        <option value="">All Categories</option>
-        {#each cats as c}
-          <option value={c.id}>{c.name}</option>
-        {/each}
-      </select>
-    </div>
-  </Panel>
-
-  <!-- API Grid -->
-  <Panel cls="anim" title="APIs" dotColor="var(--teal)">
-    {#if filtered.length === 0}
-      <Empty message="No APIs found." />
-    {:else}
-      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px;margin-top:12px">
-        {#each filtered as api}
-          <div 
-            class="api-card hoverable"
-            style="padding:16px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border);cursor:pointer;transition:border-color 0.2s"
-            role="button"
-            tabindex="0"
-          >
-            <!-- Header -->
-            <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px">
-              <div>
-                <div style="font-weight:600;font-size:14px">{api.name}</div>
-                <div style="font-size:11px;color:var(--text-3);margin-top:2px">{api.category_name ?? 'Uncategorized'}</div>
-              </div>
-              <div style="display:flex;gap:4px">
-                {#if api.hasKey}
-                  <span class="badge" style="background:var(--green);color:#fff;font-size:9px;padding:2px 6px">KEY</span>
-                {/if}
-                {#if api.is_free}
-                  <span class="badge" style="background:var(--gold);color:#000;font-size:9px;padding:2px 6px">FREE</span>
-                {/if}
-                <span class="badge" style="background:var(--surface-3);font-size:9px;padding:2px 6px">{api.auth_type ?? 'none'}</span>
-              </div>
-            </div>
-
-            <!-- Description -->
-            {#if api.description}
-              <div style="font-size:12px;color:var(--text-2);line-height:1.4;margin-bottom:8px;max-height:40px;overflow:hidden">
-                {api.description.length > 120 ? api.description.slice(0, 120) + '...' : api.description}
-              </div>
-            {/if}
-
-            <!-- Footer -->
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-top:auto;padding-top:8px;border-top:1px solid var(--border)">
-              <div style="display:flex;gap:4px;flex-wrap:wrap">
-                {#each (api.tags ?? '').split(',').filter(Boolean).slice(0, 3) as tag}
-                  <span style="font-size:10px;padding:2px 6px;border-radius:4px;background:var(--surface-3);color:var(--text-2)">{tag.trim()}</span>
-                {/each}
-              </div>
-              <div style="display:flex;gap:6px;align-items:center">
-                {#if api.docs_url}
-                  <a href={api.docs_url} target="_blank" rel="noopener" style="font-size:11px;color:var(--teal);text-decoration:none">Docs</a>
-                {/if}
-                <button 
-                  style="font-size:11px;padding:4px 8px;border-radius:4px;border:1px solid var(--border);background:var(--surface-3);color:{testResults[api.id]?.ok ? 'var(--green)' : testResults[api.id]?.msg ? 'var(--red)' : 'var(--text-1)'};cursor:pointer"
-                  disabled={testingId === api.id}
-                  on:click|stopPropagation={() => testApi(api)}
-                >
-                  {testResults[api.id]?.msg ?? 'Test'}
-                </button>
-              </div>
-            </div>
-          </div>
-        {/each}
-      </div>
+<PageShell title="API Repository" sub="Browse and configure external APIs" flow>
+  <svelte:fragment slot="tiles">
+    {#if data}
+      <StatTile color={PALETTE.cyan} value={stats.totalApis ?? apis.length} label="Total APIs · available" />
+      <StatTile color={PALETTE.violet} value={stats.totalCategories ?? cats.length} label="Categories · types" />
+      <StatTile color={PALETTE.emerald} value={stats.withKeys ?? 0} label="With Keys · configured" />
+      <StatTile color={PALETTE.gold} value={stats.freeApis ?? 0} label="Free APIs · no auth needed" />
     {/if}
-  </Panel>
-{/if}
+  </svelte:fragment>
 
+  {#if !data}
+    <Card scroll={false}><Empty message="API Registry not available." /></Card>
+  {:else}
+    <div class="ar-body">
+      <div class="ol-tools">
+        <label class="ol-search"><span aria-hidden="true">⌕</span>
+          <input type="text" placeholder="Search APIs..." bind:value={search} />
+        </label>
+        <select class="ol-select" bind:value={selectedCat} aria-label="Category">
+          <option value="">All Categories</option>
+          {#each cats as c}
+            <option value={c.id}>{c.name}</option>
+          {/each}
+        </select>
+        <span class="ol-count">{filtered.length} / {apis.length}</span>
+      </div>
 
-</div>
+      {#if filtered.length === 0}
+        <Card scroll={false}><Empty message="No APIs found." /></Card>
+      {:else}
+        <div class="ol-grid ar-grid">
+          {#each filtered as api}
+            <div class="ol-tile" style="--oc: {api.hasKey ? PALETTE.emerald : api.is_free ? PALETTE.gold : PALETTE.cyan}">
+              <div class="ol-row1">
+                <span class="ar-name"><span class="ol-name">{api.name}</span><small>{api.category_name ?? 'Uncategorized'}</small></span>
+                <span class="ar-badges">
+                  {#if api.hasKey}<span class="ol-chip" style="--c: {PALETTE.emerald}">KEY</span>{/if}
+                  {#if api.is_free}<span class="ol-chip" style="--c: {PALETTE.gold}">FREE</span>{/if}
+                  <span class="ol-chip">{api.auth_type ?? 'none'}</span>
+                </span>
+              </div>
+
+              {#if api.description}
+                <p class="ar-desc">{api.description.length > 120 ? api.description.slice(0, 120) + '...' : api.description}</p>
+              {/if}
+
+              <div class="ol-row2 ar-foot">
+                <span class="ar-tags">
+                  {#each (api.tags ?? '').split(',').filter(Boolean).slice(0, 3) as tag}
+                    <span class="ol-chip soft">{tag.trim()}</span>
+                  {/each}
+                </span>
+                <span class="ar-acts">
+                  {#if api.docs_url}
+                    <a class="ol-clear" href={api.docs_url} target="_blank" rel="noopener">Docs</a>
+                  {/if}
+                  <span class="ar-test" class:ok={testResults[api.id]?.ok} class:bad={!testResults[api.id]?.ok && !!testResults[api.id]?.msg}>
+                    <Btn small disabled={testingId === api.id} on:click={() => testApi(api)}>{testResults[api.id]?.msg ?? 'Test'}</Btn>
+                  </span>
+                </span>
+              </div>
+            </div>
+          {/each}
+        </div>
+      {/if}
+    </div>
+  {/if}
+</PageShell>
+
 <style>
-  .api-card:hover {
-    border-color: var(--teal) !important;
-  }
+  .ar-body { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .ar-grid { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+  .ar-name { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .ar-name small { font-size: 11px; color: var(--text-3); }
+  .ar-badges { display: flex; gap: 4px; flex: none; }
+  .ar-desc { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--text-2); max-height: 38px; overflow: hidden; }
+  .ar-foot { margin-top: auto; padding-top: 7px; border-top: 1px solid var(--border); }
+  .ar-tags, .ar-acts { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; min-width: 0; }
+  .ar-test.ok :global(.ol-btn) { color: var(--green); }
+  .ar-test.bad :global(.ol-btn) { color: var(--red); }
 </style>

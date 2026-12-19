@@ -70,6 +70,12 @@ button.ol-kpi:hover { transform: translateY(-1px); box-shadow: 0 10px 22px -16px
 .ol-search input { width: 100%; min-width: 0; border: 0; background: transparent; color: var(--text-1); font: inherit; font-size: 13px; }
 .ol-search input::placeholder { color: var(--text-3); }
 .ol-search input:focus { outline: none; }
+.ol-select {
+  height: 36px; padding: 0 30px 0 12px; border-radius: 10px; border: 1px solid var(--border-h); cursor: pointer;
+  color: var(--text-1); font: inherit; font-size: 13px; appearance: none;
+  background: var(--surface-1) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2394A3B8' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 12px center;
+}
+.ol-select:focus { outline: none; border-color: var(--gold); }
 .ol-count { color: var(--text-2); font-size: 12.5px; white-space: nowrap; }
 .ol-clear { background: none; border: 0; color: #93c5fd; font-size: 12px; cursor: pointer; text-decoration: underline; }
 .ol-seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 10px; background: color-mix(in srgb, var(--surface-1) 70%, #000); border: 1px solid var(--border); }
@@ -139,6 +145,23 @@ button.ol-row:hover, a.ol-row:hover { border-color: color-mix(in srgb, var(--oc)
 .ol-h::before { content: ''; flex: none; width: 3px; height: 12px; border-radius: 2px; background: linear-gradient(#FBBF24, #F472B6 50%, #A78BFA); }
 .ol-h em { margin-left: auto; font-style: normal; font-size: 12px; font-weight: 800; letter-spacing: 0; color: var(--text-1); font-variant-numeric: tabular-nums; }
 .ol-h small { font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--text-3); }
+
+/* a page body of cards that wraps by width (overview pages, settings sections) */
+.ol-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; align-content: start; }
+
+/* ---- tables: dense records inside a card (processes, keys, feeds…) */
+.ol-table { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.ol-table th {
+  position: sticky; top: 0; z-index: 1; padding: 6px 10px; text-align: left; white-space: nowrap;
+  font: 800 10px var(--font-body); letter-spacing: .08em; text-transform: uppercase; color: var(--text-3);
+  background: var(--surface-1); border-bottom: 1px solid var(--border);
+}
+.ol-table td { padding: 7px 10px; vertical-align: middle; color: var(--text-1); border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
+.ol-table tr:last-child td { border-bottom: 0; }
+.ol-table tbody tr:hover td { background: color-mix(in srgb, var(--oc, #22D3EE) 5%, transparent); }
+.ol-table code { font-size: 11.5px; color: var(--text-2); }
+.ol-table .num { text-align: right; }
+.ol-table .dim { color: var(--text-3); }
 
 /* ---- chips */
 .ol-chip {
