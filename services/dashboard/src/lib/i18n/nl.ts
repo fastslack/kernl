@@ -2,6 +2,16 @@ import type { I18nKey } from "./en.js";
 
 // Exactly the keys of en.ts: a missing or extra key is a compile error.
 const nl: Record<I18nKey, string> = {
+  "ui.resize": "Hoogte van de berichtenstroom aanpassen",
+  "ui.stream": "Berichtenstroom",
+  "ui.commands": "Opdrachten",
+  "ui.searchCommands": "Opdrachten zoeken",
+  "ui.seek": "Afspeelpositie",
+  "ui.bm": "Bladwijzers",
+  "ui.ed": "Bestandseditor",
+  "ui.pv": "Bestandsvoorbeeld",
+  "ui.rm": "Externe verbindingen",
+  "ui.more": "Meer acties",
   "today.byOffice": "Agenten per kantoor",
   "today.today": "Vandaag",
   "today.hello": "Hallo, {name}",

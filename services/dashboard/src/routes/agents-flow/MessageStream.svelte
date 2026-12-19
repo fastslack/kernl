@@ -277,7 +277,7 @@
                 <span class="stream-meta-acc"></span>
               </div>
               <div class="stream-event-icon" style="background:{color}">{(evt.event_subtype || evt.event_type).toUpperCase().slice(0, 6)}</div>
-              <button type="button" class="stream-event-agent">{evt.agent_name}</div>
+              <div class="stream-event-agent">{evt.agent_name}</div>
               <div class="stream-event-detail">{evt.detail}</div>
               <div class="stream-expand-icon">{expandedEvents.has(10000 + i) ? '▾' : '▸'}</div>
             </div>
