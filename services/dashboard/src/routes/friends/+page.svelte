@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '$lib/i18n';
   /*
     /friends — the instances this Kernl shares with.
 
@@ -282,7 +283,7 @@
 </script>
 
 <ViewHeader
-  title="Friends"
+  title={$t('ui.friends')}
   sub="{friends.length} instance{friends.length === 1 ? '' : 's'} · {trustedCount} trusted"
 />
 <div class="dashboard-body">
@@ -298,7 +299,7 @@
     {#if descriptor?.name}<span class="id-name">{descriptor.name}</span>{/if}
   </div>
 
-  <button class="key" on:click={copySelf} title="Copy your npub">
+  <button class="key" on:click={copySelf} title={$t('ui.copyNpub')}>
     <code>{selfNpub || '—'}</code>
     <span class="copy">{copied ? 'copied' : 'copy'}</span>
   </button>
@@ -333,11 +334,11 @@
 </section>
 
 <!-- ── Add ─────────────────────────────────────────────────────── -->
-<Panel title="Add an instance">
+<Panel title={$t('ui.instances')}>
   <form class="add" on:submit|preventDefault={addFriend}>
     <input class="inp mono grow" bind:value={newNpub} placeholder="npub1…" spellcheck="false" />
-    <input class="inp" bind:value={newPetname} placeholder="name (optional)" />
-    <button class="btn" type="submit" disabled={adding || !newNpub.trim()}>Add</button>
+    <input class="inp" bind:value={newPetname} placeholder={$t('ui.optionalName')} />
+    <button class="btn" type="submit" disabled={adding || !newNpub.trim()}>{$t('ui.add')}</button>
   </form>
   {#if pending.length}
     <p class="hint">
@@ -353,7 +354,7 @@
 {:else if friends.length === 0}
   <Panel>
     <div class="empty">
-      <p class="empty-title">No instances yet.</p>
+      <p class="empty-title">{$t('ui.noInstances')}</p>
       <p class="hint">
         Two Kernls become friends by exchanging keys: they paste yours, you paste theirs.
         After that they can reach each other over the local network, a direct URL, or Tor —
@@ -380,13 +381,13 @@
         </div>
 
         <div class="actions">
-          <button class="btn ghost" on:click={() => probe(f)} disabled={p?.busy}>Probe</button>
+          <button class="btn ghost" on:click={() => probe(f)} disabled={p?.busy}>{$t('ui.probe')}</button>
           {#if f.trust === 'trusted'}
-            <button class="btn ghost" on:click={() => setTrust(f, 'revoked')}>Revoke</button>
+            <button class="btn ghost" on:click={() => setTrust(f, 'revoked')}>{$t('ui.revoke')}</button>
           {:else}
-            <button class="btn ghost accent" on:click={() => setTrust(f, 'trusted')}>Trust</button>
+            <button class="btn ghost accent" on:click={() => setTrust(f, 'trusted')}>{$t('ui.trust')}</button>
           {/if}
-          <button class="btn ghost danger" on:click={() => remove(f)}>Remove</button>
+          <button class="btn ghost danger" on:click={() => remove(f)}>{$t('ui.remove')}</button>
         </div>
 
         {#if (p && !p.busy && p.reachable === false) || (f.last_error && f.trust === 'trusted')}
@@ -398,7 +399,7 @@
 
         {#if addrOpen[f.npub]}
           <form class="addr" on:submit|preventDefault={() => saveAddress(f)}>
-            <label class="addr-label" for="addr-{f.npub}">Address on your network</label>
+            <label class="addr-label" for="addr-{f.npub}">{$t('ui.network')}</label>
             <input
               id="addr-{f.npub}"
               class="inp mono"
@@ -407,7 +408,7 @@
               spellcheck="false"
             />
             <button class="btn" type="submit" disabled={addrBusy[f.npub]}>{addrBusy[f.npub] ? 'Saving…' : 'Save & probe'}</button>
-            <button class="btn ghost" type="button" on:click={() => (addrOpen = { ...addrOpen, [f.npub]: false })}>Cancel</button>
+            <button class="btn ghost" type="button" on:click={() => (addrOpen = { ...addrOpen, [f.npub]: false })}>{$t('ui.cancel')}</button>
             <p class="addr-help">Leave it empty to go back to finding it automatically.</p>
           </form>
         {:else if f.manual_url}
@@ -416,7 +417,7 @@
             <button class="link" on:click={() => openAddress(f)}>change</button>
           </p>
         {:else if (p && !p.busy && p.reachable === false) || (f.last_error && f.trust === 'trusted')}
-          <p class="addr-set"><button class="link" on:click={() => openAddress(f)}>Enter its address</button></p>
+          <p class="addr-set"><button class="link" on:click={() => openAddress(f)}>{$t('ui.enterAddress')}</button></p>
         {/if}
       </article>
     {/each}

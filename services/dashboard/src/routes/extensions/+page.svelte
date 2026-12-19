@@ -1661,7 +1661,7 @@
 <header class="bar anim">
   <div class="bar-brand">
     <span class="bar-mark" aria-hidden="true">⬡</span>
-    <h1 class="bar-title">Extensions</h1>
+    <h1 class="bar-title">{$t('ui.extensions')}</h1>
   </div>
 
   <div class="bar-search">
@@ -1671,14 +1671,14 @@
       bind:value={search}
       on:input={onSearchInput}
       placeholder={tab === 'skills'
-        ? `Search ${skillCount} installed skill${skillCount === 1 ? '' : 's'}…`
+        ? $t('ui.searchSkills', { n: skillCount })
         : tab === 'installed'
-          ? `Search ${installedCount} installed…`
-          : `Search ${discoverCount} extensions, skills, agents, themes…`}
-      aria-label="Search extensions"
+          ? $t('ui.searchInstalled', { n: installedCount })
+          : $t('ui.searchCatalog', { n: discoverCount })}
+      aria-label={$t('ui.searchExt')}
     />
     {#if search}
-      <button class="bar-search-clear" on:click={clearFilters} aria-label="Clear search">×</button>
+      <button class="bar-search-clear" on:click={clearFilters} aria-label={$t('ui.clearSearch')}>×</button>
     {/if}
   </div>
 
@@ -1688,7 +1688,7 @@
       aria-haspopup="menu"
       aria-expanded={showPlusMenu}
       on:click={() => (showPlusMenu = !showPlusMenu)}
-      title="Add a repository or install a .kernl bundle"
+      title={$t('ui.addExt')}
     >＋</button>
     {#if showPlusMenu}
       <!-- svelte-ignore a11y-no-static-element-interactions -->
@@ -1697,22 +1697,22 @@
         <button role="menuitem" on:click={() => { showPlusMenu = false; showUpload = true; }}>
           <span class="plus-menu-icon">↑</span>
           <span>
-            <strong>Install bundle</strong>
+            <strong>{$t('ui.installBundle')}</strong>
             <small>A <code>.kernl</code> file from disk or a server path</small>
           </span>
         </button>
         <button role="menuitem" on:click={() => { showPlusMenu = false; showAddRepo = true; }}>
           <span class="plus-menu-icon">⎇</span>
           <span>
-            <strong>Add repository</strong>
-            <small>Fill the catalog from a public Git URL</small>
+            <strong>{$t('ui.addRepo')}</strong>
+            <small>{$t('ui.fillRepo')}</small>
           </span>
         </button>
         {#if repos.length > 0}
           <button role="menuitem" on:click={() => { showPlusMenu = false; showRepos = true; }}>
             <span class="plus-menu-icon">⚙</span>
             <span>
-              <strong>Manage repositories</strong>
+              <strong>{$t('ui.manageRepo')}</strong>
               <small>{repos.length} subscribed</small>
             </span>
           </button>
@@ -1726,16 +1726,16 @@
 <nav class="tabs anim d05">
   <div class="tabs-left">
     <button class="tab" class:tab-on={tab === 'discover'} on:click={() => switchTab('discover')}>
-      Discover
+      {$t('ui.discover')}
       {#if discoverCount}<span class="tab-n">{discoverCount}</span>{/if}
     </button>
     <button class="tab" class:tab-on={tab === 'installed'} on:click={() => switchTab('installed')}>
-      Installed
+      {$t('ui.installed')}
       {#if installedCount}<span class="tab-n">{installedCount}</span>{/if}
     </button>
     {#if updatesCount > 0}
       <button class="tab tab-accent" class:tab-on={tab === 'updates'} on:click={() => switchTab('updates')}>
-        Updates
+        {$t('ui.updates')}
         <span class="tab-n tab-n-accent">{updatesCount}</span>
       </button>
     {/if}
@@ -1743,7 +1743,7 @@
          skill (hand it to an agent) has nothing to do with what you do with
          the rest of the grid. -->
     <button class="tab tab-skill" class:tab-on={tab === 'skills'} on:click={() => switchTab('skills')}>
-      ✦ Skills
+      {$t('ui.skills')}
       {#if skillCount}<span class="tab-n tab-n-skill">{skillCount}</span>{/if}
     </button>
   </div>
@@ -1752,7 +1752,7 @@
     <!-- Type: a menu instead of twelve chips, listing only types that exist -->
     <div class="typesel">
       <button class="typesel-btn" aria-expanded={typeMenuOpen} on:click={() => (typeMenuOpen = !typeMenuOpen)}>
-        {filterType ? `${metaOf(filterType).icon} ${metaOf(filterType).label}` : 'All types'}
+        {filterType ? `${metaOf(filterType).icon} ${metaOf(filterType).label}` : $t('ui.types')}
         <span class="typesel-caret" aria-hidden="true">▾</span>
       </button>
       {#if typeMenuOpen}
@@ -1783,15 +1783,15 @@
     {/if}
 
     <!-- Price: the one axis people actually filter a store by -->
-    <div class="seg" role="group" aria-label="Price">
-      <button class:seg-on={priceFilter === ''} on:click={() => (priceFilter = '')}>All</button>
-      <button class:seg-on={priceFilter === 'free'} on:click={() => (priceFilter = 'free')}>Free</button>
-      <button class:seg-on={priceFilter === 'paid'} on:click={() => (priceFilter = 'paid')}>Paid</button>
+    <div class="seg" role="group" aria-label={$t('ui.price')}>
+      <button class:seg-on={priceFilter === ''} on:click={() => (priceFilter = '')}>{$t('ui.all')}</button>
+      <button class:seg-on={priceFilter === 'free'} on:click={() => (priceFilter = 'free')}>{$t('ui.free')}</button>
+      <button class:seg-on={priceFilter === 'paid'} on:click={() => (priceFilter = 'paid')}>{$t('ui.paid')}</button>
     </div>
 
     {#if tab === 'installed'}
-      <div class="seg" role="group" aria-label="Status">
-        <button class:seg-on={filterStatus === ''} on:click={() => { filterStatus = ''; }}>Any</button>
+      <div class="seg" role="group" aria-label={$t('ui.status')}>
+        <button class:seg-on={filterStatus === ''} on:click={() => { filterStatus = ''; }}>{$t('ui.any')}</button>
         {#each STATUS_ORDER as s}
           <button
             class:seg-on={filterStatus === s}
@@ -1821,9 +1821,9 @@
   <section class="repos-panel anim d05">
     <header class="repos-head">
       <span class="repos-icon">⎇</span>
-      <strong>Subscribed repositories</strong>
+      <strong>{$t('ui.subscribed')}</strong>
       <span class="repos-count">{repos.length}</span>
-      <button class="repos-close" on:click={() => (showRepos = false)} aria-label="Hide repositories">×</button>
+      <button class="repos-close" on:click={() => (showRepos = false)} aria-label={$t('ui.hideRepos')}>×</button>
     </header>
     <div class="repos-grid">
       {#each repos as repo (repo.id)}
@@ -1863,8 +1863,8 @@
   <div class="drawer-scrim" role="presentation" on:click={() => (showAddRepo = false)} on:keydown={(e) => e.key === 'Escape' && (showAddRepo = false)}></div>
   <aside class="addrepo-modal" role="dialog" aria-modal="true">
     <header class="addrepo-head">
-      <h2>Add catalog repository</h2>
-      <button class="drawer-close" on:click={() => (showAddRepo = false)} aria-label="Close">×</button>
+      <h2>{$t('ui.addCatalog')}</h2>
+      <button class="drawer-close" on:click={() => (showAddRepo = false)} aria-label={$t('ui.close')}>×</button>
     </header>
     <p class="addrepo-hint">
       Paste a public Git URL. The kernel clones the repo (shallow) into <code>data/catalog-cache/</code>
@@ -1888,7 +1888,7 @@
         <div class="addrepo-err">⚠︎ {repoError}</div>
       {/if}
       <div class="addrepo-actions">
-        <button class="act-btn act-secondary" on:click={() => (showAddRepo = false)} disabled={addingRepo}>Cancel</button>
+        <button class="act-btn act-secondary" on:click={() => (showAddRepo = false)} disabled={addingRepo}>{$t('ui.cancel')}</button>
         <button class="act-btn act-primary" on:click={addRepo} disabled={addingRepo || !newRepoUrl.trim()}>
           {addingRepo ? 'Cloning + scanning…' : 'Subscribe + sync'}
         </button>
@@ -1972,7 +1972,7 @@
         repository for more, or check the store for premium ones.
       </p>
       <div class="empty-actions">
-        <button class="btn-install" on:click={() => (showAddRepo = true)}>Add repository</button>
+        <button class="btn-install" on:click={() => (showAddRepo = true)}>{$t('ui.addRepo')}</button>
         <button class="btn-install btn-install-ghost" on:click={() => switchTab('installed')}>
           See what's installed
         </button>
@@ -1983,8 +1983,8 @@
         Add a Git repository to fill it, or install a <code>.kernl</code> bundle directly.
       </p>
       <div class="empty-actions">
-        <button class="btn-install" on:click={() => (showAddRepo = true)}>Add repository</button>
-        <button class="btn-install btn-install-ghost" on:click={() => (showUpload = true)}>Install bundle</button>
+        <button class="btn-install" on:click={() => (showAddRepo = true)}>{$t('ui.addRepo')}</button>
+        <button class="btn-install btn-install-ghost" on:click={() => (showUpload = true)}>{$t('ui.installBundle')}</button>
       </div>
     {/if}
   </div>
@@ -2001,19 +2001,18 @@
         <div class="aa-kicker">All-Access</div>
         <h2 class="aa-title">
           {#if aaPurchase?.state === 'done'}
-            All-Access is active
+            {$t('ui.aaLive')}
           {:else if ownedCount > 0}
-            Unlock the other {forSaleCount} premium extension{forSaleCount === 1 ? '' : 's'}
+            {$t('ui.aaMore', { n: forSaleCount })}
           {:else}
-            Unlock all {forSaleCount} premium extension{forSaleCount === 1 ? '' : 's'}
+            {$t('ui.aaAll', { n: forSaleCount })}
           {/if}
         </h2>
         <p class="aa-sub">
           {#if aaPurchase?.state === 'done'}
-            Your license now covers every paid extension. Install the ones you want below.
+            {$t('ui.aaCovered')}
           {:else}
-            Every paid extension, plus everything released while you're subscribed.
-            Cancel whenever — extensions you bought outright stay yours.
+            {$t('ui.aaInfo')}
           {/if}
         </p>
         {#if aaPurchase?.state === 'failed' && aaPurchase.error}
@@ -2023,50 +2022,50 @@
       {#if aaPurchase?.state !== 'done'}
         <div class="aa-buy">
           {#if allAccess?.monthly?.price_cents && allAccess?.yearly?.price_cents}
-            <div class="aa-period" role="radiogroup" aria-label="Billing period">
+            <div class="aa-period" role="radiogroup" aria-label={$t('ui.aaPeriod')}>
               <button
                 role="radio"
                 aria-checked={aaPeriod === 'monthly'}
                 class:on={aaPeriod === 'monthly'}
                 disabled={aaPurchase?.state === 'pending'}
                 on:click={() => (aaPeriod = 'monthly')}
-              >Monthly</button>
+              >{$t('ui.monthly')}</button>
               <button
                 role="radio"
                 aria-checked={aaPeriod === 'yearly'}
                 class:on={aaPeriod === 'yearly'}
                 disabled={aaPurchase?.state === 'pending'}
                 on:click={() => (aaPeriod = 'yearly')}
-              >Yearly</button>
+              >{$t('ui.yearly')}</button>
             </div>
           {/if}
           <div class="aa-price">
             <span class="aa-price-sym">{priceParts(aaPrice.price_cents, aaPrice.currency).sym}</span>
             <span class="aa-price-num">{priceParts(aaPrice.price_cents, aaPrice.currency).num}</span>
-            <span class="aa-price-per">{aaPrice === allAccess?.yearly ? '/year' : '/mo'}</span>
+            <span class="aa-price-per">{aaPrice === allAccess?.yearly ? $t('ui.aaYear') : $t('ui.aaMonth')}</span>
           </div>
           {#if aaPrice === allAccess?.yearly}
             <div class="aa-alt">
-              {fmtMoney(Math.round(aaPrice.price_cents / 12), aaPrice.currency)}/mo, billed once a year
+              {fmtMoney(Math.round(aaPrice.price_cents / 12), aaPrice.currency)}{$t('ui.aaBill')}
             </div>
           {/if}
           {#if aaPurchase?.state === 'pending' || aaPurchase?.state === 'paid'}
             <div class="aa-wait">
-              {aaPurchase.state === 'paid' ? 'Applying your license…' : 'Waiting for payment in the Stripe tab…'}
+              {aaPurchase.state === 'paid' ? $t('ui.aaApplying') : $t('ui.aaWaiting')}
             </div>
             {#if aaPurchase.state === 'pending'}
               <div class="aa-wait-actions">
                 <button class="aa-link" on:click={() => window.open(aaPurchase?.url, '_blank', 'noopener')}>
-                  Reopen payment
+                  {$t('ui.aaReopen')}
                 </button>
                 <button class="aa-link" disabled={cancelling[ALL_ACCESS]} on:click={() => cancelPurchase(ALL_ACCESS)}>
-                  {cancelling[ALL_ACCESS] ? 'Cancelling…' : 'Cancel'}
+                  {cancelling[ALL_ACCESS] ? $t('ui.aaStopping') : $t('ui.cancel')}
                 </button>
               </div>
             {/if}
           {:else}
             <button class="aa-cta" disabled={aaStarting || !storeReachable} on:click={buyAllAccess}>
-              {aaStarting ? 'Opening checkout…' : 'Get All-Access'}
+              {aaStarting ? $t('ui.aaOpening') : $t('ui.aaGet')}
             </button>
           {/if}
         </div>
@@ -2147,7 +2146,7 @@
                   type="button" class="pcard-cancel"
                   disabled={cancelling[vm.slug]}
                   on:click={() => cancelPurchase(vm.slug)}
-                >{cancelling[vm.slug] ? 'Cancelling…' : 'Cancel purchase'}</button>
+                >{cancelling[vm.slug] ? $t('ui.aaStopping') : 'Cancel purchase'}</button>
               </div>
             {/if}
           </article>
@@ -2334,7 +2333,7 @@
           <div class="drawer-id mono">{vm.slug}</div>
         </div>
       </div>
-      <button class="drawer-close" on:click={() => (previewed = null)} aria-label="Close">×</button>
+      <button class="drawer-close" on:click={() => (previewed = null)} aria-label={$t('ui.close')}>×</button>
     </header>
 
     <div class="drawer-tags">
@@ -2452,7 +2451,7 @@
           <div class="drawer-id mono">{sel.id}</div>
         </div>
       </div>
-      <button class="drawer-close" on:click={() => (selected = null)} aria-label="Close">×</button>
+      <button class="drawer-close" on:click={() => (selected = null)} aria-label={$t('ui.close')}>×</button>
     </header>
 
     <div class="drawer-tags">
@@ -2783,7 +2782,7 @@
             </div>
           </div>
           <div class="wa-actions">
-            <button class="act-btn act-primary" on:click={requestFreshQr} disabled={whatsappRequesting}>Retry</button>
+            <button class="act-btn act-primary" on:click={requestFreshQr} disabled={whatsappRequesting}>{$t('ui.retry')}</button>
           </div>
         {:else}
           <div class="wa-card">
@@ -2929,8 +2928,8 @@
       <div class="section-title">Metadata</div>
       <dl class="kv">
         <dt>Author</dt>       <dd>{sel.manifest?.author ?? '—'}</dd>
-        <dt>Category</dt>     <dd>{sel.manifest?.category ?? '—'}</dd>
-        <dt>Installed</dt>    <dd>{sel.installed_at}</dd>
+        <dt>{$t('ui.category')}</dt>     <dd>{sel.manifest?.category ?? '—'}</dd>
+        <dt>{$t('ui.installed')}</dt>    <dd>{sel.installed_at}</dd>
         <dt>Last loaded</dt>  <dd>{sel.last_loaded_at ?? 'never'}</dd>
         <dt>Install path</dt> <dd class="mono small">{sel.install_path || '—'}</dd>
       </dl>
@@ -3064,7 +3063,7 @@
       <p class="consent-notice">{REVIEW_NOTICE}</p>
 
       <div class="compose-actions">
-        <button class="act-btn act-secondary" on:click={() => (consent = null)}>Cancel</button>
+        <button class="act-btn act-secondary" on:click={() => (consent = null)}>{$t('ui.cancel')}</button>
         <button class="act-btn act-primary" on:click={acceptConsent}>
           {c.update ? 'Agree and update' : 'Agree and install'}
         </button>
@@ -3114,7 +3113,7 @@
       {/if}
 
       <div class="compose-actions">
-        <button class="compose-btn-cancel" on:click={() => (showUpload = false)}>Cancel</button>
+        <button class="compose-btn-cancel" on:click={() => (showUpload = false)}>{$t('ui.cancel')}</button>
         <button class="compose-btn-send" disabled={uploading} on:click={doUpload}>
           {uploading ? 'Installing…' : 'Install'}
         </button>

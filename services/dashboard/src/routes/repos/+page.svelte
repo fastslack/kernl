@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '$lib/i18n';
   /**
    * The repos surface.
    *
@@ -140,7 +141,7 @@
 <div class="rp">
   <header class="rp-head">
     <div>
-      <h1>Repos</h1>
+      <h1>{$t('ui.repos')}</h1>
       <p class="rp-lede">
         Local checkouts your agents can read, search and edit through the repo tools.
         Registering one tracks it where it is — nothing is copied or moved.
@@ -153,7 +154,7 @@
 <div class="dashboard-body">
 
   {#if showForm}
-    <section class="rp-form" aria-label="Register a repo">
+    <section class="rp-form" aria-label={$t('ui.register')}>
       <div class="rp-field">
         <label for="rp-name">Name <span class="rp-req" aria-hidden="true">*</span></label>
         <input id="rp-name" bind:value={fName} placeholder="kernl" disabled={busy} required aria-required="true" />
@@ -191,13 +192,13 @@
       </div>
 
       <fieldset class="rp-field rp-scope">
-        <legend>Who can use it</legend>
+        <legend>{$t('ui.who')}</legend>
         <label><input type="radio" bind:group={fShared} value={true} disabled={busy} /> Any agent</label>
         <label><input type="radio" bind:group={fShared} value={false} disabled={busy} /> Only chosen agents</label>
         {#if !fShared}
-          <input class="rp-agents" bind:value={fAgents} placeholder="agent-id-1, agent-id-2" disabled={busy} aria-label="Agent ids" />
+          <input class="rp-agents" bind:value={fAgents} placeholder="agent-id-1, agent-id-2" disabled={busy} aria-label={$t('ui.ids')} />
           {#if !fAgents.trim()}
-            <p class="rp-hint rp-warn">With nobody named, this repo is reachable by no agent at all.</p>
+            <p class="rp-hint rp-warn">{$t('ui.noAgent')}</p>
           {/if}
         {/if}
       </fieldset>
@@ -228,11 +229,11 @@
   {:else if loadError}
     <div class="rp-error" role="alert">
       {loadError}
-      <button class="rp-link" on:click={load}>Retry</button>
+      <button class="rp-link" on:click={load}>{$t('ui.retry')}</button>
     </div>
   {:else if repos.length === 0}
     <div class="rp-empty">
-      <p><b>No repos tracked yet.</b></p>
+      <p><b>{$t('ui.noRepos')}</b></p>
       <p class="rp-muted">
         {#if unregistered.length}
           The kernel can see {unregistered.length} checkout{unregistered.length === 1 ? '' : 's'} it could track.
@@ -265,15 +266,15 @@
                 <label><input type="radio" bind:group={editShared} value={true} /> Any agent</label>
                 <label><input type="radio" bind:group={editShared} value={false} /> Only chosen</label>
                 {#if !editShared}
-                  <input bind:value={editAgents} placeholder="agent-id-1, agent-id-2" aria-label="Agent ids" />
+                  <input bind:value={editAgents} placeholder="agent-id-1, agent-id-2" aria-label={$t('ui.ids')} />
                 {/if}
-                <button class="rp-link" on:click={() => saveScope(r)}>Save</button>
-                <button class="rp-link" on:click={() => (editingId = '')}>Cancel</button>
+                <button class="rp-link" on:click={() => saveScope(r)}>{$t('ui.save')}</button>
+                <button class="rp-link" on:click={() => (editingId = '')}>{$t('ui.cancel')}</button>
               </div>
             {/if}
           </div>
           <div class="rp-item-actions">
-            <button class="rp-link" on:click={() => startEdit(r)}>Who can use it</button>
+            <button class="rp-link" on:click={() => startEdit(r)}>{$t('ui.who')}</button>
             <button class="rp-link rp-danger" on:click={() => unregister(r)}>
               {confirmingId === r.id ? 'Confirm — stop tracking?' : 'Stop tracking'}
             </button>

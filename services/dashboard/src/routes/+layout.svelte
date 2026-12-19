@@ -25,6 +25,7 @@
   import CommandPalette from '$lib/components/CommandPalette.svelte';
   import FeedbackHost from '$lib/components/feedback/FeedbackHost.svelte';
   import ExtensionGate from '$lib/components/ExtensionGate.svelte';
+  import HomeCalendar from '$lib/components/HomeCalendar.svelte';
   import NotificationDropdown from '$lib/components/NotificationDropdown.svelte';
   import OutboxBadge from '$lib/components/OutboxBadge.svelte';
   import MailBadge from '$lib/components/MailBadge.svelte';
@@ -292,7 +293,7 @@
   }
 
   // ── Command palette ───────────────────────────────────────────────
-  $: CMD_ITEMS = navGroups.flatMap((g) => g.views).map(v => ({ label: 'Go to ' + v.label, action: () => navigate(v.id) }));
+  $: CMD_ITEMS = navGroups.flatMap((g) => g.views).map(v => ({ label: v.label, action: () => navigate(v.id) }));
 
   // The handler below accepts Ctrl or ⌘; the hint should name the one this
   // keyboard has — "⌘K" means nothing on Windows or Linux.
@@ -883,7 +884,9 @@
         />
       {/if}
       <div class="main-inner" class:navigating-fade={navigating}>
-        {#if routeGated}
+        {#if routeGated && routeSegment === 'house'}
+          <HomeCalendar />
+        {:else if routeGated}
           <ExtensionGate />
         {:else}
           <slot />

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { t } from '$lib/i18n';
-  import { createEventDispatcher } from 'svelte';
+  import { createEventDispatcher, tick } from 'svelte';
 
   export let open = false;
   export let commands: Array<{ label: string; action: () => void }> = [];
@@ -13,19 +13,23 @@
   let query = '';
   let cmdInput: HTMLInputElement;
   let selectedIndex = 0;
+  let results: HTMLDivElement;
 
   $: filtered = query
     ? commands.filter(c => c.label.toLowerCase().includes(query.toLowerCase()))
     : commands;
 
-  // Reset selection when filter changes
-  $: if (filtered) selectedIndex = 0;
+  async function highlight(index: number) {
+    selectedIndex = Math.max(0, Math.min(index, filtered.length - 1));
+    await tick();
+    results?.children[selectedIndex]?.scrollIntoView({ block: 'nearest' });
+  }
 
   // Focus input when opened
   $: if (open) {
     query = '';
-    selectedIndex = 0;
-    setTimeout(() => cmdInput?.focus(), 50);
+    void highlight(0);
+    void tick().then(() => { if (open) cmdInput?.focus(); });
   }
 
   function close() {
@@ -45,12 +49,12 @@
     }
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      selectedIndex = Math.min(selectedIndex + 1, filtered.length - 1);
+      void highlight(selectedIndex + 1);
       return;
     }
     if (e.key === 'ArrowUp') {
       e.preventDefault();
-      selectedIndex = Math.max(selectedIndex - 1, 0);
+      void highlight(selectedIndex - 1);
       return;
     }
     if (e.key === 'Enter') {
@@ -63,7 +67,7 @@
 
 <div
   class="cmd-overlay"
-  class:open
+  class:open inert={!open}
   on:click|self={close}
   role="presentation"
 >
@@ -71,14 +75,15 @@
     <input
       bind:this={cmdInput}
       bind:value={query}
+      on:input={() => highlight(0)}
       class="cmd-input"
       placeholder={$t('ui.searchCommands')} aria-label={$t('ui.searchCommands')}
       autocomplete="off"
       on:keydown={handleKeydown}
     />
-    <div class="cmd-results">
+    <div class="cmd-results" bind:this={results}>
       {#each filtered as cmd, i}
-        <button type="button" style="width:100%;background-color:transparent;border:0;color:inherit;text-align:left;font:inherit"
+        <button type="button"
           class="cmd-item"
           class:cmd-item-selected={i === selectedIndex}
           on:click={() => selectItem(cmd)}

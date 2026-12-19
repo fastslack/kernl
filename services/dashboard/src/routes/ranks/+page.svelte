@@ -104,7 +104,8 @@
     .filter((a) => !flowFilter || (a.flow_id ?? '') === flowFilter)
     .filter((a) => !query.trim() || fold(`${a.name} ${flowName(a.flow_id)}`).includes(fold(query.trim())))
     .sort((a, b) => flowName(a.flow_id).localeCompare(flowName(b.flow_id)) || a.name.localeCompare(b.name));
-  function pick(id: string) { selected = id; flowFilter = ''; query = ''; menuFor = ''; }
+  let showPeople = false;
+  function pick(id: string) { showPeople = true; selected = id; flowFilter = ''; query = ''; menuFor = ''; }
 
   onMount(() => {
     void load();
@@ -216,7 +217,11 @@
   {#if loading}
     <Skeleton variant="rows" rows={8} />
   {:else}
-    <div class="body">
+    <div class="rank-switch">
+      <button class="ol-btn" class:ghost={showPeople} aria-pressed={!showPeople} on:click={() => showPeople = false}>{tx.title}</button>
+      <button class="ol-btn" class:ghost={!showPeople} aria-pressed={showPeople} on:click={() => showPeople = true}>{tx.agents} · {pool.length}</button>
+    </div>
+    <div class="body" class:showPeople>
       <!-- ── The ladder ─────────────────────────────────────── -->
       <section class="ol-card card ladder" style="--oc: {PALETTE.gold}">
         <h2 class="ol-h">{tx.ladder}<small>{tx.ladderHint}</small><em>{sorted.length}</em></h2>
@@ -410,7 +415,7 @@
   .phx small { font-size: 11px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .filters { display: flex; flex-direction: column; gap: 6px; }
   .filters .ol-search { width: 100%; height: 32px; }
-  .chips { display: flex; gap: 5px; flex-wrap: wrap; max-height: 52px; overflow: hidden; }
+  .chips { display: flex; gap: 5px; flex-wrap: wrap; max-height: 52px; overflow: auto; }
   .chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px; font: 700 11px var(--font-body, inherit); cursor: pointer;
     color: var(--text-2); background: none; border: 1px solid var(--border); }
   .chip i { font-style: normal; color: var(--text-3); font-weight: 600; }
@@ -456,9 +461,20 @@
     .dots { height: 24px; }
   }
   @media (prefers-reduced-motion: reduce) { .modal { animation: none; } }
-  @media (max-width: 1100px), (max-height: 640px) {
-    .rk { height: auto; overflow: visible; }
-    .body { grid-template-columns: 1fr; }
-    .list { max-height: 60vh; }
+  .rank-switch { display:none; }
+  .rk > :global(.sk) { min-height:0; overflow:hidden; flex:1; }
+  @media (max-width: 760px), (max-height: 640px) {
+    .rk { padding:8px; gap:6px; }
+    .rank-switch { display:flex; gap:6px; }
+    .rank-switch button { flex:1; height:30px; text-transform:capitalize; }
+    .body { grid-template-columns:minmax(0,1fr); }
+    .body.showPeople .ladder, .body:not(.showPeople) .people { display:none; }
+    .card { padding:8px; gap:5px; overflow:auto; }
+    .chips { flex-wrap:nowrap; }
+    .chip { flex:none; white-space:nowrap; min-height:26px; }
+    .list, .rail { min-height:48px; }
+    .filters { flex:none; min-width:0; }
+    .ph { padding:0; }
+    .ol-ttl .ol-title { font-size:16px; }
   }
 </style>

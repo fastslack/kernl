@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '$lib/i18n';
   import { apiRegistry } from '$lib/stores.js';
   import { rpcOrCall } from '$lib/ws.js';
   import ViewHeader from '$shared/components/ViewHeader.svelte';
@@ -53,18 +54,18 @@
   }
 </script>
 
-<ViewHeader title="API Repository" sub="Browse and configure external APIs" />
+<ViewHeader title={$t('ui.api')} sub={$t('ui.apiSub')} />
 <div class="dashboard-body">
 
 {#if !data}
-  <Panel cls="anim"><Empty message="API Registry not available." /></Panel>
+  <Panel cls="anim"><Empty message={$t('ui.apiMissing')} /></Panel>
 {:else}
   <!-- KPI Row -->
   <div class="kpi-row anim">
-    <KpiCard label="Total APIs" value={stats.totalApis ?? apis.length} sub="available" accent="--teal" color="var(--teal)" />
-    <KpiCard label="Categories" value={stats.totalCategories ?? cats.length} sub="types" accent="--purple" color="var(--purple)" />
-    <KpiCard label="With Keys" value={stats.withKeys ?? 0} sub="configured" accent="--green" color="var(--green)" />
-    <KpiCard label="Free APIs" value={stats.freeApis ?? 0} sub="no auth needed" accent="--gold" color="var(--gold)" />
+    <KpiCard label={$t('ui.totalApi')} value={stats.totalApis ?? apis.length} sub={$t('ui.available')} accent="--teal" color="var(--teal)" />
+    <KpiCard label={$t('ui.categories')} value={stats.totalCategories ?? cats.length} sub={$t('ui.typesLower')} accent="--purple" color="var(--purple)" />
+    <KpiCard label={$t('ui.keys')} value={stats.withKeys ?? 0} sub={$t('ui.configured')} accent="--green" color="var(--green)" />
+    <KpiCard label={$t('ui.freeApi')} value={stats.freeApis ?? 0} sub={$t('ui.noAuth')} accent="--gold" color="var(--gold)" />
   </div>
 
   <!-- Search bar -->
@@ -73,7 +74,7 @@
       <input 
         type="text" 
         class="search-input"
-        placeholder="Search APIs..."
+        placeholder={$t('ui.searchApi')}
         style="flex:1;min-width:200px"
         bind:value={search}
       />
@@ -82,7 +83,7 @@
         style="min-width:150px"
         bind:value={selectedCat}
       >
-        <option value="">All Categories</option>
+        <option value="">{$t('ui.allCategories')}</option>
         {#each cats as c}
           <option value={c.id}>{c.name}</option>
         {/each}
@@ -111,10 +112,10 @@
               </div>
               <div style="display:flex;gap:4px">
                 {#if api.hasKey}
-                  <span class="badge" style="background:var(--green);color:#fff;font-size:9px;padding:2px 6px">KEY</span>
+                  <span class="badge" style="background:var(--green);color:#fff;font-size:9px;padding:2px 6px">{$t('ui.key')}</span>
                 {/if}
                 {#if api.is_free}
-                  <span class="badge" style="background:var(--gold);color:#000;font-size:9px;padding:2px 6px">FREE</span>
+                  <span class="badge" style="background:var(--gold);color:#000;font-size:9px;padding:2px 6px">{$t('ui.freeTag')}</span>
                 {/if}
                 <span class="badge" style="background:var(--surface-3);font-size:9px;padding:2px 6px">{api.auth_type ?? 'none'}</span>
               </div>
@@ -136,7 +137,7 @@
               </div>
               <div style="display:flex;gap:6px;align-items:center">
                 {#if api.docs_url}
-                  <a href={api.docs_url} target="_blank" rel="noopener" style="font-size:11px;color:var(--teal);text-decoration:none">Docs</a>
+                  <a href={api.docs_url} target="_blank" rel="noopener" style="font-size:11px;color:var(--teal);text-decoration:none">{$t('ui.docs')}</a>
                 {/if}
                 <button 
                   style="font-size:11px;padding:4px 8px;border-radius:4px;border:1px solid var(--border);background:var(--surface-3);color:{testResults[api.id]?.ok ? 'var(--green)' : testResults[api.id]?.msg ? 'var(--red)' : 'var(--text-1)'};cursor:pointer"

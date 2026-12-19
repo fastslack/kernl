@@ -243,6 +243,7 @@
 
   let detailVersion = 0;
   let detailError = false;
+  let requestedId = '';
   let backButton: HTMLButtonElement;
   let returnTo: HTMLElement | null = null;
 
@@ -258,6 +259,7 @@
 
   async function loadDetail(gmailId: string) {
     const version = ++detailVersion;
+    requestedId = gmailId;
     const previous = selectedId;
     moreOpen = detailError = false;
     try {
@@ -589,7 +591,7 @@
 </script>
 
 <div class="mail-page">
-<DirectoryStrip eyebrow={$t('mail.strip.eyebrow')} title={$t('mail.strip.title')} {kpis} on:pick={(e) => pickKpi(e.detail.key)}>
+<DirectoryStrip eyebrow={$t('mail.strip.eyebrow')} title={folderLabel} {kpis} on:pick={(e) => pickKpi(e.detail.key)}>
   <button slot="aside" class="k-btn k-btn--primary compose-btn" on:click={() => goto('/comms/compose')}><span aria-hidden="true">+</span> {$t('mail.compose')}</button>
 </DirectoryStrip>
 
@@ -788,7 +790,7 @@
     {/if}
     {#if selectedId && detailError}
       <div class="detail-empty" role="alert">{$t('mail.err.load')}
-        <button class="tb" on:click={() => selectedId && loadDetail(selectedId)}>{$t('action.retry')}</button>
+        <button class="tb" on:click={() => selectedId && loadDetail(requestedId)}>{$t('action.retry')}</button>
       </div>
     {:else if selectedId && !selectedEmail}
       <div class="detail-empty" role="status">{$t('live.loading')}</div>
@@ -1311,7 +1313,7 @@
     .reading .mail-detail { min-width:0; width:100%; flex:1; min-height:0; }
     .reading .mail-back { display:block; flex:none; text-align:left; min-height:36px; background:var(--surface-2); color:var(--text-1); border:0; padding:6px 12px; cursor:pointer; }
     .mail-page { padding:8px; gap:6px; }
-    .mail-page:has(.reading) > .ol-strip { display:none; }
+    .mail-page:has(.reading) > :global(.ol-strip) { display:none; }
   }
   @media (max-width:550px) {
     .mail-shell { flex-direction:column; }

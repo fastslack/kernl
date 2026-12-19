@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '$lib/i18n';
   import { onMount } from 'svelte';
   import ViewHeader from '$shared/components/ViewHeader.svelte';
   import Panel from '$shared/components/Panel.svelte';
@@ -103,20 +104,20 @@
 </script>
 
 <ViewHeader
-  title="Memory"
-  sub={`${summary.total} fact${summary.total === 1 ? '' : 's'} distilled across ${summary.categories.length} categor${summary.categories.length === 1 ? 'y' : 'ies'}`}
+  title={$t('ui.memory')}
+  sub={$t('ui.memorySummary', { n: summary.total, count: summary.categories.length })}
 />
 <div class="dashboard-body">
 
 {#if error}
-  <ErrorState {error} title="Failed to load memory" on:retry={load} />
+  <ErrorState {error} title={$t('ui.memoryError')} on:retry={load} />
 {:else if loading && facts.length === 0}
   <Skeleton variant="rows" rows={6} />
 {:else if summary.total === 0}
-  <Empty message="No durable memory yet — archive a chat session and the distiller will extract facts automatically." />
+  <Empty message={$t('ui.noMemory')} />
 {:else}
   <div class="kpi-row anim">
-    <KpiCard label="Total facts" value={summary.total} accent="--blue" />
+    <KpiCard label={$t('ui.facts')} value={summary.total} accent="--blue" />
     {#each summary.categories.slice(0, 3) as c}
       <KpiCard label={c.category} value={c.count} accent="--teal" />
     {/each}
@@ -128,7 +129,7 @@
       class="chip"
       class:active={activeCategory === null}
       on:click={() => selectCategory(null)}
-    >All</button>
+    >{$t('ui.all')}</button>
     {#each summary.categories as c}
       <button
         class="chip"
@@ -145,7 +146,7 @@
     <input
       class="search"
       type="search"
-      placeholder="Filter facts..."
+      placeholder={$t('ui.filterFacts')}
       bind:value={searchQuery}
     />
     {#if searchQuery}

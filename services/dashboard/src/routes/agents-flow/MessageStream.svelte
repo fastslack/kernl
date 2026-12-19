@@ -31,7 +31,7 @@
   let streamEl: HTMLDivElement;
   let resizing = false;
   let expandedEvents = new Set<number>();
-  let copyLabel = 'Copy';
+  let copied = false;
 
   const PALETTE_DEFAULT = { color: '#6366f1', glow: 'rgba(99,102,241,0.15)' };
 
@@ -187,8 +187,8 @@
     });
     try {
       await navigator.clipboard.writeText(lines.join('\n'));
-      copyLabel = 'Copied!';
-      setTimeout(() => { copyLabel = 'Copy'; }, 1500);
+      copied = true;
+      setTimeout(() => { copied = false; }, 1500);
     } catch { /* clipboard blocked */ }
   }
 
@@ -215,8 +215,8 @@
     <button class="stream-toggle" aria-expanded={open} aria-label={$t('ui.stream')} on:click={() => { open = !open; }}>
       <span class="stream-toggle-arrow" class:rotated={open}>&#9650;</span>
     </button>
-    <span class="stream-title">Message Stream</span>
-    <span class="stream-count">{filteredFlowEvents.length}{filteredFlowEvents.length !== flowEvents.length ? '/' + flowEvents.length : ''} events</span>
+    <span class="stream-title">{$t('ui.stream')}</span>
+    <span class="stream-count">{filteredFlowEvents.length}{filteredFlowEvents.length !== flowEvents.length ? '/' + flowEvents.length : ''} {$t('ui.events')}</span>
     {#if streamTokenTotal > 0}
       <span class="stream-token-badge">{fmtTokens(streamTokenTotal)} tokens</span>
     {/if}
@@ -226,44 +226,44 @@
     <div style="flex:1"></div>
     <!-- Filters -->
     <select class="stream-filter" bind:value={streamTypeFilter}>
-      <option value="all">All types</option>
-      <option value="run">Runs</option>
-      <option value="step">Steps</option>
-      <option value="chain">Chains</option>
-      <option value="error">Errors</option>
-      <option value="rate_limit">Rate Limits</option>
+      <option value="all">{$t('ui.types')}</option>
+      <option value="run">{$t('ui.runs')}</option>
+      <option value="step">{$t('ui.steps')}</option>
+      <option value="chain">{$t('ui.chains')}</option>
+      <option value="error">{$t('ui.errors')}</option>
+      <option value="rate_limit">{$t('ui.limits')}</option>
     </select>
     {#if streamAgentNames.length > 1}
       <select class="stream-filter" bind:value={streamAgentFilter}>
-        <option value="all">All agents</option>
+        <option value="all">{$t('ui.agents')}</option>
         {#each streamAgentNames as name}
           <option value={name}>{name}</option>
         {/each}
       </select>
     {/if}
-    <input class="stream-search" bind:value={streamSearch} placeholder="Search..." />
+    <input class="stream-search" bind:value={streamSearch} placeholder={$t('ui.search')} />
     <label class="stream-auto-label">
       <input type="checkbox" bind:checked={streamAutoScroll} /> Auto
     </label>
-    <button class="stream-btn" on:click={copyStreamToClipboard} title="Copy all to clipboard">{copyLabel}</button>
-    <button class="stream-btn" on:click={exportStreamLog} title="Export as JSON">Export</button>
-    <button class="stream-btn" on:click={() => { showPersisted = !showPersisted; dispatch('togglePersisted'); }} title="View persisted logs">
-      {showPersisted ? 'Live' : 'History'}
+    <button class="stream-btn" on:click={copyStreamToClipboard} title={$t('ui.copyAll')}>{$t(copied ? 'ui.copied' : 'ui.copy')}</button>
+    <button class="stream-btn" on:click={exportStreamLog} title={$t('ui.json')}>{$t('ui.export')}</button>
+    <button class="stream-btn" on:click={() => { showPersisted = !showPersisted; dispatch('togglePersisted'); }} title={$t('ui.persist')}>
+      {$t(showPersisted ? 'ui.live' : 'ui.history')}
     </button>
-    <button class="stream-clear" on:click={() => dispatch('clear')}>Clear</button>
+    <button class="stream-clear" on:click={() => dispatch('clear')}>{$t('ui.clear')}</button>
   </div>
   {#if open}
     <div class="stream-body" bind:this={streamEl}>
       {#if showPersisted}
         <!-- Persisted events from DB -->
         {#if persistedLoading}
-          <div class="stream-empty">Loading event history...</div>
+          <div class="stream-empty">{$t('ui.loading')}</div>
         {:else if persistedEvents.length === 0}
-          <div class="stream-empty">No persisted events. Events are saved when agents run.</div>
+          <div class="stream-empty">{$t('ui.saved')}</div>
         {:else}
           <div class="stream-persisted-header">
-            <span>{persistedTotal} total events in database</span>
-            <button class="stream-clear" on:click={() => dispatch('clearPersisted')}>Clear DB</button>
+            <span>{persistedTotal} {$t('ui.totalEvents')}</span>
+            <button class="stream-clear" on:click={() => dispatch('clearPersisted')}>{$t('ui.clearDb')}</button>
           </div>
           {#each persistedEvents as evt, i}
             {@const color = evt.event_type === 'run' ? (evt.event_subtype === 'completed' ? 'var(--green)' : evt.event_subtype === 'started' ? 'var(--blue)' : 'var(--red)') : evt.event_type === 'chain' ? 'var(--purple)' : evt.event_subtype === 'tool_call' ? 'var(--teal)' : evt.event_subtype === 'error' ? 'var(--red)' : evt.event_subtype === 'rate_limit_wait' ? 'var(--orange)' : 'var(--text-3)'}
@@ -277,14 +277,14 @@
                 <span class="stream-meta-acc"></span>
               </div>
               <div class="stream-event-icon" style="background:{color}">{(evt.event_subtype || evt.event_type).toUpperCase().slice(0, 6)}</div>
-              <button type="button" class="stream-event-agent">{evt.agent_name}</div>
+              <div class="stream-event-agent">{evt.agent_name}</div>
               <div class="stream-event-detail">{evt.detail}</div>
               <div class="stream-expand-icon">{expandedEvents.has(10000 + i) ? '▾' : '▸'}</div>
             </div>
             {#if expandedEvents.has(10000 + i)}
               {@const raw = JSON.stringify(JSON.parse(evt.raw_data || '{}'), null, 2)}
               <div class="stream-event-raw copy-wrap">
-                <CopyTextBtn text={raw} title="Copy raw event" />
+                <CopyTextBtn text={raw} title={$t('ui.raw')} />
                 <pre>{raw}</pre>
               </div>
             {/if}
@@ -295,9 +295,9 @@
         {#if filteredFlowEvents.length === 0}
           <div class="stream-empty">
             {#if flowEvents.length === 0}
-              No events yet. Run an agent to see real-time messages.
+              {$t('ui.none')}
             {:else}
-              No events match the current filters.
+              {$t('ui.noMatch')}
             {/if}
           </div>
         {:else}
@@ -324,7 +324,7 @@
               class:stream-event-expanded={expandedEvents.has(i)}
               on:click={() => toggleExpand(i)}
               role="button" tabindex="0"
-              on:keydown={e => e.key === 'Enter' && toggleExpand(i)}
+              on:keydown|self={e => e.key === 'Enter' && toggleExpand(i)}
               style="--evt-color:{color}">
               <div class="stream-meta">
                 <span class="stream-meta-clock">{eventTime(evt.ts)}</span>
@@ -352,7 +352,7 @@
             {#if expandedEvents.has(i)}
               {@const raw = JSON.stringify(evt.data, null, 2)}
               <div class="stream-event-raw copy-wrap">
-                <CopyTextBtn text={raw} title="Copy raw event" />
+                <CopyTextBtn text={raw} title={$t('ui.raw')} />
                 <pre>{raw}</pre>
               </div>
             {/if}
@@ -391,7 +391,9 @@
     background: var(--gold);
     opacity: 0.6;
   }
+  .stream-header > :global(*) { flex-shrink: 0; }
   .stream-header {
+    overflow-x: auto; white-space: nowrap;
     display: flex; align-items: center; gap: 10px;
     padding: 8px 16px; flex-shrink: 0;
     border-bottom: 1px solid var(--border);

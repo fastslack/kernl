@@ -304,7 +304,7 @@
   <!-- ── DRAWER (compact bottom bar) ──────────────────────────── -->
   <div class="drawer" transition:fly={{ y: 80, duration: 280, easing: expoOut }}>
     <div class="drawer-grid">
-      <button class="drawer-cover" on:click={() => setDisplayMode('fullscreen')} title="Open full player">
+      <button class="drawer-cover" on:click={() => setDisplayMode('fullscreen')} title={$t('ui.player')}>
         <img src={$album.cover_url} alt={$album.title} on:error={onCoverError} />
         <span class="cover-pulse" class:on={$playing}></span>
       </button>
@@ -315,17 +315,17 @@
           <span class="meta-album-name">{$album.title}</span>
           {#if $album.creator}
             <span class="meta-sep">·</span>
-            <button type="button" class="meta-album-artist creator-link" title="See all uploads by {$album.creator}" on:click|stopPropagation={() => goToCreator($album.creator)}>{$album.creator}</button>
+            <button type="button" class="meta-album-artist creator-link" title="{$t('ui.audioBy', { name: $album.creator })}" on:click|stopPropagation={() => goToCreator($album.creator)}>{$album.creator}</button>
           {/if}
         </div>
       </div>
 
       <div class="drawer-controls">
-        <button class="ctrl-icon" on:click={prev} title="Previous (←)">⏮</button>
-        <button class="ctrl-play" on:click={toggle} title={$playing ? 'Pause (Space)' : 'Play (Space)'}>
+        <button class="ctrl-icon" on:click={prev} title={$t('ui.prevKey')}>⏮</button>
+        <button class="ctrl-play" on:click={toggle} title="{$playing ? $t('ui.audioPause') : $t('ui.audioPlay')} ({$t('ui.audioSpace')})">
           {#if $playing}❚❚{:else}▶{/if}
         </button>
-        <button class="ctrl-icon" on:click={next} title="Next (→)">⏭</button>
+        <button class="ctrl-icon" on:click={next} title={$t('ui.nextKey')}>⏭</button>
       </div>
 
       <div class="drawer-progress">
@@ -353,15 +353,15 @@
       </div>
 
       <div class="drawer-aux">
-        <button class="ctrl-aux icon-btn" class:on={$shuffleOn} on:click={toggleShuffle} title="Shuffle (S)">{@html shuffleSvg(14)}</button>
-        <button class="ctrl-aux icon-btn" class:on={$repeatMode !== 'off'} on:click={cycleRepeat} title="Repeat ({$repeatMode})">{@html repeatSvg($repeatMode, 14)}</button>
-        <div class="vol-wrap" title="Volume">
+        <button class="ctrl-aux icon-btn" class:on={$shuffleOn} on:click={toggleShuffle} title={$t('ui.shuffle')}>{@html shuffleSvg(14)}</button>
+        <button class="ctrl-aux icon-btn" class:on={$repeatMode !== 'off'} on:click={cycleRepeat} title="{$t('ui.audioRepeat')} ({$repeatMode})">{@html repeatSvg($repeatMode, 14)}</button>
+        <div class="vol-wrap" title={$t('ui.volume')}>
           <button class="ctrl-aux" on:click={() => toggleMute()}>{volumeIcon}</button>
           <input type="range" min="0" max="1" step="0.01" value={effectiveVolume} on:input={onVolumeInput} />
         </div>
-        <button class="ctrl-aux" on:click={() => setDisplayMode('fullscreen')} title="Expand (F)">⛶</button>
-        <button class="ctrl-aux" on:click={() => setDisplayMode('mini')} title="Minimize to topnav (M)">↓</button>
-        <button class="ctrl-aux danger" on:click={closePlayer} title="Close player">✕</button>
+        <button class="ctrl-aux" on:click={() => setDisplayMode('fullscreen')} title={$t('ui.expand')}>⛶</button>
+        <button class="ctrl-aux" on:click={() => setDisplayMode('mini')} title={$t('ui.miniKey')}>↓</button>
+        <button class="ctrl-aux danger" on:click={closePlayer} title={$t('ui.closePlayer')}>✕</button>
       </div>
     </div>
 
@@ -387,31 +387,31 @@
         {#if sleepRemaining > 0}
           <span class="pill"><span class="zz">𝓏</span> {sleepRemaining}m</span>
         {/if}
-        <button class="full-icon" on:click={() => sleepOpen = !sleepOpen} title="Sleep timer">𝓏</button>
+        <button class="full-icon" on:click={() => sleepOpen = !sleepOpen} title={$t('ui.timer')}>𝓏</button>
         {#if sleepOpen}
           <div class="popover" transition:scale={{ duration: 160, easing: cubicOut }}>
-            <div class="pop-title">Sleep in…</div>
+            <div class="pop-title">{$t('ui.audioSleep')}</div>
             {#each [10, 20, 30, 45, 60, 90] as m}
-              <button class="pop-item" on:click={() => { setSleepTimer(m); sleepOpen = false; }}>{m} minutes</button>
+              <button class="pop-item" on:click={() => { setSleepTimer(m); sleepOpen = false; }}>{$t('ui.audioMins', { n: m })}</button>
             {/each}
-            <button class="pop-item dim" on:click={() => { setSleepTimer(null); sleepOpen = false; }}>Cancel timer</button>
+            <button class="pop-item dim" on:click={() => { setSleepTimer(null); sleepOpen = false; }}>{$t('ui.cancelTimer')}</button>
           </div>
         {/if}
 
-        <button class="full-icon" on:click={() => speedOpen = !speedOpen} title="Playback speed">{$playbackRate.toFixed(2)}×</button>
+        <button class="full-icon" on:click={() => speedOpen = !speedOpen} title={$t('ui.speed')}>{$playbackRate.toFixed(2)}×</button>
         {#if speedOpen}
           <div class="popover" transition:scale={{ duration: 160, easing: cubicOut }}>
-            <div class="pop-title">Speed</div>
+            <div class="pop-title">{$t('ui.speedLabel')}</div>
             {#each [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2] as r}
               <button class="pop-item" class:on={$playbackRate === r} on:click={() => { setSpeed(r); speedOpen = false; }}>{r}×</button>
             {/each}
           </div>
         {/if}
 
-        <a class="full-icon" href={`https://archive.org/details/${$album.identifier}`} target="_blank" rel="noopener" title="Open on archive.org">↗</a>
-        <button class="full-icon" on:click={() => setDisplayMode('drawer')} title="Drawer (Esc)">▭</button>
-        <button class="full-icon" on:click={() => setDisplayMode('mini')} title="Minimize to topnav">↓</button>
-        <button class="full-icon danger" on:click={closePlayer} title="Close">✕</button>
+        <a class="full-icon" href={`https://archive.org/details/${$album.identifier}`} target="_blank" rel="noopener" title="{$t('ui.audioArchive')}">↗</a>
+        <button class="full-icon" on:click={() => setDisplayMode('drawer')} title={$t('ui.drawer')}>▭</button>
+        <button class="full-icon" on:click={() => setDisplayMode('mini')} title={$t('ui.mini')}>↓</button>
+        <button class="full-icon danger" on:click={closePlayer} title={$t('ui.close')}>✕</button>
       </div>
     </header>
 
@@ -492,11 +492,11 @@
           <span class="tag">{kindLabel($album.format_kind)}</span>
           {#if $album.year}<span class="tag dim">{$album.year}</span>{/if}
           {#if $album.language}<span class="tag dim">{$album.language}</span>{/if}
-          <span class="tag dim">{$queue.length} tracks</span>
+          <span class="tag dim">{$t('ui.tracks')} · {$queue.length}</span>
         </div>
         <h1 class="info-album">{$album.title}</h1>
         {#if $album.creator}
-          <button type="button" class="info-creator creator-link" title="See all uploads by {$album.creator}" on:click|stopPropagation={() => goToCreator($album.creator)}>{$album.creator}</button>
+          <button type="button" class="info-creator creator-link" title="{$t('ui.audioBy', { name: $album.creator })}" on:click|stopPropagation={() => goToCreator($album.creator)}>{$album.creator}</button>
         {/if}
 
         <div class="info-track">
@@ -529,15 +529,15 @@
         </div>
 
         <div class="full-controls">
-          <button class="ctrl-aux icon-btn" class:on={$shuffleOn} on:click={toggleShuffle} title="Shuffle (S)">{@html shuffleSvg(18)}</button>
-          <button class="ctrl-icon big" on:click={prev} title="Previous">⏮</button>
-          <button class="ctrl-play big" on:click={toggle} title={$playing ? 'Pause' : 'Play'}>
+          <button class="ctrl-aux icon-btn" class:on={$shuffleOn} on:click={toggleShuffle} title={$t('ui.shuffle')}>{@html shuffleSvg(18)}</button>
+          <button class="ctrl-icon big" on:click={prev} title={$t('ui.prev')}>⏮</button>
+          <button class="ctrl-play big" on:click={toggle} title="{$playing ? $t('ui.audioPause') : $t('ui.audioPlay')} ({$t('ui.audioSpace')})">
             {#if $playing}❚❚{:else}▶{/if}
           </button>
-          <button class="ctrl-icon big" on:click={next} title="Next">⏭</button>
-          <button class="ctrl-aux icon-btn" class:on={$repeatMode !== 'off'} on:click={cycleRepeat} title="Repeat ({$repeatMode})">{@html repeatSvg($repeatMode, 18)}</button>
+          <button class="ctrl-icon big" on:click={next} title={$t('ui.next')}>⏭</button>
+          <button class="ctrl-aux icon-btn" class:on={$repeatMode !== 'off'} on:click={cycleRepeat} title="{$t('ui.audioRepeat')} ({$repeatMode})">{@html repeatSvg($repeatMode, 18)}</button>
 
-          <div class="vol-wrap big" title="Volume">
+          <div class="vol-wrap big" title={$t('ui.volume')}>
             <button class="ctrl-aux" on:click={() => toggleMute()}>{volumeIcon}</button>
             <input type="range" min="0" max="1" step="0.01" value={effectiveVolume} on:input={onVolumeInput} />
           </div>
@@ -550,7 +550,7 @@
         -->
         <section class="tracks-block">
           <header class="tracks-head">
-            <span class="tracks-label">Tracks</span>
+            <span class="tracks-label">{$t('ui.tracks')}</span>
             <span class="tracks-count">{$queue.length}</span>
           </header>
           <div class="tracks-list">

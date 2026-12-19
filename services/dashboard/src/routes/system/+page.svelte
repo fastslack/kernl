@@ -65,7 +65,7 @@
   }
 </script>
 
-<ViewHeader title="System" sub="{procs.length} processes registered" />
+<ViewHeader title={$t('ui.system')} sub="{procs.length} {$t('ui.registeredCount')}" />
 
 <div class="card-tabs" role="tablist">
   <button
@@ -75,7 +75,7 @@
     class:active={activeTab === 'processes'}
     aria-selected={activeTab === 'processes'}
     on:click={() => gotoTab('processes')}
-  >Processes</button>
+  >{$t('ui.processes')}</button>
   <button
     type="button"
     role="tab"
@@ -83,7 +83,7 @@
     class:active={activeTab === 'automation'}
     aria-selected={activeTab === 'automation'}
     on:click={() => gotoTab('automation')}
-  >Automation</button>
+  >{$t('ui.automation')}</button>
   <button
     type="button"
     role="tab"
@@ -100,23 +100,23 @@
 {:else if activeTab === 'storage'}
   <StoragePanel />
 {:else if !sd || !sd.available}
-  <Panel cls="anim"><Empty message="System registry not available." /></Panel>
+  <Panel cls="anim"><Empty message={$t('ui.noRegistry')} /></Panel>
 {:else}
   <div class="kpi-row anim">
-    <KpiCard label="Processes" value={st.total ?? 0} sub="registered" accent="--teal" color="var(--teal)" />
-    <KpiCard label="Running" value={st.running ?? 0} sub="active" accent="--green" color="var(--green)" />
-    <KpiCard label="Listeners" value={st.byType?.['event-listener'] ?? 0} sub="events" accent="--blue" color="var(--blue)" />
-    <KpiCard label="Caches" value={st.byType?.['cache'] ?? 0} sub="entries" accent="--gold" color="var(--gold)" />
+    <KpiCard label={$t('ui.processes')} value={st.total ?? 0} sub={$t('ui.registered')} accent="--teal" color="var(--teal)" />
+    <KpiCard label={$t('ui.running')} value={st.running ?? 0} sub={$t('ui.activeLower')} accent="--green" color="var(--green)" />
+    <KpiCard label={$t('ui.listeners')} value={st.byType?.['event-listener'] ?? 0} sub={$t('ui.events')} accent="--blue" color="var(--blue)" />
+    <KpiCard label={$t('ui.caches')} value={st.byType?.['cache'] ?? 0} sub={$t('ui.entries')} accent="--gold" color="var(--gold)" />
     {#if sd.uptimeFormatted}
-      <KpiCard label="Uptime" value={sd.uptimeFormatted} sub="" accent="--purple" color="var(--purple)" />
+      <KpiCard label={$t('ui.uptime')} value={sd.uptimeFormatted} sub="" accent="--purple" color="var(--purple)" />
     {/if}
     {#if ai?.providers}
-      <KpiCard label="AI Providers" value={configuredProviders} sub="configured" accent="--purple" color="var(--purple)" />
+      <KpiCard label={$t('ui.providers')} value={configuredProviders} sub={$t('ui.configured')} accent="--purple" color="var(--purple)" />
     {/if}
   </div>
 
   <div class="overview-grid anim d1">
-    <OverviewCard title="Running Processes" icon={ICONS.processes} iconColor="var(--teal)">
+    <OverviewCard title={$t('ui.processList')} icon={ICONS.processes} iconColor="var(--teal)">
       {#if procs.length > 0}
         <ul class="card-list">
           {#each procs.slice(0, 5) as p}
@@ -127,33 +127,33 @@
           {/each}
         </ul>
       {:else}
-        <Empty message="No processes running." />
+        <Empty message={$t('ui.noProcesses')} />
       {/if}
     </OverviewCard>
 
-    <OverviewCard title="AI Providers" icon={ICONS.providers} iconColor="var(--purple)" navigate={goto} actions={[{ label: 'Configure', href: '/settings?section=ai' }]}>
+    <OverviewCard title={$t('ui.providers')} icon={ICONS.providers} iconColor="var(--purple)" navigate={goto} actions={[{ label: $t('ui.configure'), href: '/settings?section=ai' }]}>
       {#if ai?.providers}
         <ul class="card-list">
           {#each Object.entries(providers) as [name, prov]}
             <li>
               <span class="card-list-title">{name.charAt(0).toUpperCase() + name.slice(1)}</span>
               <span class="card-list-status" style="color: {prov?.configured ? 'var(--teal)' : 'var(--red)'}">
-                {prov?.configured ? 'Configured' : 'Not set'}
+                {$t(prov?.configured ? 'ui.configuredOne' : 'ui.notSet')}
               </span>
             </li>
           {/each}
         </ul>
       {:else}
-        <Empty message="No provider info." />
+        <Empty message={$t('ui.noProviders')} />
       {/if}
     </OverviewCard>
   </div>
 
   {#if intervals.length}
-    <Panel title="Active Intervals" dotColor="var(--teal)" cls="anim d2 full-width">
+    <Panel title={$t('ui.intervals')} dotColor="var(--teal)" cls="anim d2 full-width">
       <table class="sys-table">
         <tr>
-          <th>Name</th><th>Module</th><th>Interval</th><th>Last Run</th><th>Next Run</th><th>Runs</th><th>Status</th>
+          <th>{$t('ui.name')}</th><th>{$t('ui.module')}</th><th>{$t('ui.interval')}</th><th>{$t('ui.lastRun')}</th><th>{$t('ui.nextRun')}</th><th>{$t('ui.runs')}</th><th>{$t('ui.status')}</th>
         </tr>
         {#each intervals as p}
           <tr>
@@ -171,9 +171,9 @@
   {/if}
 
   {#if listeners.length}
-    <Panel title="Event Listeners" dotColor="var(--blue)" cls="anim d3 full-width">
+    <Panel title={$t('ui.listenersTitle')} dotColor="var(--blue)" cls="anim d3 full-width">
       <table class="sys-table">
-        <tr><th>Event</th><th>Module</th><th>Description</th><th>Fires</th><th>Status</th></tr>
+        <tr><th>{$t('ui.event')}</th><th>{$t('ui.module')}</th><th>{$t('ui.description')}</th><th>{$t('ui.fires')}</th><th>{$t('ui.status')}</th></tr>
         {#each listeners as p}
           <tr>
             <td><code>{p.event ?? '—'}</code></td>
@@ -188,9 +188,9 @@
   {/if}
 
   {#if caches.length}
-    <Panel title="Caches" dotColor="var(--gold)" cls="anim d4 full-width">
+    <Panel title={$t('ui.caches')} dotColor="var(--gold)" cls="anim d4 full-width">
       <table class="sys-table">
-        <tr><th>Name</th><th>TTL</th><th>Last Refresh</th><th>Expires</th><th>Hits</th></tr>
+        <tr><th>{$t('ui.name')}</th><th>TTL</th><th>{$t('ui.lastRefresh')}</th><th>{$t('ui.expires')}</th><th>{$t('ui.hits')}</th></tr>
         {#each caches as p}
           <tr>
             <td>{p.name ?? ''}</td>
@@ -205,7 +205,7 @@
   {/if}
 
   {#if watchers.length}
-    <Panel title="Watchers" dotColor="var(--purple)" cls="anim d5 full-width">
+    <Panel title={$t('ui.watchers')} dotColor="var(--purple)" cls="anim d5 full-width">
       <ul class="items">
         {#each watchers as p}
           <li>
@@ -218,7 +218,7 @@
   {/if}
 
   {#if moduleEntries.length}
-    <Panel title="By Module" dotColor="var(--text-2)" cls="anim d6 full-width">
+    <Panel title={$t('ui.byModule')} dotColor="var(--text-2)" cls="anim d6 full-width">
       <BarChart entries={moduleEntries} />
     </Panel>
   {/if}

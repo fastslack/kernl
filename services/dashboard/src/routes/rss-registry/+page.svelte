@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '$lib/i18n';
   import { onMount } from 'svelte';
   import { toast, confirm as confirmDialog, describeError } from '$shared/feedback';
   import { rssRegistry } from '$lib/stores.js';
@@ -217,32 +218,32 @@
   onMount(load);
 </script>
 
-<ViewHeader title="RSS Sources" sub="Feed catalog · health · ingestion" />
+<ViewHeader title={$t('ui.rss')} sub={$t('ui.rssSub')} />
 <div class="dashboard-body">
 
 <div class="kpi-row anim">
-  <KpiCard label="Sources" value={stats.total_feeds ?? feeds.length} sub="feeds tracked" accent="--gold" color="var(--gold)" />
-  <KpiCard label="Active" value={stats.active_feeds ?? activeCount} sub="enabled" accent="--green" color="var(--green)" />
-  <KpiCard label="With errors" value={stats.error_feeds ?? errorCount} sub="need attention" accent="--orange" color="var(--orange)" />
-  <KpiCard label="Items stored" value={stats.total_items ?? 0} sub="across all feeds" accent="--purple" color="var(--purple)" />
-  <KpiCard label="Last 24h" value={stats.items_last_24h ?? 0} sub="new items" accent="--teal" color="var(--teal)" />
+  <KpiCard label={$t('ui.sources')} value={stats.total_feeds ?? feeds.length} sub={$t('ui.tracked')} accent="--gold" color="var(--gold)" />
+  <KpiCard label={$t('ui.active')} value={stats.active_feeds ?? activeCount} sub={$t('ui.enabled')} accent="--green" color="var(--green)" />
+  <KpiCard label={$t('ui.withErrors')} value={stats.error_feeds ?? errorCount} sub={$t('ui.attention')} accent="--orange" color="var(--orange)" />
+  <KpiCard label={$t('ui.stored')} value={stats.total_items ?? 0} sub={$t('ui.across')} accent="--purple" color="var(--purple)" />
+  <KpiCard label={$t('ui.last24')} value={stats.items_last_24h ?? 0} sub={$t('ui.newItems')} accent="--teal" color="var(--teal)" />
 </div>
 
 <Panel cls="anim" style="padding:12px;margin-bottom:16px">
   <div class="toolbar">
-    <input class="search-input" type="text" placeholder="Search feeds…" bind:value={search} />
+    <input class="search-input" type="text" placeholder={$t('ui.searchFeeds')} bind:value={search} />
     <select class="search-input" bind:value={selectedCat}>
-      <option value="">All categories</option>
+      <option value="">{$t('ui.allCats')}</option>
       {#each cats as c}
         <option value={c.id}>{c.icon} {c.name}</option>
       {/each}
     </select>
     <select class="search-input" bind:value={selectedStatus}>
-      <option value="">All statuses</option>
-      <option value="active">Active</option>
-      <option value="disabled">Disabled</option>
+      <option value="">{$t('ui.allStatuses')}</option>
+      <option value="active">{$t('ui.active')}</option>
+      <option value="disabled">{$t('ui.disabled')}</option>
       <option value="error">Error</option>
-      <option value="dead">Dead</option>
+      <option value="dead">{$t('ui.dead')}</option>
     </select>
     <button class="btn-primary" on:click={refreshAll} disabled={refreshing}>
       {refreshing ? 'Refreshing…' : '↻ Refresh all'}
@@ -253,16 +254,16 @@
 
 <Panel cls="anim" title="Feeds ({filtered.length})" dotColor="var(--gold)">
   {#if filtered.length === 0}
-    <Empty message="No feeds match the filters." />
+    <Empty message={$t('ui.noFeeds')} />
   {:else}
     <div class="feeds-table">
       <div class="th">
-        <span>Source</span>
-        <span class="num">Quality</span>
-        <span>Status</span>
-        <span>Last fetch</span>
-        <span>Items</span>
-        <span class="actions-col">Actions</span>
+        <span>{$t('ui.source')}</span>
+        <span class="num">{$t('ui.quality')}</span>
+        <span>{$t('ui.status')}</span>
+        <span>{$t('ui.lastFetch')}</span>
+        <span>{$t('ui.items')}</span>
+        <span class="actions-col">{$t('ui.actions')}</span>
       </div>
       {#each filtered as feed (feed.id)}
         <div class="tr" class:err={feed.status === 'error' || feed.status === 'dead'}>
@@ -301,8 +302,8 @@
                     on:click={() => testFeed(feed)}>
               {testResults[feed.id]?.msg ?? 'Test'}
             </button>
-            <button class="action-btn" on:click={() => refreshFeed(feed)} title="Fetch now">↻</button>
-            <button class="action-btn danger" on:click={() => deleteFeed(feed)} title="Delete">×</button>
+            <button class="action-btn" on:click={() => refreshFeed(feed)} title={$t('ui.fetch')}>↻</button>
+            <button class="action-btn danger" on:click={() => deleteFeed(feed)} title={$t('ui.delete')}>×</button>
           </div>
         </div>
       {/each}
@@ -315,12 +316,12 @@
   <div class="modal-backdrop" role="presentation" on:click={() => showAddModal = false}></div>
   <div class="modal" role="dialog" aria-modal="true">
     <div class="modal-head">
-      <h2>Add RSS feed</h2>
+      <h2>{$t('ui.addRss')}</h2>
       <button class="x" on:click={() => showAddModal = false}>×</button>
     </div>
 
     <label class="field">
-      <span>Feed URL</span>
+      <span>{$t('ui.feedUrl')}</span>
       <div class="row-input">
         <input class="search-input" type="text"
                placeholder="https://example.com/feed.xml"
@@ -347,7 +348,7 @@
 
           <div class="form-grid">
             <label class="field">
-              <span>Category</span>
+              <span>{$t('ui.category')}</span>
               <select class="search-input" bind:value={addCategory}>
                 <option value="">—</option>
                 {#each cats as c}
@@ -356,23 +357,23 @@
               </select>
             </label>
             <label class="field">
-              <span>Language</span>
+              <span>{$t('ui.language')}</span>
               <input class="search-input" type="text" maxlength="2" bind:value={addLang} />
             </label>
             <label class="field">
-              <span>Update frequency</span>
+              <span>{$t('ui.frequency')}</span>
               <select class="search-input" bind:value={addFreq}>
-                <option value="realtime">Realtime</option>
-                <option value="hourly">Hourly</option>
-                <option value="daily">Daily</option>
-                <option value="weekly">Weekly</option>
+                <option value="realtime">{$t('ui.realtime')}</option>
+                <option value="hourly">{$t('ui.hourly')}</option>
+                <option value="daily">{$t('ui.daily')}</option>
+                <option value="weekly">{$t('ui.weekly')}</option>
               </select>
             </label>
           </div>
 
           <div class="modal-actions">
-            <button class="btn-ghost" on:click={() => showAddModal = false}>Cancel</button>
-            <button class="btn-primary" on:click={commitAdd}>Add feed</button>
+            <button class="btn-ghost" on:click={() => showAddModal = false}>{$t('ui.cancel')}</button>
+            <button class="btn-primary" on:click={commitAdd}>{$t('ui.addFeed')}</button>
           </div>
         </div>
       {/if}

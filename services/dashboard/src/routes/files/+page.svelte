@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '$lib/i18n';
   import { onMount } from 'svelte';
   import { files } from '$lib/stores.js';
   import { rpcOrCall } from '$lib/ws.js';
@@ -338,23 +339,23 @@
   }
 </script>
 
-<ViewHeader title="Local Files" sub="File intelligence & organization" />
+<ViewHeader title={$t('ui.files')} sub={$t('ui.fileSub')} />
 <div class="dashboard-body">
 
 <!-- ── Add Directory Form ──────────────────────── -->
 {#if showAddForm}
   <div class="add-form anim">
     <div class="add-form-header">
-      <span class="add-form-title">Add Directory to Index</span>
-      <button class="btn-ghost" on:click={() => showAddForm = false}>Cancel</button>
+      <span class="add-form-title">{$t('ui.index')}</span>
+      <button class="btn-ghost" on:click={() => showAddForm = false}>{$t('ui.cancel')}</button>
     </div>
     <div class="form-row">
       <div class="form-field">
-        <label for="f-label">Label</label>
+        <label for="f-label">{$t('ui.label')}</label>
         <input id="f-label" type="text" bind:value={formLabel} placeholder="e.g. Home Documents" />
       </div>
       <div class="form-field grow">
-        <label for="f-path">Directory Path</label>
+        <label for="f-path">{$t('ui.path')}</label>
         <input id="f-path" type="text" bind:value={formPath} placeholder="/home/user/Documents or C:\Users\you\Documents" />
       </div>
     </div>
@@ -364,7 +365,7 @@
         <input id="f-include" type="text" bind:value={formInclude} placeholder="*.pdf,*.docx" />
       </div>
       <div class="form-field">
-        <label for="f-exclude">Exclude</label>
+        <label for="f-exclude">{$t('ui.exclude')}</label>
         <input id="f-exclude" type="text" bind:value={formExclude} />
       </div>
       <div class="form-field cb">
@@ -384,18 +385,18 @@
   <Skeleton variant="cards" rows={6} />
 
 {:else if !fd}
-  <div class="loading-view">File indexer backend is not available in this build.</div>
+  <div class="loading-view">{$t('ui.missingIndex')}</div>
 
 {:else if !hasData}
   <div class="onboarding anim">
     <div class="onboarding-hero">
       <div class="hero-icon">📂</div>
-      <h2 class="hero-title">Index your files to get started</h2>
-      <p class="hero-sub">Scan directories to build a searchable index with duplicate detection, semantic search, and AI-powered virtual reorganization.</p>
+      <h2 class="hero-title">{$t('ui.startIndex')}</h2>
+      <p class="hero-sub">{$t('ui.scanHint')}</p>
       <button class="btn-primary mt12" on:click={() => showAddForm = true}>+ Add Directory</button>
     </div>
     {#if scanConfigs.length > 0}
-      <Panel title="Pending Scans" dotColor="var(--gold)" cls="anim d2">
+      <Panel title={$t('ui.pendingScans')} dotColor="var(--gold)" cls="anim d2">
         {#each scanConfigs as sc}
           <div class="scan-card row">
             <span class="scan-label">{sc.label}</span>
@@ -413,10 +414,10 @@
   <!-- ── Tab Bar ──────────────────────────────────── -->
   <div class="tab-bar anim">
     <div class="tabs-left">
-      <button class="tab" class:active={tab === 'overview'} on:click={() => tab = 'overview'}>Overview</button>
-      <button class="tab" class:active={tab === 'browse'} on:click={() => tab = 'browse'}>Browse</button>
-      <button class="tab" class:active={tab === 'search'} on:click={() => tab = 'search'}>Search</button>
-      <button class="tab" class:active={tab === 'organize'} on:click={() => tab = 'organize'}>Organize</button>
+      <button class="tab" class:active={tab === 'overview'} on:click={() => tab = 'overview'}>{$t('ui.overview')}</button>
+      <button class="tab" class:active={tab === 'browse'} on:click={() => tab = 'browse'}>{$t('ui.browse')}</button>
+      <button class="tab" class:active={tab === 'search'} on:click={() => tab = 'search'}>{$t('ui.searchBtn')}</button>
+      <button class="tab" class:active={tab === 'organize'} on:click={() => tab = 'organize'}>{$t('ui.organize')}</button>
     </div>
     <div class="tabs-right">
       <button class="btn-primary btn-sm" on:click={() => showAddForm = true}>+ Add Directory</button>
@@ -426,16 +427,16 @@
   <!-- ═══════════════ OVERVIEW TAB ═══════════════ -->
   {#if tab === 'overview'}
     <div class="kpi-row anim">
-      <KpiCard label="Total Files" value={fd.totalFiles.toLocaleString()} accent="--blue" color="var(--blue)" />
-      <KpiCard label="Total Size" value={fmtBytes(totalSize)} accent="--purple" color="var(--purple)" />
-      <KpiCard label="Categories" value={byCategory.length} accent="--teal" color="var(--teal)" />
-      <KpiCard label="Duplicates" value={dupGroups} accent="--orange" color={dupGroups > 0 ? 'var(--orange)' : 'var(--text-1)'} />
-      <KpiCard label="Wasted" value={fmtBytes(dupWaste)} accent="--red" color={dupWaste > 0 ? 'var(--red)' : 'var(--text-1)'} />
-      <KpiCard label="Scans" value={scanConfigs.length} accent="--green" color="var(--green)" />
+      <KpiCard label={$t('ui.fileTotal')} value={fd.totalFiles.toLocaleString()} accent="--blue" color="var(--blue)" />
+      <KpiCard label={$t('ui.fileSize')} value={fmtBytes(totalSize)} accent="--purple" color="var(--purple)" />
+      <KpiCard label={$t('ui.categories')} value={byCategory.length} accent="--teal" color="var(--teal)" />
+      <KpiCard label={$t('ui.duplicates')} value={dupGroups} accent="--orange" color={dupGroups > 0 ? 'var(--orange)' : 'var(--text-1)'} />
+      <KpiCard label={$t('ui.wasted')} value={fmtBytes(dupWaste)} accent="--red" color={dupWaste > 0 ? 'var(--red)' : 'var(--text-1)'} />
+      <KpiCard label={$t('ui.scans')} value={scanConfigs.length} accent="--green" color="var(--green)" />
     </div>
 
     {#if byCategory.length}
-      <Panel title="Storage by Category" dotColor="var(--blue)" cls="anim d2">
+      <Panel title={$t('ui.storageCat')} dotColor="var(--blue)" cls="anim d2">
         <div class="cat-grid">
           {#each byCategory as cat}
             <button class="cat-row clickable" on:click={() => switchToBrowseWithCategory(cat.category)}>
@@ -457,7 +458,7 @@
 
     <div class="two-col anim d3">
       {#if topExtensions.length}
-        <Panel title="Top File Types" dotColor="var(--teal)">
+        <Panel title={$t('ui.topTypes')} dotColor="var(--teal)">
           <div class="ext-list">
             {#each topExtensions.slice(0, 10) as ext, i}
               <button class="ext-row clickable" on:click={() => switchToBrowseWithExtension(ext.extension)}>
@@ -473,7 +474,7 @@
       {/if}
 
       {#if largestFiles.length}
-        <Panel title="Largest Files" dotColor="var(--red)">
+        <Panel title={$t('ui.largest')} dotColor="var(--red)">
           {#each largestFiles.slice(0, 8) as f, i}
             <div class="file-row">
               <span class="file-rank" style="color:var(--red)">{i + 1}</span>
@@ -489,7 +490,7 @@
     </div>
 
     {#if scanConfigs.length}
-      <Panel title="Scan Configurations" dotColor="var(--text-3)" cls="anim d4">
+      <Panel title={$t('ui.scanConfig')} dotColor="var(--text-3)" cls="anim d4">
         <div class="scan-grid">
           {#each scanConfigs as sc}
             <div class="scan-card">
@@ -526,14 +527,14 @@
       <div class="browse-sidebar">
         <!-- Text filter -->
         <div class="sidebar-section">
-          <input class="search-input" bind:value={filterSearch} placeholder="Filter by name..." on:keypress={e => { if (e.key === 'Enter') loadBrowse(); }} />
+          <input class="search-input" bind:value={filterSearch} placeholder={$t('ui.filter')} on:keypress={e => { if (e.key === 'Enter') loadBrowse(); }} />
         </div>
 
         <!-- Categories -->
         <div class="sidebar-section">
-          <div class="sidebar-title">Category</div>
+          <div class="sidebar-title">{$t('ui.category')}</div>
           <div class="filter-pills">
-            <button class="pill" class:on={!filterCat} on:click={() => { filterCat = ''; loadBrowse(); }}>All</button>
+            <button class="pill" class:on={!filterCat} on:click={() => { filterCat = ''; loadBrowse(); }}>{$t('ui.all')}</button>
             {#each (filterData?.categories ?? byCategory) as c}
               <button class="pill" class:on={filterCat === (c.category ?? c)} on:click={() => { filterCat = c.category ?? c; loadBrowse(); }}>
                 {catIcons[c.category ?? c] ?? ''} {catLabels[c.category ?? c] ?? c.category ?? c}
@@ -545,9 +546,9 @@
 
         <!-- Size ranges -->
         <div class="sidebar-section">
-          <div class="sidebar-title">Size</div>
+          <div class="sidebar-title">{$t('ui.size')}</div>
           <div class="filter-pills">
-            <button class="pill" class:on={!filterSize} on:click={() => { filterSize = ''; loadBrowse(); }}>All</button>
+            <button class="pill" class:on={!filterSize} on:click={() => { filterSize = ''; loadBrowse(); }}>{$t('ui.all')}</button>
             {#each Object.entries(sizeLabels) as [key, label]}
               <button class="pill" class:on={filterSize === key} on:click={() => { filterSize = key; loadBrowse(); }}>
                 {label}
@@ -559,9 +560,9 @@
 
         <!-- Extensions -->
         <div class="sidebar-section">
-          <div class="sidebar-title">Extension</div>
+          <div class="sidebar-title">{$t('ui.fileExt')}</div>
           <div class="filter-pills ext-pills">
-            <button class="pill sm" class:on={!filterExt} on:click={() => { filterExt = ''; loadBrowse(); }}>All</button>
+            <button class="pill sm" class:on={!filterExt} on:click={() => { filterExt = ''; loadBrowse(); }}>{$t('ui.all')}</button>
             {#each (filterData?.extensions ?? []).slice(0, 20) as e}
               <button class="pill sm" class:on={filterExt === e.extension} on:click={() => { filterExt = e.extension; loadBrowse(); }}>
                 .{e.extension} <span class="pill-cnt">{e.count}</span>
@@ -572,13 +573,13 @@
 
         <!-- Sort -->
         <div class="sidebar-section">
-          <div class="sidebar-title">Sort</div>
+          <div class="sidebar-title">{$t('ui.sort')}</div>
           <div class="sort-row">
             <select class="nf-select" bind:value={browseSort} on:change={() => loadBrowse()}>
-              <option value="date">Date</option>
-              <option value="name">Name</option>
-              <option value="size">Size</option>
-              <option value="extension">Extension</option>
+              <option value="date">{$t('ui.date')}</option>
+              <option value="name">{$t('ui.name')}</option>
+              <option value="size">{$t('ui.size')}</option>
+              <option value="extension">{$t('ui.fileExt')}</option>
             </select>
             <button class="sort-dir" on:click={() => { browseSortDir = browseSortDir === 'desc' ? 'asc' : 'desc'; loadBrowse(); }}>
               {browseSortDir === 'desc' ? '↓' : '↑'}
@@ -591,7 +592,7 @@
       <div class="browse-main">
         <div class="browse-header">
           <span class="browse-count">{browseTotal.toLocaleString()} files</span>
-          {#if browseLoading && browseFiles.length > 0}<span class="browse-loading">Updating…</span>{/if}
+          {#if browseLoading && browseFiles.length > 0}<span class="browse-loading">{$t('ui.updating')}</span>{/if}
         </div>
 
         {#if browseError}
@@ -599,7 +600,7 @@
         {:else if browseLoading && browseFiles.length === 0}
           <Skeleton variant="rows" rows={8} />
         {:else if browseFiles.length === 0}
-          <div class="empty-state">No files match the current filters</div>
+          <div class="empty-state">{$t('ui.noFiles')}</div>
         {:else}
           <div class="browse-list">
             {#each browseFiles as f}
@@ -631,7 +632,7 @@
             <div class="pagination">
               <button class="page-btn" disabled={browsePage <= 1} on:click={() => { browsePage--; loadBrowse(false); }}>Prev</button>
               <span class="page-info">Page {browsePage} / {browsePages}</span>
-              <button class="page-btn" disabled={browsePage >= browsePages} on:click={() => { browsePage++; loadBrowse(false); }}>Next</button>
+              <button class="page-btn" disabled={browsePage >= browsePages} on:click={() => { browsePage++; loadBrowse(false); }}>{$t('ui.next')}</button>
             </div>
           {/if}
         {/if}
@@ -641,7 +642,7 @@
   <!-- ═══════════════ SEARCH TAB ═══════════════ -->
   {:else if tab === 'search'}
     <div class="search-section anim">
-      <Panel title="Semantic File Search" dotColor="var(--purple)" cls="anim">
+      <Panel title={$t('ui.fileSearch')} dotColor="var(--purple)" cls="anim">
         <p class="search-hint">Search by meaning — finds files based on content similarity using AI embeddings and Neo4j vector search.</p>
         <div class="search-input-row">
           <input class="search-input" bind:value={searchQuery} placeholder="e.g. 'tax documents 2024', 'python machine learning', 'invoice PDF'..." on:keypress={e => { if (e.key === 'Enter') runSearch(); }} />
@@ -675,7 +676,7 @@
                   <div class="sr-snippet">{r.snippet.slice(0, 200)}</div>
                 {/if}
               </div>
-              <div class="sr-score" title="Similarity score">
+              <div class="sr-score" title={$t('ui.score')}>
                 <div class="score-bar" style="height:{Math.round(r.score * 100)}%"></div>
                 <span class="score-val">{(r.score * 100).toFixed(0)}%</span>
               </div>
@@ -688,7 +689,7 @@
   <!-- ═══════════════ ORGANIZE TAB ═══════════════ -->
   {:else if tab === 'organize'}
     <div class="organize-section anim">
-      <Panel title="Virtual Reorganization" dotColor="var(--gold)" cls="anim">
+      <Panel title={$t('ui.virtual')} dotColor="var(--gold)" cls="anim">
         <p class="org-hint">
           Generate an AI-powered virtual folder structure based on file categories, extensions, and content similarity.
           Files stay in their real locations — this is a proposed organization visible only in the graph.
@@ -701,7 +702,7 @@
             {organizing ? 'Reorganizing...' : 'Generate Virtual Structure'}
           </button>
           {#if treeLoaded}
-            <button class="btn-ghost" on:click={loadVirtualTree}>Refresh Tree</button>
+            <button class="btn-ghost" on:click={loadVirtualTree}>{$t('ui.refreshTree')}</button>
           {/if}
         </div>
       </Panel>
@@ -709,7 +710,7 @@
       {#if treeError}
         <ErrorState error={treeError} on:retry={loadVirtualTree} />
       {:else if virtualTree.length > 0}
-        <Panel title="Virtual Folder Structure" dotColor="var(--teal)" cls="anim d2">
+        <Panel title={$t('ui.folderTree')} dotColor="var(--teal)" cls="anim d2">
           <div class="vtree">
             {#each virtualTree.filter(n => n.level === 0) as folder}
               <div class="vtree-folder">
