@@ -89,6 +89,11 @@ export class ConnectorService {
         headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
         signal: AbortSignal.timeout(30_000),
       });
+      // /snapshot is optional, like /events: a product that only sends funnel events answers 404.
+      if (res.status === 404) {
+        this.projects.markConnector(p.id, { last_pull_at: isoNow(), connector_error: "" });
+        return { institutions: 0, waitlist: 0 };
+      }
       if (!res.ok) throw new Error(`snapshot HTTP ${res.status}`);
       const parsed = SnapshotV1Schema.safeParse(await res.json());
       if (!parsed.success) throw new Error(`snapshot out of schema — ${describeZodError(parsed.error)}`);

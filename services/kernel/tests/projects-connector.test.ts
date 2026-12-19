@@ -84,6 +84,21 @@ describe("ConnectorService", () => {
     expect(conn.records(pid, "institution")).toEqual([]);
   });
 
+  it("a product without /snapshot (404) is not an error: nothing stored, no error kept, not retried every check", async () => {
+    let snaps = 0;
+    conn = new ConnectorService(db, events, projects, (async (url: string) => {
+      if (String(url).includes("/snapshot")) snaps++;
+      return new Response("not found", { status: 404 });
+    }) as unknown as typeof fetch);
+    expect(await conn.pull(pid)).toEqual({ institutions: 0, waitlist: 0 });
+    expect(projects.get(pid)!.connector_error ?? "").toBe("");
+    expect(projects.get(pid)!.last_pull_at).not.toBeNull();
+    expect(conn.records(pid, "institution")).toEqual([]);
+    await conn.pullAllDue(new Date());
+    expect(snaps).toBe(1);
+    expect(projects.get(pid)!.connector_error ?? "").toBe("");
+  });
+
   it("the next pull asks from the snapshot's generated_at minus an overlap, not from Kernl's clock", async () => {
     const urls: string[] = [];
     conn = new ConnectorService(db, events, projects, (async (url: string) => { urls.push(String(url)); return new Response(JSON.stringify(SNAP)); }) as unknown as typeof fetch);
