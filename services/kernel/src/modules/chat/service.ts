@@ -1129,10 +1129,11 @@ export class ChatService {
       stopReason?: string;
       sessionId?: string;
     };
+    let sessionId = episode.sdk_session_id || undefined;
     const runTurn = (content: string | ContentBlock[]) => provider.chatCompletionStream(content, wrappedSink, {
       model: episode.llm_model || undefined,
       system: systemText,
-      sessionId: episode.sdk_session_id || undefined,
+      sessionId,
       permission: options.permission,
       cwd: process.env.CHAT_CLAUDE_CWD || process.cwd(),
       signal: options.signal,
@@ -1145,12 +1146,23 @@ export class ChatService {
       try {
         runResult = await runTurn(content);
       } catch (err) {
-        // A refused native block, before anything came back: once more with
-        // the attachments as text.
-        const native = Array.isArray(content) && hasNativeBlocks(content);
-        if (!native || collectedBlocks.length > 0 || options.signal?.aborted || !looksLikeNativeBlockRejection(err)) throw err;
-        log.warn(`Chat stream: attachment block refused (${err instanceof Error ? err.message.slice(0, 160) : String(err)}) — retrying with attachments as text`);
-        runResult = await runTurn(turnContent(TEXT_ONLY_CAPS));
+        // The conversation the episode resumes is gone from every account (a
+        // config dir was reset, or it was never written): every later turn
+        // failed the same way and the chat was stuck on that error. Start a
+        // new session instead; the episode keeps its messages.
+        if (sessionId && collectedBlocks.length === 0 && !options.signal?.aborted && looksLikeMissingSession(err)) {
+          log.warn(`Chat stream: session ${sessionId} of episode ${episodeId} is gone — starting a new one`);
+          sessionId = undefined;
+          this.persistSdkSessionId(episodeId, "");
+          runResult = await runTurn(content);
+        } else {
+          // A refused native block, before anything came back: once more with
+          // the attachments as text.
+          const native = Array.isArray(content) && hasNativeBlocks(content);
+          if (!native || collectedBlocks.length > 0 || options.signal?.aborted || !looksLikeNativeBlockRejection(err)) throw err;
+          log.warn(`Chat stream: attachment block refused (${err instanceof Error ? err.message.slice(0, 160) : String(err)}) — retrying with attachments as text`);
+          runResult = await runTurn(turnContent(TEXT_ONLY_CAPS));
+        }
       }
     } catch (err) {
       // Every Claude Code account (and its fallback model) is out of quota and
@@ -1676,4 +1688,9 @@ export class ChatService {
       this.titler.request(episodeId);
     }
   }
+}
+
+/** Claude Code could not resume the episode's session: no account holds its transcript. */
+export function looksLikeMissingSession(err: unknown): boolean {
+  return /No conversation found with session ID/i.test(err instanceof Error ? err.message : String(err));
 }

@@ -126,3 +126,26 @@ describe("chatStream when every Claude Code account is out of quota", () => {
     expect(fallbackCalls).toHaveLength(0);
   });
 });
+
+describe("chatStream when the episode's Claude Code session is gone", () => {
+  it("starts a new session once instead of failing every later turn", async () => {
+    const seen: Array<string | undefined> = [];
+    const svc = makeService({
+      stream: async (_c: unknown, sink: (ev: ChatStreamEvent) => void, o: { sessionId?: string }) => {
+        seen.push(o.sessionId);
+        if (o.sessionId) throw new Error("Claude Code returned an error result: No conversation found with session ID: dead-1");
+        sink({ type: "assistant_text", text: "hola de nuevo" } as ChatStreamEvent);
+        sink({ type: "session", session_id: "new-2" } as ChatStreamEvent);
+        return { finalText: "hola de nuevo", tokensUsed: 3, sessionId: "new-2" };
+      },
+    });
+    const ep = svc.createEpisode({ provider: "claude-code" });
+    db.prepare("UPDATE chat_episodes SET sdk_session_id = 'dead-1' WHERE id = ?").run(ep.id);
+    const events: ChatStreamEvent[] = [];
+    const res = await svc.chatStream(ep.id, "hola", (ev) => events.push(ev));
+    expect(seen).toEqual(["dead-1", undefined]);
+    expect(events.some((e) => e.type === "error")).toBe(false);
+    expect(res.message?.content).toBe("hola de nuevo");
+    expect(svc.getEpisode(ep.id)?.sdk_session_id).toBe("new-2");
+  });
+});
