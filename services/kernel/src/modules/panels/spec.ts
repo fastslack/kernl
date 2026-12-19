@@ -79,6 +79,12 @@ const View = z.object({
   }).strict().optional(),
   time: z.string().max(64).optional(),
   text: z.string().max(400).optional(),
+  // Where the office modal shows the view: Today (the office at a glance), Work (default) or Settings.
+  place: z.enum(["today", "work", "settings"]).optional(),
+  // Views of one group are one area of Work, with a switch between them (a queue, a board and a graph of the same work).
+  group: ID.optional(),
+  // A small preview, for Today.
+  compact: z.boolean().optional(),
 }).strict();
 
 const ActionBase = { label: Text, input: Lite.optional(), confirm: Text.optional() };
@@ -91,6 +97,8 @@ const Action = z.discriminatedUnion("type", [
 
 export const PanelSpecSchema = z.object({
   version: z.literal(1),
+  // What the modal calls the office's Work tab ("Issues" in a development office).
+  workTitle: Text.optional(),
   sources: z.record(Source).refine((o) => Object.keys(o).every((k) => /^[a-z][a-z0-9_.-]{0,47}$/.test(k)), "bad source id"),
   views: z.array(View).min(1).max(20),
   anchors: z.array(z.object({ object: z.string().max(64), view: ID }).strict()).max(20).optional(),

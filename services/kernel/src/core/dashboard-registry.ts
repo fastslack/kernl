@@ -79,6 +79,20 @@ export interface DashboardManifest {
    * calls `rpc` (one of the extension's own actions) for `{ count, rows, empty?, more_href? }`, drawing the rows itself.
    */
   extHeader: Array<{ slug: string; id: string; icon: HeaderBoxIcon; title: string | Record<string, string>; rpc: string }>;
+  /**
+   * Tabs active extensions add to the office modal (`frontend.officeTabs`), for offices of one of `kinds`: the
+   * dashboard imports `/ext-assets/<slug>/<entry>?v=<version>` and calls its `export` (default "mountOfficeTab") with
+   * the office. Contract: assets/extensions/_shared/office-tab.ts.
+   */
+  extOfficeTabs: Array<{
+    slug: string; id: string; icon: OfficeTabIcon; title: string | Record<string, string>;
+    entry: string; version: string; export: string; kinds: string[];
+  }>;
+  /**
+   * What active extensions add to the office modal's Today inbox (`frontend.officeInbox`), for offices of one of
+   * `kinds`: `list` and `act` are the extension's own RPC actions.
+   */
+  extOfficeInbox: Array<{ slug: string; list: string; act: string; kinds: string[] }>;
   extWorlds: Array<{
     slug: string;
     entry: string;
@@ -90,6 +104,18 @@ export interface DashboardManifest {
 /** The icons a header box may use: the header draws them, an extension only names one. */
 export const HEADER_BOX_ICONS = ["pulse", "globe", "chart", "bolt", "users"] as const;
 export type HeaderBoxIcon = (typeof HEADER_BOX_ICONS)[number];
+
+/** The icons an office tab may use (the dashboard's own icon set). */
+export const OFFICE_TAB_ICONS = ["grid", "branch", "check", "server", "play", "eye", "shield", "spark", "activity", "inbox"] as const;
+export type OfficeTabIcon = (typeof OFFICE_TAB_ICONS)[number];
+
+/** A title an extension gives in one language or per locale; "" when it gave none. */
+function titleOf(v: unknown): string | Record<string, string> {
+  if (typeof v === "string") return v;
+  if (!v || typeof v !== "object") return "";
+  const per = Object.fromEntries(Object.entries(v as Record<string, unknown>).filter(([, x]) => typeof x === "string" && x)) as Record<string, string>;
+  return Object.keys(per).length ? per : "";
+}
 
 // ── Registry ─────────────────────────────────────────────
 
@@ -300,6 +326,8 @@ export class DashboardRegistry {
     const extWorlds: DashboardManifest["extWorlds"] = [];
     const extToolRenderers: DashboardManifest["extToolRenderers"] = [];
     const extHeader: DashboardManifest["extHeader"] = [];
+    const extOfficeTabs: DashboardManifest["extOfficeTabs"] = [];
+    const extOfficeInbox: DashboardManifest["extOfficeInbox"] = [];
 
     if (extensionService) {
       try {
@@ -323,6 +351,8 @@ export class DashboardRegistry {
                 }>;
                 toolRenderers?: Array<{ tools?: string[]; entry?: string; export?: string }>;
                 header?: Array<{ id?: unknown; icon?: unknown; title?: unknown; rpc?: unknown }>;
+                officeTabs?: Array<{ id?: unknown; icon?: unknown; title?: unknown; entry?: unknown; export?: unknown; kinds?: unknown }>;
+                officeInbox?: { list?: unknown; act?: unknown; kinds?: unknown };
                 worlds?: Array<{
                   entry?: string;
                   kinds?: Array<{ id: string; offGrid?: boolean; labels?: Record<string, string> }>;
@@ -396,11 +426,32 @@ export class DashboardRegistry {
             for (const h of frontend.header ?? []) {
               const id = typeof h?.id === "string" && /^[\w-]{1,40}$/.test(h.id) ? h.id : "";
               const rpc = typeof h?.rpc === "string" && h.rpc.startsWith(`${row.slug}.`) && /^[\w.:-]{1,128}$/.test(h.rpc) ? h.rpc : "";
-              const title = typeof h?.title === "string" ? h.title
-                : h?.title && typeof h.title === "object" ? Object.fromEntries(Object.entries(h.title as Record<string, unknown>).filter(([, v]) => typeof v === "string")) as Record<string, string> : "";
+              const title = titleOf(h?.title);
               if (!id || !rpc || !title || extHeader.some((x) => x.slug === row.slug && x.id === id)) continue;
               const icon = (HEADER_BOX_ICONS as readonly string[]).includes(String(h.icon)) ? h.icon as HeaderBoxIcon : "pulse";
               extHeader.push({ slug: row.slug, id, icon, title, rpc });
+            }
+
+            // Office modal tabs: one bundle export per tab, shown on offices of the kinds it names.
+            for (const o of frontend.officeTabs ?? []) {
+              const id = typeof o?.id === "string" && /^[\w-]{1,40}$/.test(o.id) ? o.id : "";
+              const raw = typeof o?.entry === "string" ? o.entry.replace(/^frontend\//, "") : "";
+              const entry = raw && !raw.startsWith("/") && !raw.split("/").includes("..") && /^[\w./-]{1,200}$/.test(raw) ? raw : "";
+              const title = titleOf(o?.title);
+              const kinds = Array.isArray(o?.kinds) ? (o.kinds as unknown[]).filter((k): k is string => typeof k === "string" && /^[a-z][a-z0-9-]{0,39}$/.test(k)).slice(0, 8) : [];
+              if (!id || !entry || !title || !kinds.length || extOfficeTabs.some((x) => x.slug === row.slug && x.id === id)) continue;
+              const icon = (OFFICE_TAB_ICONS as readonly string[]).includes(String(o.icon)) ? o.icon as OfficeTabIcon : "grid";
+              const exp = typeof o.export === "string" && /^[A-Za-z_$][\w$]{0,63}$/.test(o.export) ? o.export : "mountOfficeTab";
+              extOfficeTabs.push({ slug: row.slug, id, icon, title, entry, version: stamp(entry), export: exp, kinds });
+            }
+
+            // Today's inbox: the extension's own list/act actions, for the office kinds it names.
+            const ib = frontend.officeInbox;
+            if (ib && typeof ib === "object") {
+              const own = (v: unknown) => typeof v === "string" && v.startsWith(`${row.slug}.`) && /^[a-z][a-z0-9-]*\.[A-Za-z][\w]{0,63}$/.test(v) ? v : "";
+              const list = own(ib.list), act = own(ib.act);
+              const kinds = Array.isArray(ib.kinds) ? (ib.kinds as unknown[]).filter((k): k is string => typeof k === "string" && /^[a-z][a-z0-9-]{0,39}$/.test(k)).slice(0, 8) : [];
+              if (list && act && kinds.length) extOfficeInbox.push({ slug: row.slug, list, act, kinds });
             }
 
             // Merge groups (first writer wins — hardcoded and already-seen groups protected).
@@ -479,6 +530,8 @@ export class DashboardRegistry {
       extWorlds,
       extToolRenderers,
       extHeader,
+      extOfficeTabs,
+      extOfficeInbox,
     };
   }
 

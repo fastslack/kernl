@@ -194,6 +194,27 @@ const frontendSchema = z.object({
     /** One of the extension's own RPC actions (`<slug>.…`); answers { count, rows, empty?, more_href? }. */
     rpc: z.string().regex(/^[\w.:-]{1,128}$/),
   })).max(2).optional(),
+  /** Tabs in the office modal for offices of `kinds` (see assets/extensions/_shared/office-tab.ts). */
+  officeTabs: z.array(z.object({
+    id: z.string().regex(/^[\w-]{1,40}$/),
+    icon: z.enum(["grid", "branch", "check", "server", "play", "eye", "shield", "spark", "activity", "inbox"]).optional(),
+    title: z.union([z.string().min(1).max(40), z.record(z.string().max(40))]),
+    /** Bundle path relative to the extension dir, e.g. "frontend/entry.js". */
+    entry: safeRelPathSchema,
+    /** The bundle's export to call (default "mountOfficeTab"). */
+    export: z.string().regex(/^[A-Za-z_$][\w$]{0,63}$/).optional(),
+    kinds: z.array(z.string().regex(/^[a-z][a-z0-9-]{0,39}$/)).min(1).max(8),
+  })).max(4).optional(),
+  /**
+   * Items for the office modal's Today inbox, for offices of `kinds`: `list({ flow_id })` answers the items
+   * (contract in assets/extensions/_shared/office-inbox.ts), `act({ id, action, note? })` runs one of their actions.
+   * Both are the extension's own RPC actions (`<slug>.<name>`).
+   */
+  officeInbox: z.object({
+    list: z.string().regex(/^[a-z][a-z0-9-]*\.[A-Za-z][\w]{0,63}$/),
+    act: z.string().regex(/^[a-z][a-z0-9-]*\.[A-Za-z][\w]{0,63}$/),
+    kinds: z.array(z.string().regex(/^[a-z][a-z0-9-]{0,39}$/)).min(1).max(8),
+  }).optional(),
 });
 
 

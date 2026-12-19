@@ -290,3 +290,50 @@ describe("extension header boxes", () => {
     expect(m.extHeader).toEqual([{ slug: "acme", id: "ok", icon: "pulse", title: "Live", rpc: "acme.live" }]);
   });
 });
+
+describe("extension office tabs", () => {
+  const svcOf = (...rows: Array<{ slug: string; frontend: unknown }>) => ({
+    list: () => rows.map((r) => ({ slug: r.slug, manifest_json: JSON.stringify({ slug: r.slug, version: "1.0.0", frontend: r.frontend }) })),
+  }) as unknown as ExtensionServiceLike;
+
+  it("lists each tab with its kinds, entry, export and the extension's version", () => {
+    const m = new DashboardRegistry().getManifest(svcOf({ slug: "acme", frontend: { officeTabs: [
+      { id: "work", icon: "branch", title: { es: "Trabajo", en: "Work" }, entry: "frontend/entry.js", kinds: ["dev"] },
+    ] } }));
+    expect(m.extOfficeTabs).toEqual([{ slug: "acme", id: "work", icon: "branch", title: { es: "Trabajo", en: "Work" }, entry: "entry.js", version: "1.0.0", export: "mountOfficeTab", kinds: ["dev"] }]);
+  });
+
+  it("drops a tab with no kinds, a bad id, no title or an unsafe entry, and an unknown icon falls back to grid", () => {
+    const m = new DashboardRegistry().getManifest(svcOf({ slug: "acme", frontend: { officeTabs: [
+      { id: "nk", title: "x", entry: "frontend/entry.js", kinds: [] },
+      { id: "bad id!", title: "x", entry: "frontend/entry.js", kinds: ["dev"] },
+      { id: "nt", entry: "frontend/entry.js", kinds: ["dev"] },
+      { id: "up", title: "x", entry: "../secret.js", kinds: ["dev"] },
+      { id: "ok", icon: "rocket", title: "Tests", entry: "entry.js", export: "mountTests", kinds: ["dev", "Bad Kind"] },
+      { id: "ok", title: "again", entry: "entry.js", kinds: ["dev"] },
+    ] } }));
+    expect(m.extOfficeTabs).toEqual([{ slug: "acme", id: "ok", icon: "grid", title: "Tests", entry: "entry.js", version: "1.0.0", export: "mountTests", kinds: ["dev"] }]);
+  });
+});
+
+describe("extension office inbox", () => {
+  const svcOf = (...rows: Array<{ slug: string; frontend: unknown }>) => ({
+    list: () => rows.map((r) => ({ slug: r.slug, manifest_json: JSON.stringify({ slug: r.slug, version: "1.0.0", frontend: r.frontend }) })),
+  }) as unknown as ExtensionServiceLike;
+
+  it("lists an extension's inbox with its actions and kinds", () => {
+    const m = new DashboardRegistry().getManifest(svcOf({ slug: "acme", frontend: { officeInbox: { list: "acme.inbox", act: "acme.inboxAct", kinds: ["dev"] } } }));
+    expect(m.extOfficeInbox).toEqual([{ slug: "acme", list: "acme.inbox", act: "acme.inboxAct", kinds: ["dev"] }]);
+  });
+  it("drops an inbox that reads or acts through another extension", () => {
+    const m = new DashboardRegistry().getManifest(svcOf(
+      { slug: "acme", frontend: { officeInbox: { list: "other.inbox", act: "acme.inboxAct", kinds: ["dev"] } } },
+      { slug: "beta", frontend: { officeInbox: { list: "beta.inbox", act: "other.act", kinds: ["dev"] } } },
+    ));
+    expect(m.extOfficeInbox).toEqual([]);
+  });
+  it("drops an inbox with no valid kind", () => {
+    const m = new DashboardRegistry().getManifest(svcOf({ slug: "acme", frontend: { officeInbox: { list: "acme.inbox", act: "acme.inboxAct", kinds: ["Bad Kind"] } } }));
+    expect(m.extOfficeInbox).toEqual([]);
+  });
+});

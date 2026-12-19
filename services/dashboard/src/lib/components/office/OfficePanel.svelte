@@ -21,22 +21,31 @@
 <script lang="ts">
 	import OfficeProjects from './OfficeProjects.svelte';
 	import OfficeQuestions from './OfficeQuestions.svelte';
+	import OfficeAuditCard from './OfficeAuditCard.svelte';
+	import OfficeToday from './OfficeToday.svelte';
+	import { extOfficeInbox, inboxSourcesFor, fetchExtInbox, actExtInbox, type ExtInboxInfo } from '$lib/office/ext-inbox.js';
+	import { mergeInbox, type InboxItem } from '$lib/office/inbox.js';
+	import { officeTabContext } from '$lib/office/ext-tab-loader.js';
+	import { officeTabKey } from '$lib/office/ext-tabs.js';
+	import { normalizeTab, officeTabList, resolveTab, type OfficeTabId } from '$lib/office/office-tabs.js';
+	import { page } from '$app/stores';
 	import type { PendingQuestion } from '../../../routes/agents-flow/world-types.js';
 	import PanelHost from '$lib/components/panels/PanelHost.svelte';
 	import { createEventDispatcher, onDestroy, tick } from 'svelte';
-	import { extPages } from '$lib/ext-host.js';
 	import Drawer from '$lib/components/ui/Drawer.svelte';
 	import Icon, { type IconName } from '$lib/components/ui/Icon.svelte';
 	import { hueOf } from '$lib/panels/look.js';
 	import LockedFeature from '$lib/components/ui/LockedFeature.svelte';
 	import OfficeInfraPanel from '$lib/components/OfficeInfraPanel.svelte';
 	import DeleteOfficeDialog from './DeleteOfficeDialog.svelte';
+	import ExtOfficeTab from './ExtOfficeTab.svelte';
+	import { extOfficeTabs, tabsForKind } from '$lib/office/ext-tabs.js';
 	import RepoPicker from './RepoPicker.svelte';
 	import { isAbsoluteHostPath } from '$lib/host-path.js';
 	import { apiFetch, createAgent } from '$lib/api.js';
 	import { t, locale } from '$lib/i18n/index.js';
 	import { extWorlds, extensionKindLabel } from '$lib/world-plugins.js';
-	import { OFFICE_KINDS, officeKindOf, traitsOf } from '$lib/office/office-kinds.js';
+	import { OFFICE_KINDS, officeKindOf } from '$lib/office/office-kinds.js';
 	import { OFFICE_PALETTE } from '$lib/office/office-palette.js';
 	import { CADENCE_PRESETS, checkEvery, choiceForInterval, everyFor, parseEvery, type CadenceChoice } from '$lib/office/cadence.js';
 	import {
@@ -64,7 +73,8 @@
 	} from '$lib/office/team-model.js';
 	import { placeMenu, type MenuPlacement } from '$lib/office/menu-placement.js';
 	import { fetchPanel } from '$lib/panels/client.js';
-	import { pipelineView } from '$lib/panels/views.js';
+	import { pipelineView, workAreas, settingsViews, todayViews as viewsForToday } from '$lib/panels/views.js';
+	import { textOf } from '$lib/panels/template.js';
 	import type { RailAgent } from '$lib/office/rail-model.js';
 
 	export let open = false;
@@ -130,8 +140,9 @@
 	// two panels never read as one. Panels only shows up when the office
 	// declares some (panels.v1); it opens first because it is the office's
 	// own working surface.
-	type OfficeTab = 'panels' | 'questions' | 'general' | 'team' | 'repo' | 'projects' | 'environment';
-	let tab: OfficeTab = 'general';
+	// `ext:<slug>:<id>`: a tab an extension adds for offices of its kind (lib/office/ext-tabs.ts).
+	type OfficeTab = OfficeTabId;
+	let tab: OfficeTab = 'today';
 	let hasPanels = false;
 	/** The operator picked a tab: the panels probe landing late must not yank them back. */
 	let tabTouched = false;
@@ -144,19 +155,40 @@
 
 	async function probePanels(flowId: string) {
 		hasPanels = false;
+		todayViews = { kpis: null, timeline: null, board: null };
+		setViews = [];
+		workTitle = '';
 		panelsFor = '';
 		flowView = null;
 		const res = await fetchPanel(flowId);
 		if (office?.id !== flowId) return;
-		hasPanels = !!res?.spec && (res.spec.views?.length ?? 0) > 0;
+		hasPanels = !!res?.spec && workAreas(res.spec).length > 0;
+		todayViews = res?.spec ? viewsForToday(res.spec) : { kpis: null, timeline: null, board: null };
+		setViews = res?.spec ? settingsViews(res.spec) : [];
+		workTitle = res?.spec?.workTitle ? textOf(res.spec.workTitle, $locale) : '';
 		flowView = hasPanels && res ? pipelineView(res.spec) : null;
 		panelsFor = flowId;
-		if (hasPanels && !tabTouched && tab !== 'questions') tab = 'panels';
+		// Opened on one of its views (an object in the world): that view lives in Work.
+		if (hasPanels && initialPanelView && !tabTouched) tab = 'work';
+	}
+
+	/** The office's panel views placed on Settings (its own log, say). */
+	let setViews: string[] = [];
+	/** The office's panel views placed on Today (panels.v1 `place`). */
+	let todayViews: { kpis: string | null; timeline: string | null; board: string | null } = { kpis: null, timeline: null, board: null };
+	/** What the office calls its Work tab (panels.v1 workTitle). */
+	let workTitle = '';
+	/** Today → one of the office's views, in Work. */
+	async function openWorkView(viewId: string) {
+		tab = 'work';
+		tabTouched = true;
+		await tick();
+		panelHost?.openView(viewId);
 	}
 
 	/** Panels → the flow, as the 3D track: the shortcut in the header, and the ones that open the office on it. */
 	async function showFlow() {
-		tab = 'panels';
+		tab = 'work';
 		tabTouched = true;
 		await tick();
 		await panelHost?.showFlow();
@@ -167,16 +199,24 @@
 		if (flowView) void showFlow();
 	}
 
-	type TabItem = { id: OfficeTab; icon: IconName; label: string; count?: number; live?: boolean; warn?: boolean };
-	$: tabList = [
-		...(hasPanels ? [{ id: 'panels', icon: 'grid', label: $t('office.panel.tab_panels') } as TabItem] : []),
-		{ id: 'questions', icon: 'help', label: $t('office.chief.tab_questions'), count: officeQuestions.length || undefined, warn: officeQuestions.length > 0 },
-		{ id: 'general', icon: 'sliders', label: $t('office.panel.general') },
-		{ id: 'team', icon: 'users', label: $t('office.panel.tab_team'), count: agents.length, live: working > 0 },
-		{ id: 'repo', icon: 'branch', label: $t('office.panel.repo'), warn: hostBroken },
-		{ id: 'projects', icon: 'folder', label: $t('office.panel.tab_projects') },
-		{ id: 'environment', icon: 'server', label: $t('office.panel.environment') },
-	] as TabItem[];
+	const iconOf = (n: string) => n as IconName;
+	let tabWord = '';
+	// Once the office's panels are probed its tabs are known: a link to one it lacks lands on Today, never a blank body.
+	$: if (office && panelsFor === office.id) {
+		const next = resolveTab(tab, tabList.map((it) => it.id), tabWord);
+		// The word waits for the extension tabs (the manifest can arrive after the office): kept until one matches.
+		if (tabWord && next.startsWith('ext:')) tabWord = '';
+		if (next !== tab) tab = next;
+	}
+	$: tabList = officeTabList({
+		hasWork: hasPanels,
+		workLabel: workTitle || $t('office.panel.tab_work'),
+		ext: extTabs.map((et) => ({ key: et.key, label: et.label, icon: et.icon })),
+		inboxCount,
+		agents: agents.length,
+		working,
+		hostBroken,
+	}, (k) => $t(k));
 
 	// What this office waits on from the operator (pending + "Te toca"). Every
 	// office has the tab: any agent can raise a question. Polled while open.
@@ -195,10 +235,39 @@
 			const members = new Set(agents.map((a) => a.id));
 			officeQuestions = lists.flat().filter((q) => q.flow_id === flowId || members.has(q.from_agent_id));
 			// Waiting on the operator wins over everything else the panel can open on.
-			if (officeQuestions.length > 0 && !tabTouched) tab = 'questions';
 		} catch { /* keep the last list */ }
 	}
-	const questionsTimer = setInterval(() => { if (open) void loadOfficeQuestions(); }, 20_000);
+	// What the office's extensions add to Today's inbox (approvals and the like), read with the questions.
+	let extInbox: InboxItem[] = [];
+	$: inboxSources = office ? inboxSourcesFor($extOfficeInbox, kind) : [];
+	const rpcFor = (src: ExtInboxInfo) => {
+		const ctx = officeTabContext({ slug: src.slug, id: 'inbox', icon: 'inbox', title: src.slug, entry: 'frontend/entry.js', version: '0', export: '', kinds: src.kinds });
+		return (action: string, params: Record<string, unknown>) => ctx.rpc(action, params);
+	};
+	async function loadExtInbox() {
+		const flowId = office?.id;
+		if (!flowId || inboxSources.length === 0) { extInbox = []; return; }
+		const lists = await Promise.all(inboxSources.map((src) => fetchExtInbox(src, flowId, rpcFor(src)).catch(() => [] as InboxItem[])));
+		if (office?.id === flowId) extInbox = lists.flat();
+	}
+	$: if (office && inboxSources) void loadExtInbox();
+	async function actOnItem(item: InboxItem, action: string, note: string) {
+		const src = inboxSources.find((s) => s.slug === item.source);
+		if (!src) return;
+		await actExtInbox(src, item.id, action, note, rpcFor(src));
+		await Promise.all([loadExtInbox(), loadOfficeQuestions()]);
+	}
+	/** Where an inbox item's full view lives: one of its extension's tabs, opened on it. */
+	let extTabParams: Record<string, Record<string, string>> = {};
+	function openItem(item: InboxItem) {
+		if (!item.open) return;
+		const key = officeTabKey({ slug: item.source, id: item.open.tab });
+		if (!extTabs.some((et) => et.key === key)) return;
+		extTabParams = { ...extTabParams, [key]: item.open.params ?? {} };
+		selectTab(key as OfficeTab);
+	}
+	$: inboxCount = mergeInbox(officeQuestions, extInbox).length;
+	const questionsTimer = setInterval(() => { if (open) { void loadOfficeQuestions(); void loadExtInbox(); } }, 20_000);
 	onDestroy(() => clearInterval(questionsTimer));
 	$: agentNames = Object.fromEntries(agents.map((a) => [a.id, a.name]));
 
@@ -207,6 +276,7 @@
 
 	function selectTab(next: OfficeTab) {
 		tab = next;
+		tabWord = '';
 		tabTouched = true;
 	}
 
@@ -223,17 +293,25 @@
 		repoEditing = false;
 		repoNote = '';
 		repoConfirmRemove = false;
-		tab = 'general';
-		tabTouched = false;
+		const raw = $page.url.searchParams.get('tab') ?? '';
+		const asked = normalizeTab(raw);
+		tab = asked ?? 'today';
+		// A bare word that names no core tab (`?tab=repos`) names an extension's tab: resolved once the tabs are known.
+		tabWord = asked ? '' : raw;
+		tabTouched = !!asked || !!raw;
 		officeQuestions = [];
+		extInbox = [];
+		extTabParams = {};
 		void probePanels(office.id);
 		void loadOfficeQuestions();
 	}
 	// Kinds installed extensions declare (their own building in 3D) keep their id.
 	$: extKinds = $extWorlds.flatMap((w) => w.kinds.map((k) => k.id));
 	$: kind = office?.kind && extKinds.includes(office.kind) ? office.kind : officeKindOf(office);
+	/** What extensions add for this kind of office: its work lives in the modal, not on a page of its own. */
+	$: extTabs = office ? tabsForKind($extOfficeTabs, kind, $locale) : [];
+	// An office with extension tabs opens on the first one, unless its panels or its questions claim it first.
 	$: kindLabel = (k: string) => extensionKindLabel(k, $locale) ?? $t(`office.kind.${k}`);
-	$: traits = traitsOf(office);
 	$: nameTaken = !!office && name.trim().toLowerCase() !== office.name.trim().toLowerCase()
 		&& otherOfficeNames.some((n) => n.trim().toLowerCase() === name.trim().toLowerCase());
 	$: palette = office && !(OFFICE_PALETTE as readonly string[]).includes(office.color) ? [office.color, ...OFFICE_PALETTE] : [...OFFICE_PALETTE];
@@ -564,10 +642,7 @@
 							<Icon name="cube" size={14} />{$t('office.panel.flow_3d')}
 						</button>
 					{/if}
-					<!-- Export and the DevOps page sit up here as icons: a footer bar took height from the panels. -->
-					{#if traits.devopsLink && $extPages.some((p) => p.view === 'devops')}
-						<a class="op-icon" href="/devops" title={$t('office.panel.devops')} aria-label={$t('office.panel.devops')}><Icon name="server" size={15} /></a>
-					{/if}
+					<!-- Export sits up here as an icon: a footer bar took height from the panels. -->
 					<button class="op-icon" type="button" title={$t('office.panel.export')} aria-label={$t('office.panel.export')} on:click={exportOffice}><Icon name="download" size={15} /></button>
 					<button class="op-icon op-close" type="button" aria-label={$t('office.common.close')} on:click={() => dispatch('close')}><Icon name="x" size={15} /></button>
 				</div>
@@ -584,7 +659,7 @@
 				<div class="ol-seg op-tabs" role="tablist" aria-label={$t('office.panel.tabs_label')}>
 					{#each tabList as it (it.id)}
 						<button role="tab" type="button" style:--c={office.color} aria-selected={tab === it.id} class:on={tab === it.id} on:click={() => selectTab(it.id)}>
-							<Icon name={it.icon} size={13} />
+							<Icon name={iconOf(it.icon)} size={13} />
 							<span>{it.label}</span>
 							{#if it.count !== undefined}<em>{it.count}</em>{/if}
 							{#if it.live}<span class="op-tab-live" aria-hidden="true"></span>{/if}
@@ -598,13 +673,22 @@
 
 	{#if office}
 		<!-- The office's own panels (panels.v1). The tab only exists when it declares some. -->
-		{#if tab === 'panels' && hasPanels}
+		{#if tab === 'work' && hasPanels}
 		<section class="op-panels" style="--oc:{office.color}">
-			<PanelHost bind:this={panelHost} flowId={office.id} initialView={initialPanelView} />
+			<PanelHost bind:this={panelHost} flowId={office.id} initialView={initialPanelView} showLog={false} />
 		</section>
 		{/if}
-		{#if tab === 'general'}
-		<div class="op-grid2">
+		{#each extTabs as et (et.key)}
+			{#if tab === et.key}
+			<section class="op-ext" style="--oc:{office.color}">
+				<ExtOfficeTab info={et} office={{ id: office.id, name: office.name, color: office.color, kind }} params={extTabParams[et.key] ?? {}} />
+			</section>
+			{/if}
+		{/each}
+
+		{#if tab === 'settings'}
+		<div class="op-settings">
+		<div class="op-set-col">
 		<section class="ol-card" style="--oc:#22D3EE">
 			<h3 class="ol-h">{$t('office.panel.identity')}</h3>
 			<div class="k-field">
@@ -615,7 +699,7 @@
 			</div>
 			<div class="k-field">
 				<label class="k-label" for={ids.purpose}>{$t('office.panel.purpose')}<span class="op-status">{statusText('purpose')}</span></label>
-				<textarea id={ids.purpose} class="k-input" rows="4" bind:value={purpose} placeholder={$t('office.panel.purpose_ph')} on:blur={savePurpose}></textarea>
+				<textarea id={ids.purpose} class="k-input" rows="3" bind:value={purpose} placeholder={$t('office.panel.purpose_ph')} on:blur={savePurpose}></textarea>
 			</div>
 		</section>
 		<section class="ol-card" style="--oc:{office.color}">
@@ -640,8 +724,6 @@
 				{#if fields[field]?.status === 'error'}<p class="k-error" role="alert">{statusText(field)}</p>{/if}
 			{/each}
 		</section>
-		</div>
-
 		<section class="ol-card op-card op-danger" style="--oc:#F43F5E">
 			<div class="op-danger-txt">
 				<h3 class="ol-h">{$t('office.panel.danger')}</h3>
@@ -649,6 +731,94 @@
 			</div>
 			<button class="ol-btn danger" type="button" on:click={() => (deleteOpen = true)}><Icon name="trash" size={14} />{$t('office.panel.delete')}</button>
 		</section>
+		</div>
+		<div class="op-set-col">
+		<section class="ol-card op-card" style="--oc:#34D399">
+			<h3 class="ol-h">{$t('office.panel.repo')}<span class="op-status">{statusText('repo')}</span></h3>
+			{#if repoEditing}
+				<RepoPicker bind:value={repoDraft} label={$t('office.panel.repo_path')} required allowRegistered
+					disabled={fields.repo?.status === 'saving'} invalid={fields.repo?.status === 'error'}
+					on:change={() => (fields = { ...fields, repo: { status: 'idle' } })} />
+				<label class="op-check">
+					<input type="checkbox" bind:checked={repoGitInit} />
+					<span>{$t('office.panel.repo_git_init')}</span>
+				</label>
+				<div class="op-actions">
+					<button class="ol-btn" type="button" disabled={!repoDraft.trim() || fields.repo?.status === 'saving'} on:click={() => saveRepo(repoDraft)}>
+						<Icon name="check" size={14} />{$t('office.panel.repo_save')}
+					</button>
+					<button class="ol-btn ghost" type="button" on:click={() => (repoEditing = false)}>{$t('office.common.cancel')}</button>
+				</div>
+			{:else if repoPath}
+				<div class="ol-row op-repo" style="--oc:#34D399">
+					<span class="ol-mark" aria-hidden="true"><Icon name="branch" size={14} /></span>
+					<code>{repoPath}</code>
+					<span class="ol-chip soft" style="--c:{isolation === 'host' ? '#FB923C' : '#34D399'}">{isolation === 'host' ? $t('office.panel.host') : $t('office.panel.sandbox')}</span>
+				</div>
+				{#if repoConfirmRemove}
+					<div class="op-actions">
+						<button class="ol-btn danger" type="button" disabled={fields.repo?.status === 'saving'} on:click={() => saveRepo(null)}>
+							<Icon name="x" size={14} />{$t('office.panel.repo_remove_confirm')}
+						</button>
+						<button class="ol-btn ghost" type="button" on:click={() => (repoConfirmRemove = false)}>{$t('office.common.cancel')}</button>
+					</div>
+				{:else}
+					<div class="op-actions">
+						<button class="ol-btn ghost" type="button" on:click={startRepoEdit}><Icon name="pencil" size={14} />{$t('office.panel.repo_change')}</button>
+						<button class="ol-btn ghost" type="button" disabled={fields.repo?.status === 'saving'} on:click={() => (repoConfirmRemove = true)}>
+							<Icon name="x" size={14} />{$t('office.panel.repo_remove')}
+						</button>
+					</div>
+				{/if}
+				<p class="k-help">{$t('office.panel.repo_remove_help')}</p>
+				<div class="k-field">
+					<span class="k-label" id="k-op-iso">{$t('office.panel.isolation')}<span class="op-status">{statusText('isolation')}</span></span>
+					<div class="ol-seg op-iso" role="radiogroup" aria-labelledby="k-op-iso">
+						<button type="button" role="radio" style="--c:#34D399" class:on={isolation === 'sandbox'} aria-checked={isolation === 'sandbox'}
+							on:click={() => { if (isolation !== 'sandbox') void save('isolation', { repo_isolation: 'sandbox' }); }}><Icon name="grid" size={13} />{$t('office.panel.sandbox')}</button>
+						<button type="button" role="radio" style="--c:#FB923C" class:on={isolation === 'host'} aria-checked={isolation === 'host'} disabled={hostAllowed === false && isolation !== 'host'}
+							on:click={() => { if (isolation !== 'host') void save('isolation', { repo_isolation: 'host' }); }}><Icon name="server" size={13} />{$t('office.panel.host')}</button>
+					</div>
+					<p class="k-help">{$t('office.panel.isolation_help')}{#if hostAllowed === false} {$t('office.panel.host_off')}{/if}</p>
+				</div>
+				{#if hostBroken}
+					<div class="op-callout" role="alert">
+						<Icon name="alert" />
+						<div>
+							<p>{$t('office.panel.host_broken')}</p>
+							<button class="ol-btn" type="button" on:click={() => void save('isolation', { repo_isolation: 'sandbox' })}>{$t('office.panel.switch_sandbox')}</button>
+						</div>
+					</div>
+				{/if}
+			{:else}
+				<p class="k-help">{$t('office.panel.no_repo')}</p>
+				<button class="ol-btn op-self-start" type="button" on:click={startRepoEdit}><Icon name="branch" size={14} />{$t('office.panel.repo_set')}</button>
+			{/if}
+			{#if fields.repo?.status === 'error'}<p class="k-error" role="alert">{statusText('repo')}</p>{/if}
+			{#if repoNote}<p class="k-help">{repoNote}</p>{/if}
+		</section>
+		<section class="ol-card op-card" style="--oc:#60A5FA">
+			<h3 class="ol-h">{$t('office.panel.tab_projects')}</h3>
+			<OfficeProjects flowId={office.id} leadId={agents.find((a) => a.lead)?.id ?? null} />
+		</section>
+		</div>
+		<div class="op-set-col">
+		<section class="ol-card op-card" style="--oc:#FB923C">
+			<h3 class="ol-h">{$t('office.panel.environment')}</h3>
+			{#if envAvailable === true}
+				<OfficeInfraPanel flowId={office.id} officeName={office.name} color={office.color} />
+			{:else if envAvailable === false}
+				<LockedFeature title={$t('office.locked.environment_title')} description={$t('office.locked.environment_body')} />
+			{/if}
+		</section>
+		<section class="ol-card op-card op-audit" style="--oc:#94A3B8">
+			{#each setViews as sv (sv)}
+				<section class="ol-card op-card op-setview"><PanelHost flowId={office.id} only={sv} place="settings" compact showLog={false} /></section>
+			{/each}
+			<OfficeAuditCard flowId={office.id} />
+		</section>
+		</div>
+		</div>
 		{/if}
 
 		{#if tab === 'team'}
@@ -769,97 +939,15 @@
 		</section>
 		{/if}
 
-		{#if tab === 'repo'}
-		<section class="ol-card op-card" style="--oc:#34D399">
-			<h3 class="ol-h">{$t('office.panel.repo')}<span class="op-status">{statusText('repo')}</span></h3>
-			{#if repoEditing}
-				<RepoPicker bind:value={repoDraft} label={$t('office.panel.repo_path')} required allowRegistered
-					disabled={fields.repo?.status === 'saving'} invalid={fields.repo?.status === 'error'}
-					on:change={() => (fields = { ...fields, repo: { status: 'idle' } })} />
-				<label class="op-check">
-					<input type="checkbox" bind:checked={repoGitInit} />
-					<span>{$t('office.panel.repo_git_init')}</span>
-				</label>
-				<div class="op-actions">
-					<button class="ol-btn" type="button" disabled={!repoDraft.trim() || fields.repo?.status === 'saving'} on:click={() => saveRepo(repoDraft)}>
-						<Icon name="check" size={14} />{$t('office.panel.repo_save')}
-					</button>
-					<button class="ol-btn ghost" type="button" on:click={() => (repoEditing = false)}>{$t('office.common.cancel')}</button>
-				</div>
-			{:else if repoPath}
-				<div class="ol-row op-repo" style="--oc:#34D399">
-					<span class="ol-mark" aria-hidden="true"><Icon name="branch" size={14} /></span>
-					<code>{repoPath}</code>
-					<span class="ol-chip soft" style="--c:{isolation === 'host' ? '#FB923C' : '#34D399'}">{isolation === 'host' ? $t('office.panel.host') : $t('office.panel.sandbox')}</span>
-				</div>
-				{#if repoConfirmRemove}
-					<div class="op-actions">
-						<button class="ol-btn danger" type="button" disabled={fields.repo?.status === 'saving'} on:click={() => saveRepo(null)}>
-							<Icon name="x" size={14} />{$t('office.panel.repo_remove_confirm')}
-						</button>
-						<button class="ol-btn ghost" type="button" on:click={() => (repoConfirmRemove = false)}>{$t('office.common.cancel')}</button>
-					</div>
-				{:else}
-					<div class="op-actions">
-						<button class="ol-btn ghost" type="button" on:click={startRepoEdit}><Icon name="pencil" size={14} />{$t('office.panel.repo_change')}</button>
-						<button class="ol-btn ghost" type="button" disabled={fields.repo?.status === 'saving'} on:click={() => (repoConfirmRemove = true)}>
-							<Icon name="x" size={14} />{$t('office.panel.repo_remove')}
-						</button>
-					</div>
-				{/if}
-				<p class="k-help">{$t('office.panel.repo_remove_help')}</p>
-				<div class="k-field">
-					<span class="k-label" id="k-op-iso">{$t('office.panel.isolation')}<span class="op-status">{statusText('isolation')}</span></span>
-					<div class="ol-seg op-iso" role="radiogroup" aria-labelledby="k-op-iso">
-						<button type="button" role="radio" style="--c:#34D399" class:on={isolation === 'sandbox'} aria-checked={isolation === 'sandbox'}
-							on:click={() => { if (isolation !== 'sandbox') void save('isolation', { repo_isolation: 'sandbox' }); }}><Icon name="grid" size={13} />{$t('office.panel.sandbox')}</button>
-						<button type="button" role="radio" style="--c:#FB923C" class:on={isolation === 'host'} aria-checked={isolation === 'host'} disabled={hostAllowed === false && isolation !== 'host'}
-							on:click={() => { if (isolation !== 'host') void save('isolation', { repo_isolation: 'host' }); }}><Icon name="server" size={13} />{$t('office.panel.host')}</button>
-					</div>
-					<p class="k-help">{$t('office.panel.isolation_help')}{#if hostAllowed === false} {$t('office.panel.host_off')}{/if}</p>
-				</div>
-				{#if hostBroken}
-					<div class="op-callout" role="alert">
-						<Icon name="alert" />
-						<div>
-							<p>{$t('office.panel.host_broken')}</p>
-							<button class="ol-btn" type="button" on:click={() => void save('isolation', { repo_isolation: 'sandbox' })}>{$t('office.panel.switch_sandbox')}</button>
-						</div>
-					</div>
-				{/if}
-			{:else}
-				<p class="k-help">{$t('office.panel.no_repo')}</p>
-				<button class="ol-btn op-self-start" type="button" on:click={startRepoEdit}><Icon name="branch" size={14} />{$t('office.panel.repo_set')}</button>
-			{/if}
-			{#if fields.repo?.status === 'error'}<p class="k-error" role="alert">{statusText('repo')}</p>{/if}
-			{#if repoNote}<p class="k-help">{repoNote}</p>{/if}
+
+		{#if tab === 'today'}
+		<section class="op-today">
+			<OfficeToday flowId={office.id} color={office.color} {agents} questions={officeQuestions} {agentNames}
+				onChanged={loadOfficeQuestions} {extInbox} onAct={actOnItem} onOpen={openItem} {todayViews} onOpenWork={openWorkView} onOpenTeam={() => selectTab('team')} />
 		</section>
 		{/if}
 
-		{#if tab === 'questions'}
-		<section class="ol-card op-card" style="--oc:#F0B874">
-			<h3 class="ol-h">{$t('office.chief.tab_questions')}{#if officeQuestions.length > 0}<em>{officeQuestions.length}</em>{/if}</h3>
-			<OfficeQuestions questions={officeQuestions} {agentNames} color={office.color} onChanged={loadOfficeQuestions} />
-		</section>
-		{/if}
 
-		{#if tab === 'projects'}
-		<section class="ol-card op-card" style="--oc:#60A5FA">
-			<h3 class="ol-h">{$t('office.panel.tab_projects')}</h3>
-			<OfficeProjects flowId={office.id} leadId={agents.find((a) => a.lead)?.id ?? null} />
-		</section>
-		{/if}
-
-		{#if tab === 'environment'}
-		<section class="ol-card op-card" style="--oc:#FB923C">
-			<h3 class="ol-h">{$t('office.panel.environment')}</h3>
-			{#if envAvailable === true}
-				<OfficeInfraPanel flowId={office.id} officeName={office.name} color={office.color} />
-			{:else if envAvailable === false}
-				<LockedFeature title={$t('office.locked.environment_title')} description={$t('office.locked.environment_body')} />
-			{/if}
-		</section>
-		{/if}
 	{/if}
 
 </Drawer>
@@ -926,10 +1014,11 @@
 	.op-tab-warn { display: grid; place-items: center; width: 15px; height: 15px; border-radius: 50%; background: #F43F5E; color: #fff; font: 800 9.5px var(--font-body); box-shadow: 0 0 8px #F43F5E; }
 
 	/* Body */
-	.op-panels { padding: 10px 0 6px; }
-	.op-grid2 { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 10px; margin-top: 12px; }
+	.op-panels { padding: 10px 0 6px; height: 100%; min-height: 0; box-sizing: border-box; }
+	.op-today { height: 100%; min-height: 0; }
+	.op-ext { padding: 0 0 6px; min-width: 0; height: 100%; min-height: 0; box-sizing: border-box; }
 	.op-card { margin-top: 10px; }
-	.op-grid2 + .op-card, .op-card:first-child { margin-top: 12px; }
+	.op-card:first-child { margin-top: 12px; }
 	.op-status { margin-left: auto; font-weight: 600; font-size: 11px; text-transform: none; letter-spacing: 0; color: var(--text-3); }
 	.op-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 	.op-swatches { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
@@ -1000,11 +1089,20 @@
 	}
 	.op-callout :global(svg) { color: #F43F5E; }
 	.op-callout p { margin: 0 0 8px; }
+	/* A view the office places on Settings: bounded, it scrolls inside like the column. */
+	.op-setview { height: 240px; min-height: 0; display: flex; flex-direction: column; padding: 8px; }
 	.op-danger { flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; }
 	.op-danger-txt { display: grid; gap: 4px; min-width: 0; }
 	.op-danger .k-help { margin: 0; }
 
-	@media (max-width: 760px) { .op-grid2 { grid-template-columns: minmax(0, 1fr); } }
+	/* Settings: every setting of the office on one screen, in three columns; only the activity log scrolls. */
+	.op-settings { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); gap: 10px; height: 100%; box-sizing: border-box; padding-top: 12px; }
+	/* A column taller than the modal scrolls on its own: the tab never scrolls as a page. */
+	.op-set-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+	.op-settings .op-set-col > :global(.ol-card) { margin-top: 0; }
+	.op-settings .op-danger { flex-direction: column; align-items: stretch; gap: 8px; }
+	.op-audit { max-height: 230px; display: flex; flex-direction: column; }
+	@media (max-width: 760px) { .op-settings { grid-template-columns: minmax(0, 1fr); height: auto; } .op-set-col { overflow: visible; } }
 	@media (prefers-reduced-motion: reduce) {
 		.op-switch-track, .op-switch-thumb, .op-swatch, .op-icon { transition: none; }
 		.op-swatch:hover { transform: none; }

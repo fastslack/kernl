@@ -9,7 +9,7 @@
   import { fetchPanel, pollSource, fetchAudit } from '$lib/panels/client.js';
   import { textOf } from '$lib/panels/template.js';
   import { toRows, joinRows } from '$lib/panels/rows.js';
-  import { tabViews, firstView, isEmptySource, pipelineView } from '$lib/panels/views.js';
+  import { tabViews, firstView, isEmptySource, pipelineView, workAreas, areaOf } from '$lib/panels/views.js';
   import { pickBoardMode } from '$lib/panels/board-mode.js';
   import type { PanelSpec, PanelView } from '$lib/panels/types.js';
   import PanelTable from './PanelTable.svelte';
@@ -24,6 +24,14 @@
   export let flowId: string;
   export let startInTrack = false;
   export let initialView: string | null = null;
+  /** Where it is mounted: 'work' shows the office's work areas; 'today' shows the one view `only` names. */
+  export let place: 'work' | 'today' | 'settings' = 'work';
+  /** Show just this view, with no tabs (Today's slots). */
+  export let only: string | null = null;
+  /** A small preview: a board opens on its 3D track, nothing else changes. */
+  export let compact = false;
+  /** The panel's own actions log as a last tab (the office modal shows it in Settings instead). */
+  export let showLog = true;
 
   let spec: PanelSpec | null = null;
   let active = '';
@@ -39,6 +47,17 @@
   let audit: Awaited<ReturnType<typeof fetchAudit>> = [];
 
   $: tabs = spec ? tabViews(spec) : [];
+  $: areas = spec ? workAreas(spec) : [];
+  $: activeArea = spec && active ? areaOf(spec, active) : null;
+  $: areaViews = areas.find((a) => a.id === activeArea)?.views ?? [];
+  /** An area opens on the view of it last shown. */
+  let lastInArea: Record<string, string> = {};
+  $: if (activeArea && active) lastInArea[activeArea] = active;
+  function selectArea(id: string) {
+    const area = areas.find((a) => a.id === id);
+    if (!area) return;
+    select(lastInArea[id] && area.views.some((v) => v.id === lastInArea[id]) ? lastInArea[id] : area.views[0].id);
+  }
   $: view = (spec?.views ?? []).find((v) => v.id === active) ?? null;
   $: detailView = view?.detail ? spec?.views.find((v) => v.id === view?.detail) ?? null : null;
 
@@ -52,7 +71,7 @@
     const loaded = (await fetchPanel(id))?.spec ?? null;
     if (id !== flowId) return; // the operator moved on while this loaded
     spec = loaded;
-    const first = spec ? (wantFlow && pipelineView(spec)) || firstView(spec, initialView) : null;
+    const first = spec ? (only && spec.views.some((v) => v.id === only) ? only : (wantFlow && pipelineView(spec)) || firstView(spec, initialView)) : null;
     wantFlow = false;
     if (first) select(first);
   }
@@ -75,6 +94,14 @@
     await board?.setMode('track');
   }
   $: if (flowId) void load(flowId);
+
+  /** Open one of the office's views (Today's "open in Work"). */
+  export async function openView(id: string) {
+    if (!spec) { initialView = id; return; }
+    if (!spec.views.some((v) => v.id === id)) return;
+    if (active !== id) select(id);
+    detailKey = null;
+  }
 
   function select(id: string) {
     active = id;
@@ -116,19 +143,32 @@
 </script>
 
 {#if spec}
-  <div class="ph">
+  <div class="ph" class:only class:compact data-place={place}>
+    {#if !only}
     <div class="ph-tabs" role="tablist">
-      {#each tabs as t, i (t.id)}
-        <button role="tab" aria-selected={active === t.id} class:on={active === t.id} style="--hue:{CYCLE[i % CYCLE.length]}" on:click={() => select(t.id)}>
-          <i aria-hidden="true"></i>{textOf(t.title, $locale)}
+      {#each areas as a, i (a.id)}
+        <button role="tab" aria-selected={activeArea === a.id} class:on={activeArea === a.id} style="--hue:{CYCLE[i % CYCLE.length]}" on:click={() => selectArea(a.id)}>
+          <i aria-hidden="true"></i>{textOf(a.title, $locale)}{#if a.views.length > 1}<em class="ph-n">{a.views.length}</em>{/if}
         </button>
       {/each}
+      {#if showLog}
       <button role="tab" class="ph-log" aria-selected={active === '__activity'} class:on={active === '__activity'} style="--hue:#94A3B8" on:click={() => select('__activity')}>
         <!-- The log of the panel's own actions; "Activity" is a name offices give their own views. -->
         <i aria-hidden="true"></i>{$locale.startsWith('nl') ? 'Actielog' : $locale.startsWith('en') ? 'Action log' : 'Registro de acciones'}
       </button>
+      {/if}
     </div>
+    {#if areaViews.length > 1}
+      <!-- One area, several ways to see it: a queue, a board, a graph of the same work. -->
+      <div class="ol-seg ph-ways" role="tablist" aria-label={textOf(areas.find((a) => a.id === activeArea)?.title ?? '', $locale)}>
+        {#each areaViews as v, i (v.id)}
+          <button role="tab" type="button" style="--c:{CYCLE[(i + 2) % CYCLE.length]}" class:on={active === v.id} aria-selected={active === v.id} on:click={() => select(v.id)}>{textOf(v.title, $locale)}</button>
+        {/each}
+      </div>
+    {/if}
+    {/if}
     {#if error}<p class="ph-err" role="alert">{error}</p>{/if}
+    <div class="ph-view">
     {#if active === '__activity'}
       <PanelTimeline items={audit.map((a) => ({ at: a.at, text: `${a.ok ? '✓' : '✗'} ${a.action} — ${a.result}` }))} />
     {:else if view}
@@ -145,7 +185,7 @@
       {:else if view.component === 'table'}
         <PanelTable {view} {rows} {flowId} actions={spec?.actions ?? {}} on:open={(e) => (detailKey = e.detail)} />
       {:else if view.component === 'board'}
-        <PanelBoard bind:this={board} {startInTrack} {view} {rows} {counts} on:open={(e) => (detailKey = e.detail)} />
+        <PanelBoard bind:this={board} {startInTrack} summary={compact} {view} {rows} {counts} on:open={(e) => (detailKey = e.detail)} />
       {:else if view.component === 'timeline'}
         {#key view.id}<PanelTimeline {view} {rows} on:open={(e) => (detailKey = e.detail)} />{/key}
       {:else if view.component === 'graph'}
@@ -161,11 +201,20 @@
         {/each}
       {/if}
     {/if}
+    </div>
   </div>
 {/if}
 
 <style>
-  .ph { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+  .ph { display: flex; flex-direction: column; gap: 10px; min-height: 0; height: 100%; }
+  /* The view fills what is left and scrolls on its own: the office modal never scrolls as a page. */
+  .ph-view { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; display: flex; flex-direction: column; }
+  .ph-view > :global(*) { flex: none; }
+  .ph-view > :global(.pb), .ph-view > :global(.pg), .ph-view > :global([data-fill]) { flex: 1; min-height: 0; }
+  .ph.only { gap: 0; }
+  .ph-ways { align-self: flex-start; margin-top: -4px; }
+  .ph-ways button { font-size: 12px; padding: 4px 10px; }
+  .ph-n { font-style: normal; font-size: 10px; padding: 0 5px; border-radius: 6px; background: color-mix(in srgb, var(--hue) 22%, transparent); color: var(--text-1); }
   /* The views read as tabs, not tags: one segmented track, the active segment raised and underlined in its hue. */
   .ph-tabs {
     display: flex; align-self: flex-start; max-width: 100%; gap: 2px; padding: 3px; overflow-x: auto; scrollbar-width: none;

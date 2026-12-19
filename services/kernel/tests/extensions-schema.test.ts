@@ -134,3 +134,16 @@ describe("frontend.worlds (3D world plugins)", () => {
     expect(validateManifest(withWorlds([{ entry: "../evil.js", kinds: [{ id: "yard" }] }])).ok).toBe(false);
   });
 });
+
+describe("frontend.officeInbox", () => {
+  const withInbox = (officeInbox: unknown) => ({ ...baseValid, frontend: { officeInbox } });
+  it("accepts an inbox of the extension's own actions", () => {
+    expect(validateManifest(withInbox({ list: "weather.inbox", act: "weather.inboxAct", kinds: ["dev"] })).ok).toBe(true);
+  });
+  it("rejects an inbox with no kinds", () => {
+    expect(validateManifest(withInbox({ list: "weather.inbox", act: "weather.inboxAct", kinds: [] })).ok).toBe(false);
+  });
+  it("rejects an action name that is not <slug>.<name>", () => {
+    expect(validateManifest(withInbox({ list: "inbox", act: "weather.inboxAct", kinds: ["dev"] })).ok).toBe(false);
+  });
+});

@@ -25,6 +25,8 @@ export interface PanelView {
   /** Said while the source has nothing, with the page of Kernl that changes that. */
   empty?: { text: Text; link?: { label: Text; href: string } };
   detail?: string; sections?: string[]; actions?: string[]; action?: string; time?: string; text?: string;
+  /** Where the office modal shows it (default work), the Work area it shares, and whether Today shows it small. */
+  place?: 'today' | 'work' | 'settings'; group?: string; compact?: boolean;
 }
 export interface PanelAction { type: 'letter' | 'run' | 'record' | 'schedule'; label: Text; input?: LiteSchema; confirm?: Text; /** record: the key template ("up:{{key}}"). */ key?: string }
-export interface PanelSpec { version: 1; sources: Record<string, { type: string }>; views: PanelView[]; anchors?: Array<{ object: string; view: string }>; actions?: Record<string, PanelAction> }
+export interface PanelSpec { version: 1; /** The Work tab's name for this office. */ workTitle?: Text; sources: Record<string, { type: string }>; views: PanelView[]; anchors?: Array<{ object: string; view: string }>; actions?: Record<string, PanelAction> }

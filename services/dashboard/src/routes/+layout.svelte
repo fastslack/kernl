@@ -1,5 +1,10 @@
 <script lang="ts">
   import '../app.css';
+  import Icon, { type IconName } from '$lib/components/ui/Icon.svelte';
+  const groupIcons: Record<string, IconName> = {
+    dashboard: 'panel', work: 'inbox', people: 'users', finance: 'activity',
+    wellness: 'spark', ai: 'cube', leisure: 'play', tools: 'grid', system: 'sliders',
+  };
   import '$lib/styles/office-look.css';
   import { setExtWorlds } from '$lib/world-plugins.js';
   import { setExtToolRenderers } from '$lib/tool-renderers.js';
@@ -27,6 +32,8 @@
   import AgentsAtWork from '$lib/components/AgentsAtWork.svelte';
   import ExtHeaderBox from '$lib/components/ExtHeaderBox.svelte';
   import { extHeaderBoxes, setExtHeader } from '$lib/header-boxes.js';
+  import { setExtOfficeTabs } from '$lib/office/ext-tabs.js';
+  import { setExtOfficeInbox } from '$lib/office/ext-inbox.js';
   import ThemeSwitcher from '$lib/components/ThemeSwitcher.svelte';
   import MusicPlayer from '$lib/components/MusicPlayer.svelte';
   import MusicNavIndicator from '$lib/components/MusicNavIndicator.svelte';
@@ -111,7 +118,7 @@
 
   // Full-bleed pages that need special layout handling. Extension page
   // bundles can also request it via `frontend.pages[].fullBleed`.
-  const FULL_BLEED_VIEWS = ['news', 'chat', 'agents-flow', 'architecture', 'mail', 'rss-reader', 'cinema', 'books', 'music', 'commander', 'notifications', 'share', 'bench', 'control', 'projects', 'ranks', 'ai-overview', 'autogenesis', 'agents', 'office'];
+  const FULL_BLEED_VIEWS = ['today', 'news', 'chat', 'agents-flow', 'architecture', 'mail', 'rss-reader', 'cinema', 'books', 'music', 'commander', 'notifications', 'share', 'bench', 'control', 'projects', 'ranks', 'ai-overview', 'autogenesis', 'agents', 'office'];
   $: isFullBleed =
     FULL_BLEED_VIEWS.includes(currentView) ||
     $extPagesStore.some((p) => p.view === currentView && p.fullBleed);
@@ -261,7 +268,8 @@
   // ── Page transition loader ──
   let navigating = false;
   beforeNavigate(() => { navigating = true; });
-  afterNavigate(() => { navigating = false; });
+  let mobileMenu = false;
+  afterNavigate(() => { navigating = false; mobileMenu = false; });
 
   // ── Global fetch interceptor for kernel auth ──────────────────────
   // Installed while this script initializes, not in onMount: children mount
@@ -305,6 +313,7 @@
     navigate,
   };
   function handleKeydown(e: KeyboardEvent) {
+    if (e.key === "Escape" && mobileMenu) { mobileMenu = false; document.querySelector<HTMLElement>(".mobile-trigger")?.focus(); return; }
     handleShellKeydown(e, keyCtx);
   }
 
@@ -378,7 +387,7 @@
     'providers', 'memory', 'skills',
     'autogenesis',
     // The Bandeja: everything that waits on the operator (approvals, questions, tasks, reminders). Core.
-    'inbox',
+    'inbox', 'today',
     // Out of the nav since the Bandeja, still linked from it: the full approvals editor, and /work → /inbox.
     'outbox', 'work',
     // Instance peering. Core, not an extension: it is how this kernel knows
@@ -595,6 +604,8 @@
     setExtWorlds(m.extWorlds);
     setExtToolRenderers(m.extToolRenderers);
     setExtHeader(m.extHeader);
+    setExtOfficeTabs(m.extOfficeTabs);
+    setExtOfficeInbox(m.extOfficeInbox);
     extPagesReady.set(true);
 
     rawNavGroups = nav.navGroups;
@@ -681,12 +692,14 @@
     </div>
   {/if}
 
-<div class="app-shell">
+<div class="app-shell" class:mobileMenu>
   <!-- Header -->
   <header class="header">
-    <div class="header-logo">
+    <button class="mobile-trigger" aria-label={$t('ux.menu')} aria-expanded={mobileMenu} on:click={() => mobileMenu = !mobileMenu}>{mobileMenu ? '×' : '☰'}</button>
+    {#if currentView !== 'inbox'}<a class="mobile-inbox" href="/inbox" on:click={() => mobileMenu = false}>{$t('inbox.header.title')}</a>{/if}
+    <a class="header-logo" href="/today" aria-label={$t('today.today')}>
       <img class="header-logo-img" src="/mascot.png" alt="Kernl" />
-    </div>
+    </a>
 
     <!-- Group tabs. They used to occupy a full 37px band across the top of
          the content area while this strip of the header sat empty. Moved
@@ -757,7 +770,7 @@
 
       <!-- Action cluster: things the user actively reaches for -->
       <div class="hdr-cluster hdr-actions">
-        <button class="search-trigger" on:click={openCmd}>
+        <button class="search-trigger" aria-label={$t('header.search')} on:click={openCmd}>
           <span class="search-icon" aria-hidden="true">⌕</span>
           <span class="search-label">{$t('header.search')}</span>
           <kbd>{cmdShortcut}</kbd>
@@ -776,6 +789,10 @@
   <!-- Sidebar: one icon per group (vanilla style) -->
   <nav class="sidebar">
     <div class="nav">
+      <a href="/today" class="nav-item nav-today" class:active={currentView === 'today'} aria-current={currentView === 'today' ? 'page' : undefined}>
+        <Icon name="grid" size={19} />
+        <span class="nav-label">{$t('today.today')}</span>
+      </a>
       {#each mainGroups as group}
         <button
           class="nav-item"
@@ -783,7 +800,7 @@
           on:click={() => navigateGroup(group)}
           title={groupLabel(group)}
         >
-          <span class="nav-icon">{group.icon}</span>
+          <span class="nav-icon">{#if groupIcons[group.id]}<Icon name={groupIcons[group.id]} size={19} />{:else}{group.icon}{/if}</span>
           <span class="nav-label">{groupLabel(group)}</span>
           {#if group.id === 'work' && taskOverdue > 0}
             <span class="nav-badge nb-red">{taskOverdue}</span>
@@ -802,7 +819,7 @@
         on:click={() => navigate('chat')}
         title="Chat"
       >
-        <span class="nav-icon">💬</span>
+        <Icon name="chat" size={19} />
         <span class="nav-label">{$t('nav.view.chat')}</span>
       </button>
 
@@ -815,7 +832,7 @@
           on:click={() => navigateGroup(sys)}
           title={groupLabel(sys)}
         >
-          <span class="nav-icon">{sys.icon}</span>
+          <Icon name="sliders" size={19} />
           <span class="nav-label">{groupLabel(sys)}</span>
         </button>
       {/if}

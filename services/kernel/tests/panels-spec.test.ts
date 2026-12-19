@@ -106,3 +106,22 @@ describe("parsePanelSpec patterns", () => {
     expect(r.ok ? r.spec.views[0].component : r.error).toBe("kpis");
   });
 });
+
+describe("parsePanelSpec — where a view goes in the office modal", () => {
+  it("accepts place, group, compact and workTitle", () => {
+    const views = base.views.map((v, i) => (i === 0 ? { ...v, place: "today", group: "issues", compact: true } : v));
+    const r = parsePanelSpec({ ...base, workTitle: { es: "Issues", en: "Issues" }, views }, ctx);
+    expect(r.ok).toBe(true);
+  });
+  it("still accepts a spec without them", () => {
+    expect(parsePanelSpec(base, ctx).ok).toBe(true);
+  });
+  it("rejects an unknown place", () => {
+    const views = base.views.map((v, i) => (i === 0 ? { ...v, place: "sidebar" } : v));
+    expect(parsePanelSpec({ ...base, views }, ctx).ok).toBe(false);
+  });
+  it("rejects a group id with capitals", () => {
+    const views = base.views.map((v, i) => (i === 0 ? { ...v, group: "Issues" } : v));
+    expect(parsePanelSpec({ ...base, views }, ctx).ok).toBe(false);
+  });
+});

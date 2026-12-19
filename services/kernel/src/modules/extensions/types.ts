@@ -123,6 +123,17 @@ export interface FrontendBlock {
   toolRenderers?: Array<{ tools: string[]; entry: string; export?: string }>;
   /** Live boxes in the dashboard header (`rpc` is one of the extension's own actions). */
   header?: Array<{ id: string; icon?: "pulse" | "globe" | "chart" | "bolt" | "users"; title: string | Record<string, string>; rpc: string }>;
+  /** Tabs in the office modal for offices of `kinds` (contract in assets/extensions/_shared/office-tab.ts). */
+  officeTabs?: Array<{
+    id: string;
+    icon?: "grid" | "branch" | "check" | "server" | "play" | "eye" | "shield" | "spark" | "activity" | "inbox";
+    title: string | Record<string, string>;
+    entry: string;
+    export?: string;
+    kinds: string[];
+  }>;
+  /** Items for the office modal's Today inbox (contract in assets/extensions/_shared/office-inbox.ts). */
+  officeInbox?: { list: string; act: string; kinds: string[] };
 }
 
 export interface ThemeBlock {

@@ -17,6 +17,8 @@
   import { boardMode, pickBoardMode, type BoardMode } from '$lib/panels/board-mode.js';
   /** Opens as the track whatever the operator's pick is, without changing it. */
   export let startInTrack = false;
+  /** A small space (Today): the counters and where the work is, no cards and no 3D. */
+  export let summary = false;
   export let view: PanelView;
   export let rows: Array<Record<string, unknown>> = [];
   /** Real total per column when the source sends only some cards; absent → the cards are all there is. */
@@ -91,7 +93,7 @@
   const openKey = (e: CustomEvent<string>) => view.detail && dispatch('open', e.detail);
 </script>
 
-<div class="pb">
+<div class="pb" class:pb--sum={summary}>
   <div class="pb-bar">
     <span class="pb-sum"><b>{pipe.summary.open}</b> {nl ? 'open' : en ? 'open' : 'en curso'}</span>
     <span class="pb-sum pb-sum--live" class:off={!pipe.summary.live}><i aria-hidden="true"></i><b>{pipe.summary.live}</b> {nl ? 'nu in behandeling' : en ? 'being worked now' : 'trabajando ahora'}</span>
@@ -99,13 +101,29 @@
     <span class="pb-sum pb-sum--stuck" class:off={!pipe.summary.stuck}><i aria-hidden="true"></i><b>{pipe.summary.stuck}</b> {nl ? 'wachten op iemand' : en ? 'waiting on someone' : 'detenidos'}</span>
     {#if pipe.done.length}<span class="pb-sum pb-sum--done"><b>{pipe.summary.done}</b> {nl ? 'afgerond' : en ? 'finished' : 'terminados'}</span>{/if}
     <span class="pb-gap"></span>
+    {#if !summary}
     <div class="pb-mode" role="tablist" aria-label={nl ? 'Bordweergave' : en ? 'Board view' : 'Vista del tablero'}>
       <button role="tab" aria-selected={mode === 'board'} class:on={mode === 'board'} on:click={() => setMode('board')}>{nl ? 'Bord' : en ? 'Board' : 'Tablero'}</button>
       <button role="tab" aria-selected={mode === 'track'} class:on={mode === 'track'} on:click={() => setMode('track')}>{nl ? '3D-baan' : en ? '3D track' : 'Pista 3D'}</button>
     </div>
+    {/if}
   </div>
 
-  {#if mode === 'track' && Track}
+  {#if summary}
+    <!-- Where the work is: what waits on someone first, then the stages with work in them. -->
+    <ul class="pb-stages">
+      {#each [...pipe.stuck, ...pipe.flow].filter((l) => l.total > 0) as lane (lane.column)}
+        <li>
+          <div class="pb-stage" class:pb-stage--stuck={lane.phase === 'stuck'} style="--tone:{laneTone(lane)}" title={label(lane.column)}>
+            <span class="pb-dot" class:pb-dot--live={lane.live > 0} aria-hidden="true"></span>
+            <span class="pb-stage-n">{label(lane.column)}</span>
+            {#if lane.live}<span class="pb-stage-live">{lane.live} ▸</span>{/if}
+            <b>{lane.total}</b>
+          </div>
+        </li>
+      {/each}
+    </ul>
+  {:else if mode === 'track' && Track}
     <svelte:component this={Track} {pipe} {en} {nl} toneOf={laneTone} titleOf={cardOf} on:open={openKey} on:fail={() => (mode = 'board')} />
   {:else if mode === 'track'}
     <!-- The track's code is still arriving: no flash of the flat board before it. -->
@@ -175,6 +193,15 @@
 <style>
   .pb { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
   /* What the whole pipeline holds, in one line. */
+  .pb-stages { list-style: none; margin: 8px 0 0; padding: 0; flex: 1; min-height: 0; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; align-content: start; }
+  .pb-stage { width: 100%; display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 10px; border-radius: 8px;
+    background: color-mix(in srgb, var(--tone) 9%, var(--surface-1)); border: 1px solid color-mix(in srgb, var(--tone) 35%, var(--border));
+    color: var(--text-1); font: 600 12px 'Manrope', sans-serif; }
+  .pb--sum { height: 100%; min-height: 0; }
+  .pb-stage--stuck { background: color-mix(in srgb, var(--tone) 16%, var(--surface-1)); }
+  .pb-stage-n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-transform: capitalize; }
+  .pb-stage-live { color: #34D399; font-size: 11px; }
+  .pb-stage b { font: 700 14px 'JetBrains Mono', monospace; color: var(--tone); }
   .pb-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font: 600 11.5px 'Manrope', sans-serif; color: var(--text-2); }
   .pb-sum { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 10px; border-radius: 999px; background: var(--surface-1); border: 1px solid var(--border); white-space: nowrap; }
   .pb-sum b { font-weight: 800; color: var(--text-1); }
