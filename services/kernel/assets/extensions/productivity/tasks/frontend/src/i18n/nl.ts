@@ -76,6 +76,16 @@ const nl: Dict = {
   "stats.days": "{n} d",
   "stats.ontrack": "Op schema",
   "stats.bycontext": "Per context",
+
+  // ── Suggestions and sources ────────────────────────────────────
+  "suggest.title": "Suggesties",
+  "suggest.sub": "Wat vanzelf binnenkwam (bijvoorbeeld uit een mail): accepteer het en het wordt een taak.",
+  "suggest.empty": "Geen suggesties die wachten.",
+  "suggest.accept": "Accepteren",
+  "suggest.dismiss": "Afwijzen",
+  "source.mail": "Mail",
+  "source.office": "Kantoor",
+  "source.office.hint": "Een kantoor liet dit aan jou: rond het af en het kantoor gaat vanzelf verder",
 };
 
 export default nl;

@@ -87,6 +87,17 @@ export function taskOperations(service: TaskService, events?: EventBus | null): 
       return update(id, { due_date });
     },
 
+    // What a source (a mail, an office) left for the operator to take: accepted it is a task, dismissed it is gone.
+    "tasks.suggestions": () => ({ tasks: service.suggestions() }),
+
+    "tasks.review": (input) => {
+      const { id, decision } = pickArgs(input, { id: "string", decision: "string" });
+      if (!id || (decision !== "accept" && decision !== "dismiss")) throw new HttpError(400, "id and decision (accept|dismiss) required");
+      if (!service.review(id, decision)) throw new HttpError(404, "Task not found");
+      changed(decision === "accept" ? "suggestion_accepted" : "suggestion_dismissed");
+      return { ok: true };
+    },
+
     "tasks.delete": (input) => {
       const { id } = pickArgs(input, { id: "string" });
       if (!id) throw new HttpError(400, "Missing id");

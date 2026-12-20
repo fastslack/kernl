@@ -76,6 +76,16 @@ const en: Dict = {
   "stats.days": "{n}d",
   "stats.ontrack": "On track",
   "stats.bycontext": "By Context",
+
+  // ── Suggestions and sources ────────────────────────────────────
+  "suggest.title": "Suggestions",
+  "suggest.sub": "What came in by itself (from a mail, for instance): accept it and it becomes a task.",
+  "suggest.empty": "No suggestions waiting.",
+  "suggest.accept": "Accept",
+  "suggest.dismiss": "Dismiss",
+  "source.mail": "Mail",
+  "source.office": "Office",
+  "source.office.hint": "An office left this to you: finish it and the office goes on by itself",
 };
 
 export default en;

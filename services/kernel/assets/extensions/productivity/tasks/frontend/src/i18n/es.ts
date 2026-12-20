@@ -76,6 +76,16 @@ const es: Dict = {
   "stats.days": "{n} d",
   "stats.ontrack": "Al día",
   "stats.bycontext": "Por contexto",
+
+  // ── Suggestions and sources ────────────────────────────────────
+  "suggest.title": "Sugerencias",
+  "suggest.sub": "Lo que llegó solo (por ejemplo, de un mail): aceptalo y pasa a tus tareas.",
+  "suggest.empty": "No hay sugerencias pendientes.",
+  "suggest.accept": "Aceptar",
+  "suggest.dismiss": "Descartar",
+  "source.mail": "Mail",
+  "source.office": "Oficina",
+  "source.office.hint": "Te la dejó una oficina: al terminarla, la oficina sigue sola",
 };
 
 export default es;

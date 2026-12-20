@@ -14,7 +14,7 @@ export interface EventsLike {
   update(id: string, patch: { start_at?: string; end_at?: string; status?: string; title?: string }): unknown;
 }
 export interface TasksLike {
-  create(input: { title: string; description?: string; due_date?: string; tags?: string }): { id: string };
+  create(input: { title: string; description?: string; due_date?: string; tags?: string; source?: string; source_ref?: string; review?: "" | "suggested" }): { id: string };
   update(id: string, patch: { due_date?: string; title?: string }): unknown;
 }
 export interface RemindersLike {
@@ -188,7 +188,9 @@ export class AgendaWriter {
     }
     if (target === "tasks") {
       if (!this.deps.tasks) return null;
-      return this.deps.tasks.create({ title: item.title, description: origin, due_date: item.start_at.slice(0, 10), tags: "mail" }).id;
+      // A suggestion, not a task: the operator takes it (or not) in Tasks' panel. A mail never adds work by itself.
+      return this.deps.tasks.create({ title: item.title, description: origin, due_date: item.start_at.slice(0, 10), tags: "mail",
+        source: "mail", review: "suggested" }).id;
     }
     if (!this.deps.reminders) return null;
     const at = item.all_day ? `${item.start_at.slice(0, 10)}T09:00` : item.start_at;

@@ -1,11 +1,15 @@
 import { type SqliteDb, type GraphDriver, unwindInBatches, newId, isoNow, localDate } from "@kernl/extension-sdk";
-import type { Task, Tag, TaskProject } from "./types.js";
+import type { Task, Tag, TaskProject, TaskReview } from "./types.js";
 
 export class TaskService {
   constructor(
     private db: SqliteDb,
     private getGraph: () => GraphDriver | null,
   ) {}
+
+  /** Called once each time a task becomes done, by any road (dashboard, tool, a source's own close). */
+  private doneListeners: Array<(task: Task) => void> = [];
+  onDone(cb: (task: Task) => void): void { this.doneListeners.push(cb); }
 
   /**
    * Graph backfill: the same Task nodes and DEPENDS_ON edges create(),
@@ -49,21 +53,25 @@ export class TaskService {
     parent_task_id?: string;
     recurrence?: string;
     sort_order?: number;
+    status?: Task["status"];
+    source?: string;
+    source_ref?: string;
+    review?: TaskReview;
   }): Task {
     const now = isoNow();
     const task: Task = {
       id: newId(),
       title: input.title,
       description: input.description ?? "",
-      status: "todo",
+      status: input.status ?? "todo",
       priority: input.priority ?? "medium",
       context: input.context ?? "",
       due_date: input.due_date ?? null,
-      started_at: null,
-      completed_at: null,
+      started_at: input.status === "in_progress" || input.status === "done" ? now : null,
+      completed_at: input.status === "done" ? now : null,
       target_date: input.target_date ?? null,
       estimated_minutes: input.estimated_minutes ?? 0,
-      progress: input.progress ?? 0,
+      progress: input.status === "done" ? 100 : input.progress ?? 0,
       tags: input.tags ?? "",
       project_id: input.project_id ?? null,
       parent_task_id: input.parent_task_id ?? null,
@@ -72,6 +80,9 @@ export class TaskService {
       recurrence_parent_id: null,
       reminder_id: "",
       deleted_at: null,
+      source: input.source ?? "",
+      source_ref: input.source_ref ?? "",
+      review: input.review ?? "",
       created_at: now,
       updated_at: now,
     };
@@ -81,8 +92,8 @@ export class TaskService {
         `INSERT INTO tasks (id, title, description, status, priority, context, due_date,
          started_at, completed_at, target_date, estimated_minutes, progress, tags,
          project_id, parent_task_id, sort_order, recurrence, recurrence_parent_id,
-         reminder_id, deleted_at, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         reminder_id, deleted_at, source, source_ref, review, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         task.id, task.title, task.description, task.status, task.priority,
@@ -90,6 +101,7 @@ export class TaskService {
         task.target_date, task.estimated_minutes, task.progress, task.tags,
         task.project_id, task.parent_task_id, task.sort_order, task.recurrence,
         task.recurrence_parent_id, task.reminder_id, task.deleted_at,
+        task.source, task.source_ref, task.review,
         task.created_at, task.updated_at,
       );
 
@@ -117,11 +129,14 @@ export class TaskService {
     project_id?: string;
     parent_task_id?: string;
     include_deleted?: boolean;
+    /** Default "": only tasks. A suggestion is not one until the operator takes it (suggestions()). */
+    review?: TaskReview | "any";
   }): Task[] {
     let sql = "SELECT * FROM tasks WHERE 1=1";
     const params: unknown[] = [];
 
     if (!filters?.include_deleted) sql += " AND deleted_at IS NULL";
+    if (filters?.review !== "any") { sql += " AND review = ?"; params.push(filters?.review ?? ""); }
     if (filters?.status) { sql += " AND status = ?"; params.push(filters.status); }
     if (filters?.priority) { sql += " AND priority = ?"; params.push(filters.priority); }
     if (filters?.context) { sql += " AND context = ?"; params.push(filters.context); }
@@ -136,6 +151,27 @@ export class TaskService {
     sql += " ORDER BY CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END, due_date ASC";
 
     return this.db.prepare(sql).all(...params) as Task[];
+  }
+
+  /** What a source left for the operator to take, newest first. */
+  suggestions(): Task[] {
+    return this.db.prepare("SELECT * FROM tasks WHERE review = 'suggested' AND deleted_at IS NULL ORDER BY created_at DESC")
+      .all() as Task[];
+  }
+
+  /** A suggestion taken (it becomes a task) or turned down (it stays out of every list). */
+  review(id: string, decision: "accept" | "dismiss"): Task | undefined {
+    const t = this.getById(id);
+    if (!t || t.deleted_at) return undefined;
+    const review: TaskReview = decision === "accept" ? "" : "dismissed";
+    this.db.prepare("UPDATE tasks SET review = ?, updated_at = ? WHERE id = ?").run(review, isoNow(), id);
+    return { ...t, review };
+  }
+
+  /** The live task a source's row stands for, if there is one. */
+  findBySource(source: string, ref: string): Task | undefined {
+    return this.db.prepare("SELECT * FROM tasks WHERE source = ? AND source_ref = ? AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 1")
+      .get(source, ref) as Task | undefined;
   }
 
   getById(id: string): Task | undefined {
@@ -199,6 +235,12 @@ export class TaskService {
     // Spawn the next instance of a recurring task on completion.
     if (changes.status === "done" && existing.recurrence) {
       this.generateNextInstance(existing);
+    }
+
+    if (changes.status === "done" && existing.status !== "done") {
+      for (const cb of this.doneListeners) {
+        try { cb(updated); } catch { /* a listener never undoes the update */ }
+      }
     }
 
     const graph = this.getGraph();

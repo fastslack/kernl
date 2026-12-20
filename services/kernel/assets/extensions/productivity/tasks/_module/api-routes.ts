@@ -22,4 +22,6 @@ export function registerTasksRoutes(
   server.operation("POST", "/api/tasks/delete", op["tasks.delete"]);
   server.operation("POST", "/api/tasks/update-status", op["tasks.updateStatus"]);
   server.operation("POST", "/api/tasks/update-priority", op["tasks.updatePriority"]);
+  server.operation("GET", "/api/tasks/suggestions", op["tasks.suggestions"]);
+  server.operation("POST", "/api/tasks/review", op["tasks.review"]);
 }

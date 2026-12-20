@@ -53,7 +53,7 @@ describe("AgendaWriter", () => {
       { kind: "deadline", title: "Entregar informe", start_at: "2030-10-05", all_day: true, confidence: "high", evidence: "antes del 5" },
       { kind: "expiry", title: "Vence factura luz", start_at: "2030-10-10", all_day: true, confidence: "high", evidence: "vence 10/10" },
     ]);
-    expect((db.query("SELECT due_date FROM tasks").get() as any).due_date).toBe("2030-10-05");
+    expect(db.query("SELECT due_date, source, review FROM tasks").get()).toEqual({ due_date: "2030-10-05", source: "mail", review: "suggested" });
     expect(db.query("SELECT COUNT(*) n FROM reminders").get()).toEqual({ n: 1 });
   });
 

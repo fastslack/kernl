@@ -99,4 +99,21 @@ export const tasksMigrations: Migration[] = [
       CREATE INDEX IF NOT EXISTS idx_task_tags_tag ON task_tags(tag_id);
     `,
   },
+  {
+    // Where a task came from (source: "mail", "agent_question", "" by hand) and the row it stands for there, and
+    // whether the operator still has to take it (review: "suggested" until accepted, "dismissed" when not wanted,
+    // "" once it is a task). A task a mail created by itself is a suggestion: it waits in the panel, not in the list.
+    version: 4,
+    sql: `
+      ALTER TABLE tasks ADD COLUMN source TEXT NOT NULL DEFAULT '';
+      ALTER TABLE tasks ADD COLUMN source_ref TEXT NOT NULL DEFAULT '';
+      ALTER TABLE tasks ADD COLUMN review TEXT NOT NULL DEFAULT '';
+      CREATE INDEX IF NOT EXISTS idx_tasks_source ON tasks(source, source_ref);
+      CREATE INDEX IF NOT EXISTS idx_tasks_review ON tasks(review);
+
+      UPDATE tasks SET source = 'mail', review = 'suggested'
+       WHERE tags = 'mail' AND status = 'todo' AND started_at IS NULL AND deleted_at IS NULL;
+      UPDATE tasks SET source = 'mail' WHERE tags = 'mail' AND source = '';
+    `,
+  },
 ];

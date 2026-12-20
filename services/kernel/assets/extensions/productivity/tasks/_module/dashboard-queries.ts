@@ -59,7 +59,7 @@ export function queryTasks(db: SqliteDb): DashboardTasks {
 
   // ── Consolidated KPIs + breakdowns + completion stats (single CTE query) ──
   const consolidated = db.prepare(`
-    WITH base AS (SELECT * FROM tasks WHERE deleted_at IS NULL),
+    WITH base AS (SELECT * FROM tasks WHERE deleted_at IS NULL AND review = ''),
     kpi AS (
       SELECT
         COUNT(*) as total,
@@ -88,7 +88,7 @@ export function queryTasks(db: SqliteDb): DashboardTasks {
     .prepare(
       `SELECT started_at, target_date, progress FROM tasks
        WHERE status = 'in_progress' AND target_date IS NOT NULL AND started_at IS NOT NULL
-         AND deleted_at IS NULL`,
+         AND deleted_at IS NULL AND review = ''`,
     )
     .all() as Array<{ started_at: string; target_date: string; progress: number }>;
 
@@ -121,20 +121,20 @@ export function queryTasks(db: SqliteDb): DashboardTasks {
 
   // ── Consolidated breakdowns (single query for status + priority + context) ──
   const statusRows = db
-    .prepare(`SELECT status as key, COUNT(*) as count FROM tasks WHERE deleted_at IS NULL GROUP BY status`)
+    .prepare(`SELECT status as key, COUNT(*) as count FROM tasks WHERE deleted_at IS NULL AND review = '' GROUP BY status`)
     .all() as Array<{ key: string; count: number }>;
   const byStatus = toRecord(statusRows);
 
   const breakdownRows = db.prepare(`
     SELECT
       'priority' as dim, priority as key, COUNT(*) as count
-      FROM tasks WHERE status != 'done' AND deleted_at IS NULL GROUP BY priority
+      FROM tasks WHERE status != 'done' AND deleted_at IS NULL AND review = '' GROUP BY priority
     UNION ALL
     SELECT
       'context' as dim,
       CASE WHEN context = '' THEN '(none)' ELSE context END as key,
       COUNT(*) as count
-      FROM tasks WHERE status != 'done' AND deleted_at IS NULL GROUP BY key
+      FROM tasks WHERE status != 'done' AND deleted_at IS NULL AND review = '' GROUP BY key
   `).all() as Array<{ dim: string; key: string; count: number }>;
 
   const byPriority: Record<string, number> = {};
@@ -146,7 +146,7 @@ export function queryTasks(db: SqliteDb): DashboardTasks {
 
   // Tags breakdown — split comma-separated tags and count
   const tagRows = db
-    .prepare(`SELECT tags FROM tasks WHERE status != 'done' AND tags <> '' AND deleted_at IS NULL`)
+    .prepare(`SELECT tags FROM tasks WHERE status != 'done' AND tags <> '' AND deleted_at IS NULL AND review = ''`)
     .all() as Array<{ tags: string }>;
   const byTag: Record<string, number> = {};
   for (const row of tagRows) {
@@ -159,11 +159,11 @@ export function queryTasks(db: SqliteDb): DashboardTasks {
   // ── Velocity (single UNION query for created + completed) ──
   const velocityRows = db.prepare(`
     SELECT 'created' as type, strftime('%Y-W%W', created_at) as week, COUNT(*) as count
-    FROM tasks WHERE created_at >= ? AND deleted_at IS NULL
+    FROM tasks WHERE created_at >= ? AND deleted_at IS NULL AND review = ''
     GROUP BY week
     UNION ALL
     SELECT 'completed' as type, strftime('%Y-W%W', completed_at) as week, COUNT(*) as count
-    FROM tasks WHERE completed_at IS NOT NULL AND completed_at >= ? AND deleted_at IS NULL
+    FROM tasks WHERE completed_at IS NOT NULL AND completed_at >= ? AND deleted_at IS NULL AND review = ''
     GROUP BY week
   `).all(eightWeeksAgo + "T00:00:00", eightWeeksAgo + "T00:00:00") as Array<{
     type: string; week: string; count: number;
@@ -189,7 +189,7 @@ export function queryTasks(db: SqliteDb): DashboardTasks {
       .prepare(
         `SELECT id, title, priority, context, progress, started_at, due_date,
                 target_date, estimated_minutes, tags
-         FROM tasks WHERE status = 'in_progress' AND deleted_at IS NULL
+         FROM tasks WHERE status = 'in_progress' AND deleted_at IS NULL AND review = ''
          ORDER BY CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END,
                   progress DESC`,
       )
@@ -209,7 +209,7 @@ export function queryTasks(db: SqliteDb): DashboardTasks {
              WHEN status = 'blocked' THEN 'blocked'
            END as category
     FROM tasks
-    WHERE deleted_at IS NULL AND (
+    WHERE deleted_at IS NULL AND review = '' AND (
          (status NOT IN ('done') AND due_date IS NOT NULL AND due_date < ?)
        OR (status NOT IN ('done') AND due_date >= ? AND due_date <= ?)
        OR status = 'blocked')
@@ -249,7 +249,7 @@ export function queryTasks(db: SqliteDb): DashboardTasks {
       .prepare(
         `SELECT id, title, completed_at, started_at FROM tasks
          WHERE status = 'done' AND completed_at IS NOT NULL AND completed_at >= ?
-           AND deleted_at IS NULL
+           AND deleted_at IS NULL AND review = ''
          ORDER BY completed_at DESC LIMIT 10`,
       )
       .all(dayStart(sevenDaysAgo)) as Array<{

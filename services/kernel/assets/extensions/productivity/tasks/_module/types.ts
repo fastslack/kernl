@@ -20,9 +20,16 @@ export interface Task {
   recurrence_parent_id: string | null;
   reminder_id: string; // "" = none
   deleted_at: string | null;
+  // ── v4 additions ──
+  source: string; // "mail" | "agent_question" | "" (by hand or by a tool)
+  source_ref: string; // the row it stands for in its source ("" = none)
+  review: TaskReview;
   created_at: string;
   updated_at: string;
 }
+
+/** "" a task; "suggested" waits for the operator to take it; "dismissed" was not wanted. */
+export type TaskReview = "" | "suggested" | "dismissed";
 
 export interface TaskProject {
   id: string;

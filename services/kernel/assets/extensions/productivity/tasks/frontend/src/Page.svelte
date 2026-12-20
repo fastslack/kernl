@@ -85,8 +85,26 @@
 
   async function loadTasks() {
     loading = true;
-    allTasks = await fetchAllTasks();
+    [allTasks, suggestions] = await Promise.all([fetchAllTasks(), fetchSuggestions()]);
     loading = false;
+  }
+
+  // ── Suggestions: what a mail (or another source) left to take — accepted it is a task, dismissed it is gone ──
+  let suggestions: any[] = [];
+  async function fetchSuggestions(): Promise<any[]> {
+    try {
+      const r = await ctx.rpc('tasks.suggestions', {}, () => ctx.fetchJson('/api/tasks/suggestions'));
+      return (r as any)?.tasks ?? [];
+    } catch { return []; }
+  }
+  async function reviewSuggestion(task: any, decision: 'accept' | 'dismiss') {
+    await doAction('r-' + task.id, () => ctx.rpc('tasks.review', { id: task.id, decision }, () => post('/api/tasks/review', { id: task.id, decision })));
+    suggestions = suggestions.filter(x => x.id !== task.id);
+    if (decision === 'accept') allTasks = [{ ...task, review: '' }, ...allTasks];
+    refreshDashboard();
+  }
+  function sourceLabel(src: string): string {
+    return src === 'mail' ? $t('source.mail') : src === 'agent_question' ? $t('source.office') : '';
   }
 
   onMount(loadTasks);
@@ -221,6 +239,8 @@
 {#if loading && !d}
   <div class="loading-view">{$t('state.loading')}</div>
 {:else}
+<div class="tk-root">
+ <section class="tk-main">
   <!-- ═══ HEADER ═══ -->
   <div class="tasks-header">
     <div class="th-left">
@@ -285,7 +305,7 @@
   </div>
 
   <!-- ═══ TASK LIST ═══ -->
-  <div class="task-list">
+  <div class="task-list tk-scroll">
     {#if !filtered.length}
       <div class="tl-empty">{$t('empty.filtered')}</div>
     {/if}
@@ -310,6 +330,11 @@
             <div class="tc-meta">
               {#if task.due_date}
                 <span class="tc-due" class:overdue={task.status !== 'done' && task.due_date < new Date().toISOString().split('T')[0]}>{fmtTime(task.due_date, $uiLocale)}</span>
+              {/if}
+              {#if sourceLabel(task.source)}
+                {#if task.source === 'agent_question'}
+                  <a class="tc-src tc-src-office" href="/agents-flow" title={$t('source.office.hint')} on:click|stopPropagation>{sourceLabel(task.source)}</a>
+                {:else}<span class="tc-src">{sourceLabel(task.source)}</span>{/if}
               {/if}
               {#if task.context}<span class="tc-ctx">{task.context}</span>{/if}
               {#if task.tags}<span class="tc-tags">{task.tags}</span>{/if}
@@ -418,8 +443,40 @@
     {/each}
   </div>
 
+  </section>
+
+ <aside class="tk-side">
+  <!-- ═══ SUGGESTIONS ═══ -->
+  <div class="sg-panel">
+    <div class="sg-head">
+      <span class="sg-title">{$t('suggest.title')}</span>
+      <span class="sp-count">{suggestions.length}</span>
+    </div>
+    <p class="sg-sub">{$t('suggest.sub')}</p>
+    <div class="sg-list tk-scroll">
+      {#if !suggestions.length}
+        <div class="tl-empty">{$t('suggest.empty')}</div>
+      {/if}
+      {#each suggestions as s (s.id)}
+        <div class="sg-card">
+          <div class="sg-card-title">{s.title}</div>
+          <div class="tc-meta">
+            {#if sourceLabel(s.source)}<span class="tc-src">{sourceLabel(s.source)}</span>{/if}
+            {#if s.due_date}<span class="tc-due">{s.due_date}</span>{/if}
+            <span class="tce-ts">{timeAgo(s.created_at, $t)}</span>
+          </div>
+          {#if s.description}<div class="sg-desc">{s.description}</div>{/if}
+          <div class="sg-actions">
+            <button class="sg-accept" disabled={actionLoading['r-' + s.id]} on:click={() => reviewSuggestion(s, 'accept')}>{$t('suggest.accept')}</button>
+            <button class="sg-dismiss" disabled={actionLoading['r-' + s.id]} on:click={() => reviewSuggestion(s, 'dismiss')}>{$t('suggest.dismiss')}</button>
+          </div>
+        </div>
+      {/each}
+    </div>
+  </div>
+
   <!-- ═══ STATS ROW ═══ -->
-  <div class="stats-row anim">
+  <div class="stats-row anim tk-scroll">
     <!-- Velocity -->
     {#if velocity.length}
       <div class="stat-card">
@@ -481,9 +538,52 @@
       </div>
     {/if}
   </div>
+  </aside>
+</div>
 {/if}
 
 <style>
+  /* ── One screen: the list and the suggestions each scroll in their own column ── */
+  .tk-root {
+    height: 100%; min-height: 0; box-sizing: border-box; padding: 18px 22px;
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); gap: 16px;
+  }
+  .tk-main, .tk-side { min-height: 0; display: flex; flex-direction: column; }
+  .tk-main > .task-list { flex: 1; min-height: 0; }
+  .tk-scroll { overflow-y: auto; min-height: 0; }
+  .tk-side { gap: 12px; }
+  .sg-panel {
+    flex: 1; min-height: 0; display: flex; flex-direction: column;
+    background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 12px 12px 10px;
+  }
+  .sg-head { display: flex; align-items: center; justify-content: space-between; }
+  .sg-title { font-family: var(--font-display); font-size: 15px; font-weight: 700; color: var(--text-1); }
+  .sg-sub { font-size: 12px; color: var(--text-3); margin: 2px 0 8px; }
+  .sg-list { flex: 1; display: flex; flex-direction: column; gap: 8px; padding-right: 2px; }
+  .sg-card {
+    border: 1px solid var(--border); border-left: 3px solid var(--blue); border-radius: 10px;
+    padding: 8px 10px; background: var(--surface-2, var(--surface-1));
+  }
+  .sg-card-title { font-size: 13px; font-weight: 600; color: var(--text-1); line-height: 1.3; }
+  .sg-desc {
+    font-size: 12px; color: var(--text-3); margin-top: 4px; white-space: pre-line;
+    display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .sg-actions { display: flex; gap: 6px; margin-top: 8px; }
+  .sg-accept, .sg-dismiss {
+    flex: 1; border-radius: 7px; padding: 5px 8px; font-size: 12px; font-weight: 600; cursor: pointer;
+    font-family: var(--font-body); border: 1px solid var(--border); background: transparent; color: var(--text-2);
+  }
+  .sg-accept { background: var(--green); border-color: var(--green); color: var(--bg); }
+  .sg-accept:disabled, .sg-dismiss:disabled { opacity: .5; cursor: default; }
+  .sg-dismiss:hover { border-color: var(--red); color: var(--red); }
+  .tk-side > .stats-row { flex: 0 1 auto; max-height: 42%; display: flex; flex-direction: column; gap: 10px; margin: 0; }
+  .tc-src {
+    font-size: 11px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--blue); color: var(--blue);
+    text-decoration: none;
+  }
+  .tc-src-office { border-color: var(--gold); color: var(--gold); }
+
   /* ── Header ──────────────────────────────────── */
   .tasks-header {
     display: flex;

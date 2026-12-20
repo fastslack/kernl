@@ -178,6 +178,21 @@ export async function wireServicesLate(args: {
   if (operatorComms) events.on("agent:question_asked" as never, ((p: { question_id: string }) => safe("ask", operatorComms.ask(p.question_id))) as never);
   if (operatorComms) events.on("agent:question_owed" as never, ((p: { question_id: string }) => safe("owed", operatorComms.owed(p.question_id))) as never);
   if (operatorComms) events.on("agent:question_resolved" as never, ((p: { question_id: string }) => safe("resolved", operatorComms.resolved(p.question_id))) as never);
+  // A task an office left the operator (Tasks' office-link.ts) finished in Tasks: the office hears "Done", as if
+  // the operator had said it in the office. A question already closed there is left as it is.
+  if (agentService && agentExecutor) {
+    events.on("tasks:source_done", (payload) => {
+      const p = payload as { source?: string; source_ref?: string };
+      if (p.source !== "agent_question" || !p.source_ref) return;
+      if ((agentService as AgentService).getQuestion(p.source_ref)?.status !== "owed") return;
+      try {
+        resolveHumanChoice(agentService as AgentService, agentExecutor as AgentExecutor, events, p.source_ref,
+          { kind: "done", note: "Done in Tasks" }, { via: "tasks" });
+      } catch (err) {
+        log.warn(`tasks → office done: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    });
+  }
   // 24 h reminders start here, once the driver exists: from the triager's
   // sweep (agents init, before this stage) a reminder due at boot was marked
   // and emitted to nobody. No driver → no reminders.
