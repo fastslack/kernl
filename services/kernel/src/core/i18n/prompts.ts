@@ -563,8 +563,8 @@ export function promptModeratorClose(lang: KernelLanguage, req: MeetingPromptReq
     return (
       `Ronda final de la reunión sobre "${req.topic}".\n\n` +
       "Producí el resumen de la reunión con estas secciones:\n" +
-      "1. **Decisiones** — decisiones concretas tomadas (bullets)\n" +
-      "2. **Acciones** — quién hace qué y para cuándo (bullets)\n" +
+      "1. **Decisiones** — decisiones concretas tomadas (una lista de bullets, sin subtítulos)\n" +
+      "2. **Acciones** — un bullet por acción, que empieza con el nombre exacto de su responsable en negrita: `- **Nombre**: qué hace y para cuándo`\n" +
       "3. **Preguntas abiertas** — temas sin resolver para follow-up\n" +
       "4. **Conclusiones clave** — resumen ejecutivo en 2-3 oraciones\n\n" +
       "Sé específico. Referenciá lo que dijo cada participante."
@@ -574,8 +574,8 @@ export function promptModeratorClose(lang: KernelLanguage, req: MeetingPromptReq
     return (
       `Laatste ronde van de vergadering over "${req.topic}".\n\n` +
       "Maak de samenvatting van de vergadering met deze secties:\n" +
-      "1. **Beslissingen** — concrete beslissingen die zijn genomen (opsomming)\n" +
-      "2. **Actiepunten** — wie doet wat en wanneer (opsomming)\n" +
+      "1. **Beslissingen** — concrete beslissingen die zijn genomen (één opsomming, zonder tussenkopjes)\n" +
+      "2. **Actiepunten** — één punt per actie, beginnend met de exacte naam van de verantwoordelijke in vet: `- **Naam**: wat en wanneer`\n" +
       "3. **Open vragen** — onopgeloste punten voor opvolging\n" +
       "4. **Belangrijkste conclusies** — managementsamenvatting in 2-3 zinnen\n\n" +
       "Wees specifiek. Verwijs naar wat elke deelnemer heeft gezegd."
@@ -584,8 +584,8 @@ export function promptModeratorClose(lang: KernelLanguage, req: MeetingPromptReq
   return (
     `Final round of the meeting on "${req.topic}".\n\n` +
     "Produce the meeting summary with these sections:\n" +
-    "1. **Decisions** — concrete decisions made (bulleted)\n" +
-    "2. **Action items** — who does what by when (bulleted)\n" +
+    "1. **Decisions** — concrete decisions made (one bulleted list, no sub-headings)\n" +
+    "2. **Action items** — one bullet per action, starting with its owner's exact name in bold: `- **Name**: what they do and by when`\n" +
     "3. **Open questions** — unresolved items for follow-up\n" +
     "4. **Key takeaways** — 2-3 sentence executive summary\n\n" +
     "Be specific. Reference what each participant said."
@@ -599,9 +599,12 @@ export function promptMeetingAttendee(
   lastModeratorContent: string | null,
 ): string {
   const noPrior = byLang(lang, { es: "(sin contexto previo)", en: "(no prior context)", nl: "(geen eerdere context)" });
+  const label = byLang(lang, { es: "Contexto de quien convocó", en: "Context from the caller", nl: "Context van de aanvrager" });
+  const context = req.context ? `**${label}:**\n${req.context}\n\n` : "";
   if (lang === "es") {
     return (
       `Estás asistiendo a una reunión sobre "${req.topic}" (ronda ${round}).\n\n` +
+      context +
       `El moderador dijo:\n${lastModeratorContent ?? noPrior}\n\n` +
       "Aportá tu input según tu experticia. Sé específico y constructivo. " +
       "Si estás en desacuerdo con algo, explicá por qué y proponé una alternativa."
@@ -610,6 +613,7 @@ export function promptMeetingAttendee(
   if (lang === "nl") {
     return (
       `Je neemt deel aan een vergadering over "${req.topic}" (ronde ${round}).\n\n` +
+      context +
       `De moderator zei:\n${lastModeratorContent ?? noPrior}\n\n` +
       "Geef je inbreng op basis van je expertise. Wees specifiek en constructief. " +
       "Ben je het ergens niet mee eens, leg dan uit waarom en stel een alternatief voor."
@@ -617,10 +621,24 @@ export function promptMeetingAttendee(
   }
   return (
     `You are attending a meeting on "${req.topic}" (round ${round}).\n\n` +
+    context +
     `The moderator said:\n${lastModeratorContent ?? noPrior}\n\n` +
     "Provide your input based on your expertise. Be specific and constructive. " +
     "If you disagree with something, explain why and propose an alternative."
   );
+}
+
+/**
+ * What a participant brings to the table. Nobody has tools during a meeting,
+ * so without the result of their last run they can only guess.
+ */
+export function promptMeetingBrief(lang: KernelLanguage, result: string, date: string): string {
+  const head = byLang(lang, {
+    es: `## Lo que traés a la reunión\nEl resultado de tu última corrida (${date}). Citalo cuando sirva; lo que no esté ahí, marcalo como no verificado y proponelo como acción.`,
+    en: `## What you bring to the meeting\nThe result of your last run (${date}). Cite it when it helps; mark anything that is not there as unverified and propose it as an action.`,
+    nl: `## Wat je meebrengt naar de vergadering\nHet resultaat van je laatste run (${date}). Verwijs ernaar waar nuttig; markeer wat er niet in staat als niet geverifieerd en stel het voor als actie.`,
+  });
+  return `${head}\n\n${result}`;
 }
 
 export interface DebateAttendeeInfo {

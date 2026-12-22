@@ -5,6 +5,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import {
   CallToolRequestSchema,
+  type CallToolRequest,
   CancelTaskRequestSchema,
   GetPromptRequestSchema,
   GetTaskPayloadRequestSchema,
@@ -33,7 +34,7 @@ import {
   type ToolSurface,
   COMPACT_TOOLS,
 } from "./core/mcp-compact-surface.js";
-import { runWithContext, type KernelRequestContext } from "./core/request-context.js";
+import { getRequestContext, runWithContext, type KernelRequestContext } from "./core/request-context.js";
 import type { SkillRegistry } from "./skills/registry.js";
 import { TaskRegistry } from "./core/task-registry.js";
 import { runWithServer } from "./core/elicit.js";
@@ -49,7 +50,6 @@ import {
   type Budget,
 } from "./core/llm/cost-router.js";
 import type { ToolMemoryService } from "./modules/tool-memory/service.js";
-import { getRequestContext } from "./core/request-context.js";
 import { callerToolDenial } from "./core/caller-tool-gate.js";
 import { recordToolCall } from "./modules/provenance/service.js";
 import { proxyPeerCall } from "./core/peer-proxy.js";
@@ -499,7 +499,18 @@ export function createMcpServer(
     });
   };
 
-  server.setRequestHandler(CallToolRequestSchema, async (req) => {
+  server.setRequestHandler(CallToolRequestSchema, async (req, extra) => {
+    const progressToken = extra?._meta?.progressToken;
+    if (progressToken === undefined) return handleCall(req);
+    let progress = 0;
+    const reportProgress = (message: string): void => {
+      extra.sendNotification({ method: "notifications/progress", params: { progressToken, progress: ++progress, message } })
+        .catch((err: unknown) => log.debug(`progress notification failed: ${String(err)}`));
+    };
+    return runWithContext({ ...getRequestContext(), reportProgress }, () => handleCall(req));
+  });
+
+  const handleCall = async (req: CallToolRequest): Promise<CallToolResult> => {
     // _meta.budget arrives alongside the tool call; pull it out before
     // dispatching so the cost router can do a pre-flight check.
     const meta = (req.params as { _meta?: { budget?: Budget } })._meta;
@@ -519,7 +530,7 @@ export function createMcpServer(
       return dispatchCall(parsed.data.name, parsed.data.arguments ?? {}, budget, taskMeta);
     }
     return dispatchCall(req.params.name, req.params.arguments, budget, taskMeta);
-  });
+  };
 
   const dispatchCall = async (
     name: string,

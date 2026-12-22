@@ -80,6 +80,10 @@ export interface MeetingRequestLike {
   urgency?: string;
   /** Project of the run that called the meeting; the meeting's run inherits it. */
   project_id?: string | null;
+  /** Once this much time has passed, the remaining turns are skipped and the moderator closes. */
+  budget_ms?: number;
+  /** Called before each turn, so a caller waiting on the meeting knows it is alive. */
+  on_progress?: (message: string) => void;
 }
 
 export interface MeetingResultLike {
