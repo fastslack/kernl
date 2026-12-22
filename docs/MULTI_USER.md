@@ -1,30 +1,70 @@
-# Multi-User Support
+# Users and permissions
 
-## Current Status
+Since 0.6.0, several people can use one Kernl, each with their own token and
+limited to what you allow. Nothing changes until you create the first user.
 
-Kernl v1.0 includes the user management infrastructure:
-- `users` table with password hashing (SHA-256 + salt)
-- JWT token generation and verification
-- UserService (create, authenticate, find)
-- Default admin user auto-creation
+## Who can sign in
 
-## What's Implemented
-- User CRUD (create, find by username/ID, authenticate)
-- Password hashing with per-user salt
-- JWT signing and verification (HS256, configurable expiry)
+- **The super admin** is whoever holds the kernel token (`KERNEL_AUTH_TOKEN`, or
+  the one generated on first boot). It can do everything, it cannot be deleted
+  or locked out, and only it can manage users.
+- **Users** sign in with personal tokens, which start with `kul_`. A user can
+  hold several. Each is shown once, when it is created, and only its SHA-256
+  hash is stored. It stops working when it is revoked or expires, or when the
+  user is disabled or deleted.
 
-## What's Planned (Future Versions)
-- Add `user_id` column to core tables (tasks, contacts, reminders, etc.)
-- Row-level security (filter queries by authenticated user)
-- User registration endpoint
-- JWT-based auth flow (login -> token -> API access)
-- Per-user dashboard data isolation
-- User management UI in dashboard
+There are no passwords.
 
-## Architecture Notes
+## Add someone
 
-When `user_id` is added to tables, the migration path will be:
-1. Add `user_id TEXT DEFAULT 'default'` to each table (non-breaking)
-2. Assign existing data to the admin user
-3. Update services to filter by `ctx.userId`
-4. Update tools to pass user context
+1. In **Settings → Users**, create the user.
+2. Give them one or more roles. Without a role they reach nothing.
+3. Set their reach: everything, by project, or by office.
+4. Create a token and hand it to them privately. They use it to sign in to the
+   dashboard, and as the `Authorization: Bearer` header for the API and MCP.
+
+## Roles: what they can do
+
+A role is a list of permissions such as `tasks:read` or `agents:*`. A user with
+several roles gets all of their permissions combined. Three roles are built in,
+and you can create your own:
+
+| Role | Grants |
+|---|---|
+| Admin | Every feature and the system settings. Cannot manage users. |
+| Viewer | Reads every feature, changes nothing. No system settings. |
+| Office operator | Sees, edits and runs offices and agents, and reads projects. |
+
+- `*` covers every feature, but not the system modules (files, AI providers and
+  keys, extensions, settings…). Those are granted by name or with `system:`.
+- Managing users and running arbitrary code (the `code` module) can never be
+  granted. Only the super admin has them.
+
+## Reach: where they can do it
+
+| Reach | What the user gets |
+|---|---|
+| Everything | Whatever their roles grant, with no further limit. The default. |
+| By project | The offices those projects use, and only the items that belong to them. Modules with no project data, such as mail, notes and finances, stay closed whatever the role says. |
+| By office | The offices and single agents you pick. This limits agents, offices and runs; other modules still follow the role alone. |
+
+For someone outside your household or team, **By project** is the narrowest
+choice.
+
+## Before you share
+
+- **Data is shared, not separated per person.** Two users with `notes:read` and
+  no project limit read the same notes. For private, separate data, run one
+  instance per person.
+- **Agents run with their own permissions**, never those of the person who
+  started them. Someone who can run an agent can have it do things they could
+  not do themselves, so be careful with write access to `agents`.
+- **Never share the kernel token.** Create a user instead.
+
+## For contributors
+
+- Users, tokens and roles: `services/kernel/src/modules/access/`
+- Identity and permissions: `services/kernel/src/core/principal.ts`, `permissions.ts`
+- Reach: `services/kernel/src/core/scope.ts`
+- In an extension: `can()`, `requirePermission()` and `inScope()`, from
+  `services/kernel/src/sdk/access.ts`
