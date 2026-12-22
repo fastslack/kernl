@@ -56,7 +56,7 @@ interfaces in `services/kernel/src/core/extension-seams.ts`.
 
 ## Security model
 
-Single-user, self-hosted by default. Key invariants (see `SECURITY.md` and the
+Self-hosted, with one super admin by default. Key invariants (see `SECURITY.md` and the
 `/api` + `/mcp` auth gates in `services/kernel/src/server.ts` /
 `services/kernel/src/core/http-server.ts`):
 
@@ -67,6 +67,9 @@ Single-user, self-hosted by default. Key invariants (see `SECURITY.md` and the
   `KERNEL_ALLOW_UNAUTH=1` exists only as a deliberate local-development escape
   hatch. Binding to loopback is **not** a substitute for it — the user's own
   browser is inside the loopback boundary.
+- That token is the super admin's. Users sign in with tokens of their own, and
+  every call they make is checked against their roles and reach, deny by
+  default (`docs/MULTI_USER.md`).
 - CORS is deny-by-default: `Access-Control-Allow-Origin` is sent only for an
   origin explicitly listed in `CORS_ALLOWED_ORIGINS`.
 - The encryption key (`KERNEL_ENCRYPTION_KEY`) is likewise auto-generated and

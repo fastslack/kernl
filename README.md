@@ -327,10 +327,11 @@ in `.env.example`.
 Worth knowing before you commit your life to it. None of these are secret — we'd
 rather you read them here than discover them at an awkward moment.
 
-- **Single user.** One kernel, one person. There is user and password
-  infrastructure inside, but no per-user data isolation: everyone who has the
-  API token sees everything. Give each person their own instance; don't share
-  one across a team. ([`docs/MULTI_USER.md`](./docs/MULTI_USER.md))
+- **Users share one set of data.** Since 0.6.0 you can add people in Settings →
+  Users, each with their own tokens, and limit what they do by role and where
+  by project or office. What there isn't is a private space per person: whoever
+  can read your notes reads the same notes you do. If you want separate lives,
+  run separate instances. ([`docs/MULTI_USER.md`](./docs/MULTI_USER.md))
 - **Updates are checked, never automatic.** Settings → About asks GitHub for the
   newest release (cached six hours) and can install it for you. Nothing happens
   unattended, and what "install" means depends on how you installed: an MSI

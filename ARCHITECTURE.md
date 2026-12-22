@@ -104,7 +104,7 @@ bundle built for another major. Heavy optional pieces live on subpaths:
 
 ## Security model
 
-Single-user, self-hosted by default. Key invariants (see `SECURITY.md` and the
+Self-hosted, with one super admin by default. Key invariants (see `SECURITY.md` and the
 `/api` + `/mcp` auth gates in `services/kernel/src/server.ts` / `…/src/core/http-server.ts`):
 
 - The HTTP API and `/mcp` require `Authorization: Bearer $KERNEL_AUTH_TOKEN`.
@@ -115,6 +115,9 @@ Single-user, self-hosted by default. Key invariants (see `SECURITY.md` and the
   hatch. Binding to loopback is **not** a substitute for it — the user's own
   browser is inside the loopback boundary, so any page they have open can
   reach an unauthenticated API.
+- That token is the super admin's. Users sign in with tokens of their own, and
+  every call they make is checked against their roles and reach, deny by
+  default (`docs/MULTI_USER.md`).
 - CORS is deny-by-default: the API sends `Access-Control-Allow-Origin` only for
   an origin explicitly listed in `CORS_ALLOWED_ORIGINS`. The dashboard is
   same-origin and needs none.
