@@ -1,11 +1,12 @@
 import { saveRunResult } from "./run-result.js";
 import { z } from "zod";
 import { textResult, errorResult, isoNow, safeJson } from "../../core/helpers.js";
-import { agentAllowedTools, agentSkills } from "./agent-fields.js";
+import { agentAllowedTools, agentDeniedTools, agentSkills } from "./agent-fields.js";
 import { log } from "../../core/logger.js";
 import { setOfficeRepo, OfficeRepoError, type SetOfficeRepoResult } from "./office-repo.js";
 import type { ToolDefinition } from "../../core/types.js";
 import { normalizeCategory, type AgentService } from "./service.js";
+import { AgentConversationsService } from "./services/conversations-service.js";
 import type { AgentExecutor } from "./executor.js";
 import type { MeetingExecutorLike } from "./advanced-types.js";
 import type { EventBus } from "../../core/event-bus.js";
@@ -78,6 +79,29 @@ function parseAllowedTools(raw: string | undefined): string[] | null {
   const arr = agentAllowedTools({ allowed_tools: raw });
   if (arr.length === 0) return null;
   return arr.filter((t): t is string => typeof t === "string");
+}
+
+/** How long a meeting's outcome stands before the same agents may meet on it again. */
+const MEETING_SETTLED_MS = 6 * 3_600_000;
+
+/**
+ * The outcome of a recent meeting of exactly these agents on this topic, in
+ * the same project: one project never reads what another decided. A meeting
+ * that failed left no summary and does not count.
+ */
+function recentMeetingOn(service: AgentService, topic: string, ids: string[], projectId: string | null): { at: string; summary: string } | null {
+  const hash = AgentConversationsService.computeTopicHash(topic);
+  if (!hash) return null;
+  const since = new Date(Date.now() - MEETING_SETTLED_MS).toISOString();
+  const who = [...ids].sort().join();
+  for (const m of service.listConversations({ kind: "meeting", status: "closed", agent_id: ids[0], excludeArchived: false })) {
+    if (m.topic_hash !== hash || (m.closed_at ?? "") < since) continue;
+    if ([...service.parseParticipants(m)].sort().join() !== who) continue;
+    const summary = service.listMessages(m.id, { role: "summary" }).at(-1);
+    if (!summary || (service.getRun(summary.run_id)?.project_id ?? null) !== projectId) continue;
+    return { at: m.closed_at ?? m.created_at, summary: summary.body };
+  }
+  return null;
 }
 
 function enforceAgentMgmtPolicy(
@@ -1572,7 +1596,7 @@ export function agentsTools(
         "in their system prompt the next time they run, then is marked read. " +
         "Use this for blockers, clarifications and hand-backs between agents. For a doubt that needs a decision from above use " +
         "kernel_agents_ask_supervisor. For blocking one-shot questions use " +
-        "kernel_agents_invoke; for group deliberation use kernel_agents_call_meeting. " +
+        "kernel_agents_invoke; for a decision that needs several of you, kernel_agents_call_meeting. " +
         "To continue a thread, pass `in_reply_to_message_id` (the conversation-message id of the turn you are replying to) " +
         "or an explicit `conversation_id`. To signal disagreement with something the recipient (or a peer) said, set " +
         "`role: \"counter\"` — 2+ counters from different agents on the same conversation auto-opens a debate.",
@@ -1824,16 +1848,19 @@ export function agentsTools(
     defineTool({
       name: "kernel_agents_call_meeting",
       description:
-        "Call a group meeting with other agents. You (the caller) become the moderator. " +
-        "The meeting runs N structured rounds (default 2, capped at 20) where each " +
-        "attendee gives input, then you synthesize into decisions and action items. " +
-        "Use this when you need collaborative input from multiple agents before proceeding.",
+        "Sit down with 1-7 other agents and leave with decisions and action items. Call it when a " +
+        "choice needs two or more of you and letters are not settling it: you disagree, one answer " +
+        "changes another agent's work, or a shared result is falling and nobody owns the fix. " +
+        "Do NOT call it to report status, to confirm a failure others already reported, or for a " +
+        "question one agent can answer. Nobody has tools during the meeting: do your reading first and " +
+        "put the evidence in `context`. You moderate, unless someone present outranks you. " +
+        "Takes 1-4 minutes and returns the summary; everyone present remembers what they owe.",
       schema: z.object({
-        topic: z.string().describe("Meeting topic / agenda item"),
-        attendee_ids: z.array(z.string()).describe("Agent IDs to invite (you are already the moderator)"),
-        context: z.string().optional().describe("Background document or partial result to discuss"),
+        topic: z.string().describe("The decision to make, as a question"),
+        attendee_ids: z.array(z.string()).describe("Agents to invite, by ID or exact name (you are already in). Only those whose work the decision changes"),
+        context: z.string().optional().describe("What everyone must know to decide: numbers, options, the partial result. Every attendee reads it"),
         rounds: z.number().optional().describe("Number of discussion rounds (default: 2, max: 20)"),
-        urgency: z.enum(["normal", "urgent"]).optional().describe("Urgency level — 'urgent' triggers red alert in the office"),
+        urgency: z.enum(["normal", "urgent"]).optional().describe("'urgent' triggers red alert in the office, and allows a meeting on a topic these agents just settled"),
         ...CALLER_AGENT_ID_FIELD,
       }),
       handler: async (input) => {
@@ -1841,32 +1868,53 @@ export function agentsTools(
         if (!meetingExecutor) {
           return errorResult("Meeting executor not initialized");
         }
-        if (!input.attendee_ids || input.attendee_ids.length === 0) {
-          return errorResult("Need at least one attendee");
-        }
         // The calling agent's ID comes from the executor's injected arg or,
         // over MCP, from the request context (resolveCallerAgentId).
         // If missing, the first attendee becomes moderator.
-        const callerId = resolveCallerAgentId(input);
-        const moderatorId = callerId || input.attendee_ids[0];
-        const attendeeIds = input.attendee_ids.filter(id => id !== moderatorId);
-
-        if (attendeeIds.length === 0) {
+        const caller = resolveCaller(input, service);
+        const invited: string[] = [];
+        for (const ref of input.attendee_ids) {
+          const agent = service.getAgent(ref)
+            ?? (caller?.flow_id ? service.findAgentByNameInFlow(caller.flow_id, ref) : undefined)
+            ?? service.findAgentByUniqueName(ref);
+          if (!agent) return errorResult(`No single agent "${ref}". Use an ID or exact name from kernel_agents_directory.`);
+          // An agent kept from writing to colleagues (it reads text by
+          // strangers, say) must not reach other offices through a meeting.
+          if (caller && agentDeniedTools(caller).includes("kernel_agents_post_to_colleague") && agent.flow_id !== caller.flow_id) {
+            return errorResult(`You can only meet with agents of your own office; ${agent.name} is not in it.`);
+          }
+          invited.push(agent.id);
+        }
+        const [moderatorId, ...attendeeIds] = [...new Set([...(caller ? [caller.id] : []), ...invited])];
+        if (!moderatorId || attendeeIds.length === 0) {
           return errorResult("Need at least one attendee besides the moderator");
         }
 
+        const { callerRunId, reportProgress } = getRequestContext();
+        const projectId = callerRunId ? service.getRun(callerRunId)?.project_id ?? null : null;
+        const ids = [moderatorId, ...attendeeIds];
+        const busy = service.listConversations({ kind: "meeting", status: "open" })
+          .flatMap((m) => service.parseParticipants(m)).find((id) => ids.includes(id));
+        if (busy) return errorResult(`${service.getAgent(busy)?.name ?? busy} is in another meeting right now. Go on with your work and call it later.`);
+        const settled = input.urgency === "urgent" ? null : recentMeetingOn(service, input.topic, ids, projectId);
+        if (settled) {
+          return textResult(`These agents already met on this at ${settled.at}; no new meeting was held. What they decided:\n\n${settled.summary}`);
+        }
+
+        const rounds = Math.min(Math.max(Math.trunc(input.rounds ?? 2), 1), 20);
         const result = await meetingExecutor.run(
           {
             topic: input.topic,
             moderator_id: moderatorId,
             attendee_ids: attendeeIds,
             context: input.context,
-            rounds: input.rounds,
+            rounds,
             urgency: input.urgency,
-            project_id: (() => {
-              const rid = getRequestContext().callerRunId;
-              return rid ? service.getRun(rid)?.project_id ?? null : null;
-            })(),
+            project_id: projectId,
+            // The caller is blocked on this. Eight agents take two rounds in
+            // about 150 s; past this the moderator closes with what there is.
+            budget_ms: Math.max(rounds, 2) * 105_000,
+            on_progress: reportProgress,
           },
           service,
           events,

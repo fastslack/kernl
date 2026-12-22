@@ -24,7 +24,7 @@ export const invokeToolDef = (): LlmLoopTool => ({
     "Invoke another AI agent by its UUID and wait for its result. " +
     "Use when you need a pointed, blocking answer from another agent. " +
     "For async back-and-forth prefer kernel_agents_post_to_colleague; " +
-    "for group deliberation use kernel_agents_call_meeting.",
+    "for a decision that needs several of you, kernel_agents_call_meeting.",
   input_schema: {
     type: "object",
     properties: {

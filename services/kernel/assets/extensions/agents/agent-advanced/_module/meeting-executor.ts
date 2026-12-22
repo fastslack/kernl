@@ -8,7 +8,11 @@
  *
  * Each "turn" is an independent LLM call using the agent's own system prompt
  * plus the shared meeting transcript. No tools are invoked during meetings —
- * the goal is deliberation, not execution.
+ * the goal is deliberation, not execution — so every participant brings the
+ * result of their last run instead of guessing.
+ *
+ * A meeting always ends in time: a turn that stalls is skipped, and once the
+ * budget is spent the moderator closes with what was said.
  *
  * Produces:
  *   - A note with the meeting minutes (kernel_notes)
@@ -21,6 +25,8 @@ import {
   isoNow,
   newId,
   sleep,
+  jsonObject,
+  byLang,
   type EventBus,
   type KernelConfig,
   type KernelLanguage,
@@ -38,6 +44,7 @@ import {
   promptModeratorSynthesize,
   promptModeratorClose,
   promptMeetingAttendee,
+  promptMeetingBrief,
   promptDebateOpen,
   promptDebateSynthesize,
   promptDebateClose,
@@ -47,6 +54,12 @@ import {
 
 /** Default walker grace period — see `MeetingRequest.travel_ms`. */
 const DEFAULT_TRAVEL_MS = 4000;
+
+/** A turn normally takes 10–25 s. One provider retrying in silence once held a room for 15 minutes. */
+const DEFAULT_TURN_TIMEOUT_MS = 90_000;
+
+/** How much of a participant's last run they bring along. */
+const BRIEF_MAX = 1500;
 
 export interface MeetingRequest {
   topic: string;
@@ -70,6 +83,12 @@ export interface MeetingRequest {
    * offices should raise it or the discussion opens to an empty room.
    */
   travel_ms?: number;
+  /** Longest a single turn may take before it is skipped. */
+  turn_timeout_ms?: number;
+  /** Once this much time has passed, the remaining turns are skipped and the moderator closes. */
+  budget_ms?: number;
+  /** Called before each turn, so a caller waiting on the meeting knows it is alive. */
+  on_progress?: (message: string) => void;
   /**
    * 'meeting' = synthetic group discussion (default).
    * 'debate'  = adversarial: every attendee defends their stated position,
@@ -172,7 +191,7 @@ export class MeetingExecutor {
 
     // Auto-reorder: the highest-ranked participant is the natural moderator.
     // Keeps the request intent (whoever called the meeting is still included),
-    // but elevates the senior officer to chair. Ties resolved by created_at asc.
+    // but elevates the senior officer to chair. On a tie the caller keeps the chair.
     // Debate mode: exclude the asker from the moderator slot when possible —
     // the asker raised the question, so they shouldn't also be the judge.
     const mode = request.mode ?? "meeting";
@@ -181,8 +200,8 @@ export class MeetingExecutor {
       .sort((a, b) => {
         const la = a.rank?.level ?? -1;
         const lb = b.rank?.level ?? -1;
-        if (la !== lb) return lb - la;
-        return (a.agent.created_at ?? "").localeCompare(b.agent.created_at ?? "");
+        // A tie keeps the request's order: whoever called the meeting chairs it.
+        return lb - la;
       });
     let moderator = ranked[0].agent;
     if (mode === "debate" && request.asker_agent_id && moderator.id === request.asker_agent_id && ranked.length > 1) {
@@ -278,6 +297,9 @@ export class MeetingExecutor {
         error: `No LLM provider available for moderator ${moderator.name} (chain + fallback empty)`,
         completed_at: isoNow(),
       });
+      // Left open, it would keep everyone invited "in a meeting" until a restart.
+      events.emit("agent:flow:meeting_ended", { meeting_id: meetingId, status: "failed", error: "No LLM provider available" });
+      service.closeConversation(meetingId);
       return {
         meeting_id: meetingId,
         summary: "Meeting failed: no LLM provider",
@@ -292,207 +314,157 @@ export class MeetingExecutor {
     const isDebate = mode === "debate";
     const moderatorLang = resolveAgentLanguage(moderator, this.configRef);
 
+    const startedAt = Date.now();
+    const outOfTime = (): boolean => request.budget_ms !== undefined && Date.now() - startedAt > request.budget_ms;
+    const briefs = new Map(agents.map(a => [a.id, this.briefFor(a, service, request.project_id ?? null)]));
+
+    /** Ask one participant for their turn. Throws when they cannot take it. */
+    const speak = async (agent: Agent, role: Turn["role"], round: number, prompt: string) => {
+      // Announce the turn BEFORE the call. Every turn is a fresh single-shot
+      // through the provider and the median is ~25 seconds, so without this
+      // the room simply sits still between turns and the operator cannot
+      // tell a thinking agent from a stuck one. `meeting_turn` still lands
+      // when the text is ready and replaces the indicator.
+      emitThinking(events, meetingId, agent, role, round);
+      request.on_progress?.(`round ${round} of ${rounds}: ${agent.name}`);
+      return withTimeout(
+        this.callAgent(
+          agent, service, prompt, transcript, isDebate,
+          service.buildHierarchyBlock(agent.id), briefs.get(agent.id),
+        ),
+        request.turn_timeout_ms ?? DEFAULT_TURN_TIMEOUT_MS,
+        agent.name,
+      );
+    };
+
+    /** Write a turn down everywhere it is read: transcript, run steps, live view, thread. */
+    const record = (
+      agent: Agent, role: Turn["role"], round: number,
+      turn: { content: string; tokens: number }, closing = false,
+    ): void => {
+      transcript.push({
+        agent_id: agent.id, agent_name: agent.name, role, round, content: turn.content, tokens: turn.tokens,
+      });
+      totalTokens += turn.tokens;
+      stepNumber++;
+      const who = role === "moderator" ? `${agent.name} (moderator)` : agent.name;
+      service.addStep({
+        run_id: run.id,
+        step_number: stepNumber,
+        type: "thought",
+        content: `[${closing ? "Close" : `Round ${round}`} - ${who}] ${turn.content}`,
+        tokens: turn.tokens,
+      });
+      events.emit("agent:flow:meeting_turn", {
+        meeting_id: meetingId,
+        agent_id: agent.id,
+        agent_name: agent.name,
+        round,
+        role,
+        content_preview: turn.content.slice(0, 120),
+        // Full body so the live-meeting modal can render the real transcript.
+        body: turn.content,
+        tokens: turn.tokens,
+      });
+      // Persist the turn so a page refresh can rebuild the transcript.
+      service.postMessage({
+        conversation_id: meetingId,
+        from_agent_id: agent.id,
+        role: "stmt",
+        body: turn.content,
+        tokens: turn.tokens,
+        run_id: run.id,
+        meta: { meeting_role: role, round, ...(closing ? { closing: true } : {}) },
+      });
+    };
+
+    /** The closing turn is the meeting's result: if the moderator cannot give it, someone who spoke does. */
+    const close = async (round: number): Promise<void> => {
+      const spoke = attendees.filter(a => transcript.some(t => t.agent_id === a.id && t.tokens > 0));
+      let lastErr: unknown;
+      // Two attempts at most: each may take a whole turn timeout.
+      for (const agent of [moderator, ...spoke].slice(0, 2)) {
+        const lang = resolveAgentLanguage(agent, this.configRef);
+        try {
+          record(agent, "moderator", round, await speak(agent, "moderator", round, isDebate
+            ? this.buildDebateClosePrompt(request, lang)
+            : this.buildModeratorClosePrompt(request, transcript, lang)), true);
+          return;
+        } catch (err) {
+          lastErr = err;
+          log.warn(`Meeting ${meetingId}: ${agent.name} could not close it — ${String(err)}`);
+        }
+      }
+      throw lastErr;
+    };
+
     try {
-      for (let round = 1; round <= rounds; round++) {
-        // ── Moderator opens the round ──
-        const modPrompt = isDebate
-          ? (round === 1
-              ? this.buildDebateOpenPrompt(request, attendees, moderatorLang)
-              : round < rounds
-                ? this.buildDebateSynthesizePrompt(request, round, moderatorLang)
-                : this.buildDebateClosePrompt(request, moderatorLang))
-          : (round === 1
-              ? this.buildModeratorOpenPrompt(request, attendeeNames, moderatorLang)
-              : round < rounds
-                ? this.buildModeratorSynthesizePrompt(request, transcript, round, moderatorLang)
-                : this.buildModeratorClosePrompt(request, transcript, moderatorLang));
-
-        // Announce the turn BEFORE the call. Every turn is a fresh single-shot
-        // through the provider and the median is ~25 seconds, so without this
-        // the room simply sits still between turns and the operator cannot
-        // tell a thinking agent from a stuck one. `meeting_turn` still lands
-        // when the text is ready and replaces the indicator.
-        emitThinking(events, meetingId, moderator, "moderator", round);
-        const modTurn = await this.callAgent(
-          moderator, service, modPrompt, transcript, isDebate,
-          service.buildHierarchyBlock(moderator.id),
-        );
-        transcript.push({
-          agent_id: moderator.id,
-          agent_name: moderator.name,
-          role: "moderator",
-          round,
-          content: modTurn.content,
-          tokens: modTurn.tokens,
-        });
-        totalTokens += modTurn.tokens;
-        stepNumber++;
-        service.addStep({
-          run_id: run.id,
-          step_number: stepNumber,
-          type: "thought",
-          content: `[Round ${round} - ${moderator.name} (moderator)] ${modTurn.content}`,
-          tokens: modTurn.tokens,
-        });
-
-        events.emit("agent:flow:meeting_turn", {
-          meeting_id: meetingId,
-          agent_id: moderator.id,
-          agent_name: moderator.name,
-          round,
-          role: "moderator",
-          content_preview: modTurn.content.slice(0, 120),
-          // Full body so the live-meeting modal can render the real transcript.
-          body: modTurn.content,
-          tokens: modTurn.tokens,
-        });
-        // Persist the turn so a page refresh can rebuild the transcript.
-        service.postMessage({
-          conversation_id: meetingId,
-          from_agent_id: moderator.id,
-          role: "stmt",
-          body: modTurn.content,
-          tokens: modTurn.tokens,
-          run_id: run.id,
-          meta: { meeting_role: "moderator", round },
-        });
+      let closed = false;
+      for (let round = 1; round <= rounds && !outOfTime(); round++) {
+        // ── Moderator opens the round; from round 2 the last one closes ──
+        if (round > 1 && round === rounds) {
+          await close(round);
+          closed = true;
+        } else {
+          const prompt = isDebate
+            ? (round === 1
+                ? this.buildDebateOpenPrompt(request, attendees, moderatorLang)
+                : this.buildDebateSynthesizePrompt(request, round, moderatorLang))
+            : (round === 1
+                ? this.buildModeratorOpenPrompt(request, attendeeNames, moderatorLang)
+                : this.buildModeratorSynthesizePrompt(request, transcript, round, moderatorLang));
+          // The attendees can start from the topic and the caller's context, so
+          // a moderator who misses an opening does not cost the meeting.
+          const turn = await speak(moderator, "moderator", round, prompt).catch((err: unknown) => {
+            log.warn(`Meeting ${meetingId}: ${moderator.name} could not open round ${round} — ${String(err)}`);
+            return { content: request.topic, tokens: 0 };
+          });
+          record(moderator, "moderator", round, turn);
+        }
 
         // ── Each attendee responds ──
-        if (round <= rounds) {
-          for (const attendee of attendees) {
-            const attendeeLang = resolveAgentLanguage(attendee, this.configRef);
-            const attPrompt = isDebate
-              ? this.buildDebateAttendeePrompt(request, transcript, round, attendee, attendeeLang)
-              : this.buildAttendeePrompt(request, transcript, round, attendee, attendeeLang);
+        for (const attendee of attendees) {
+          if (outOfTime()) break;
+          const attendeeLang = resolveAgentLanguage(attendee, this.configRef);
+          const attPrompt = isDebate
+            ? this.buildDebateAttendeePrompt(request, transcript, round, attendee, attendeeLang)
+            : this.buildAttendeePrompt(request, transcript, round, attendee, attendeeLang);
 
-            // One attendee whose provider chain fails must not take the whole
-            // meeting down with it. Without this the throw reached the outer
-            // catch: the meeting ended `failed`, `meeting_ended` went out with
-            // no participants list, and the 3D — which falls back to
-            // "dismiss every meeting walker" in exactly that case — emptied
-            // the room and stamped a failure tag on everyone who was sitting
-            // in it. A 10-person, 2-round meeting is 22 sequential LLM calls;
-            // demanding that all 22 succeed to see any of them was the single
-            // most likely way for a long meeting to end with nothing on screen.
-            let attTurn: { content: string; tokens: number };
-            emitThinking(events, meetingId, attendee, "attendee", round);
-            try {
-              attTurn = await this.callAgent(
-                attendee, service, attPrompt, transcript, isDebate,
-                service.buildHierarchyBlock(attendee.id),
-              );
-            } catch (err) {
-              const why = err instanceof Error ? err.message : String(err);
-              log.warn(
-                `Meeting ${meetingId}: ${attendee.name} could not take their turn — ${why}`,
-              );
-              attTurn = {
-                content: byLang(attendeeLang, {
-                  es: "(sin respuesta — este asistente no pudo intervenir en esta ronda)",
-                  en: "(no reply — this attendee could not take their turn this round)",
-                  nl: "(geen antwoord — deze deelnemer kon deze ronde niet aan de beurt komen)",
-                }),
-                tokens: 0,
-              };
-            }
-            transcript.push({
-              agent_id: attendee.id,
-              agent_name: attendee.name,
-              role: "attendee",
-              round,
-              content: attTurn.content,
-              tokens: attTurn.tokens,
-            });
-            totalTokens += attTurn.tokens;
-            stepNumber++;
-            service.addStep({
-              run_id: run.id,
-              step_number: stepNumber,
-              type: "thought",
-              content: `[Round ${round} - ${attendee.name}] ${attTurn.content}`,
-              tokens: attTurn.tokens,
-            });
-
-            events.emit("agent:flow:meeting_turn", {
-              meeting_id: meetingId,
-              agent_id: attendee.id,
-              agent_name: attendee.name,
-              round,
-              role: "attendee",
-              content_preview: attTurn.content.slice(0, 120),
-              body: attTurn.content,
-              tokens: attTurn.tokens,
-            });
-            service.postMessage({
-              conversation_id: meetingId,
-              from_agent_id: attendee.id,
-              role: "stmt",
-              body: attTurn.content,
-              tokens: attTurn.tokens,
-              run_id: run.id,
-              meta: { meeting_role: "attendee", round },
-            });
+          // One attendee whose provider chain fails must not take the whole
+          // meeting down with it. Without this the throw reached the outer
+          // catch: the meeting ended `failed`, `meeting_ended` went out with
+          // no participants list, and the 3D — which falls back to
+          // "dismiss every meeting walker" in exactly that case — emptied
+          // the room and stamped a failure tag on everyone who was sitting
+          // in it. A 10-person, 2-round meeting is 22 sequential LLM calls;
+          // demanding that all 22 succeed to see any of them was the single
+          // most likely way for a long meeting to end with nothing on screen.
+          let attTurn: { content: string; tokens: number };
+          try {
+            attTurn = await speak(attendee, "attendee", round, attPrompt);
+          } catch (err) {
+            const why = err instanceof Error ? err.message : String(err);
+            log.warn(
+              `Meeting ${meetingId}: ${attendee.name} could not take their turn — ${why}`,
+            );
+            attTurn = {
+              content: byLang(attendeeLang, {
+                es: "(sin respuesta — este asistente no pudo intervenir en esta ronda)",
+                en: "(no reply — this attendee could not take their turn this round)",
+                nl: "(geen antwoord — deze deelnemer kon deze ronde niet aan de beurt komen)",
+              }),
+              tokens: 0,
+            };
           }
+          record(attendee, "attendee", round, attTurn);
         }
       }
 
-      // A single-round meeting never closes. The in-loop branch picks OPEN for
-      // `round === 1`, SYNTHESIZE while `round < rounds`, and CLOSE only on the
-      // last round — so with rounds === 1 the one and only moderator turn is
-      // the opening, the loop ends, and `summary` below (the last moderator
-      // turn) resolves to that same opening. The meeting then "ends" by
-      // restating its own agenda, `extractBullets` finds no Decisions section,
-      // and the caller gets zero decisions and zero action items. Run the
-      // closing turn explicitly; rounds >= 2 already produced one in-loop.
-      if (rounds === 1) {
-        emitThinking(events, meetingId, moderator, "moderator", rounds);
-        const closeTurn = await this.callAgent(
-          moderator,
-          service,
-          isDebate
-            ? this.buildDebateClosePrompt(request, moderatorLang)
-            : this.buildModeratorClosePrompt(request, transcript, moderatorLang),
-          transcript,
-          isDebate,
-          service.buildHierarchyBlock(moderator.id),
-        );
-        transcript.push({
-          agent_id: moderator.id,
-          agent_name: moderator.name,
-          role: "moderator",
-          round: rounds,
-          content: closeTurn.content,
-          tokens: closeTurn.tokens,
-        });
-        totalTokens += closeTurn.tokens;
-        stepNumber++;
-        service.addStep({
-          run_id: run.id,
-          step_number: stepNumber,
-          type: "thought",
-          content: `[Close - ${moderator.name} (moderator)] ${closeTurn.content}`,
-          tokens: closeTurn.tokens,
-        });
-        events.emit("agent:flow:meeting_turn", {
-          meeting_id: meetingId,
-          agent_id: moderator.id,
-          agent_name: moderator.name,
-          round: rounds,
-          role: "moderator",
-          content_preview: closeTurn.content.slice(0, 120),
-          body: closeTurn.content,
-          tokens: closeTurn.tokens,
-        });
-        service.postMessage({
-          conversation_id: meetingId,
-          from_agent_id: moderator.id,
-          role: "stmt",
-          body: closeTurn.content,
-          tokens: closeTurn.tokens,
-          run_id: run.id,
-          meta: { meeting_role: "moderator", round: rounds, closing: true },
-        });
-      }
+      // Rounds >= 2 close at the start of the last one, before the attendees'
+      // final word. A single-round meeting, or one that ran out of time, has
+      // only an opening so far: without a closing turn it would "end" by
+      // restating its own agenda, with no decisions and no action items.
+      if (!closed) await close(rounds);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       // Log the message text directly so the operator sees WHY it failed
@@ -529,8 +501,8 @@ export class MeetingExecutor {
     const summary = lastModTurn?.content ?? "No summary produced";
 
     // Parse decisions and action items from the summary
-    const decisions = this.extractBullets(summary, "decision");
-    const actionItems = this.extractBullets(summary, "action");
+    const decisions = extractMeetingBullets(summary, "decision");
+    const actionItems = extractMeetingBullets(summary, "action");
 
     const fullTranscript = this.formatTranscript(transcript);
 
@@ -544,9 +516,11 @@ export class MeetingExecutor {
     });
 
     // Save to all participants' memory
-    const memContent = `${mode === "debate" ? "Debate" : "Meeting"}: "${request.topic}" — ${summary.slice(0, 500)}`;
+    // Each one keeps what was decided and what they owe, not the summary's
+    // first lines: that is all their next run knows about the meeting.
     for (const a of agents) {
-      service.addMemory(a.id, "assistant", memContent, run.id, run.project_id ?? null);
+      const memory = meetingMemory(a.name, `${isDebate ? "Debate" : "Meeting"}: "${request.topic}"`, summary, decisions, actionItems);
+      service.addMemory(a.id, "assistant", memory, run.id, run.project_id ?? null);
     }
 
     // Debate mode: post the verdict back into the source conversation so the
@@ -627,6 +601,7 @@ export class MeetingExecutor {
     priorTranscript: Turn[],
     isDebate: boolean,
     hierarchyBlock?: string,
+    brief?: { result: string; date: string } | null,
   ): Promise<{ content: string; tokens: number }> {
     const lang = resolveAgentLanguage(agent, this.configRef);
     const systemParts: string[] = [];
@@ -638,6 +613,9 @@ export class MeetingExecutor {
     systemParts.push(promptMeetingTurnSystem(lang, isDebate));
     if (hierarchyBlock) {
       systemParts.push(hierarchyBlock);
+    }
+    if (brief) {
+      systemParts.push(promptMeetingBrief(lang, brief.result, brief.date));
     }
 
     // Build context from prior turns
@@ -728,25 +706,66 @@ export class MeetingExecutor {
       .join("\n\n---\n\n");
   }
 
-  private extractBullets(text: string, kind: "decision" | "action"): string[] {
-    // Match English (decisions / action items), Spanish (decisiones /
-    // acciones / elementos de acción) and Dutch (beslissingen / besluiten /
-    // actiepunten / acties) section headers — the moderator writes the summary
-    // in its configured language, so we must parse any of them.
-    const sectionRegex = kind === "decision"
-      ? /\*?\*?(?:decisions?|decisiones?|beslissing(?:en)?|besluit(?:en)?)\*?\*?[:\s]*\n([\s\S]*?)(?=\n\*?\*?\w|\n---|\n##|$)/i
-      : /\*?\*?(?:action\s*items?|acciones?|elementos\s*de\s*acci[oó]n|actiepunt(?:en)?|acties?)\*?\*?[:\s]*\n([\s\S]*?)(?=\n\*?\*?\w|\n---|\n##|$)/i;
+  /** The participant's last finished work in the same project; meetings themselves do not count. */
+  private briefFor(agent: Agent, service: AgentService, projectId: string | null): { result: string; date: string } | null {
+    const last = service.listRuns({ agent_id: agent.id, status: "completed", limit: 10 })
+      .find(r => r.result.trim() && (r.project_id ?? null) === projectId
+        && jsonObject(r.trigger_payload).type !== "meeting");
+    return last ? { result: last.result.slice(0, BRIEF_MAX), date: (last.completed_at ?? last.created_at).slice(0, 10) } : null;
+  }
+}
 
-    const match = text.match(sectionRegex);
-    if (!match) return [];
+const SECTION = {
+  // The moderator writes in its configured language, so any of the three.
+  decision: /^(?:decisions?|decisiones|decisión|beslissing(?:en)?|besluit(?:en)?)\b/i,
+  action: /^(?:action\s*items?|acciones|acción|elementos\s+de\s+acci[oó]n|actiepunt(?:en)?|acties?)\b/i,
+  other: /^(?:open\s+questions?|preguntas\s+abiertas|open\s+vragen|key\s+takeaways?|conclusiones|belangrijkste\s+conclusies|verdict|veredicto|oordeel|reasoning|razonamiento|onderbouwing)\b/i,
+};
 
-    return match[1]
-      .split("\n")
-      // Trim FIRST. Stripping the marker off the raw line only matched
-      // top-level bullets, so every nested item ("  - **Wren:** …") kept its
-      // dash and surfaced in the dashboard summary as a stray hyphen.
-      .map(l => l.trim().replace(/^[-*•]\s*/, "").trim())
-      .filter(l => l.length > 3);
+/**
+ * The bullets under "Decisions" or "Action items" in a moderator's summary.
+ * Sub-headings inside a section are skipped, not taken for its end.
+ */
+export function extractMeetingBullets(text: string, kind: "decision" | "action"): string[] {
+  const out: string[] = [];
+  let inside = false;
+  for (const raw of text.split("\n")) {
+    const line = raw.trim();
+    const isBullet = /^[-*•]\s/.test(line);
+    // "## 1. Decisions", "2. **Action items** — …", "**Decisions:**", "Decisions"
+    const title = isBullet ? "" : line.replace(/^#+\s*/, "").replace(/^\d+[.)]\s*/, "").replace(/^\*+/, "");
+    if (title && SECTION[kind].test(title)) { inside = true; continue; }
+    if (title && (SECTION.other.test(title) || SECTION[kind === "decision" ? "action" : "decision"].test(title))) { inside = false; continue; }
+    if (!inside) continue;
+    const item = line.match(/^(?:[-*•]|\d+[.)])\s+(.*)$/)?.[1]?.trim();
+    if (item && item.length > 3) out.push(item);
+  }
+  return out;
+}
+
+const MEMORY_MAX = 2500;
+
+/** What a participant remembers: their own actions first, then the decisions. */
+export function meetingMemory(name: string, title: string, summary: string, decisions: string[], actions: string[]): string {
+  if (decisions.length === 0 && actions.length === 0) return `${title} — ${summary.slice(0, 1000)}`;
+  const owner = (a: string) => a.replace(/^\*+/, "").toLowerCase();
+  const mine = actions.filter(a => owner(a).startsWith(name.toLowerCase()));
+  const block = (head: string, items: string[]) => (items.length ? `\n${head}\n${items.map(i => `- ${i}`).join("\n")}` : "");
+  return (title + block("You owe:", mine) + block("Decided:", decisions)).slice(0, MEMORY_MAX);
+}
+
+/** Reject when `work` takes longer than `ms`. The provider call itself ends on its own timeout. */
+async function withTimeout<T>(work: Promise<T>, ms: number, who: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      work,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`${who} did not answer within ${Math.round(ms / 1000)}s`)), ms);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
   }
 }
 

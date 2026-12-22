@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Meetings between agents.** Each agent brings the result of its last run
+  and reads the caller's context, and leaves remembering what was decided and
+  what it owes. Whoever calls the meeting chairs it unless someone outranks
+  them. The same agents do not meet twice on a topic within six hours, and an
+  agent barred from writing to colleagues can only meet with its own office.
+
+### Fixed
+
+- A meeting no longer hangs or takes its caller's answer with it: a silent
+  turn is skipped after 90 seconds, a long meeting closes with what was said,
+  and MCP clients hear progress while they wait. One attendee without a
+  working model no longer ends the meeting for everyone.
+
 ## [0.6.1] - 2026-12-16
 
 ### Upgrading from 0.6.0

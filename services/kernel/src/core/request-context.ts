@@ -32,6 +32,12 @@ export interface KernelRequestContext {
    * transports, whose callers are local processes.
    */
   principal?: Principal;
+  /**
+   * Tell the MCP client a long tool call is still alive. Set only when the
+   * client asked for progress; without it, a client drops a silent call after
+   * a few minutes and the agent never sees the result.
+   */
+  reportProgress?: (message: string) => void;
 }
 
 const storage = new AsyncLocalStorage<KernelRequestContext>();

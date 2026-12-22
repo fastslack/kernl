@@ -667,7 +667,7 @@ export class AgentService {
     lines.push("- `kernel_agents_ask_supervisor({ question, context, options })` — in doubt (unclear requirements, priorities, a decision you may not make), ask the chief instead of guessing. Exactly 4 concrete options, preferred first. Keep working on what doesn't depend on it; the answer comes back on its own. Never re-ask an answered question.");
     lines.push("- `kernel_agents_post_to_colleague({ to_agent_name, subject, body })` — async; they read it on their next run. Any agent's exact name works, in any office (or pass `to_agent_id`).");
     lines.push("- `kernel_agents_invoke({ agent_id, goal })` — blocking; `agent_id` takes the UUID or the exact name. For single questions that must be resolved before you continue.");
-    lines.push("- `kernel_agents_call_meeting({ topic, attendee_ids })` — group deliberation when 2+ agents must converge; you moderate (or the highest-ranked attendee does).");
+    lines.push("- `kernel_agents_call_meeting({ topic, attendee_ids })` — sit down together when a decision needs two or more of you and letters are not settling it: a disagreement, one answer that changes another's work, a shared result that keeps falling. Read first (nobody has tools in there) and put the evidence in `context`. Never for status or to confirm what someone already reported. You moderate, unless someone present outranks you.");
     lines.push("- Replying to another agent: wrap it as `<msg role=\"answer\" replies_to=\"<their-message-id>\">...</msg>`. Roles: `answer`, `counter` (disagree; 2+ counters start a debate), `question`, `stmt`, `summary`, `vote`. Default `answer`.");
     return lines.join("\n");
   }
