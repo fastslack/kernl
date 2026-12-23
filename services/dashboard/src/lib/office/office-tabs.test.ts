@@ -26,11 +26,11 @@ describe("normalizeTab", () => {
 
 describe("officeTabList", () => {
   it("hides work for an office without work views", () => {
-    expect(officeTabList(base, tr).map((t) => t.id)).toEqual(["today", "team", "settings"]);
+    expect(officeTabList(base, tr).map((t) => t.id)).toEqual(["today", "reports", "team", "settings"]);
   });
   it("puts extension tabs between work and team", () => {
     const ids = officeTabList({ ...base, hasWork: true, workLabel: "Issues", ext: [{ key: "ext:acme:repos", label: "Repos", icon: "branch" }], inboxCount: 2, working: 1 }, tr).map((t) => t.id);
-    expect(ids).toEqual(["today", "work", "ext:acme:repos", "team", "settings"]);
+    expect(ids).toEqual(["today", "reports", "work", "ext:acme:repos", "team", "settings"]);
   });
   it("labels work with the office's own title and flags waiting items on today", () => {
     const list = officeTabList({ ...base, hasWork: true, workLabel: "Issues", inboxCount: 4 }, tr);

@@ -8,7 +8,7 @@ import type { ConnectorService } from "./connector-service.js";
 import { ACCOUNT_PROVIDERS, type AccountProvider, type ProjectAccountsService } from "./accounts.js";
 import { log } from "../../core/logger.js";
 import type { OfficeBoardRegistry } from "./office-board.js";
-import { officeSummary, officesOverview } from "./office-summary.js";
+import { officeReports, officeSummary, officesOverview } from "./office-summary.js";
 import { googleConsentUrl, googleOptions } from "./google-link.js";
 import { ProjectBriefSchema, SLUG_RE } from "./brief.js";
 import { PROJECT_LINK_KINDS, type OutboxStatus, type ProjectLinkKind, type ProjectStatus } from "./types.js";
@@ -260,6 +260,18 @@ export function registerProjectsRoutes(server: KernelHttpServer, deps: ProjectsR
       const summary = officeSummary(db, params.flowId, summaryDeps, { projectId: project?.id, language: langOf(query) });
       if (!summary) throw new HttpError(404, `Office not found: ${params.flowId}`);
       return { summary, projects: projects.officeProjects(params.flowId) };
+    });
+
+    server.route("GET", "/api/offices/:flowId/reports", ({ params, query }) => {
+      const ref = query.get("project_id");
+      const reports = officeReports(db, params.flowId, {
+        projectId: ref ? mustProject(ref).id : undefined,
+        agentId: query.get("agent_id") ?? undefined,
+        before: query.get("before") ?? undefined,
+        limit: Number(query.get("limit")) || undefined,
+      });
+      if (!reports) throw new HttpError(404, `Office not found: ${params.flowId}`);
+      return reports;
     });
   }
 

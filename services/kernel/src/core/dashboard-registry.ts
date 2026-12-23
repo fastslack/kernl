@@ -55,6 +55,8 @@ export interface DashboardManifest {
   extPages: Array<{
     view: string;
     slug: string;
+    /** The extension's manifest id: what an office records as `source_extension_id`. */
+    extensionId?: string;
     entry: string;
     version: string;
     title?: string;
@@ -85,7 +87,7 @@ export interface DashboardManifest {
    * the office. Contract: assets/extensions/_shared/office-tab.ts.
    */
   extOfficeTabs: Array<{
-    slug: string; id: string; icon: OfficeTabIcon; title: string | Record<string, string>;
+    slug: string; extensionId?: string; id: string; icon: OfficeTabIcon; title: string | Record<string, string>;
     entry: string; version: string; export: string; kinds: string[];
   }>;
   /**
@@ -335,6 +337,7 @@ export class DashboardRegistry {
         for (const row of active) {
           try {
             const manifest = JSON.parse(row.manifest_json) as {
+              id?: string;
               slug?: string;
               version?: string;
               agentPanelTabs?: AgentPanelTab[];
@@ -389,6 +392,7 @@ export class DashboardRegistry {
               extPages.push({
                 view: p.view,
                 slug: row.slug,
+                extensionId: manifest.id,
                 entry: p.entry.replace(/^frontend\//, ""),
                 version: stamp(p.entry.replace(/^frontend\//, "")),
                 title: p.title,
@@ -442,7 +446,7 @@ export class DashboardRegistry {
               if (!id || !entry || !title || !kinds.length || extOfficeTabs.some((x) => x.slug === row.slug && x.id === id)) continue;
               const icon = (OFFICE_TAB_ICONS as readonly string[]).includes(String(o.icon)) ? o.icon as OfficeTabIcon : "grid";
               const exp = typeof o.export === "string" && /^[A-Za-z_$][\w$]{0,63}$/.test(o.export) ? o.export : "mountOfficeTab";
-              extOfficeTabs.push({ slug: row.slug, id, icon, title, entry, version: stamp(entry), export: exp, kinds });
+              extOfficeTabs.push({ slug: row.slug, extensionId: manifest.id, id, icon, title, entry, version: stamp(entry), export: exp, kinds });
             }
 
             // Today's inbox: the extension's own list/act actions, for the office kinds it names.

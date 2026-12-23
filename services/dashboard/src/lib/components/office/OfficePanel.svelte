@@ -4,6 +4,8 @@
 		name: string;
 		color: string;
 		kind?: string | null;
+		/** The extension that created it, if any. */
+		source_extension_id?: string;
 		description?: string;
 		repo_isolation?: string;
 		home_repo_path?: string;
@@ -23,6 +25,8 @@
 	import OfficeQuestions from './OfficeQuestions.svelte';
 	import OfficeAuditCard from './OfficeAuditCard.svelte';
 	import OfficeToday from './OfficeToday.svelte';
+	import OfficeReports from './OfficeReports.svelte';
+	import { extPages } from '$lib/ext-host.js';
 	import { extOfficeInbox, inboxSourcesFor, fetchExtInbox, actExtInbox, type ExtInboxInfo } from '$lib/office/ext-inbox.js';
 	import { mergeInbox, type InboxItem } from '$lib/office/inbox.js';
 	import { officeTabContext } from '$lib/office/ext-tab-loader.js';
@@ -309,7 +313,9 @@
 	$: extKinds = $extWorlds.flatMap((w) => w.kinds.map((k) => k.id));
 	$: kind = office?.kind && extKinds.includes(office.kind) ? office.kind : officeKindOf(office);
 	/** What extensions add for this kind of office: its work lives in the modal, not on a page of its own. */
-	$: extTabs = office ? tabsForKind($extOfficeTabs, kind, $locale) : [];
+	$: extTabs = office ? tabsForKind($extOfficeTabs, kind, $locale, office.source_extension_id) : [];
+	/** The dashboard of the extension that created the office, when it has a page of its own. */
+	$: ownPage = office?.source_extension_id ? $extPages.find((p) => p.extensionId === office.source_extension_id) : undefined;
 	// An office with extension tabs opens on the first one, unless its panels or its questions claim it first.
 	$: kindLabel = (k: string) => extensionKindLabel(k, $locale) ?? $t(`office.kind.${k}`);
 	$: nameTaken = !!office && name.trim().toLowerCase() !== office.name.trim().toLowerCase()
@@ -642,6 +648,11 @@
 							<Icon name="cube" size={14} />{$t('office.panel.flow_3d')}
 						</button>
 					{/if}
+					{#if ownPage}
+						<a class="op-flow" href="/{ownPage.view}" title={$t('office.panel.dashboard_help')}>
+							<Icon name="grid" size={14} />{$t('office.panel.dashboard')}
+						</a>
+					{/if}
 					<!-- Export sits up here as an icon: a footer bar took height from the panels. -->
 					<button class="op-icon" type="button" title={$t('office.panel.export')} aria-label={$t('office.panel.export')} on:click={exportOffice}><Icon name="download" size={15} /></button>
 					<button class="op-icon op-close" type="button" aria-label={$t('office.common.close')} on:click={() => dispatch('close')}><Icon name="x" size={15} /></button>
@@ -940,6 +951,12 @@
 		{/if}
 
 
+		{#if tab === 'reports'}
+		<section class="op-today">
+			<OfficeReports flowId={office.id} color={office.color} />
+		</section>
+		{/if}
+
 		{#if tab === 'today'}
 		<section class="op-today">
 			<OfficeToday flowId={office.id} color={office.color} {agents} questions={officeQuestions} {agentNames}
@@ -990,6 +1007,7 @@
 	.op-power:disabled { opacity: .55; cursor: wait; }
 	.op-power:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; border-radius: 999px; }
 	/* The flow shortcut: the gold of the 3D track's toggle, so the two read as one way in. */
+	a.op-flow { text-decoration: none; }
 	.op-flow {
 		flex: none; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px; border-radius: 999px; cursor: pointer;
 		font: 700 12px var(--font-body); color: #FCD34D; background: color-mix(in srgb, #FBBF24 12%, var(--surface-2));

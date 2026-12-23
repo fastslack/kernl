@@ -16,6 +16,7 @@ import { rpcOrCall, rpc as wsRpc } from '$lib/ws.js';
 import { ensureStore } from '$lib/stores.js';
 
 export interface ExtPageInfo {
+	extensionId?: string;
 	view: string;
 	slug: string;
 	/** Bundle path relative to the extension's frontend/ dir (e.g. "entry.js"). */

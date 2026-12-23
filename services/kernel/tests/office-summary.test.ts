@@ -4,7 +4,7 @@ import { runMigrations } from "../src/core/db/migrations.js";
 import { agentsMigrations } from "../src/modules/agents/migrations.js";
 import { projectsMigrations } from "../src/modules/projects/migrations.js";
 import { OfficeBoardRegistry } from "../src/modules/projects/office-board.js";
-import { officeSummary, officesOverview } from "../src/modules/projects/office-summary.js";
+import { officeReports, officeSummary, officesOverview } from "../src/modules/projects/office-summary.js";
 
 const NOW = Date.parse("2026-10-05T12:00:00Z");
 const ago = (h: number) => new Date(NOW - h * 3_600_000).toISOString();
@@ -170,5 +170,43 @@ describe("office summary", () => {
     expect(officesOverview(db, { boards }, { now: NOW })).toEqual([
       { id: "mk", name: "Marketing", kind: "general", color: "#fff", paused: false, state: "ok", needs: 0, waiting: 0, running: 0, agents: 1, has_flow: false, page: null },
     ]);
+  });
+});
+
+describe("office reports", () => {
+  it("an unknown office is null", () => {
+    const { db } = setup();
+    expect(officeReports(db, "nope")).toBeNull();
+  });
+
+  it("lists what finished runs wrote, newest first, and pages without skipping ties", () => {
+    const { db, agent, run } = setup();
+    agent("a1", "Writer"); agent("a2", "Analyst");
+    const say = (id: string, text: string) => db.prepare("UPDATE agent_runs SET result = ? WHERE id = ?").run(text, id);
+    run("r1", "a1", "completed", 5); say("r1", "old report");
+    run("r2", "a2", "completed", 2); say("r2", "tie one");
+    run("r3", "a2", "completed", 2); say("r3", "tie two");
+    run("r4", "a1", "failed", 1, { error: "boom" });
+    run("r5", "a1", "completed", 1);
+    run("r6", "a1", "running", 0.1); say("r6", "not finished");
+    const first = officeReports(db, "mk", { limit: 2 })!;
+    expect(first.reports.map((r) => r.id)).toEqual(["r4", "r3"]);
+    expect(first.reports[0]).toMatchObject({ status: "failed", text: "boom", agent_name: "Writer" });
+    const second = officeReports(db, "mk", { limit: 2, before: first.next! })!;
+    expect(second.reports.map((r) => r.id)).toEqual(["r2", "r1"]);
+    expect(second.next).toBeNull();
+    expect(first.agents).toEqual([{ id: "a2", name: "Analyst", count: 2 }, { id: "a1", name: "Writer", count: 2 }]);
+  });
+
+  it("narrows to an agent or a project and caps a huge report", () => {
+    const { db, agent, run } = setup();
+    agent("a1", "Writer"); agent("a2", "Analyst");
+    run("r1", "a1", "completed", 2, { project: "P1" }); run("r2", "a2", "completed", 1, { project: "P2" });
+    db.prepare("UPDATE agent_runs SET result = ?").run("x".repeat(25_000));
+    expect(officeReports(db, "mk", { agentId: "a1" })!.reports.map((r) => r.id)).toEqual(["r1"]);
+    expect(officeReports(db, "mk", { projectId: "P2" })!.reports.map((r) => r.id)).toEqual(["r2"]);
+    const r = officeReports(db, "mk")!.reports[0];
+    expect(r.truncated).toBe(true);
+    expect(r.text.length).toBe(20_000);
   });
 });
