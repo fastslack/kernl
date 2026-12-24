@@ -23,6 +23,7 @@ import { HttpError, isHttpError } from "../../sdk/http-error.js";
 import { toKernelLanguage } from "../../sdk/lang.js";
 import { log } from "../../core/logger.js";
 import type { EventBus } from "../../core/event-bus.js";
+import type { AwayPlace } from "../../core/kernel-events.js";
 import { normalizeModelChainInput, normalizeExecutorType, normalizeSkillsInput } from "./chain-input.js";
 import type { AgentService } from "./service.js";
 import type { AgentExecutor } from "./executor.js";
@@ -309,6 +310,13 @@ export function agentOperations(deps: AgentOperationDeps): Record<string, Operat
     }),
 
     "agents.graph": (input) => svc().getAgentGraph(str(input, "flow_id") || undefined, input.view === "overview"),
+
+    // Who is away from their desk, asked of the extensions that take agents out.
+    "agents.away.list": async () => {
+      const away = new Map<string, AwayPlace>();
+      await events?.emit("agents:away", { add: (id, place) => { if (id && place) away.set(String(id), place); } });
+      return { away: [...away].map(([agent_id, place]) => ({ agent_id, place })) };
+    },
 
     // has_lead: whether a letter to the office has who to receive it (postToOffice).
     "agents.flows.list": () => {

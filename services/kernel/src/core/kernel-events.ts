@@ -262,6 +262,20 @@ export interface MemoryNudgeAckPayload {
   nudgeId: string;
 }
 
+// ── Agents away from their desk ──────────────────────────────
+
+/** What to call the place an agent went to: one text, or one per language. */
+export type AwayPlace = string | { en: string; es?: string; nl?: string };
+
+/**
+ * A question, not news: the kernel asks who is away from their office, and an
+ * extension that takes agents elsewhere answers with `add` before its handler
+ * returns. Nothing is stored, so an extension that stops leaves nobody away.
+ */
+export interface AgentsAwayQuery {
+  add(agentId: string, place: AwayPlace): void;
+}
+
 // ── Architecture 3D beams ────────────────────────────────────
 
 /**
@@ -323,6 +337,7 @@ export interface KernelEvents {
   "agent:flow:step": AgentFlowStepPayload;
   "agent:flow:chain_triggered": AgentFlowChainTriggeredPayload;
   "agent:flow:run_completed": AgentFlowRunCompletedPayload;
+  "agents:away": AgentsAwayQuery;
 
   // Agent flow result (consumable by other modules/extensions)
   "agent:flow:result": AgentFlowResultPayload;

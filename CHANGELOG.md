@@ -45,6 +45,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (so does twisting them, in Safari and the desktop app), and a double tap
   flies to an office. A mouse wheel still zooms; if Kernl mistakes one for the
   other, choose it in View → Scrolling.
+- **An agent can leave the office.** An extension may say that an agent is
+  somewhere else: in the 3D world they walk out, their chair stays empty and
+  their nameplate says where they are, until they return or work comes in.
 
 ### Changed
 
