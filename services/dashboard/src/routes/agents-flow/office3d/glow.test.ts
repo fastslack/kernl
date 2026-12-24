@@ -8,7 +8,7 @@ test('the picture covers the building and its margin', () => {
   expect((50 - z) * sz).toBeCloseTo(1);
 });
 
-test('no surface is touched unless the evening is on', () => {
+test('no surface is touched by day', () => {
   const shader = { uniforms: {}, fragmentShader: '#include <lights_fragment_begin>' };
   addGlow(shader, {});
   expect(shader).toEqual({ uniforms: {}, fragmentShader: '#include <lights_fragment_begin>' });

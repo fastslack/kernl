@@ -1,5 +1,5 @@
 // office3d/glow.ts
-// The light of the evening look, painted instead of lit. A real lamp is worked
+// The light of the night, painted instead of lit. A real lamp is worked
 // out for every lit surface on screen, so a town of them is out of reach. Here
 // every lit room, street lamp and doorway is drawn once, from above, into one
 // picture; each surface looks up the spot it stands on and adds what it finds.
@@ -7,7 +7,7 @@
 //
 // A wall looks up the ground just in front of its face, so an office glows on
 // the inside of its walls and leaves the outside to the street.
-import { isEvening } from './look.js';
+import { isNight } from './look.js';
 import { rt } from './runtime.js';
 
 export interface GlowRoom { id: string; cx: number; cz: number; w: number; d: number; level?: number }
@@ -60,7 +60,7 @@ const SHINE = {
 
 /** Let what is painted LIT on this vertex-coloured material shine. */
 export function shining<M>(material: M, how: keyof typeof SHINE): M {
-  if (isEvening) (material as any).onBeforeCompile = how === 'room'
+  if (isNight) (material as any).onBeforeCompile = how === 'room'
     ? (shader: any, renderer: any) => addGlow(shader, renderer, 'room')
     : (shader: any, renderer: any) => addGlow(shader, renderer, 'always');
   return material;
@@ -79,7 +79,7 @@ export function addGlow(shader: any, renderer: any, shine?: keyof typeof SHINE):
 
 /** Every lit material of this renderer adds the painted light, until the returned function is called. */
 export function installGlow(renderer: any): () => void {
-  if (!isEvening) return () => {};
+  if (!isNight) return () => {};
   const T = rt.THREE;
   canvas = document.createElement('canvas');
   canvas.width = canvas.height = SIZE;
@@ -100,7 +100,7 @@ export function installGlow(renderer: any): () => void {
 
 /** Forget the lamps; the world is being built again. */
 export function clearGlow(): void { lamps.length = 0; }
-export function glowLamp(l: GlowLamp): void { if (isEvening) lamps.push(l); }
+export function glowLamp(l: GlowLamp): void { if (isNight) lamps.push(l); }
 
 /** Draw the picture: the lamps, the floor of the building, and the rooms over them. `dark` rooms are switched off. */
 export function paintGlow(dark: ReadonlySet<string>, now?: { floor: GlowArea; rooms: GlowRoom[] }): void {

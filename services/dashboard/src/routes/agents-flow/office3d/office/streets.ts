@@ -1,11 +1,9 @@
-import { byLook, isTown, lamp } from '../look.js';
 import { applyDaySurface } from '../day-textures.js';
 import type { CorridorGrid } from '../floor-plan.js';
 import { rt } from '../runtime.js';
 import { CORRIDOR_CARPET } from './_shared.js';
 import { applyPBR, bakeVertexAO } from './_materials.js';
 import { applyWorldTexture, scaleUV, worldFloorUV } from '../textures.js';
-import { RoomPieces } from './room-decor.js';
 import { buildSurroundings, siteGround } from './surroundings.js';
 
 /**
@@ -21,8 +19,7 @@ import { buildSurroundings, siteGround } from './surroundings.js';
  * walking out would visually be on an island above the road.
  *
  * Details: slab joints on the sidewalk, zebra crosswalk at the foot of the
- * stairs, railings on the steps, planters flanking the entrance, 4 corner
- * street lamps with warm point-lights.
+ * stairs, railings on the steps, planters flanking the entrance.
  */
 export function buildStreets(
   scene: any,
@@ -88,27 +85,23 @@ export function buildStreets(
     color: 0x787d87, roughness: 0.9, metalness: 0.02,
   });
   const sidewalkJointMat = new rt.THREE.MeshStandardMaterial({
-    color: byLook(0x8b8470, 0x3a3d44), roughness: 0.95, metalness: 0,
+    color: 0x8b8470, roughness: 0.95, metalness: 0,
   });
   // Curb (raised lip between pedestrian sidewalk and asphalt)
   const curbMat = new rt.THREE.MeshStandardMaterial({
-    color: byLook(0xc9c0aa, 0xa8adb5), roughness: 0.85, metalness: 0.04,
+    color: 0xc9c0aa, roughness: 0.85, metalness: 0.04,
   });
   const wallMat = new rt.THREE.MeshStandardMaterial({
-    color: byLook(0xb3a88f, 0x3d4250), roughness: 0.9, metalness: 0.02,
+    color: 0xb3a88f, roughness: 0.9, metalness: 0.02,
   });
   const copingMat = new rt.THREE.MeshStandardMaterial({
-    color: byLook(0xd3c9b1, 0x9aa0ac), roughness: 0.8, metalness: 0.05,
+    color: 0xd3c9b1, roughness: 0.8, metalness: 0.05,
   });
   const stepTreadMat = new rt.THREE.MeshStandardMaterial({
-    color: byLook(0xcbc1a9, 0x7a8090), roughness: 0.82, metalness: 0.04,
+    color: 0xcbc1a9, roughness: 0.82, metalness: 0.04,
   });
   const stepRiserMat = new rt.THREE.MeshStandardMaterial({
-    color: byLook(0x9c927b, 0x4a4e58), roughness: 0.9, metalness: 0.02,
-  });
-  const dashMat = new rt.THREE.MeshStandardMaterial({
-    color: byLook(0xeadfc0, 0xf4c440), roughness: 0.55, metalness: 0.05,
-    emissive: 0x6a4e10, emissiveIntensity: byLook(0, 0.18),
+    color: 0x9c927b, roughness: 0.9, metalness: 0.02,
   });
   const zebraMat = new rt.THREE.MeshStandardMaterial({
     color: 0xe8e8ea, roughness: 0.7, metalness: 0,
@@ -118,10 +111,10 @@ export function buildStreets(
     color: 0x1f2230, roughness: 0.4, metalness: 0.75,
   });
   const planterMat = new rt.THREE.MeshStandardMaterial({
-    color: byLook(0x9a5a3c, 0x2e2a26), roughness: 0.88, metalness: 0,
+    color: 0x9a5a3c, roughness: 0.88, metalness: 0,
   });
   const foliageMat = new rt.THREE.MeshStandardMaterial({
-    color: byLook(0x5f7a3c, 0x3d5a3a), roughness: 0.85, metalness: 0,
+    color: 0x5f7a3c, roughness: 0.85, metalness: 0,
   });
 
   // ── PBR roles for large/structural surfaces (color unchanged) ──
@@ -138,15 +131,9 @@ export function buildStreets(
   applyPBR(foliageMat, 'cloth');        // diffuse, non-metal foliage
 
   // ── Procedural surface detail (map + normalMap, generated once) ──
-  if (isTown) {
-    applyDaySurface(asphaltMat, 'cobbles');
-    applyDaySurface(plinthMat, 'paving');
-    applyDaySurface(pedSidewalkMat, 'paving', 0xf0e6d0);
-  } else {
-    applyWorldTexture(asphaltMat, 'asphalt');
-    applyWorldTexture(plinthMat, 'concrete');
-    applyWorldTexture(pedSidewalkMat, 'concrete');
-  }
+  applyDaySurface(asphaltMat, 'cobbles');
+  applyDaySurface(plinthMat, 'paving');
+  applyDaySurface(pedSidewalkMat, 'paving', 0xf0e6d0);
   applyWorldTexture(curbMat, 'concrete');
   applyWorldTexture(copingMat, 'concrete');
   applyWorldTexture(stepTreadMat, 'concrete');
@@ -399,87 +386,14 @@ export function buildStreets(
     scene.add(stripe);
   }
 
-  // ── Yellow center lines on the 4 streets (no intersections painted) ──
-  const DASH_LEN = 1.4, DASH_GAP = 1.1;
-  const nLaneCZ = (pedOuterZ0 + streetOuterZ0) / 2;
-  const sLaneCZ = (pedOuterZ1 + streetOuterZ1) / 2;
-  const wLaneCX = (pedOuterX0 + streetOuterX0) / 2;
-  const eLaneCX = (pedOuterX1 + streetOuterX1) / 2;
-  const paintDashedLine = (x0: number, z0: number, x1: number, z1: number) => {
-    const dx = x1 - x0, dz = z1 - z0;
-    const len = Math.hypot(dx, dz);
-    if (len < 0.5) return;
-    const step = DASH_LEN + DASH_GAP;
-    const n = Math.max(1, Math.floor(len / step));
-    const ux = dx / len, uz = dz / len;
-    const isH = Math.abs(dx) > Math.abs(dz);
-    for (let i = 0; i < n; i++) {
-      const t = i * step + DASH_GAP / 2;
-      const cx = x0 + ux * (t + DASH_LEN / 2);
-      const cz = z0 + uz * (t + DASH_LEN / 2);
-      const g = isH ? new rt.THREE.PlaneGeometry(DASH_LEN, 0.22) : new rt.THREE.PlaneGeometry(0.22, DASH_LEN);
-      const m = new rt.THREE.Mesh(g, dashMat);
-      m.rotation.x = -Math.PI / 2;
-      m.position.set(cx, -STREET_DROP + 0.004, cz);
-      scene.add(m);
-    }
-  };
-  const cornerPad = STREET_W / 2;
-  // An old town's street has no lanes painted on its cobbles.
-  if (!isTown) {
-  // Skip the south lane dashes around the crosswalk
-  paintDashedLine(pedOuterX0 + cornerPad, nLaneCZ, pedOuterX1 - cornerPad, nLaneCZ);
-  paintDashedLine(pedOuterX0 + cornerPad, sLaneCZ, entryCX - STAIR_W / 2 - 1.5, sLaneCZ);
-  paintDashedLine(entryCX + STAIR_W / 2 + 1.5, sLaneCZ, pedOuterX1 - cornerPad, sLaneCZ);
-  paintDashedLine(wLaneCX, pedOuterZ0 + cornerPad, wLaneCX, pedOuterZ1 - cornerPad);
-  paintDashedLine(eLaneCX, pedOuterZ0 + cornerPad, eLaneCX, pedOuterZ1 - cornerPad);
-  }
-
-  // ── Street lamps at the 4 outer corners of the block (on pedestrian sidewalk) ──
-  const cornerSpots: Array<[number, number]> = [
-    [pedOuterX0 + 0.9, pedOuterZ0 + 0.9],
-    [pedOuterX1 - 0.9, pedOuterZ0 + 0.9],
-    [pedOuterX0 + 0.9, pedOuterZ1 - 0.9],
-    [pedOuterX1 - 0.9, pedOuterZ1 - 0.9],
-  ];
-  const poleMat = new rt.THREE.MeshStandardMaterial({ color: 0x242834, roughness: 0.5, metalness: 0.6 });
-  applyPBR(poleMat, 'metal');  // cast-metal lamp base + pole
-  const lampMat = new rt.THREE.MeshStandardMaterial({
-    color: 0xffe8a8, emissive: 0xffc866, emissiveIntensity: 1.25,
-    roughness: 0.3, metalness: 0.1,
+  // ── The neighbourhood: the pavement's trees and lamps, houses, woods ──
+  buildSurroundings(scene, {
+    inner: { x0: plinthOuterX0, z0: plinthOuterZ0, x1: plinthOuterX1, z1: plinthOuterZ1 },
+    pavement: { x0: pedOuterX0, z0: pedOuterZ0, x1: pedOuterX1, z1: pedOuterZ1 }, pavementY: PED_Y,
+    street: { x0: streetOuterX0, z0: streetOuterZ0, x1: streetOuterX1, z1: streetOuterZ1 }, streetY: -STREET_DROP,
+    entrance: { x: entryCX, half: halfStair },
+    ...siteGround(sites),
   });
-  // Lamps sit on the pedestrian sidewalk (y=-PLINTH_DROP). Adjust Y offsets.
-  const lampBaseY = -PLINTH_DROP + 0.07;
-  const lampPoleY = -PLINTH_DROP + 2.35;
-  const lampHeadY = -PLINTH_DROP + 4.55;
-  const lampLightY = -PLINTH_DROP + 4.3;
-  if (isTown) {
-    buildSurroundings(scene, {
-      inner: { x0: plinthOuterX0, z0: plinthOuterZ0, x1: plinthOuterX1, z1: plinthOuterZ1 },
-      pavement: { x0: pedOuterX0, z0: pedOuterZ0, x1: pedOuterX1, z1: pedOuterZ1 }, pavementY: PED_Y,
-      street: { x0: streetOuterX0, z0: streetOuterZ0, x1: streetOuterX1, z1: streetOuterZ1 }, streetY: -STREET_DROP,
-      entrance: { x: entryCX, half: halfStair },
-      ...siteGround(sites),
-    });
-  }
-  // By day the lamps are the city's, all along the pavement.
-  for (const [cx, cz] of isTown ? [] : cornerSpots) {
-    const base = new rt.THREE.Mesh(new rt.THREE.CylinderGeometry(0.18, 0.22, 0.14, 12), poleMat);
-    base.position.set(cx, lampBaseY, cz);
-    base.castShadow = false;
-    scene.add(base);
-    const pole = new rt.THREE.Mesh(new rt.THREE.CylinderGeometry(0.07, 0.1, 4.5, 10), poleMat);
-    pole.position.set(cx, lampPoleY, cz);
-    pole.castShadow = false;
-    scene.add(pole);
-    const head = new rt.THREE.Mesh(new rt.THREE.SphereGeometry(0.24, 14, 12), lampMat);
-    head.position.set(cx, lampHeadY, cz);
-    scene.add(head);
-    const pl = lamp(new rt.THREE.PointLight(0xffc98a, 1.8, 16, 1.4));
-    pl.position.set(cx, lampLightY, cz);
-    pl.matrixAutoUpdate = false; pl.updateMatrix();
-    scene.add(pl);
-  }
 
   // ── Entrance portal: glass double doors at the TOP of the staircase ──
   // Sits on the sidewalk, just before the stairs begin, facing outward (+Z).
@@ -490,7 +404,7 @@ export function buildStreets(
   const FRAME_D  = 0.5;          // how deep the frame juts (Z direction)
   const portalZ  = plinthOuterZ1 - 0.35;  // sits on the plinth, just inboard of the stairs
   const frameMat = new rt.THREE.MeshStandardMaterial({
-    color: byLook(0x5f7466, 0x2a2e38), roughness: byLook(0.7, 0.35), metalness: byLook(0, 0.85),
+    color: 0x5f7466, roughness: 0.7, metalness: 0,
   });
   const glassMat = new rt.THREE.MeshStandardMaterial({
     color: 0x9ed6e8, roughness: 0.08, metalness: 0.25,
@@ -522,21 +436,11 @@ export function buildStreets(
   // Canopy — flat overhang jutting outward (toward the street)
   const canopy = new rt.THREE.Mesh(
     new rt.THREE.BoxGeometry(STAIR_W + 1.2, 0.12, 2.0),
-    new rt.THREE.MeshStandardMaterial({ color: byLook(0xa4553a, 0x1c2030), roughness: byLook(0.8, 0.5), metalness: byLook(0, 0.4) }),
+    new rt.THREE.MeshStandardMaterial({ color: 0xa4553a, roughness: 0.8, metalness: 0 }),
   );
   canopy.position.set(entryCX, PORTAL_H + 0.18, portalZ + 1.0);
   canopy.castShadow = false;
   scene.add(canopy);
-  // 2 tensor rods from the lintel up to the canopy edge
-  for (const s of isTown ? [] : [-1, 1]) {
-    const rod = new rt.THREE.Mesh(
-      new rt.THREE.CylinderGeometry(0.04, 0.04, 1.2, 6),
-      frameMat,
-    );
-    rod.position.set(entryCX + s * (STAIR_W / 2 - 0.5), PORTAL_H + 0.1, portalZ + 0.5);
-    rod.rotation.x = Math.PI / 4;
-    scene.add(rod);
-  }
 
   // Two double doors (4 panels) — hinged at the sides, closed for now.
   const doorPanelW = (STAIR_W - FRAME_W * 2) / 4;
@@ -585,7 +489,7 @@ export function buildStreets(
     scene.add(handle);
   }
 
-  // Small warm pendant light above the doors (uplighting effect)
+  // Small warm pendants above the doors
   const pendantMat = new rt.THREE.MeshStandardMaterial({
     color: 0xffe8a8, emissive: 0xffb044, emissiveIntensity: 1.4,
     roughness: 0.3, metalness: 0.1,
@@ -597,10 +501,6 @@ export function buildStreets(
     );
     pendant.position.set(entryCX + s * (STAIR_W / 4), PORTAL_H + 0.12, portalZ + 0.3);
     scene.add(pendant);
-    const pl = lamp(new rt.THREE.PointLight(0xffb870, 1.2, 8, 1.5));
-    pl.position.set(entryCX + s * (STAIR_W / 4), PORTAL_H + 0.05, portalZ + 0.3);
-    pl.matrixAutoUpdate = false; pl.updateMatrix();
-    scene.add(pl);
   }
 
 }
@@ -611,15 +511,7 @@ export function buildCorridorGrid(scene: any, grid: CorridorGrid) {
     color: CORRIDOR_CARPET, roughness: 0.6, metalness: 0.05,
   });
   applyPBR(corridorMat, 'carpet');
-  if (isTown) applyDaySurface(corridorMat, 'paving'); else applyWorldTexture(corridorMat, 'carpet');
-  const baseMat = new rt.THREE.MeshStandardMaterial({ color: 0x2a3555, roughness: 0.5, metalness: 0.2 });
-  const inlayMat = new rt.THREE.MeshStandardMaterial({
-    roughness: 0.7, metalness: 0, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
-  });
-  const carpet = new rt.THREE.Color(CORRIDOR_CARPET);
-  const jointCol = carpet.clone().multiplyScalar(0.5);
-  const borderCol = carpet.clone().lerp(new rt.THREE.Color(0x8fa6d8), 0.46);
-  const TILE = 2.4, EDGE = 0.55;
+  applyDaySurface(corridorMat, 'paving');
   for (const seg of grid.segments) {
     if (seg.outdoor) continue;
     const isH = Math.abs(seg.z1 - seg.z2) < 0.1;
@@ -629,52 +521,11 @@ export function buildCorridorGrid(scene: any, grid: CorridorGrid) {
 
     // Polished corridor floor — slight reflectivity
     const fGeo = isH ? new rt.THREE.PlaneGeometry(len, seg.width) : new rt.THREE.PlaneGeometry(seg.width, len);
-    // PlaneGeometry(u, v) → tiles follow each constructor axis (1 tile ≈ 6u).
-    // By day the crossings are drawn twice, once per corridor: their stones must be the same ones.
-    if (isTown) worldFloorUV(fGeo, cx, cz, 6);
-    else if (isH) scaleUV(fGeo, len / 6, seg.width / 6);
-    else scaleUV(fGeo, seg.width / 6, len / 6);
+    // The crossings are drawn twice, once per corridor: their stones must be the same ones.
+    worldFloorUV(fGeo, cx, cz, 6);
     const f = new rt.THREE.Mesh(fGeo, corridorMat);
     f.rotation.x = -Math.PI / 2; f.position.set(cx, 0.01, cz); f.receiveShadow = true;
     scene.add(f);
-
-    // The day's flagstones bring their own joints, and run on into the hall.
-    if (isTown) continue;
-
-    // Baseboard strips along corridor edges
-    // Carpet tiles: a joint across the corridor every TILE, and a lighter
-    // line running along each side. One mesh per segment.
-    if (seg.width > 2 * EDGE + 0.4 && len > 1) {
-      const inlay = new RoomPieces();
-      const line = (along: number, across: number, lenAlong: number, lenAcross: number, col: any) => {
-        if (isH) inlay.flat(col, lenAlong, lenAcross, along, 0, across);
-        else inlay.flat(col, lenAcross, lenAlong, across, 0, along);
-      };
-      const n = Math.floor(len / TILE);
-      for (let k = 1; k <= n; k++) {
-        const at = -len / 2 + (len - n * TILE) / 2 + k * TILE - TILE / 2;
-        line(at, 0, 0.08, seg.width - 2 * EDGE, jointCol);
-      }
-      for (const s of [-1, 1]) line(0, s * (seg.width / 2 - EDGE), len, 0.14, borderCol);
-      const m = inlay.mesh(inlayMat);
-      m.position.set(cx, 0.018, cz);
-      scene.add(m);
-    }
-
-    const baseH = 0.12, baseT = 0.04;
-    if (isH) {
-      for (const zOff of [-seg.width / 2, seg.width / 2]) {
-        const bb = new rt.THREE.Mesh(new rt.THREE.BoxGeometry(len, baseH, baseT), baseMat);
-        bb.position.set(cx, baseH / 2, cz + zOff);
-        scene.add(bb);
-      }
-    } else {
-      for (const xOff of [-seg.width / 2, seg.width / 2]) {
-        const bb = new rt.THREE.Mesh(new rt.THREE.BoxGeometry(baseT, baseH, len), baseMat);
-        bb.position.set(cx + xOff, baseH / 2, cz);
-        scene.add(bb);
-      }
-    }
   }
 }
 

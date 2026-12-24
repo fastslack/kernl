@@ -1,7 +1,6 @@
 // office3d/office/lighting.ts
-// Global lighting — key/fill/rim scheme. Same light count (4) as the
-// bloque inline original. NO agrega luces.
-import { byLook, isEvening, isTown } from '../look.js';
+// Global lighting: the sky's fill and one sun, or moon. Nothing else is a real light.
+import { byLook, isNight } from '../look.js';
 import { rt } from '../runtime.js';
 
 export function setupLighting(
@@ -9,27 +8,23 @@ export function setupLighting(
   bounds?: { minX: number; maxX: number; minZ: number; maxZ: number },
 ): void {
   const THREE = rt.THREE;
-  if (isEvening) {
+  if (isNight) {
     // What the moon leaves in the shade; the lamps are painted (glow.ts).
     scene.add(new THREE.HemisphereLight(0x9ba6c8, 0x3a3c50, 0.66));
-  } else if (isTown) {
+  } else {
     // Sky and sunlit ground: enough fill for the walls in shade to keep their colour.
     scene.add(new THREE.HemisphereLight(0xd3e0ec, 0xb39e78, 1.75));
-  } else {
-  // Low fill: let the key define the shapes (more architectural contrast).
-  scene.add(new THREE.HemisphereLight(0x6a90d8, 0x0a0e1a, 0.42));
-  scene.add(new THREE.AmbientLight(0x2c3c5c, 0.14));
   }
 
   // Strong, warm KEY → pronounced shadows that draw the walls/rooms.
-  const key = new THREE.DirectionalLight(byLook(0xffe6bd, 0xfff1dc, 0xc0cbea), byLook(2.9, 2.05, 0.75));
+  const key = new THREE.DirectionalLight(byLook(0xffe6bd, 0xc0cbea), byLook(2.9, 0.75));
   // The day's sun comes from the left of the first view, like the city's.
-  if (isTown) key.position.set(-50, 84, 38); else key.position.set(48, 88, 26);
+  key.position.set(-50, 84, 38);
   key.castShadow = true;
   // 2048² + frustum ajustado al mundo real (edificio + anillo de calle) en
   // instead of a fixed ±120: shadow texel density improves 2–4× in worlds
   // small rooms without clipping the large ones. Still ONE shadow-casting light.
-  const STREET_MARGIN = byLook(36, 26); // by day also the houses across the street; plinto + vereda + calle + portal
+  const STREET_MARGIN = 36; // the street and the houses across it
   let half = 120;
   if (bounds) {
     half = Math.max(
@@ -47,11 +42,4 @@ export function setupLighting(
   key.shadow.normalBias = 0.02;
   key.shadow.radius = 3;
   scene.add(key);
-
-  if (isTown) return;
-
-  // Cool, more present RIM → separates silhouettes/edges from the dark background.
-  const rim = new THREE.DirectionalLight(0x4a7df0, 0.55);
-  rim.position.set(-58, 30, -52);
-  scene.add(rim);
 }

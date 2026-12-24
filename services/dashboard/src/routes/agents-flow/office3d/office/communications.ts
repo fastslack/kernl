@@ -1,7 +1,5 @@
-import { lamp } from '../look.js';
 import { rt } from '../runtime.js';
 import type { RoomInfo } from '../types.js';
-import { WALL_H } from './_shared.js';
 import { applyPBR, bakeVertexAO } from './_materials.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
@@ -282,12 +280,4 @@ export function buildCommunicationsOffice(scene: any, room: RoomInfo): void {
       scene.add(env);
     }
   }
-
-  // ── 5. Accent ceiling tint — a low-power coloured wash so the room glows
-  //     in the flow colour from outside the door. ──
-  const accentLight = lamp(new rt.THREE.PointLight(accent.getHex(), 0.7, Math.max(w, d) * 0.9));
-  accentLight.position.set(cx, WALL_H - 0.4, cz);
-  accentLight.decay = 2;
-  accentLight.matrixAutoUpdate = false; accentLight.updateMatrix();
-  scene.add(accentLight);
 }

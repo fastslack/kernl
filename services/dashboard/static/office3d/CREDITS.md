@@ -12,7 +12,6 @@ All files are CC0 (public domain). Used by `src/routes/agents-flow/office3d/real
 | `tex/carpet_*` | ambientCG — Carpet012 — https://ambientcg.com/view?id=Carpet012 |
 | `tex/grass_*` | ambientCG — Grass001 — https://ambientcg.com/view?id=Grass001 |
 | `hdri/studio_small_08_1k.hdr` | Poly Haven — studio_small_08 — https://polyhaven.com/a/studio_small_08 |
-| `tex/window_city.jpg` | Poly Haven — shanghai_bund (tonemapped JPG, cropped to the skyline) — https://polyhaven.com/a/shanghai_bund |
 
 Textures are the 1k JPG variants, re-encoded (albedo/roughness q80, normal q88; roughness as grayscale).
 

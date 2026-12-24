@@ -3,7 +3,6 @@
  * Water coolers, ground fog, stars, perimeter walkway + glass curtain wall.
  */
 
-import { byLook } from '../look.js';
 import { rt } from '../runtime.js';
 import { applyPBR, bakeVertexAO } from '../office/_materials.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -17,7 +16,7 @@ export function buildAmbiance(
 ): void {
   if (!rt.THREE) return;
 
-  const { minX, maxX, minZ, maxZ } = bounds;
+  const { minX, minZ } = bounds;
 
   // ── Water cooler at 2 spots (along the top perimeter) ──
   // Plastic dispenser body — PBR plastic role; vertexColors on for baked
@@ -51,22 +50,6 @@ export function buildAmbiance(
 
   // (ceiling pipes removed — they cluttered the front with no functionality)
 
-  // ── Subtle ground fog plane ──
-  // `depthWrite:false` is critical — without it, this transparent plane writes
-  // to the depth buffer and masks anything behind it (streets, sidewalks,
-  // anything at y < 0.005). Also made slightly smaller so it only covers the
-  // building footprint, not the street area outside it.
-  const fogPlane = new rt.THREE.Mesh(
-    new rt.THREE.PlaneGeometry(maxX - minX, maxZ - minZ),
-    new rt.THREE.MeshBasicMaterial({
-      color: 0x1a2040, transparent: true, opacity: byLook(0, 0.08), side: 2,
-      depthWrite: false,
-    }),
-  );
-  fogPlane.rotation.x = -Math.PI / 2;
-  fogPlane.position.set((minX + maxX) / 2, 0.005, (minZ + maxZ) / 2);
-  scene.add(fogPlane);
-
   // Exterior star dots removed — they read as confusing "rank-insignia
   // ghosts" near agent labels at certain camera angles.
 
@@ -93,10 +76,10 @@ function buildPerimeter(
   const GLASS_T = 0.03;   // glass thickness
 
   // Materials
-  const floorMat = new rt.THREE.MeshStandardMaterial({ color: byLook(0xc9c0aa, 0x283848), roughness: 0.6, metalness: 0.05 });
-  const wallMat = new rt.THREE.MeshStandardMaterial({ color: byLook(0xeadfc6, 0x2a3555), roughness: 0.7, metalness: 0.1 });
-  const frameMat = new rt.THREE.MeshStandardMaterial({ color: byLook(0x5f7466, 0x4a5a7a), roughness: 0.3, metalness: 0.5 });
-  applyPBR(frameMat, byLook('plastic', 'metal')); // window mullion/frame bars — structural metal
+  const floorMat = new rt.THREE.MeshStandardMaterial({ color: 0xc9c0aa, roughness: 0.6, metalness: 0.05 });
+  const wallMat = new rt.THREE.MeshStandardMaterial({ color: 0xeadfc6, roughness: 0.7, metalness: 0.1 });
+  const frameMat = new rt.THREE.MeshStandardMaterial({ color: 0x5f7466, roughness: 0.3, metalness: 0.5 });
+  applyPBR(frameMat, 'plastic'); // painted window mullions and frames
   // Blended glass, NOT `transmission`: a transmissive material makes three.js
   // render the whole opaque scene a second time into a transmission buffer
   // (~1,700 extra draw calls here, about a third of the frame) to refract
@@ -114,9 +97,9 @@ function buildPerimeter(
     transparent: true, opacity: 0.08, side: 2, depthWrite: false,
   });
   applyPBR(glassReflectMat, 'glass');
-  const sillMat = new rt.THREE.MeshStandardMaterial({ color: byLook(0xc9bda2, 0x3a4a6a), roughness: 0.4, metalness: byLook(0, 0.3) });
-  applyPBR(sillMat, byLook('concrete', 'metal')); // window sill / threshold — structural metal
-  const baseMat = new rt.THREE.MeshStandardMaterial({ color: byLook(0xa39880, 0x222840), roughness: 0.6 });
+  const sillMat = new rt.THREE.MeshStandardMaterial({ color: 0xc9bda2, roughness: 0.4, metalness: 0 });
+  applyPBR(sillMat, 'concrete'); // window sill / threshold
+  const baseMat = new rt.THREE.MeshStandardMaterial({ color: 0xa39880, roughness: 0.6 });
 
   // 4 sides: top (-Z), bottom (+Z), left (-X), right (+X)
   const sides: Array<{
@@ -353,8 +336,8 @@ function buildPerimeter(
   }
 
   // ── Corner columns (where two walls meet) ──
-  const cornerMat = new rt.THREE.MeshStandardMaterial({ color: byLook(0x5f7466, 0x3a4a6a), roughness: 0.4, metalness: 0.3 });
-  applyPBR(cornerMat, byLook('plastic', 'metal')); // curtain-wall corner mullion column — structural metal
+  const cornerMat = new rt.THREE.MeshStandardMaterial({ color: 0x5f7466, roughness: 0.4, metalness: 0.3 });
+  applyPBR(cornerMat, 'plastic'); // painted corner columns
   const corners = [
     [minX - WALK_W, minZ - WALK_W],
     [maxX + WALK_W, minZ - WALK_W],
