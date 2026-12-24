@@ -86,7 +86,7 @@ export class PeeringService {
     // Announcing is optional: without relays the instance still serves its
     // descriptor over HTTP, it just cannot be found again after it moves.
     this.announcer = opts.pool
-      ? new PresenceAnnouncer({ 
+      ? new PresenceAnnouncer({
           pool: opts.pool,
           currentDescriptor: () => this.signed,
           wanted: () => this.friends.trusted().length > 0,

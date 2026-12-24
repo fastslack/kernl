@@ -258,6 +258,7 @@ const es: Record<I18nKey, string> = {
   "ui.instances": "Agregar una instancia",
   "ui.network": "Dirección en tu red",
   "ui.enterAddress": "Ingresá su dirección",
+  "ui.friendsNotice": "Al confiar en alguien, Kernl publica una ficha firmada en servidores públicos para que te encuentre: tu clave pública, la versión de Kernl y tu dirección web o de Tor, si tenés. El nombre de tu máquina y sus direcciones locales van cifrados, sólo para los amigos en los que confiás. Sin amigos de confianza no se publica nada.",
   "ui.optionalName": "nombre (opcional)",
   "ui.noInstances": "Todavía no hay instancias.",
   "ui.trust": "Confiar",

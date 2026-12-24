@@ -255,6 +255,7 @@ const en = {
   "ui.instances": "Add an instance",
   "ui.network": "Address on your network",
   "ui.enterAddress": "Enter its address",
+  "ui.friendsNotice": "Trusting someone publishes a small signed card on public relays so they can find you: your public key, the Kernl version, and your public URL or Tor address if you have one. Your machine's name and local addresses go encrypted, only for the friends you trust. With no trusted friends, nothing is published.",
   "ui.optionalName": "name (optional)",
   "ui.noInstances": "No instances yet.",
   "ui.trust": "Trust",

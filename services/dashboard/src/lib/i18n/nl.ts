@@ -258,6 +258,7 @@ const nl: Record<I18nKey, string> = {
   "ui.instances": "Instantie toevoegen",
   "ui.network": "Adres op je netwerk",
   "ui.enterAddress": "Voer het adres in",
+  "ui.friendsNotice": "Als je iemand vertrouwt, zet Kernl een ondertekend kaartje op openbare servers zodat die je kan vinden: je publieke sleutel, de Kernl-versie en je openbare URL of Tor-adres als je die hebt. De naam en lokale adressen van je machine gaan versleuteld mee, alleen voor vrienden die je vertrouwt. Zonder vertrouwde vrienden wordt er niets gepubliceerd.",
   "ui.optionalName": "naam (optioneel)",
   "ui.noInstances": "Nog geen instanties.",
   "ui.trust": "Vertrouwen",
