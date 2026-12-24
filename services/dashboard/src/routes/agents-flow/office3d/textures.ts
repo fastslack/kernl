@@ -247,6 +247,9 @@ export function setTextureAnisotropy(value: number): void {
   }
 }
 
+/** What one-off canvas textures should ask for. */
+export const textureAnisotropy = (): number => maxAnisotropy;
+
 export function getWorldTexture(kind: WorldTexKind): TexPair {
   let pair = cache.get(kind);
   if (pair) return pair;

@@ -51,6 +51,7 @@
     initialCameraDistance, createPostProcessing,
   } from './office3d/scene.js';
   import { processLiveEvents, type LiveEventContext } from './office3d/events.js';
+  import { updateDeskDetail, type DeskDetail } from './office3d/desk-set.js';
   import { buildLotMarkers, lotAtPoint } from './office3d/office/lots.js';
   import { setGroundHeight } from './office3d/walkers/ground.js';
   import {
@@ -80,6 +81,7 @@
   import AgentPanel from './AgentPanel.svelte';
   // Aliased: `t` is a local name all over this file, including `{#each … as t}` in markup.
   import { t as translate, locale } from '$lib/i18n/index.js';
+  import { markPlate, whoIsAway } from './office3d/away.js';
   import {
     meetingRoomDoorPoint, getMeetingSeatPositions, pickFreeChair,
     sameOffice as sameOfficeOf, type SeatedWalker,
@@ -210,6 +212,7 @@
   let sittingWorkers = new Map<string, import('./office3d/walkers/index.js').SittingWorkerEntry>();
   // Draws everyone in the scene, one call per look (lib/actors).
   let troupe: Troupe | null = null;
+  let deskDetail: DeskDetail | null = null;
   let deskAabbs = new Map<string, Aabb2D>();
   let hallwayLines: HallwayLine[] = [];
   let roomMap = new Map<string, RoomInfo>();
@@ -660,6 +663,76 @@
           });
         }
       }
+    }
+  }
+
+  // ── Agents away from the office (office3d/away.ts) ──
+  let awayList: Array<{ agent_id?: string; place?: unknown }> | null = null;
+  let awayPrimed = false;             // the first answer only sets the scene: nobody walks
+  let away = new Map<string, string>();
+  /** Chairs this feature emptied; the frame loop fills them when their owner is back. */
+  const emptyChairs = new Set<string>();
+  let awayTimer: ReturnType<typeof setInterval> | null = null;
+
+  async function fetchAway(): Promise<void> {
+    if (document.hidden) return;
+    try {
+      const r = await fetch('/api/agents/away');
+      const list = r.ok ? (await r.json()).away : null;
+      if (Array.isArray(list)) awayList = list;
+    } catch { /* the next poll asks again */ }
+  }
+
+  function applyAway(next: Map<string, string>): void {
+    const walk = awayPrimed && !document.hidden;
+    awayPrimed = true;
+    // Whoever came back to work stays until the next answer says otherwise.
+    if (awayList?.some(a => runningAgentIds.has(a?.agent_id ?? ''))) awayList = awayList.filter(a => !runningAgentIds.has(a?.agent_id ?? ''));
+    for (const id of next.keys()) {
+      if (away.has(id)) continue;
+      if (walk) sendAwayWalker(id, 'leave');
+      emptyChairs.add(id);
+    }
+    for (const id of away.keys()) {
+      // Work does not wait for the walk: they are simply back at the desk.
+      if (!next.has(id) && walk && !runningAgentIds.has(id)) sendAwayWalker(id, 'arrive');
+    }
+    away = next;
+    for (const [id, l] of deskLabels) markPlate(l.element, away.get(id));
+  }
+
+  /** On foot between the desk and the street, without the taxi of someone hired or let go. */
+  function sendAwayWalker(agentId: string, mode: 'leave' | 'arrive'): void {
+    if (!scene || !receptionFrontPos || roomMap.size === 0) return;
+    const steps = taxiContext ? [
+      { x: taxiContext.entryCX, y: 0, z: taxiContext.plinthOuterZ1 - 0.3 },
+      { x: taxiContext.entryCX, y: -taxiContext.streetDrop, z: taxiContext.pedOuterZ1 - 0.3 },
+    ] : undefined;
+    sendCommuteWalker({
+      scene, walkers, agentId, mode,
+      exitPoint: lobbyExitPos(),
+      deskPos, rooms: roomMap, corridorGrid: corGrid,
+      agents, color: flowColor(agentId),
+      deskAabbs, sittingWorkers,
+      outdoorWaypoints: mode === 'arrive' ? steps?.reverse() : steps,
+      meetingRoomObstacles: meetingRoomSlots,
+    });
+  }
+
+  /** Every frame: other walks also seat people when they end, so the chair is kept empty here. */
+  function keepChairsEmpty(): void {
+    for (const id of emptyChairs) {
+      if (away.has(id)) { sittingWorkers.get(id)?.setVisible(false); continue; }
+      const i = walkers.findIndex(w => w.sourceId === id);
+      if (i >= 0) {
+        // The run is under way: whoever is still on the stairs is at the desk already.
+        if (!walkers[i].oneWay || !runningAgentIds.has(id)) continue;
+        const [w] = walkers.splice(i, 1);
+        scene.remove(w.group);
+        w.group.traverse((c: any) => { c.geometry?.dispose(); c.material?.dispose(); });
+      }
+      emptyChairs.delete(id);
+      sittingWorkers.get(id)?.setVisible(true);
     }
   }
 
@@ -2670,6 +2743,7 @@
 
     const deskResult = buildDesks(scene, agents, flows, deskPos, runningAgentIds, ranks);
     deskGroups = deskResult.deskGroups;
+    deskDetail = deskResult.detail;
     deskLabels = deskResult.deskLabels;
     sittingWorkers = deskResult.sittingWorkers;
     deskAabbs = deskResult.deskAabbs;
@@ -4185,6 +4259,7 @@
       }
     }
 
+    keepChairsEmpty();
     // Sitting workers.
     for (const [aid, sw] of sittingWorkers) {
       const isRunning = runningAgentIds.has(aid);
@@ -4311,6 +4386,7 @@
     renderer.info.reset();
     troupe ??= new Troupe(scene);
     troupe.update(camera, sceneTimeSec, _frustum);
+    updateDeskDetail(deskDetail, camera);
     // Use EffectComposer (bloom) if available, fallback to direct render
     if (composer) {
       composer.render(deltaSec);
@@ -4612,6 +4688,10 @@
     detectOnboarding();
   }
 
+  $: if (officePopulated && scene && awayList) {
+    applyAway(whoIsAway(awayList, runningAgentIds, $locale));
+  }
+
   $: english = $locale.startsWith('en');
   $: inbox = [...pendingQuestions, ...owedQuestions];
   $: currentRoom = roomMap.get(focusId);
@@ -4742,6 +4822,7 @@
     // An office under construction gets its desks only once its walls are up.
     const deskAgents = desksPendingFlows.size ? agents.filter(a => !desksPendingFlows.has(a.flow_id ?? '')) : agents;
     const r = buildDesks(scene, deskAgents, flows, deskPos, runningAgentIds, ranks);
+    deskDetail = r.detail;
     deskGroups = r.deskGroups; deskLabels = r.deskLabels; sittingWorkers = r.sittingWorkers; deskAabbs = r.deskAabbs;
     for (const fid of seatedHiddenFlows) {
       for (const a of officeAgents(fid)) sittingWorkers.get(a.id)?.setVisible(false);
@@ -4755,6 +4836,8 @@
     // CRITICAL: hide seated workers for agents that currently have an active walker.
     // Without this, a rebuild creates fresh visible workers while the walker is still out.
     syncSeatedVisibility(walkers, sittingWorkers);
+    keepChairsEmpty();
+    for (const [id, l] of deskLabels) markPlate(l.element, away.get(id));
   }
 
   // Repos registry refresh — fires every 60s so newly registered repos light
@@ -4805,6 +4888,8 @@
     // live `question_asked` event happens to fire while the tab is open.
     loadPendingQuestions();
     questionsRefreshTimer = setInterval(loadPendingQuestions, 20_000);
+    void fetchAway();
+    awayTimer = setInterval(fetchAway, 10_000);
     reposRefreshTimer = setInterval(async () => {
       const prevCount = reposBookmarks.length;
       const prevNames = reposBookmarks.map(r => r.name).sort().join('|');
@@ -4827,6 +4912,7 @@
     unmountWorldPlugins();
     unsubExtWorlds();
     if (infraRefreshTimer) { clearInterval(infraRefreshTimer); infraRefreshTimer = null; }
+    if (awayTimer) { clearInterval(awayTimer); awayTimer = null; }
     if (questionsRefreshTimer) { clearInterval(questionsRefreshTimer); questionsRefreshTimer = null; }
     if (sceneReadyFallbackTimer) { clearTimeout(sceneReadyFallbackTimer); sceneReadyFallbackTimer = null; }
     // Dispose every pending Ticker — fires onDispose callbacks (scene/material

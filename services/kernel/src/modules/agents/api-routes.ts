@@ -129,6 +129,7 @@ export function registerAgentRoutes(
     ["GET", "/api/agents/event-log", "agents.eventLog.list"],
     ["DELETE", "/api/agents/event-log", "agents.eventLog.clear"],
     ["GET", "/api/agents/graph", "agents.graph"],
+    ["GET", "/api/agents/away", "agents.away.list"],
     ["GET", "/api/agents/flows", "agents.flows.list"],
     ["POST", "/api/agents/flows", "agents.flows.create"],
     ["DELETE", "/api/agents/flows/:id", "agents.flows.delete"],

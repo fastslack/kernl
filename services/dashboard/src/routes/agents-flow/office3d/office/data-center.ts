@@ -2,6 +2,7 @@ import { rt } from '../runtime.js';
 import type { RoomInfo } from '../types.js';
 import { WALL_H } from './_shared.js';
 import { applyPBR } from './_materials.js';
+import { keyboardMesh } from '../desk-set.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import {
   tagProp, glowOnHover, canvasPanel, fitText, listPartAt, listHeight,
@@ -1040,9 +1041,8 @@ export function buildDataCenterOffice(
     noc.add(mon);
   }
   // Keyboard, mouse, mug.
-  const kb2 = new rt.THREE.Mesh(new rt.THREE.BoxGeometry(0.5, 0.025, 0.16),
-    new rt.THREE.MeshStandardMaterial({ color: 0x23293a, roughness: 0.6 }));
-  kb2.position.set(0, 0.8, 0.18);
+  const kb2 = keyboardMesh();
+  kb2.position.set(0, 0.789, 0.18);
   noc.add(kb2);
   const mouse = new rt.THREE.Mesh(new rt.THREE.BoxGeometry(0.06, 0.025, 0.1),
     new rt.THREE.MeshStandardMaterial({ color: 0x23293a, roughness: 0.6 }));

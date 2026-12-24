@@ -8,7 +8,8 @@ import { resolveSkin } from './skins/index.js';
 import { agentSkinId } from './types.js';
 import { animateSitting } from './humanoid.js';
 import { applyPBR, bakeVertexAO } from './office/_materials.js';
-import { applyWorldTexture, getScreenTexture } from './textures.js';
+import { applyWorldTexture, getScreenTexture, scaleUV } from './textures.js';
+import { KEYBOARD_Z, PAD, deskCase, deskDetail, deskFrame, deskThings, keyboardMaterial, keyboardSlab, paperTexture, type DeskDetail } from './desk-set.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
@@ -44,8 +45,8 @@ function starBase(): any {
   return mergeGeometries(parts);
 }
 
-/** Within reach of whoever sits there. */
-const KB_Z = 0.13;
+/** Height of the desk top, before the desk's own scale. */
+const TOP = 0.84, THICK = 0.07;
 
 /** A mug with a handle, open at the top. */
 function mugShape(): any {
@@ -72,6 +73,8 @@ export interface DeskResult {
   sittingWorkers: Map<string, SittingWorkerEntry>;
   /** XZ footprint of each desk (desk top + chair area + humanoid margin) for walker avoidance. */
   deskAabbs: Map<string, Aabb2D>;
+  /** Keycaps for the desks near the camera; null without desks. */
+  detail: DeskDetail | null;
 }
 
 /** Remove previous desk renders even when an async rebuild lost their tracking maps. */
@@ -92,7 +95,7 @@ export function clearDeskObjects(scene: any): void {
 }
 
 /** Build all desks with monitors, chairs, workers, and nameplates.
- *  Uses InstancedMesh for desk legs (4 per desk) and chair post/base to reduce draw calls. */
+ *  Everything that repeats is an InstancedMesh: one draw call for the whole building. */
 export function buildDesks(
   scene: any,
   agents: AgentData[],
@@ -139,17 +142,16 @@ export function buildDesks(
     deskPos.has(a.id) && a.rank_id !== topRankId,
   );
   const n = agentsWithPos.length;
-  if (n === 0) return { deskGroups, deskLabels, sittingWorkers, deskAabbs };
+  if (n === 0) return { deskGroups, deskLabels, sittingWorkers, deskAabbs, detail: null };
 
   // Shared geometries (created once)
   // Desk top + monitor bezel are the most prominent camera-facing solids →
   // subtle RoundedBoxGeometry chamfer (segments=2, radius ≈ 3-6% of smallest
   // dim) softens the hard-box silhouette without a meaningful vertex bump.
-  const deskTopGeo = new RoundedBoxGeometry(2.4, 0.12, 1.3, 2, 0.02);
-  const deskPanelGeo = new THREE.BoxGeometry(2.4, 0.35, 0.04);
+  const deskTopGeo = new RoundedBoxGeometry(2.4, THICK, 1.3, 2, 0.014);
+  scaleUV(deskTopGeo, 1, 1.7); // finer grain, as on a real board
   const monGeo = new THREE.BoxGeometry(0.85, 0.55, 0.04);
   const bezGeo = new RoundedBoxGeometry(0.9, 0.6, 0.03, 2, 0.01);
-  const kbGeo = new THREE.BoxGeometry(0.5, 0.02, 0.18);
   const chairSeatGeo = new RoundedBoxGeometry(0.54, 0.09, 0.5, 3, 0.04);
   const chairBackGeo = new RoundedBoxGeometry(0.48, 0.56, 0.08, 3, 0.035);
   curveBack(chairBackGeo);
@@ -162,33 +164,18 @@ export function buildDesks(
   bakeVertexAO(chairSeatGeo, { floorY: -0.045, reach: 0.03, strength: 0.35 });
   bakeVertexAO(chairBackGeo, { floorY: -0.28, reach: 0.18, strength: 0.35 });
 
-  // ── InstancedMesh for desk legs: 4 legs × n desks ──
-  const legGeo = new THREE.CylinderGeometry(0.04, 0.04, 0.78, 6);
+  // ── The steel: leg frame, monitor arm, chair post and base, in one draw ──
   const legMat = new THREE.MeshStandardMaterial({ color: 0x1a1d2a, metalness: 0.5 });
-  applyPBR(legMat, 'metal'); // desk legs, monitor stand/base, chair post/base — structural metal
-  const legInstance = new THREE.InstancedMesh(legGeo, legMat, n * 4);
-  legInstance.castShadow = false; // legs are small, skip shadow
-  const legOffsets: [number, number][] = [[-1.05, -0.55], [1.05, -0.55], [-1.05, 0.55], [1.05, 0.55]];
-
-  // ── InstancedMesh for chair post: 1 per desk ──
-  const chairPostGeo = new THREE.CylinderGeometry(0.03, 0.04, 0.47, 10);
-  const chairPostInstance = new THREE.InstancedMesh(chairPostGeo, legMat, n);
-
-  // ── InstancedMesh for chair base: 1 per desk ──
-  const chairBaseGeo = starBase();
-  const chairBaseInstance = new THREE.InstancedMesh(chairBaseGeo, legMat, n);
-
-  // ── InstancedMesh for monitor stand: 1 per desk ──
-  const monStandGeo = new THREE.CylinderGeometry(0.03, 0.06, 0.35, 6);
-  const monStandInstance = new THREE.InstancedMesh(monStandGeo, legMat, n);
-
-  // ── InstancedMesh for monitor base: 1 per desk ──
-  const monBaseGeo = new THREE.CylinderGeometry(0.12, 0.12, 0.02, 8);
-  const monBaseInstance = new THREE.InstancedMesh(monBaseGeo, legMat, n);
+  applyPBR(legMat, 'metal');
+  const chairPostGeo = new THREE.CylinderGeometry(0.03, 0.04, 0.47, 10); chairPostGeo.translate(0, 0.23, 0.85);
+  const chairBaseGeo = starBase(); chairBaseGeo.translate(0, 0.03, 0.85);
+  const frameInstance = new THREE.InstancedMesh(
+    mergeGeometries([deskFrame(TOP, THICK), chairPostGeo.toNonIndexed(), chairBaseGeo.toNonIndexed()]), legMat, n);
+  frameInstance.castShadow = false;
 
   // ── Tier 3: instance every other repetitive desk decoration ──
-  // Panel + bezel + keyboard all share constant material colors → InstancedMesh
-  // with a single material per part, no per-instance color buffer needed.
+  // Drawers + bezel + keyboard + small things look the same on every desk →
+  // one InstancedMesh each, no per-instance color buffer needed.
   // Mug + chair seat + chair back use a per-desk tint of the flow color
   // → InstancedMesh + setColorAt per instance.
   // Lamp's per-desk opacity (0.2 idle / 0.7 running) is collapsed to a single
@@ -196,36 +183,26 @@ export function buildDesks(
   // Desk top: was glossy (rough 0.4 / metal 0.15) which mirrored the procedural
   // env map as ugly blotches at grazing angles. Matte-r + non-metal kills the
   // reflection while keeping a faint sheen.
-  const deskColorMat = new THREE.MeshStandardMaterial({ color: 0x3a4a7a, roughness: 0.62, metalness: 0.04 });
-  if ('envMapIntensity' in deskColorMat) deskColorMat.envMapIntensity = 0.35;
+  const caseMat = new THREE.MeshStandardMaterial({ roughness: 0.62, metalness: 0.04, vertexColors: true });
+  caseMat.envMapIntensity = 0.35;
   const bezMat = new THREE.MeshStandardMaterial({ color: 0x3a3a5a, roughness: 0.3 });
   applyPBR(bezMat, 'plastic'); // monitor bezel — dark plastic casing
-  // Keyboard deck — very dark charcoal so the gaps between the (lighter) keycaps
-  // read as real key separations instead of bare slab. Fully matte.
-  const kbMat  = new THREE.MeshStandardMaterial({ color: 0x14161c, roughness: 0.85, metalness: 0.0 });
-  if ('envMapIntensity' in kbMat) kbMat.envMapIntensity = 0.1;
+  const thingsMat = new THREE.MeshStandardMaterial({ roughness: 0.7, metalness: 0, vertexColors: true });
+  thingsMat.envMapIntensity = 0.4;
+  const kbMat = keyboardMaterial();
   const mugGeo = mugShape();
   const lampGeo = lampShape();
   const lampMat = new THREE.MeshStandardMaterial({ color: 0xd8d2c4, roughness: 0.4, metalness: 0.2, side: THREE.DoubleSide });
 
-  const panelInstance     = new THREE.InstancedMesh(deskPanelGeo, deskColorMat, n);
+  const caseInstance      = new THREE.InstancedMesh(deskCase(), caseMat, n);
+  const thingsInstance    = new THREE.InstancedMesh(deskThings(), thingsMat, n);
   const bezInstance       = new THREE.InstancedMesh(bezGeo, bezMat, n);
-  const kbInstance        = new THREE.InstancedMesh(kbGeo, kbMat, n);
-  // Keycaps — a chunky grid of little boxes on top of the keyboard deck so it
-  // reads as a keyboard (real geometry catches the key light; a texture aliased
-  // into noise at this distance). All desks share ONE InstancedMesh → 1 draw
-  // call for every keycap in the building.
-  const KB_COLS = 8, KB_ROWS = 3, KB_KEYS = KB_COLS * KB_ROWS;
-  const keycapGeo = new THREE.BoxGeometry(0.042, 0.014, 0.03);
-  const keycapMat = new THREE.MeshStandardMaterial({ color: 0x3a4154, roughness: 0.8, metalness: 0.0 });
-  if ('envMapIntensity' in keycapMat) keycapMat.envMapIntensity = 0.1;
-  const keycapInstance = new THREE.InstancedMesh(keycapGeo, keycapMat, n * KB_KEYS);
-  keycapInstance.castShadow = false;
+  const kbInstance        = new THREE.InstancedMesh(keyboardSlab(), kbMat, n);
   // Loose paper sheet per desk — near-white plane with a random yaw so no two
   // desks look identical. One InstancedMesh for all desks (1 draw call).
   const paperGeo = new THREE.PlaneGeometry(0.24, 0.32);
   paperGeo.rotateX(-Math.PI / 2);
-  const paperMat = new THREE.MeshStandardMaterial({ color: 0xdfe3ea, roughness: 0.95, metalness: 0 });
+  const paperMat = new THREE.MeshStandardMaterial({ map: paperTexture(), roughness: 0.95, metalness: 0 });
   const paperInstance = new THREE.InstancedMesh(paperGeo, paperMat, n);
   paperInstance.castShadow = false;
   paperInstance.receiveShadow = true;
@@ -261,11 +238,12 @@ export function buildDesks(
   const ringOn = ringMesh(0x3dd68c, 0.6);
   const ringOff = ringMesh(0x4a4f6a, 0.28);
   // Cast settings — desk-tier parts are mostly invisible to shadow at the
-  // current camera distance; only the panel needs to participate so the desk
+  // current camera distance; only the panel and drawers need to participate so the desk
   // looks grounded.
-  panelInstance.castShadow = true; panelInstance.receiveShadow = true;
+  caseInstance.castShadow = true; caseInstance.receiveShadow = true;
+  thingsInstance.castShadow = false; thingsInstance.receiveShadow = true;
   bezInstance.castShadow = false;
-  kbInstance.castShadow = false;
+  kbInstance.castShadow = false; kbInstance.receiveShadow = true;
   mugInstance.castShadow = false;
   chairSeatInstance.castShadow = true; chairSeatInstance.receiveShadow = true;
   chairBackInstance.castShadow = true;
@@ -299,6 +277,7 @@ export function buildDesks(
     arr[off + 2] = c.b;
   }
 
+  const boards: DeskDetail['desks'] = [];
   let idx = 0;
   for (const agent of agentsWithPos) {
     const pos = deskPos.get(agent.id)!;
@@ -325,26 +304,20 @@ export function buildDesks(
     group.add(hitbox);
 
     // Desk top (kept in group for raycasting)
-    const deskColor = new THREE.Color(0x3a4a7a);
-    const deskMat = new THREE.MeshStandardMaterial({ color: deskColor, roughness: 0.4, metalness: 0.15 });
+    const deskColor = new THREE.Color(0x6b5746);
+    const deskMat = new THREE.MeshStandardMaterial({ color: deskColor, roughness: 0.5, metalness: 0 });
     // Subtle laminate grain — shared cached texture, per-desk material stays
     // (needed for the hover emissive highlight).
-    applyWorldTexture(deskMat, 'wood', { normalScale: 0.2 });
+    applyWorldTexture(deskMat, 'wood', { normalScale: 0.12 });
     const top = new THREE.Mesh(deskTopGeo, deskMat);
-    top.position.y = 0.78; top.castShadow = true; top.receiveShadow = true;
+    top.position.y = TOP - THICK / 2; top.castShadow = true; top.receiveShadow = true;
     group.add(top);
     group.userData._deskTop = top; // tagged for hover highlight lookup
 
-    // Desk legs → InstancedMesh (world-space transform)
-    for (let li = 0; li < 4; li++) {
-      const [lx, lz] = legOffsets[li];
-      tempMatrix.makeScale(S, S, S);
-      tempMatrix.setPosition(pos.x + lx * S, 0.39 * S, pos.z + lz * S);
-      legInstance.setMatrixAt(idx * 4 + li, tempMatrix);
-    }
-
-    // Panel — InstancedMesh (constant color)
-    setLocalAt(panelInstance, idx, pos.x + 0 * S, 0.58 * S, pos.z + (-0.63) * S);
+    // Drawers and panel, steel, and what lies on the desk top
+    setLocalAt(caseInstance, idx, pos.x, 0, pos.z);
+    setLocalAt(frameInstance, idx, pos.x, 0, pos.z);
+    setLocalAt(thingsInstance, idx, pos.x, TOP * S, pos.z);
 
     // Monitor — kept individual (per-frame emissiveIntensity update)
     const screenGlow = isActive ? (isRunning ? 0.7 : 0.3) : 0.05;
@@ -364,27 +337,8 @@ export function buildDesks(
 
     // Bezel + Keyboard → InstancedMesh (constant color)
     setLocalAt(bezInstance, idx, pos.x, 1.2 * S, pos.z + (-0.42) * S);
-    setLocalAt(kbInstance,  idx, pos.x, 0.83 * S, pos.z + KB_Z * S);
-    // Keycaps sit on the keyboard top (deck top ≈ 0.84; cap half-height 0.006).
-    // Tight grid that covers most of the 0.5×0.18 deck so little bare base
-    // shows (usable 0.44×0.13, leaving a thin frame).
-    for (let kr = 0; kr < KB_ROWS; kr++) {
-      for (let kc = 0; kc < KB_COLS; kc++) {
-        const localX = -0.22 + (kc + 0.5) * (0.44 / KB_COLS);
-        const localZ = -0.065 + (kr + 0.5) * (0.13 / KB_ROWS);
-        setLocalAt(
-          keycapInstance, idx * KB_KEYS + kr * KB_COLS + kc,
-          pos.x + localX * S, 0.847 * S, pos.z + (KB_Z + localZ) * S,
-        );
-      }
-    }
-
-    // Monitor stand + base → InstancedMesh
-    tempMatrix.makeScale(S, S, S);
-    tempMatrix.setPosition(pos.x, 0.96 * S, pos.z + (-0.4) * S);
-    monStandInstance.setMatrixAt(idx, tempMatrix);
-    tempMatrix.setPosition(pos.x, 0.79 * S, pos.z + (-0.4) * S);
-    monBaseInstance.setMatrixAt(idx, tempMatrix);
+    setLocalAt(kbInstance, idx, pos.x, (TOP + PAD) * S, pos.z + KEYBOARD_Z * S);
+    boards.push({ x: pos.x, y: (TOP + PAD) * S, z: pos.z + KEYBOARD_Z * S, scale: S });
 
     // Inactive agents render no seated worker (see below) — so the desk would
     // otherwise look identical to an active one minus the humanoid. Desaturate
@@ -393,7 +347,7 @@ export function buildDesks(
     const furnColor: string | number = isActive ? color : 0x3a3f52;
 
     // Mug — InstancedMesh + per-instance color (flow tint × 0.5)
-    setLocalAt(mugInstance, idx, pos.x + 0.7 * S, 0.88 * S, pos.z + 0.2 * S);
+    setLocalAt(mugInstance, idx, pos.x + 0.7 * S, (TOP + 0.066) * S, pos.z + 0.2 * S);
     tmpColor.set(furnColor).multiplyScalar(0.5);
     setInstColor(mugInstance, idx, tmpColor);
 
@@ -403,11 +357,11 @@ export function buildDesks(
       const h = Math.abs(Math.sin(idx * 12.9898) * 43758.5453) % 1;
       const h2 = Math.abs(Math.sin(idx * 78.233) * 12543.853) % 1;
       const yaw = (h - 0.5) * 1.1;
-      const px = pos.x + (0.32 + (h2 - 0.5) * 0.18) * S;
-      const pz = pos.z + (0.18 + (h - 0.5) * 0.16) * S;
+      const px = pos.x + (-0.52 + (h2 - 0.5) * 0.08) * S;
+      const pz = pos.z + (-0.17 + (h - 0.5) * 0.12) * S;
       tempMatrix.makeRotationY(yaw);
       tempMatrix.scale(new THREE.Vector3(S, S, S));
-      tempMatrix.setPosition(px, 0.824 * S, pz);
+      tempMatrix.setPosition(px, (TOP + 0.003) * S, pz);
       paperInstance.setMatrixAt(idx, tempMatrix);
     }
 
@@ -417,13 +371,6 @@ export function buildDesks(
     tmpColor.set(furnColor).multiplyScalar(0.8);
     setInstColor(chairSeatInstance, idx, tmpColor);
     setInstColor(chairBackInstance, idx, tmpColor);
-
-    // Chair post + base → InstancedMesh
-    tempMatrix.makeScale(S, S, S);
-    tempMatrix.setPosition(pos.x, 0.23 * S, pos.z + 0.85 * S);
-    chairPostInstance.setMatrixAt(idx, tempMatrix);
-    tempMatrix.setPosition(pos.x, 0.03 * S, pos.z + 0.85 * S);
-    chairBaseInstance.setMatrixAt(idx, tempMatrix);
 
     // Worker
     if (isActive) {
@@ -442,7 +389,7 @@ export function buildDesks(
 
     // Desk lamp — InstancedMesh; inactive desks get hidden (zero-scale).
     if (isActive) {
-      setLocalAt(lampInstance, idx, pos.x + 0.86 * S, 0.82 * S, pos.z + (-0.36) * S);
+      setLocalAt(lampInstance, idx, pos.x + 0.86 * S, TOP * S, pos.z + (-0.36) * S);
     } else {
       lampInstance.setMatrixAt(idx, hiddenMat);
     }
@@ -491,11 +438,11 @@ export function buildDesks(
     idx++;
   }
 
+  const detail = deskDetail(boards, kbMat);
+
   // Finalize InstancedMesh matrices and add to scene
   const allInstances = [
-    legInstance, chairPostInstance, chairBaseInstance,
-    monStandInstance, monBaseInstance,
-    panelInstance, bezInstance, kbInstance, keycapInstance,
+    frameInstance, caseInstance, thingsInstance, bezInstance, kbInstance, detail.mesh,
     mugInstance, chairSeatInstance, chairBackInstance,
     lampInstance, paperInstance, ringOn, ringOff,
   ];
@@ -506,7 +453,7 @@ export function buildDesks(
     scene.add(im);
   }
 
-  return { deskGroups, deskLabels, sittingWorkers, deskAabbs };
+  return { deskGroups, deskLabels, sittingWorkers, deskAabbs, detail };
 }
 
 /** Build floor hallway lines for chains */

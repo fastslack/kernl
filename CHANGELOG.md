@@ -45,6 +45,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (so does twisting them, in Safari and the desktop app), and a double tap
   flies to an office. A mouse wheel still zooms; if Kernl mistakes one for the
   other, choose it in View → Scrolling.
+- **An agent can leave the office.** An extension may say that an agent is
+  somewhere else: in the 3D world they walk out, their chair stays empty and
+  their nameplate says where they are, until they return or work comes in.
 
 ### Changed
 
@@ -57,8 +60,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   white robot runs fixed code, and the one with the face of Kernl's logo thinks
   with a model. The chief is that same robot in a captain's coat and cap
   nobody else can wear. Desks got a proper chair, lamp and mug, with the
-  screen in front of whoever works there. Mixing looks no longer costs more: a
-  look is one draw call however many agents wear it.
+  screen in front of whoever works there. Keyboards have real keys as you get
+  close, on a wooden desk with drawers, a pad, a mouse and papers, and no longer
+  flicker when you zoom. Mixing looks no longer costs more: a look is one draw
+  call however many agents wear it.
 - **Meetings between agents.** Each agent brings the result of its last run
   and reads the caller's context, and leaves remembering what was decided and
   what it owes. Whoever calls the meeting chairs it unless someone outranks
