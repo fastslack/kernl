@@ -30,7 +30,7 @@ export interface TreePlan extends Spot { size: number; shade: number }
 
 export const GROUND_Y = -1.1;
 const FAR_PAVEMENT = 3.2, HOUSE_D = 7, HOUSE_OUT = FAR_PAVEMENT + 1.4 + HOUSE_D / 2;
-const WOODS_FROM = 15, WOODS_TO = 78, ROAD_OUT = 600;
+const WOODS_FROM = 15, WOODS_TO = 78, ROAD_OUT = 1500;
 /** How tall the houses and the woods stand, from the ground. */
 const ROOF_TOP = 9.5, TREE_TOP = 9;
 

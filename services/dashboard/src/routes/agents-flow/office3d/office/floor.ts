@@ -1,6 +1,7 @@
-import { byLook } from '../look.js';
+import { byLook, isTown } from '../look.js';
 import { rt } from '../runtime.js';
 import { GROUND_Y } from './surroundings.js';
+import { buildTownSky } from './sky.js';
 import { applyPBR } from './_materials.js';
 import { applyWorldTexture, scaleUV } from '../textures.js';
 
@@ -22,7 +23,7 @@ export function buildFloor(scene: any, _bounds: { minX: number; maxX: number; mi
   // hides any far-field tiling.
   applyWorldTexture(slabMat, 'grass');
   // By day the horizon is in plain sight: far enough for the haze to take the edge.
-  const SIZE = byLook(1800, 500);
+  const SIZE = byLook(4000, 500);
   const slabGeo = new rt.THREE.PlaneGeometry(SIZE, SIZE);
   scaleUV(slabGeo, SIZE / 18, SIZE / 18);
   const slab = new rt.THREE.Mesh(
@@ -34,11 +35,11 @@ export function buildFloor(scene: any, _bounds: { minX: number; maxX: number; mi
   slab.receiveShadow = true;
   scene.add(slab);
 
-  buildSkyDome(scene);
+  if (isTown) buildTownSky(scene); else buildSkyDome(scene);
 }
 
 /**
- * Gradient sky dome — replaces the flat near-black clearColor backdrop (which
+ * The blue office's sky. Gradient sky dome — replaces the flat near-black clearColor backdrop (which
  * read as a cheap empty void) with a world-locked night-sky gradient: deep blue
  * at the zenith fading to a lighter horizon band that the ground fog blends into.
  * One unlit, fog-exempt mesh; zero per-frame cost. Camera (maxDistance 300)
@@ -50,8 +51,8 @@ export function buildSkyDome(scene: any): void {
   const geo = new THREE.SphereGeometry(R, 32, 16);
   const pos = geo.attributes.position;
   const colors = new Float32Array(pos.count * 3);
-  const zenith = new THREE.Color(byLook(0x6f93ad, 0x06090f, 0x0b1226));   // deep night blue overhead
-  const horizon = new THREE.Color(byLook(0xc9cdb8, 0x16243c, 0x1c2740));  // lighter blue at the horizon
+  const zenith = new THREE.Color(0x06090f);   // deep night blue overhead
+  const horizon = new THREE.Color(0x16243c);  // lighter blue at the horizon
   const c = new THREE.Color();
   for (let i = 0; i < pos.count; i++) {
     const y = pos.getY(i) / R;                 // -1 (down) .. 1 (up)

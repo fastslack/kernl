@@ -7,6 +7,7 @@
   import { quintOut } from 'svelte/easing';
   import { RenderChanges } from '$shared/render3d';
   import Operations from './Operations.svelte';
+  import { byLook } from './office3d/look.js';
   import { clearGlow, glowLamp, installGlow, paintGlow } from './office3d/glow.js';
   import { roomAt, deskState, styleRooms } from './office3d/operations.js';
   import PerfOverlay from './PerfOverlay.svelte';
@@ -2528,7 +2529,7 @@
     // the building bounds, and with FOV 35° the default cd based only on the
     // desks was clipping the entire block outside the frame.
     const cd = initialCameraDistance(deskPos, worldBounds());
-    camera = new THREE.PerspectiveCamera(35, canvasEl.clientWidth / canvasEl.clientHeight, 0.5, 600);
+    camera = new THREE.PerspectiveCamera(35, canvasEl.clientWidth / canvasEl.clientHeight, 0.5, byLook(2400, 600));
     // Isometric angle: 45° from high above, looking down at the office
     camera.position.set(cd * 0.7, cd * 0.8, cd * 0.7);
 
@@ -2536,7 +2537,8 @@
     controls.target.set(0, 0, 0);
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
-    controls.maxPolarAngle = Math.PI / 2.5;  // keep high angle
+    // The town has a sky worth looking at: let the camera down to where it fills a third of the view.
+    controls.maxPolarAngle = byLook((84 * Math.PI) / 180, Math.PI / 2.5);
     controls.minPolarAngle = Math.PI / 6;    // don't go too flat
     // Lower bound lets the camera approach the reception screens / monitors
     // up close (≈2u from the face of the screen). Previously this was 15u
