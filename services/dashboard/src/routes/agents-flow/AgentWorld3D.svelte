@@ -2614,7 +2614,7 @@
       // lines up visually with the main indoor axis.
       const hallHint = meetingRooms[1] ?? meetingRooms[0];
       const entranceHint = hallHint ? { cx: hallHint.cx, width: hallHint.w } : undefined;
-      buildStreets(staticGroup, corGrid.buildingBounds, entranceHint);
+      buildStreets(staticGroup, corGrid.buildingBounds, entranceHint, offGridSites.values());
       buildCorridorGrid(staticGroup, corGrid);
       buildRooms(staticGroup, gridRooms(), computeRoomCounts(), officePower());
       lotGround = buildLotMarkers(staticGroup, freeLots, lotLabels(), pickFreeLot);
@@ -4795,7 +4795,7 @@
       buildFloor(staticGroup, corGrid.buildingBounds);
       const hallHint = meetingRooms[1] ?? meetingRooms[0];
       const entranceHint = hallHint ? { cx: hallHint.cx, width: hallHint.w } : undefined;
-      buildStreets(staticGroup, corGrid.buildingBounds, entranceHint);
+      buildStreets(staticGroup, corGrid.buildingBounds, entranceHint, offGridSites.values());
       buildCorridorGrid(staticGroup, corGrid);
       buildRooms(staticGroup, gridRooms(), computeRoomCounts(), officePower());
       lotGround = buildLotMarkers(staticGroup, freeLots, lotLabels(), pickFreeLot);

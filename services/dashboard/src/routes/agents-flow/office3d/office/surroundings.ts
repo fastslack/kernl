@@ -12,6 +12,7 @@ import { rt } from '../runtime.js';
 import { addGlow, glowLamp, LIT, shining } from '../glow.js';
 import { isEvening } from '../look.js';
 import { dayTexture, FOLIAGE_PLAIN } from '../day-textures.js';
+import type { OffGridSite } from '$shared/world-plugin.js';
 
 export interface Rect { x0: number; z0: number; x1: number; z1: number }
 export interface Block {
@@ -21,6 +22,41 @@ export interface Block {
   street: Rect; streetY: number;
   /** Kept clear on the south side. */
   entrance: { x: number; half: number };
+  /** Ground other buildings stand on: no houses, trees or paving there. */
+  taken?: Rect[];
+  /** Ways over the street to them: nothing stands on the pavement there. */
+  ways?: Rect[];
+}
+
+/** The ground the buildings of world plugins need: their sites and the crossings that lead to them. */
+export function siteGround(sites: Iterable<Pick<OffGridSite, 'extent' | 'extraSegments'>>): { taken: Rect[]; ways: Rect[] } {
+  const taken: Rect[] = [], ways: Rect[] = [];
+  for (const { extent: e, extraSegments } of sites) {
+    taken.push({ x0: e.minX, z0: e.minZ, x1: e.maxX, z1: e.maxZ });
+    for (const g of extraSegments) {
+      if (!g.outdoor) continue;
+      const h = g.width / 2;
+      ways.push({ x0: Math.min(g.x1, g.x2) - h, z0: Math.min(g.z1, g.z2) - h, x1: Math.max(g.x1, g.x2) + h, z1: Math.max(g.z1, g.z2) + h });
+    }
+  }
+  return { taken, ways };
+}
+
+/** True when something reaching `hx`, `hz` around (x, z) would stand on one of `rects`. */
+const standsOn = (rects: Rect[] | undefined, x: number, z: number, hx: number, hz = hx): boolean =>
+  !!rects?.some((r) => x + hx > r.x0 && x - hx < r.x1 && z + hz > r.z0 && z - hz < r.z1);
+
+/** What is left of the span `a0`..`a1` once `cuts` are taken out of it. */
+export function without(a0: number, a1: number, cuts: Array<[number, number]>): Array<[number, number]> {
+  const out: Array<[number, number]> = [];
+  let from = a0;
+  for (const [c0, c1] of [...cuts].sort((p, q) => p[0] - q[0])) {
+    if (c1 <= from || c0 >= a1) continue;
+    if (c0 > from) out.push([from, c0]);
+    from = c1;
+  }
+  if (from < a1) out.push([from, a1]);
+  return out;
 }
 export type Side = 'n' | 's' | 'w' | 'e';
 export const SIDES: Side[] = ['n', 's', 'w', 'e'];
@@ -64,7 +100,8 @@ export function pavementPlan(b: Block): { trees: TreePlan[]; lamps: Spot[]; benc
       else benches.push(onSide(b.inner, side, a, 0.9));
     }
   }
-  return { trees, lamps, benches };
+  const free = (p: Spot) => !standsOn(b.ways, p.x, p.z, 1.6);
+  return { trees: trees.filter(free), lamps: lamps.filter(free), benches: benches.filter(free) };
 }
 
 /** The row of houses across the street on one side; now and then a gap. */
@@ -78,7 +115,8 @@ export function housePlan(b: Block, side: Side): HousePlan[] {
     }
     a += w + 2.2 + R() * 4;
   }
-  return out;
+  const along = side === 'n' || side === 's', M = 1.5;
+  return out.filter((p) => !standsOn(b.taken, p.x, p.z, (along ? p.w : p.d) / 2 + M, (along ? p.d : p.w) / 2 + M));
 }
 
 /** The woods behind the houses, open where the road leaves town. */
@@ -89,7 +127,7 @@ export function woodsPlan(b: Block, side: Side): TreePlan[] {
   for (let k = 0; k < n; k++) {
     const a = a0 - reach + R() * (a1 - a0 + 2 * reach), o = WOODS_FROM + R() ** 1.3 * (WOODS_TO - WOODS_FROM);
     const s = onSide(b.street, side, a, o), size = 1 + R() * 0.65, shade = R();
-    if (Math.abs(s.z - lane) < 10) continue;
+    if (Math.abs(s.z - lane) < 10 || standsOn(b.taken, s.x, s.z, size * 2.6)) continue;
     // Each corner belongs to the north or the south side.
     if ((side === 'w' || side === 'e') && (a < a0 || a > a1)) continue;
     out.push({ ...s, size, shade });
@@ -318,10 +356,19 @@ export function buildSurroundings(scene: any, b: Block): void {
     scene.add(m);
   };
   const o = b.street, F = FAR_PAVEMENT, top = b.streetY + 0.18, lane0 = b.pavement.z1;
-  slab(stone, o.x0 - F, o.z0 - F, o.x1 + F, o.z0, top, 6);
-  slab(stone, o.x0 - F, o.z1, o.x1 + F, o.z1 + F, top, 6);
-  slab(stone, o.x0 - F, o.z0, o.x0, lane0, top, 6);
-  slab(stone, o.x1, o.z0, o.x1 + F, lane0, top, 6);
+  // The far pavement stops where another building brings its own ground.
+  const pave = (x0: number, z0: number, x1: number, z1: number) => {
+    const long = x1 - x0 > z1 - z0;
+    const cuts = (b.taken ?? []).filter((r) => r.x0 < x1 && r.x1 > x0 && r.z0 < z1 && r.z1 > z0)
+      .map((r): [number, number] => (long ? [r.x0, r.x1] : [r.z0, r.z1]));
+    for (const [p, q] of long ? without(x0, x1, cuts) : without(z0, z1, cuts)) {
+      if (long) slab(stone, p, z0, q, z1, top, 6); else slab(stone, x0, p, x1, q, top, 6);
+    }
+  };
+  pave(o.x0 - F, o.z0 - F, o.x1 + F, o.z0);
+  pave(o.x0 - F, o.z1, o.x1 + F, o.z1 + F);
+  pave(o.x0 - F, o.z0, o.x0, lane0);
+  pave(o.x1, o.z0, o.x1 + F, lane0);
   slab(cobbles, o.x0 - ROAD_OUT, lane0, o.x0, o.z1, b.streetY, 6);
   slab(cobbles, o.x1, lane0, o.x1 + ROAD_OUT, o.z1, b.streetY, 6);
 
