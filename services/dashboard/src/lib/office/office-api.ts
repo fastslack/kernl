@@ -209,3 +209,47 @@ export async function fetchLicenseFeatures(): Promise<string[]> {
 	const res = (await apiFetch('/api/license/status')) as { features?: unknown };
 	return Array.isArray(res?.features) ? res.features.filter((f): f is string => typeof f === 'string') : [];
 }
+
+// ── Sharing an office as a file ──────────────────────────────
+
+export interface SharedAgent {
+	name: string;
+	description: string;
+	system_prompt: string;
+	goal_template: string;
+	variables: Record<string, string>;
+	[key: string]: unknown;
+}
+export interface SharedOffice {
+	flow: { name: string; description: string; [key: string]: unknown };
+	agents: Record<string, SharedAgent>;
+	[key: string]: unknown;
+}
+
+/** Worst first. `missing`: this Kernl does not have the tool, so it is left out. */
+export type ToolRisk = 'sends' | 'system' | 'colleagues' | 'private' | 'ordinary' | 'missing';
+export interface ReviewTool { name: string; description: string; risk: ToolRisk; agents: string[] }
+export interface OfficeReview {
+	name: string;
+	description: string;
+	name_taken: boolean;
+	agents: Array<{
+		ref: string; name: string; description: string; system_prompt: string; goal_template: string;
+		wants_all_tools: boolean; variables: string[];
+	}>;
+	tools: ReviewTool[];
+	chains: number;
+}
+export interface ImportedOffice { flow_id: string; name: string; agents: number; granted: string[]; withheld: string[] }
+
+export function exportOfficeFile(id: string): Promise<SharedOffice> {
+	return apiFetch(`/api/agents/flows/${encodeURIComponent(id)}/export`) as Promise<SharedOffice>;
+}
+
+export function reviewOfficeFile(office: unknown): Promise<OfficeReview> {
+	return post('/api/offices/import/review', { office }) as Promise<OfficeReview>;
+}
+
+export function importOfficeFile(office: unknown, name: string, allow: string[]): Promise<ImportedOffice> {
+	return post('/api/offices/import', { office, name, allow }) as Promise<ImportedOffice>;
+}

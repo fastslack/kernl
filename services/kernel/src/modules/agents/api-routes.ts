@@ -26,7 +26,7 @@ import type {
   WorkspaceEvolverLike,
 } from "./advanced-types.js";
 import { rankSkillsForAgent, skillRowText, agentRowText } from "./skill-scoring.js";
-import { agentAllowedTools, agentDeniedTools, agentSkills, agentVariables } from "./agent-fields.js";
+import { agentSkills } from "./agent-fields.js";
 import { qualityByWeek } from "./services/learning-stats.js";
 import { registerClaudeConfigRoutes } from "./routes/claude-config-routes.js";
 import { registerPrivateAssetRoutes } from "./routes/private-assets-routes.js";
@@ -34,6 +34,8 @@ import { registerWorkspaceFileRoutes } from "./routes/workspace-file-routes.js";
 import { registerPromptVersionRoutes } from "./routes/prompt-version-routes.js";
 import { registerWorkspaceEvolutionRoutes } from "./routes/workspace-evolution-routes.js";
 import { registerMarketplaceRoutes } from "./routes/marketplace-routes.js";
+import { exportAgent, exportOffice, importOffice, reviewOffice } from "./office-share.js";
+import { pickArgs } from "../../sdk/args.js";
 import { registerOfficeRoutes } from "./routes/office-routes.js";
 import type { ExtensionOfficeSource } from "./office-templates.js";
 
@@ -1012,90 +1014,26 @@ export function registerAgentRoutes(
 
   // ── Export endpoints (for marketplace) ─────────────
 
-  const slugOf = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-  const exportAgentDef = (agent: ReturnType<typeof requireAgent>) => ({
-    system_prompt: agent.system_prompt,
-    goal_template: agent.goal_template,
-    allowed_tools: agentAllowedTools(agent),
-    denied_tools: agentDeniedTools(agent),
-    provider: agent.provider,
-    model: agent.model,
-    max_iterations: agent.max_iterations,
-    timeout_ms: agent.timeout_ms,
-    variables: agentVariables(agent),
-  });
+  // Files meant for other people: values and private details stay here (office-share.ts).
 
   // GET /api/agents/:id/export — export agent as marketplace package JSON
-  server.route("GET", "/api/agents/:id/export", ({ params: { id } }) => {
-    const agent = requireAgent(id);
-    return {
-      $schema: "kernl://marketplace/agent/v1",
-      slug: slugOf(agent.name),
-      name: agent.name,
-      version: "1.0.0",
-      description: agent.description,
-      author: "Kernl",
-      icon: "🤖",
-      category: "agent",
-      tags: ["agent"],
-      agent: exportAgentDef(agent),
-      learnings: service.getLearnings(id).map(l => ({
-        type: l.type,
-        content: l.content,
-        confidence: l.confidence,
-      })),
-      triggers: service.listEventTriggers(id).map(t => ({
-        event_name: t.event_name,
-        filter: JSON.parse(t.filter),
-        cooldown_ms: t.cooldown_ms,
-      })),
-    };
-  });
+  server.route("GET", "/api/agents/:id/export", ({ params: { id } }) => exportAgent(service, requireAgent(id)));
 
   // GET /api/agents/flows/:id/export — export flow as marketplace package JSON
   server.route("GET", "/api/agents/flows/:id/export", ({ params: { id } }) => {
     const flow = service.getFlow(id);
     if (!flow) throw new HttpError(404, "Flow not found");
+    return exportOffice(service, flow);
+  });
 
-    const agents = service.listAgents({ active: true }).filter(a => a.flow_id === id);
-    const chains = service.listChains().filter(
-      c => agents.some(a => a.id === c.source_agent_id) && agents.some(a => a.id === c.target_agent_id),
-    );
+  // POST /api/offices/import/review — what an office file would create and be able to do. Writes nothing.
+  server.route<{ office?: unknown }>("POST", "/api/offices/import/review", ({ body }) =>
+    reviewOffice(service, body.office, executor.getToolCatalog()));
 
-    // Build id → refId mapping
-    const idToRef = new Map<string, string>();
-    const agentDefs: Record<string, unknown> = {};
-    agents.forEach((agent, i) => {
-      const refId = `agent_${i}`;
-      idToRef.set(agent.id, refId);
-      agentDefs[refId] = { name: agent.name, description: agent.description, ...exportAgentDef(agent) };
-    });
-
-    return {
-      $schema: "kernl://marketplace/flow/v1",
-      slug: slugOf(flow.name),
-      name: flow.name,
-      version: "1.0.0",
-      description: flow.description,
-      author: "Kernl",
-      icon: "⬡",
-      category: "flow",
-      tags: ["flow"],
-      flow: {
-        name: flow.name,
-        description: flow.description,
-        color: flow.color,
-      },
-      agents: agentDefs,
-      chains: chains.map(c => ({
-        source_ref: idToRef.get(c.source_agent_id) ?? c.source_agent_id,
-        target_ref: idToRef.get(c.target_agent_id) ?? c.target_agent_id,
-        label: c.label,
-        condition: JSON.parse(c.condition),
-        pass_result: c.pass_result === 1,
-        delay_ms: c.delay_ms,
-      })),
-    };
+  // POST /api/offices/import — create it, switched off, with only the approved tools.
+  server.route<{ office?: unknown; name?: unknown; allow?: unknown }>("POST", "/api/offices/import", ({ body }) => {
+    const args = pickArgs(body as Record<string, unknown>, { name: "string", allow: "string[]" });
+    return { success: true, ...importOffice(service, body.office, executor.getToolCatalog(), args) };
   });
 
   registerPromptVersionRoutes(server, service, optimizer);

@@ -33,23 +33,7 @@ export interface Pack {
 export const MAX_LESSON_CHARS = 1000;
 export const MAX_PACK_ITEMS = 2000;
 
-/** Personal details and secrets that should not leave in a shared file. */
-const REDACTIONS: Array<[RegExp, string]> = [
-  [/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, "[email]"],
-  [/\b(?:sk|pk|rk|ghp|gho|ghs|xox[abps]|glpat)[-_][A-Za-z0-9_-]{12,}\b/g, "[secret]"],
-  [/\bBearer\s+[A-Za-z0-9._~+/-]{16,}=*/g, "Bearer [secret]"],
-  [/\b[A-Fa-f0-9]{32,}\b/g, "[hex]"],
-  [/\/(?:Users|home)\/[^/\s]+/g, "~"],
-];
-
-export function redact(text: string): string {
-  let out = text;
-  for (const [re, by] of REDACTIONS) out = out.replace(re, by);
-  // Phone numbers: 9+ digits with the usual separators — not dates, versions or times.
-  return out.replace(/(?<![\w.:])\+?\d[\d\s().-]{7,}\d(?![\w.:])/g, (m) =>
-    (m.match(/\d/g) ?? []).length >= 9 && !/^\d{4}-\d{2}-\d{2}/.test(m.trim()) ? "[phone]" : m,
-  );
-}
+export { redact } from "../../core/redact.js";
 
 /** One line, no control characters, bounded. */
 export function cleanLesson(text: string): string {

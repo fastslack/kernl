@@ -19,6 +19,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it now lists every one.
 - `/.well-known/kernl`, open to anyone who can reach your Kernl, no longer
   shows the machine's name or local addresses.
+- **An exported office or agent no longer carries your private data.** The
+  file held the value of every variable, tokens included, and prompts as
+  written. Now variables go by name only, and emails, phones, keys, home
+  folders and private network addresses are blanked. The dashboard shows every
+  text before the download, so you can change what no rule can spot.
+
+### Added
+
+- **Import an office from a file**, from the new office dialog. It shows what
+  each agent is told to do and which tools it asks for. The office is created
+  switched off and without schedules; tools that send, run commands, change
+  the system, use your other agents or reach your data stay out unless you
+  tick them. This replaces two marketplace installers that nothing called and
+  that granted whatever the file asked for.
 
 ### Changed
 
