@@ -10,6 +10,7 @@
   import { rpcOrCall } from '$lib/ws.js';
   import MessageStream from './MessageStream.svelte';
   import AgentWorld3D from './AgentWorld3D.svelte';
+  import { loadScrollMode } from './office3d/trackpad.js';
   import TimeMachine from './TimeMachine.svelte';
   import LearningLibrary from './LearningLibrary.svelte';
   import EngineRoom from './EngineRoom.svelte';
@@ -345,6 +346,7 @@
   const NO_TOAST: ToastState = { message: '', kind: 'success', actionLabel: '', leadId: '' };
 
   let world: AgentWorld3D | null = null;
+  let scrollMode = loadScrollMode();
   /** The world's agent and chief panels while the directory (no 3D) is shown. */
   let sidePanels: WorldSidePanels | null = null;
   let rail: OfficeRail | null = null;
@@ -896,6 +898,7 @@
         on:meeting={openMeetingModal}
         on:activity={toggleActivity}
         on:fit={() => enterWorld(() => world?.fitAll())}
+        bind:scrollMode
         on:turntable={() => enterWorld(() => world?.toggleRotationMode())}
         on:perf={() => enterWorld(() => world?.togglePerfHud())}
         on:stream={toggleStreamVisible}
@@ -909,6 +912,7 @@
         <div class="world-layer">
         <AgentWorld3D
           bind:this={world}
+          bind:scrollMode
           {embed}
           {follow}
           agents={worldAgents}
