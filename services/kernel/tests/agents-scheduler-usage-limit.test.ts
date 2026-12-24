@@ -1,4 +1,4 @@
-import { describe, expect, test, afterEach } from "bun:test";
+import { describe, expect, test, beforeEach, afterEach } from "bun:test";
 import { AgentScheduler } from "../src/modules/agents/scheduler.js";
 import { clearClaudeLimits, rememberClaudeLimit } from "../src/sdk/claude-limits.js";
 
@@ -35,6 +35,8 @@ function harness(agentModel: string, result: { status: string; error: string }) 
 
 const settle = () => new Promise((r) => setTimeout(r, 0));
 
+// Limits are process-wide: one left behind by another test file would hold the slot back.
+beforeEach(() => clearClaudeLimits());
 afterEach(() => clearClaudeLimits());
 
 describe("scheduled runs and the Claude usage limit", () => {
