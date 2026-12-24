@@ -320,6 +320,16 @@ export function scaleUV(geometry: any, tilesU: number, tilesV: number): void {
   uv.needsUpdate = true;
 }
 
+/**
+ * UVs of a floor plane (laid flat, centred on cx, cz) from where it lies in the
+ * world, so pieces that overlap or meet carry on one same pattern.
+ */
+export function worldFloorUV(geometry: any, cx: number, cz: number, tile: number): void {
+  const uv = geometry.attributes.uv, pos = geometry.attributes.position;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, (pos.getX(i) + cx) / tile, (pos.getY(i) - cz) / tile);
+  uv.needsUpdate = true;
+}
+
 // ── One-off UI textures (monitor screens, whiteboards) ─────────────────────
 // Not tiling world materials: each is a single image generated once and
 // shared across every mesh that uses it (no per-instance canvases).

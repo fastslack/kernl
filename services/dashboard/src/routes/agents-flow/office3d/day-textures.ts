@@ -5,7 +5,7 @@ import { rt } from './runtime.js';
 import { textureAnisotropy } from './textures.js';
 
 type Ctx = CanvasRenderingContext2D;
-export type DaySurface = 'plaster' | 'paving' | 'cobbles';
+export type DaySurface = 'plaster' | 'paving' | 'cobbles' | 'weave';
 
 function random(seed: number): () => number {
   let s = seed;
@@ -27,7 +27,7 @@ function blotches(g: Ctx, S: number, R: () => number, n: number, r0: number, r1:
 function plaster(g: Ctx, S: number, R: () => number): void {
   g.fillStyle = '#ece5d6'; g.fillRect(0, 0, S, S);
   // Wide and faint: small stains read as spots up close.
-  blotches(g, S, R, 170, 60, 260, () => (R() < 0.5 ? 'rgba(140,122,94,.016)' : 'rgba(255,255,250,.022)'));
+  blotches(g, S, R, 170, 60, 260, () => (R() < 0.5 ? 'rgba(140,122,94,.008)' : 'rgba(255,255,250,.012)'));
   // The trowel: short strokes, a shade lighter or darker.
   for (let i = 0; i < 900; i++) {
     const x = R() * S, y = R() * S, l = 14 + R() * 46, a = R() * 3.1;
@@ -72,8 +72,28 @@ function cobbles(g: Ctx, S: number, R: () => number): void {
   blotches(g, S, R, 40, 20, 70, () => 'rgba(60,54,34,.07)');
 }
 
+/** One tile of rug, in greys so each office tints it: wool rows and a small diamond. */
+function weave(g: Ctx, S: number, R: () => number): void {
+  g.fillStyle = '#e4e4e4'; g.fillRect(0, 0, S, S);
+  const n = 64, d = S / n;
+  for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) {
+    // How far this knot is from the middle of its diamond, in knots.
+    const m = Math.abs((k % 32) - 15.5) + Math.abs((r % 32) - 15.5);
+    const motif = m < 3 || (m > 6 && m < 8) ? 22 : m > 14 && m < 16 ? -20 : 0;
+    const v = 222 + motif + (R() - 0.5) * 16;
+    g.fillStyle = `rgb(${v},${v},${v})`;
+    g.fillRect(k * d + 1, r * d + (k % 2) * 2, d - 2, d - 2);
+  }
+  // Whatever in the same mesh is not wool reads this corner: plain white.
+  g.fillStyle = '#fff'; g.fillRect(0, 0, 8, 8);
+}
+/** Where the weave is plain white, and how many metres one tile covers. */
+export const WEAVE_PLAIN = { u: 4 / 1024, v: 1 - 4 / 1024 };
+export const WEAVE_TILE = 2.4;
+
 const PAINT: Record<DaySurface, { seed: number; draw: (g: Ctx, S: number, R: () => number) => void }> = {
   plaster: { seed: 3, draw: plaster }, paving: { seed: 7, draw: paving }, cobbles: { seed: 11, draw: cobbles },
+  weave: { seed: 17, draw: weave },
 };
 const cache = new Map<DaySurface, any>();
 

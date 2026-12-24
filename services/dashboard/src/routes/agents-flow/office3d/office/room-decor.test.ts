@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { layoutDesks } from '$shared/office-lots.js';
-import { roomDecorLayout, toRoom, type DoorDir } from './room-decor.js';
+import { doorWallWindows, roomDecorLayout, toRoom, type DoorDir } from './room-decor.js';
 
 const DOORS: DoorDir[] = ['top', 'bottom', 'left', 'right'];
 const SIZES: Array<[number, number]> = [[8, 8], [14, 12], [20, 16], [25, 22], [30, 18]];
@@ -44,4 +44,15 @@ describe('roomDecorLayout', () => {
   it('cycles through the pieces by variant', () => {
     expect(new Set([0, 1, 2].map((v) => roomDecorLayout(20, 16, 'left', v).piece?.kind)).size).toBe(3);
   });
+});
+
+describe('doorWallWindows', () => {
+  it('keeps the windows between the door and the corners', () => {
+    for (const A of [8, 12, 16, 25]) for (const { a, width } of doorWallWindows(A)) {
+      expect(Math.abs(a) - width / 2).toBeGreaterThan(1.45);
+      expect(Math.abs(a) + width / 2).toBeLessThan(A / 2 - 0.225);
+    }
+    expect(doorWallWindows(12)).toHaveLength(2);
+  });
+  it('leaves them out of a short wall', () => expect(doorWallWindows(5)).toEqual([]));
 });

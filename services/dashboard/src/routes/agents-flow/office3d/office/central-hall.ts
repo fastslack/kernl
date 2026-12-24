@@ -2,7 +2,7 @@ import { byLook, isDay, lamp } from '../look.js';
 import { applyDaySurface } from '../day-textures.js';
 import { rt } from '../runtime.js';
 import { WALL_H } from './_shared.js';
-import { applyWorldTexture, scaleUV } from '../textures.js';
+import { applyWorldTexture, scaleUV, worldFloorUV } from '../textures.js';
 import { applyPBR } from './_materials.js';
 
 /** Build an open central hall unified with its south-running extensions and
@@ -58,7 +58,7 @@ export function buildCentralHall(
   applyPBR(lobbyMat, 'carpet');
   if (isDay) applyDaySurface(lobbyMat, 'paving', 0xfff6e2); else applyWorldTexture(lobbyMat, 'carpet');
   const lobbyGeo = new rt.THREE.PlaneGeometry(w, slabD);
-  scaleUV(lobbyGeo, w / 6, slabD / 6);
+  if (isDay) worldFloorUV(lobbyGeo, cx, slabCZ, 6); else scaleUV(lobbyGeo, w / 6, slabD / 6);
   const floor = new rt.THREE.Mesh(lobbyGeo, lobbyMat);
   floor.rotation.x = -Math.PI / 2; floor.position.set(cx, 0.03, slabCZ);
   floor.receiveShadow = true;

@@ -6,8 +6,8 @@ import {
   makeSignClickable, addWall, addWallWithDoor,
 } from './_shared.js';
 import { applyPBR } from './_materials.js';
-import { applyWorldTexture } from '../textures.js';
-import { furnishRoom, plankFloorMaterial, RoomPieces, shadedFloor, type DoorDir } from './room-decor.js';
+import { applyWorldTexture, scaleUV } from '../textures.js';
+import { furnishingMaterial, furnishRoom, plankFloorMaterial, RoomPieces, shadedFloor, woodenChair, type DoorDir } from './room-decor.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 /** Build meeting rooms in empty grid cells — conference table, chairs, whiteboard.
@@ -37,16 +37,15 @@ export function buildMeetingRooms(
   const wallMat = new rt.THREE.MeshStandardMaterial({ color: WALL, roughness: 0.8, metalness: 0 });
   if (isDay) applyDaySurface(wallMat, 'plaster', WALL); else applyWorldTexture(wallMat, 'wall');
   const wallBright = new rt.THREE.MeshStandardMaterial({ color: WALL_BRIGHT, roughness: 0.7 });
-  const tableMat = new rt.THREE.MeshStandardMaterial({ color: byLook(0x7a5232, 0x3a2818), roughness: 0.4, metalness: 0.05 });
+  const tableMat = new rt.THREE.MeshStandardMaterial({ color: byLook(0x6b5746, 0x3a2818), roughness: 0.4, metalness: 0.05 });
+  if (isDay) applyWorldTexture(tableMat, 'wood', { normalScale: 0.12 });
   const tLegMat = new rt.THREE.MeshStandardMaterial({ color: 0x2a1a0a });
   applyPBR(tLegMat, 'metal'); // table legs + chair leg posts — structural metal
   const chairMat = new rt.THREE.MeshStandardMaterial({ color: byLook(0x4f6a5c, 0x2a4060), roughness: 0.6 });
   applyPBR(chairMat, 'cloth'); // upholstered meeting chairs — soft cloth role
   const bezelMat = new rt.THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.4 });
   applyPBR(bezelMat, 'plastic'); // screen bezel — dark plastic casing
-  const decorMat = new rt.THREE.MeshStandardMaterial({
-    roughness: 0.75, metalness: 0, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
-  });
+  const decorMat = furnishingMaterial();
   // Each room gets its own rug colour, so they can be told apart from above.
   const accents = ['#4a6fd8', '#2fae7a', '#c9843a', '#8a5cf0', '#c94f6a', '#3aa7c9'];
   for (let i = 0; i < meetingRooms.length; i++) {
@@ -98,6 +97,7 @@ export function buildMeetingRooms(
     table.position.set(cx, 0.78, cz);
     table.castShadow = true;
     scene.add(table);
+    if (isDay) scaleUV(table.geometry, 1, 2);
     // Table legs
     const tLegGeo = new rt.THREE.CylinderGeometry(0.06, 0.06, 0.75, 6);
     for (const [lx, lz] of [[-tableW/2+0.3, -tableD/2+0.2], [tableW/2-0.3, -tableD/2+0.2], [-tableW/2+0.3, tableD/2-0.2], [tableW/2-0.3, tableD/2-0.2]]) {
@@ -108,8 +108,8 @@ export function buildMeetingRooms(
 
     // ── Chairs around the table ──
     const numChairsSide = Math.max(2, Math.floor(tableW / 1.5));
-    // Chairs along both long sides
-    for (let ci = 0; ci < numChairsSide; ci++) {
+    // Chairs along both long sides (by day they are wooden, and go with the furnishings below)
+    if (!isDay) for (let ci = 0; ci < numChairsSide; ci++) {
       const chairX = cx - tableW / 2 + (tableW / (numChairsSide + 1)) * (ci + 1);
       for (const zSide of [-1, 1]) {
         const chairZ = cz + zSide * (tableD / 2 + 0.6);
@@ -128,7 +128,7 @@ export function buildMeetingRooms(
       }
     }
     // Chairs at head/foot of table
-    for (const xSide of [-1, 1]) {
+    if (!isDay) for (const xSide of [-1, 1]) {
       const hx = cx + xSide * (tableW / 2 + 0.6);
       const seat = new rt.THREE.Mesh(new rt.THREE.BoxGeometry(0.5, 0.05, 0.5), chairMat);
       seat.position.set(hx, 0.47, cz);
@@ -179,6 +179,14 @@ export function buildMeetingRooms(
     // The rug only under the table and its chairs: the wood shows round it.
     furnishRoom(pieces, w, d, doorWall.id as DoorDir, accents[i % accents.length], i,
       { w: Math.min(w - 2.4, tableW + 3.4), d: Math.min(d - 2.4, tableD + 3.6) });
+    if (isDay) {
+      const cushion = new rt.THREE.Color(accents[i % accents.length]).lerp(new rt.THREE.Color(0x8a6f4c), 0.45);
+      for (let ci = 0; ci < numChairsSide; ci++) {
+        const px = -tableW / 2 + (tableW / (numChairsSide + 1)) * (ci + 1);
+        for (const s of [-1, 1]) woodenChair(pieces, px, s * (tableD / 2 + 0.6), s > 0 ? 0 : Math.PI, cushion);
+      }
+      for (const s of [-1, 1]) woodenChair(pieces, s * (tableW / 2 + 0.6), 0, s * Math.PI / 2, cushion);
+    }
     const paper = new rt.THREE.Color(0xe9e6dd), slate = new rt.THREE.Color(0x1c1f27);
     const TOP = 0.825;
     for (let ci = 0; ci < numChairsSide; ci++) {

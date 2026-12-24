@@ -4,7 +4,7 @@ import type { CorridorGrid } from '../floor-plan.js';
 import { rt } from '../runtime.js';
 import { CORRIDOR_CARPET } from './_shared.js';
 import { applyPBR, bakeVertexAO } from './_materials.js';
-import { applyWorldTexture, scaleUV } from '../textures.js';
+import { applyWorldTexture, scaleUV, worldFloorUV } from '../textures.js';
 import { RoomPieces } from './room-decor.js';
 
 /**
@@ -614,7 +614,9 @@ export function buildCorridorGrid(scene: any, grid: CorridorGrid) {
     // Polished corridor floor — slight reflectivity
     const fGeo = isH ? new rt.THREE.PlaneGeometry(len, seg.width) : new rt.THREE.PlaneGeometry(seg.width, len);
     // PlaneGeometry(u, v) → tiles follow each constructor axis (1 tile ≈ 6u).
-    if (isH) scaleUV(fGeo, len / 6, seg.width / 6);
+    // By day the crossings are drawn twice, once per corridor: their stones must be the same ones.
+    if (isDay) worldFloorUV(fGeo, cx, cz, 6);
+    else if (isH) scaleUV(fGeo, len / 6, seg.width / 6);
     else scaleUV(fGeo, seg.width / 6, len / 6);
     const f = new rt.THREE.Mesh(fGeo, corridorMat);
     f.rotation.x = -Math.PI / 2; f.position.set(cx, 0.01, cz); f.receiveShadow = true;

@@ -7,7 +7,7 @@ import {
   makeSignClickable, addOfficeOffLine, paintOfficePower, addWall, addWallWithDoor,
 } from './_shared.js';
 import { applyWorldTexture, getWhiteboardTexture } from '../textures.js';
-import { furnishRoom, plankFloorMaterial, RoomPieces, shadedFloor, type DoorDir } from './room-decor.js';
+import { furnishingMaterial, furnishRoom, plankFloorMaterial, RoomPieces, shadedFloor, type DoorDir } from './room-decor.js';
 
 /** Build rooms — 4 walls with door on the wall facing the corridor.
  *  `counts` (keyed like `rooms`, i.e. flow id) enriches the door sign with
@@ -31,9 +31,7 @@ export function buildRooms(
   const wallDark = new rt.THREE.MeshStandardMaterial({ color: WALL_DARK, roughness: 0.85, metalness: 0 });
   // One floor and one furnishing material for every office: the rug carries each office's colour.
   const floorMat = plankFloorMaterial();
-  const decorMat = new rt.THREE.MeshStandardMaterial({
-    roughness: 0.75, metalness: 0, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
-  });
+  const decorMat = furnishingMaterial();
   const shadeMat = new rt.THREE.MeshStandardMaterial({
     color: 0xffeedd, emissive: new rt.THREE.Color(0xffeedd), emissiveIntensity: 0.5,
     roughness: 0.4, transparent: true, opacity: 0.85,
