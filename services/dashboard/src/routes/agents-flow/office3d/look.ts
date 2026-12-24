@@ -1,12 +1,13 @@
 // office3d/look.ts
-// The two looks of the 3D world. "day" is the city's: warm sun, plaster, stone
-// and wood, lit by one light. "night" is the blue office the world started as,
-// lit by lamps. Every surface that differs names both of its values, side by
-// side, through byLook(); switching reloads the page, so a value may be read
-// once, at import.
+// The looks of the 3D world. "day" is the city's: warm sun, plaster, stone and
+// wood, lit by one light. "evening" is that same town under the moon, with the
+// lamps and rooms lit by a painted glow (glow.ts). "night" is the blue office
+// the world started as, lit by lamps. Every surface that differs names its
+// values side by side through byLook(); switching reloads the page, so a value
+// may be read once, at import.
 
-export type Look = 'day' | 'night';
-export const LOOKS: Look[] = ['day', 'night'];
+export type Look = 'day' | 'evening' | 'night';
+export const LOOKS: Look[] = ['day', 'evening', 'night'];
 const LS_LOOK = 'agentworld:look';
 
 export function loadLook(): Look {
@@ -22,18 +23,21 @@ export function saveLook(look: Look): void {
 }
 
 export const LOOK: Look = loadLook();
-export const isDay = LOOK === 'day';
+/** The town's materials, whatever the hour. */
+export const isTown = LOOK !== 'night';
+export const isEvening = LOOK === 'evening';
 
-export function byLook<T>(day: T, night: T): T {
-  return isDay ? day : night;
+/** The evening keeps the day's value unless it names its own. */
+export function byLook<T>(day: T, night: T, evening: T = day): T {
+  return isEvening ? evening : isTown ? day : night;
 }
 
 /**
- * A lamp that lights things only at night. Every lit surface pays for every
- * visible lamp, so by day they are off and the sun does the work; the bulbs
- * and screens glow by themselves either way.
+ * A lamp that lights things only in the night look. Every lit surface pays for
+ * every visible lamp, so in the town they are off: the sun or the painted glow
+ * does the work, and the bulbs and screens glow by themselves either way.
  */
 export function lamp<T extends { visible: boolean }>(light: T): T {
-  if (isDay) light.visible = false;
+  if (isTown) light.visible = false;
   return light;
 }

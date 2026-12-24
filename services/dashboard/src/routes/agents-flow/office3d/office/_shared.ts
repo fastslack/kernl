@@ -1,4 +1,4 @@
-import { byLook, isDay } from '../look.js';
+import { byLook, isTown } from '../look.js';
 import { rt } from '../runtime.js';
 import { bakeVertexAO } from './_materials.js';
 import { scaleUV } from '../textures.js';
@@ -53,7 +53,7 @@ export function addOfficeOffLine(sign: HTMLDivElement, flowId: string, offLabel:
 function glowTopTrim(topMat: any): void {
   if (!topMat || topMat.__glow) return;
   topMat.__glow = true;
-  if (!isDay && topMat.emissive && topMat.color) {
+  if (!isTown && topMat.emissive && topMat.color) {
     topMat.emissive.copy(topMat.color);
     topMat.emissiveIntensity = 0.9;
     topMat.needsUpdate = true;

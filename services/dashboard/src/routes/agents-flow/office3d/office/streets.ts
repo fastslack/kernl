@@ -1,4 +1,4 @@
-import { byLook, isDay, lamp } from '../look.js';
+import { byLook, isTown, lamp } from '../look.js';
 import { applyDaySurface } from '../day-textures.js';
 import type { CorridorGrid } from '../floor-plan.js';
 import { rt } from '../runtime.js';
@@ -136,7 +136,7 @@ export function buildStreets(
   applyPBR(foliageMat, 'cloth');        // diffuse, non-metal foliage
 
   // ── Procedural surface detail (map + normalMap, generated once) ──
-  if (isDay) {
+  if (isTown) {
     applyDaySurface(asphaltMat, 'cobbles');
     applyDaySurface(plinthMat, 'paving');
     applyDaySurface(pedSidewalkMat, 'paving', 0xf0e6d0);
@@ -424,7 +424,7 @@ export function buildStreets(
   };
   const cornerPad = STREET_W / 2;
   // An old town's street has no lanes painted on its cobbles.
-  if (!isDay) {
+  if (!isTown) {
   // Skip the south lane dashes around the crosswalk
   paintDashedLine(pedOuterX0 + cornerPad, nLaneCZ, pedOuterX1 - cornerPad, nLaneCZ);
   paintDashedLine(pedOuterX0 + cornerPad, sLaneCZ, entryCX - STAIR_W / 2 - 1.5, sLaneCZ);
@@ -451,7 +451,7 @@ export function buildStreets(
   const lampPoleY = -PLINTH_DROP + 2.35;
   const lampHeadY = -PLINTH_DROP + 4.55;
   const lampLightY = -PLINTH_DROP + 4.3;
-  if (isDay) {
+  if (isTown) {
     buildSurroundings(scene, {
       inner: { x0: plinthOuterX0, z0: plinthOuterZ0, x1: plinthOuterX1, z1: plinthOuterZ1 },
       pavement: { x0: pedOuterX0, z0: pedOuterZ0, x1: pedOuterX1, z1: pedOuterZ1 }, pavementY: PED_Y,
@@ -460,7 +460,7 @@ export function buildStreets(
     });
   }
   // By day the lamps are the city's, all along the pavement.
-  for (const [cx, cz] of isDay ? [] : cornerSpots) {
+  for (const [cx, cz] of isTown ? [] : cornerSpots) {
     const base = new rt.THREE.Mesh(new rt.THREE.CylinderGeometry(0.18, 0.22, 0.14, 12), poleMat);
     base.position.set(cx, lampBaseY, cz);
     base.castShadow = false;
@@ -525,7 +525,7 @@ export function buildStreets(
   canopy.castShadow = false;
   scene.add(canopy);
   // 2 tensor rods from the lintel up to the canopy edge
-  for (const s of isDay ? [] : [-1, 1]) {
+  for (const s of isTown ? [] : [-1, 1]) {
     const rod = new rt.THREE.Mesh(
       new rt.THREE.CylinderGeometry(0.04, 0.04, 1.2, 6),
       frameMat,
@@ -608,7 +608,7 @@ export function buildCorridorGrid(scene: any, grid: CorridorGrid) {
     color: CORRIDOR_CARPET, roughness: 0.6, metalness: 0.05,
   });
   applyPBR(corridorMat, 'carpet');
-  if (isDay) applyDaySurface(corridorMat, 'paving'); else applyWorldTexture(corridorMat, 'carpet');
+  if (isTown) applyDaySurface(corridorMat, 'paving'); else applyWorldTexture(corridorMat, 'carpet');
   const baseMat = new rt.THREE.MeshStandardMaterial({ color: 0x2a3555, roughness: 0.5, metalness: 0.2 });
   const inlayMat = new rt.THREE.MeshStandardMaterial({
     roughness: 0.7, metalness: 0, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
@@ -628,7 +628,7 @@ export function buildCorridorGrid(scene: any, grid: CorridorGrid) {
     const fGeo = isH ? new rt.THREE.PlaneGeometry(len, seg.width) : new rt.THREE.PlaneGeometry(seg.width, len);
     // PlaneGeometry(u, v) → tiles follow each constructor axis (1 tile ≈ 6u).
     // By day the crossings are drawn twice, once per corridor: their stones must be the same ones.
-    if (isDay) worldFloorUV(fGeo, cx, cz, 6);
+    if (isTown) worldFloorUV(fGeo, cx, cz, 6);
     else if (isH) scaleUV(fGeo, len / 6, seg.width / 6);
     else scaleUV(fGeo, seg.width / 6, len / 6);
     const f = new rt.THREE.Mesh(fGeo, corridorMat);
@@ -636,7 +636,7 @@ export function buildCorridorGrid(scene: any, grid: CorridorGrid) {
     scene.add(f);
 
     // The day's flagstones bring their own joints, and run on into the hall.
-    if (isDay) continue;
+    if (isTown) continue;
 
     // Baseboard strips along corridor edges
     // Carpet tiles: a joint across the corridor every TILE, and a lighter

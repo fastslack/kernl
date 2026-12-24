@@ -1,4 +1,4 @@
-import { byLook, isDay, lamp } from '../look.js';
+import { byLook, isTown, lamp } from '../look.js';
 import { applyDaySurface } from '../day-textures.js';
 import { rt } from '../runtime.js';
 import {
@@ -145,7 +145,7 @@ export function buildMyOffice(
 
   // ── Walls with gold trim ──
   const wallMat = new rt.THREE.MeshStandardMaterial({ color: 0x2a3050, roughness: 0.6, metalness: 0.1 });
-  if (isDay) applyDaySurface(wallMat, 'plaster', 0xefe0c2);
+  if (isTown) applyDaySurface(wallMat, 'plaster', 0xefe0c2);
   const wallBright = new rt.THREE.MeshStandardMaterial({ color: byLook(0xc9a84c, 0x3d4868), roughness: 0.5 });
   const goldTrim = new rt.THREE.MeshStandardMaterial({ color: 0xc9a84c, roughness: 0.3, metalness: 0.6 });
   applyPBR(goldTrim, 'trim'); // gold baseboard / window frame / accents — accent trim
@@ -470,7 +470,7 @@ export function buildMyOffice(
   // ── Large window (back wall, backlit glow) — at the occupant's back ──
   const windowW = Math.min(w * 0.4, 3.0);
   const windowMat = new rt.THREE.MeshStandardMaterial({
-    color: byLook(0x8fb4cc, 0x101830), emissive: new rt.THREE.Color(byLook(0x9cc3dc, 0x1a3060)), emissiveIntensity: 0.4,
+    color: byLook(0x8fb4cc, 0x101830, 0x1a2740), emissive: new rt.THREE.Color(byLook(0x9cc3dc, 0x1a3060, 0x2c4066)), emissiveIntensity: 0.4,
     roughness: 0.05, metalness: 0.3, transparent: true, opacity: 0.85,
   });
   const windowMesh = new rt.THREE.Mesh(new rt.THREE.BoxGeometry(windowW, 1.8, 0.04), windowMat);

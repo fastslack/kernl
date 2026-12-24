@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'bun:test';
-import { isDay, lamp, loadLook, saveLook } from './look.js';
+import { isTown, lamp, loadLook, saveLook } from './look.js';
 
 const g = globalThis as any;
 const before = { window: g.window, localStorage: g.localStorage };
@@ -18,6 +18,8 @@ test('day unless the reader chose the night, and a link may ask for either', () 
   expect(loadLook()).toBe('night');
   browser('?look=day', saved);
   expect(loadLook()).toBe('day');
+  browser('?look=evening', saved);
+  expect(loadLook()).toBe('evening');
   browser('?look=noon', saved);
   expect(loadLook()).toBe('night');
 });
@@ -29,7 +31,7 @@ test('without storage the world still has a look', () => {
 });
 
 test('lamps are off by day', () => {
-  expect(isDay as boolean).toBe(true);
+  expect(isTown as boolean).toBe(true);
   const light: { visible: boolean } = { visible: true };
   expect(lamp(light).visible).toBe(false);
 });

@@ -5,7 +5,7 @@
  * signs are CSS2D.
  */
 
-import { byLook, isDay } from '../look.js';
+import { byLook, isTown } from '../look.js';
 import { applyWorldTexture, scaleUV } from '../textures.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { rt } from '../runtime.js';
@@ -54,7 +54,7 @@ export function buildLotMarkers(target: any, lots: Lot[], labels: LotLabels, onP
   const edgeGeos: any[] = [];
   for (const lot of lots) {
     const ground = new T.PlaneGeometry(lot.w, lot.d);
-    if (isDay) scaleUV(ground, lot.w / 9, lot.d / 9);
+    if (isTown) scaleUV(ground, lot.w / 9, lot.d / 9);
     ground.rotateX(-Math.PI / 2);
     ground.translate(lot.cx, 0.015, lot.cz);
     groundGeos.push(ground);
@@ -67,7 +67,7 @@ export function buildLotMarkers(target: any, lots: Lot[], labels: LotLabels, onP
   }
   const groundMat = new T.MeshStandardMaterial({ color: byLook(0x646a47, 0x5a4a3a), roughness: 1, metalness: 0 });
   // By day a free lot is a plot of grass, waiting.
-  if (isDay) applyWorldTexture(groundMat, 'grass');
+  if (isTown) applyWorldTexture(groundMat, 'grass');
   const ground = new T.Mesh(mergeGeometries(groundGeos, false), groundMat);
   ground.receiveShadow = true;
   ground.userData.lotMarkers = true;

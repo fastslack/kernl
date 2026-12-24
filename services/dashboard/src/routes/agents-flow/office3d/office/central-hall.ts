@@ -1,4 +1,4 @@
-import { byLook, isDay, lamp } from '../look.js';
+import { byLook, isTown, lamp } from '../look.js';
 import { applyDaySurface } from '../day-textures.js';
 import { rt } from '../runtime.js';
 import { WALL_H } from './_shared.js';
@@ -56,9 +56,9 @@ export function buildCentralHall(
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
   });
   applyPBR(lobbyMat, 'carpet');
-  if (isDay) applyDaySurface(lobbyMat, 'paving', 0xfff6e2); else applyWorldTexture(lobbyMat, 'carpet');
+  if (isTown) applyDaySurface(lobbyMat, 'paving', 0xfff6e2); else applyWorldTexture(lobbyMat, 'carpet');
   const lobbyGeo = new rt.THREE.PlaneGeometry(w, slabD);
-  if (isDay) worldFloorUV(lobbyGeo, cx, slabCZ, 6); else scaleUV(lobbyGeo, w / 6, slabD / 6);
+  if (isTown) worldFloorUV(lobbyGeo, cx, slabCZ, 6); else scaleUV(lobbyGeo, w / 6, slabD / 6);
   const floor = new rt.THREE.Mesh(lobbyGeo, lobbyMat);
   floor.rotation.x = -Math.PI / 2; floor.position.set(cx, 0.03, slabCZ);
   floor.receiveShadow = true;

@@ -52,8 +52,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   streets and grass on the free lots, instead of the blue night office. The
   offices have woven rugs, windows with flower boxes and wooden furniture, and
   the building stands in a small town: trees, lamps, houses and woods. It is
-  also lighter to draw: one sun replaces 17 lamps. The night office is still
-  there, in View → Look.
+  also lighter to draw: one sun replaces 17 lamps. View → Look also
+  has the same town by night, with lit windows and street lamps, where an
+  office you switch off goes dark, and the blue office as it was.
 
 ### Changed
 

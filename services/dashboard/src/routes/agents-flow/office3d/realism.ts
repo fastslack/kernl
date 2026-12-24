@@ -145,7 +145,7 @@ const SETS: Record<WorldTexKind, {
 /** Environment: HDRI file + intensity (replaces GRADING.environmentIntensity while ON). */
 export const REALISM_ENV = {
   url: `${ASSET_BASE}/hdri/studio_small_08_1k.hdr`,
-  intensity: byLook(0.3, 0.55),
+  intensity: byLook(0.3, 0.55, 0.1),
 };
 
 type PhotoSet = { map: any; normalMap: any; roughnessMap: any; avg: [number, number, number] };

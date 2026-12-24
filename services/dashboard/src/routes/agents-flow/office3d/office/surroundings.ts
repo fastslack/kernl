@@ -9,6 +9,8 @@
 // from over it at an angle its roofs would cut (see hiddenFrom).
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { rt } from '../runtime.js';
+import { addGlow, glowLamp, LIT, shining } from '../glow.js';
+import { isEvening } from '../look.js';
 import { dayTexture, FOLIAGE_PLAIN } from '../day-textures.js';
 
 export interface Rect { x0: number; z0: number; x1: number; z1: number }
@@ -133,6 +135,13 @@ class Bag {
   cyl(color: number, top: number, bottom: number, h: number, x: number, y: number, z: number, seg = 8): void {
     this.add(color, new rt.THREE.CylinderGeometry(top, bottom, h, seg), x, y, z);
   }
+  /** A pane or a lantern: by evening it shines by itself, see LIT. */
+  shine(color: number, geo: any, x: number, y: number, z: number): void {
+    this.add(color, geo, x, y, z);
+    if (!isEvening) return;
+    const c = this.list[this.list.length - 1].attributes.color;
+    for (let i = 0; i < c.count; i++) c.setXYZ(i, ...LIT);
+  }
   get empty(): boolean { return this.list.length === 0; }
   geometry(): any {
     const merged = mergeGeometries(this.list, false);
@@ -170,7 +179,8 @@ function house(walls: Bag, roofs: Bag, p: HousePlan): void {
   walls.box(0xb0856c, 0.7, ch + 0.8, 0.6, w * 0.26, h + rise * 0.72 + ch / 2, -d * 0.16);
   walls.box(0x9c9484, 0.86, 0.14, 0.76, w * 0.26, h + rise * 0.72 + ch + 0.42, -d * 0.16);
   // Windows on the front and back, a door in the middle of the front.
-  const n = w > 9.5 ? 4 : 3, floors = h > 5 ? 2 : 1;
+  const n = w > 9.5 ? 4 : 3, floors = h > 5 ? 2 : 1, R = random(1 + Math.round(Math.abs(p.x * 97 + p.z * 31)));
+  glowLamp({ x: p.x + Math.sin(p.turn) * (d / 2 + 1), z: p.z + Math.cos(p.turn) * (d / 2 + 1), r: 6, level: 0.55 });
   for (const face of [1, -1]) for (let f = 0; f < floors; f++) for (let k = 0; k < n; k++) {
     const x = (k - (n - 1) / 2) * (w / n), z = face * (d / 2), y = 1.75 + f * 2.6;
     if (face > 0 && f === 0 && k === 1) {
@@ -178,7 +188,9 @@ function house(walls: Bag, roofs: Bag, p: HousePlan): void {
       walls.box(0xb2a992, 1.8, 0.16, 0.8, x, 0.12, z + 0.35);
       continue;
     }
-    walls.box(0xd8ccb0, 1.05, 1.4, 0.1, x, y, z); walls.box(0x4a5658, 0.85, 1.2, 0.14, x, y, z);
+    walls.box(0xd8ccb0, 1.05, 1.4, 0.1, x, y, z); 
+    const pane = new T.BoxGeometry(0.85, 1.2, 0.14);
+    if (R() < 0.55) walls.shine(0x4a5658, pane, x, y, z); else walls.add(0x4a5658, pane, x, y, z, 5);
     walls.box(0xd8ccb0, 0.06, 1.2, 0.18, x, y, z); walls.box(0xc9c0aa, 1.3, 0.12, 0.34, x, y - 0.74, z);
     for (const s of [-1, 1]) walls.box(SHUTTERS[tone], 0.42, 1.3, 0.09, x + s * 0.77, y, z + face * 0.05);
   }
@@ -188,7 +200,7 @@ function house(walls: Bag, roofs: Bag, p: HousePlan): void {
 function lampPost(b: Bag): void {
   b.cyl(0x2e332e, 0.15, 0.2, 0.4, 0, 0.2, 0);
   b.cyl(0x2e332e, 0.05, 0.08, 3.4, 0, 1.7, 0);
-  b.cyl(0xefdfa6, 0.2, 0.13, 0.42, 0, 3.62, 0, 6);
+  b.shine(0xefdfa6, new rt.THREE.CylinderGeometry(0.2, 0.13, 0.42, 6), 0, 3.62, 0);
   b.add(0x2e332e, new rt.THREE.ConeGeometry(0.29, 0.24, 6), 0, 3.94, 0);
 }
 /** Slats on iron legs, the back against the building. */
@@ -230,7 +242,8 @@ function leafMaterial(): any {
   const T = rt.THREE;
   const m = new T.MeshLambertMaterial({ map: dayTexture('foliage'), vertexColors: true, alphaTest: 0.5, side: T.DoubleSide });
   // A leaf is lit as part of its crown, whichever side of the card is seen.
-  m.onBeforeCompile = (sh: any) => {
+  m.onBeforeCompile = (sh: any, renderer: any) => {
+    addGlow(sh, renderer);
     sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>',
       T.ShaderChunk.normal_fragment_begin.replace(/gl_FrontFacing \? 1\.0 : - ?1\.0/, '1.0'));
   };
@@ -273,7 +286,7 @@ function stepAside(m: any, b: Block, side: Side, out: number, tall: number): voi
 
 export function buildSurroundings(scene: any, b: Block): void {
   const T = rt.THREE;
-  const painted = new T.MeshLambertMaterial({ map: dayTexture('plaster'), vertexColors: true });
+  const painted = shining(new T.MeshLambertMaterial({ map: dayTexture('plaster'), vertexColors: true }), 'always');
   const tiled = new T.MeshLambertMaterial({ map: dayTexture('tiles'), vertexColors: true });
   const leaves = leafMaterial(), tree = treeGeometry();
 
@@ -283,7 +296,11 @@ export function buildSurroundings(scene: any, b: Block): void {
     props.at(p, b.pavementY);
     props.box(0xc9c0aa, 1.5, 0.12, 1.5, 0, 0.06, 0); props.box(0x5a4630, 1.2, 0.06, 1.2, 0, 0.11, 0);
   }
-  for (const p of street.lamps) lampPost(props.at(p, b.pavementY));
+  for (const p of street.lamps) {
+    lampPost(props.at(p, b.pavementY));
+    glowLamp({ x: p.x, z: p.z, r: 12, level: 0.95 });
+  }
+  glowLamp({ x: b.entrance.x, z: b.inner.z1 - 1, r: b.entrance.half + 7, level: 0.7 });
   for (const p of street.benches) bench(props.at({ ...p, turn: p.turn + Math.PI }, b.pavementY));
   if (!props.empty) scene.add(scenery(new T.Mesh(props.geometry(), painted), true));
   if (street.trees.length) scene.add(scenery(treeMesh(tree, leaves, street.trees, b.pavementY), true));

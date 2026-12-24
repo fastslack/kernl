@@ -4,7 +4,8 @@
 // casts no shadow, so a furnished office takes fewer draw calls than the bare one did.
 //
 // The mesh stands at the room's centre, so the construction stage pops it in place like any other 'decor' child.
-import { byLook, isDay } from '../look.js';
+import { byLook, isEvening, isTown } from '../look.js';
+import { LIT, shining } from '../glow.js';
 import { dayTexture, WEAVE_PLAIN, WEAVE_TILE } from '../day-textures.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { rt } from '../runtime.js';
@@ -101,10 +102,10 @@ export function doorWallWindows(A: number): { a: number; width: number }[] {
 
 /** The material of the furnishings: vertex colours, and by day the weave the rugs show. */
 export function furnishingMaterial(): any {
-  return new rt.THREE.MeshStandardMaterial({
-    map: isDay ? dayTexture('weave') : null, roughness: byLook(0.88, 0.75), metalness: 0, vertexColors: true,
+  return shining(new rt.THREE.MeshStandardMaterial({
+    map: isTown ? dayTexture('weave') : null, roughness: byLook(0.88, 0.75), metalness: 0, vertexColors: true,
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
-  });
+  }), 'room');
 }
 
 const hex = (c: string | number) => new rt.THREE.Color(c);
@@ -147,7 +148,7 @@ export class RoomPieces {
     this.list = [];
     const m = new rt.THREE.Mesh(merged, mat);
     m.receiveShadow = true;
-    m.castShadow = isDay;
+    m.castShadow = isTown;
     return m;
   }
 }
@@ -242,7 +243,7 @@ function dayWalls(p: RoomPieces, w: number, d: number, door: DoorDir, rand: () =
     const run = A / 2 - half - DOOR_GAP / 2;
     if (run > 0.2) place(wood, s * (DOOR_GAP / 2 + run / 2), H / 2, half + T / 2, run, H, T);
   }
-  const frame = hex(0x5f7466), glass = hex(0x9fc0c8), sill = hex(0xd8ccb0);
+  const frame = hex(0x5f7466), glass = isEvening ? new rt.THREE.Color(...LIT) : hex(0x9fc0c8), sill = hex(0xd8ccb0);
   const Y = 1.85, WH = 1.3, through = 2 * half + 0.06;
   for (const { a, width } of doorWallWindows(A)) {
     place(glass, a, Y, 0, width, WH, through);
@@ -281,7 +282,7 @@ export function furnishRoom(
   const RUG_Y = 0.03, B = 0.22;
   const { w: rw, d: rd } = rug ?? layout.rug;
   const base = new T.Color(color);
-  if (isDay) {
+  if (isTown) {
     dayRug(p, rw, rd, RUG_Y, base);
     dayWalls(p, w, d, door, rand);
     for (const pl of layout.plants) dayPlant(p, pl, rand);
@@ -326,7 +327,7 @@ export function furnishRoom(
   if (pc.kind === 'credenza') {
     place(walnut, a, 0.42, b, deep, 0.84, len);
     place(light, a, 0.87, b, deep + 0.06, 0.05, len + 0.06);
-    if (isDay) {
+    if (isTown) {
       // A stack of books and a tray, where the night has a dark box.
       [0x9c4a38, 0xd8cbb0, 0x4d6a80, 0xc09a4e].forEach((c, k) =>
         place(hex(c), a + (k % 2) * 0.02, 0.93 + k * 0.07, b - len * 0.28 + (k % 3) * 0.02, 0.32, 0.065, 0.46 - k * 0.03));
@@ -335,7 +336,7 @@ export function furnishRoom(
       const o = toRoom(door, w, d, a - 0.05, b + 0.1 + i * 0.4);
       p.cyl(hex(m), 0.06, 0.05, 0.13, 7, o.dx, 0.96, o.dz);
     });
-    if (isDay) {
+    if (isTown) {
       // Doors with their knobs, and the skirting it stands on.
       const face = a - deep / 2, n = Math.max(2, Math.round(len / 0.8));
       for (let k = 0; k < n; k++) {
@@ -345,7 +346,7 @@ export function furnishRoom(
       }
     }
   } else if (pc.kind === 'bookcase') {
-    if (isDay) {
+    if (isTown) {
       place(walnut, a - 0.02, 2.05, b, deep + 0.08, 0.1, len + 0.14);
       for (const s of [-1, 1]) place(walnut, a - 0.02, 1, b + s * (len / 2), deep + 0.04, 2, 0.07);
     }
