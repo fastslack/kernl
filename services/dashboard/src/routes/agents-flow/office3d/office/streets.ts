@@ -6,6 +6,7 @@ import { CORRIDOR_CARPET } from './_shared.js';
 import { applyPBR, bakeVertexAO } from './_materials.js';
 import { applyWorldTexture, scaleUV, worldFloorUV } from '../textures.js';
 import { RoomPieces } from './room-decor.js';
+import { buildSurroundings } from './surroundings.js';
 
 /**
  * Realistic streetscape with a single front-entrance staircase.
@@ -422,12 +423,15 @@ export function buildStreets(
     }
   };
   const cornerPad = STREET_W / 2;
+  // An old town's street has no lanes painted on its cobbles.
+  if (!isDay) {
   // Skip the south lane dashes around the crosswalk
   paintDashedLine(pedOuterX0 + cornerPad, nLaneCZ, pedOuterX1 - cornerPad, nLaneCZ);
   paintDashedLine(pedOuterX0 + cornerPad, sLaneCZ, entryCX - STAIR_W / 2 - 1.5, sLaneCZ);
   paintDashedLine(entryCX + STAIR_W / 2 + 1.5, sLaneCZ, pedOuterX1 - cornerPad, sLaneCZ);
   paintDashedLine(wLaneCX, pedOuterZ0 + cornerPad, wLaneCX, pedOuterZ1 - cornerPad);
   paintDashedLine(eLaneCX, pedOuterZ0 + cornerPad, eLaneCX, pedOuterZ1 - cornerPad);
+  }
 
   // ── Street lamps at the 4 outer corners of the block (on pedestrian sidewalk) ──
   const cornerSpots: Array<[number, number]> = [
@@ -447,7 +451,16 @@ export function buildStreets(
   const lampPoleY = -PLINTH_DROP + 2.35;
   const lampHeadY = -PLINTH_DROP + 4.55;
   const lampLightY = -PLINTH_DROP + 4.3;
-  for (const [cx, cz] of cornerSpots) {
+  if (isDay) {
+    buildSurroundings(scene, {
+      inner: { x0: plinthOuterX0, z0: plinthOuterZ0, x1: plinthOuterX1, z1: plinthOuterZ1 },
+      pavement: { x0: pedOuterX0, z0: pedOuterZ0, x1: pedOuterX1, z1: pedOuterZ1 }, pavementY: PED_Y,
+      street: { x0: streetOuterX0, z0: streetOuterZ0, x1: streetOuterX1, z1: streetOuterZ1 }, streetY: -STREET_DROP,
+      entrance: { x: entryCX, half: halfStair },
+    });
+  }
+  // By day the lamps are the city's, all along the pavement.
+  for (const [cx, cz] of isDay ? [] : cornerSpots) {
     const base = new rt.THREE.Mesh(new rt.THREE.CylinderGeometry(0.18, 0.22, 0.14, 12), poleMat);
     base.position.set(cx, lampBaseY, cz);
     base.castShadow = false;
@@ -474,7 +487,7 @@ export function buildStreets(
   const FRAME_D  = 0.5;          // how deep the frame juts (Z direction)
   const portalZ  = plinthOuterZ1 - 0.35;  // sits on the plinth, just inboard of the stairs
   const frameMat = new rt.THREE.MeshStandardMaterial({
-    color: 0x2a2e38, roughness: 0.35, metalness: 0.85,
+    color: byLook(0x5f7466, 0x2a2e38), roughness: byLook(0.7, 0.35), metalness: byLook(0, 0.85),
   });
   const glassMat = new rt.THREE.MeshStandardMaterial({
     color: 0x9ed6e8, roughness: 0.08, metalness: 0.25,
@@ -512,7 +525,7 @@ export function buildStreets(
   canopy.castShadow = false;
   scene.add(canopy);
   // 2 tensor rods from the lintel up to the canopy edge
-  for (const s of [-1, 1]) {
+  for (const s of isDay ? [] : [-1, 1]) {
     const rod = new rt.THREE.Mesh(
       new rt.THREE.CylinderGeometry(0.04, 0.04, 1.2, 6),
       frameMat,

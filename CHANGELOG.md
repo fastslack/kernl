@@ -50,7 +50,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   their nameplate says where they are, until they return or work comes in.
 - **Daylight in the 3D world.** Sun, plaster walls, stone floors, cobbled
   streets and grass on the free lots, instead of the blue night office. The
-  offices have woven rugs, windows with flower boxes and wooden furniture. It is
+  offices have woven rugs, windows with flower boxes and wooden furniture, and
+  the building stands in a small town: trees, lamps, houses and woods. It is
   also lighter to draw: one sun replaces 17 lamps. The night office is still
   there, in View → Look.
 

@@ -26,7 +26,7 @@ export function setupLighting(
   // 2048² + frustum ajustado al mundo real (edificio + anillo de calle) en
   // instead of a fixed ±120: shadow texel density improves 2–4× in worlds
   // small rooms without clipping the large ones. Still ONE shadow-casting light.
-  const STREET_MARGIN = 26; // plinto + vereda + calle + portal
+  const STREET_MARGIN = byLook(36, 26); // by day also the houses across the street; plinto + vereda + calle + portal
   let half = 120;
   if (bounds) {
     half = Math.max(

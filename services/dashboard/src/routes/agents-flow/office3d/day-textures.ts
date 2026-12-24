@@ -5,7 +5,7 @@ import { rt } from './runtime.js';
 import { textureAnisotropy } from './textures.js';
 
 type Ctx = CanvasRenderingContext2D;
-export type DaySurface = 'plaster' | 'paving' | 'cobbles' | 'weave';
+export type DaySurface = 'plaster' | 'paving' | 'cobbles' | 'weave' | 'tiles' | 'foliage';
 
 function random(seed: number): () => number {
   let s = seed;
@@ -91,9 +91,42 @@ function weave(g: Ctx, S: number, R: () => number): void {
 export const WEAVE_PLAIN = { u: 4 / 1024, v: 1 - 4 / 1024 };
 export const WEAVE_TILE = 2.4;
 
+/** Rows of round roof tiles in light greys: each roof tints them. One tile of it is 2.4 metres. */
+function tiles(g: Ctx, S: number, R: () => number): void {
+  g.fillStyle = '#6e6a66'; g.fillRect(0, 0, S, S);
+  const rows = 8, cols = 12, h = S / rows, w = S / cols;
+  for (let r = 0; r < rows; r++) for (let k = 0; k < cols; k++) {
+    const v = 196 + R() * 52, x = (k + (r % 2) / 2) * w, y = r * h;
+    for (const o of [0, -S]) {
+      const round = g.createLinearGradient(x + o, 0, x + o + w, 0);
+      round.addColorStop(0, `rgb(${v * 0.62},${v * 0.6},${v * 0.58})`);
+      round.addColorStop(0.45, `rgb(${v},${v},${v})`);
+      round.addColorStop(1, `rgb(${v * 0.58},${v * 0.56},${v * 0.54})`);
+      g.fillStyle = round;
+      g.beginPath(); g.roundRect(x + o + 1.5, y, w - 3, h - 5, [0, 0, w * 0.42, w * 0.42]); g.fill();
+    }
+  }
+  blotches(g, S, R, 60, 20, 90, () => (R() < 0.5 ? 'rgba(70,74,46,.06)' : 'rgba(255,240,220,.05)'));
+}
+
+/** A spray of leaves on nothing: the crowns are made of these. */
+function foliage(g: Ctx, S: number, R: () => number): void {
+  for (let i = 0; i < 420; i++) {
+    const a = R() * 6.283, r = Math.sqrt(R()) * S * 0.44, x = S / 2 + Math.cos(a) * r, y = S / 2 + Math.sin(a) * r;
+    const v = 0.62 + (i / 420) * 0.38, l = S * (0.028 + R() * 0.024);
+    g.save(); g.translate(x, y); g.rotate(R() * 6.283);
+    g.fillStyle = `rgb(${(128 + R() * 34) * v},${(150 + R() * 30) * v},${(78 + R() * 24) * v})`;
+    g.beginPath(); g.ellipse(0, 0, l, l * 0.5, 0, 0, 7); g.fill();
+    g.restore();
+  }
+  // The trunk reads this corner.
+  g.fillStyle = '#fff'; g.fillRect(0, 0, 8, 8);
+}
+export const FOLIAGE_PLAIN = { u: 4 / 1024, v: 1 - 4 / 1024 };
+
 const PAINT: Record<DaySurface, { seed: number; draw: (g: Ctx, S: number, R: () => number) => void }> = {
   plaster: { seed: 3, draw: plaster }, paving: { seed: 7, draw: paving }, cobbles: { seed: 11, draw: cobbles },
-  weave: { seed: 17, draw: weave },
+  weave: { seed: 17, draw: weave }, tiles: { seed: 19, draw: tiles }, foliage: { seed: 23, draw: foliage },
 };
 const cache = new Map<DaySurface, any>();
 

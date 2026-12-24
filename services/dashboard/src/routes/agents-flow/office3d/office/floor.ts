@@ -1,5 +1,6 @@
 import { byLook } from '../look.js';
 import { rt } from '../runtime.js';
+import { GROUND_Y } from './surroundings.js';
 import { applyPBR } from './_materials.js';
 import { applyWorldTexture, scaleUV } from '../textures.js';
 
@@ -20,14 +21,16 @@ export function buildFloor(scene: any, _bounds: { minX: number; maxX: number; mi
   // Fine blades keep the giant slab from reading as one flat poly; fog
   // hides any far-field tiling.
   applyWorldTexture(slabMat, 'grass');
-  const slabGeo = new rt.THREE.PlaneGeometry(500, 500);
-  scaleUV(slabGeo, 500 / 18, 500 / 18);
+  // By day the horizon is in plain sight: far enough for the haze to take the edge.
+  const SIZE = byLook(1800, 500);
+  const slabGeo = new rt.THREE.PlaneGeometry(SIZE, SIZE);
+  scaleUV(slabGeo, SIZE / 18, SIZE / 18);
   const slab = new rt.THREE.Mesh(
     slabGeo,
     slabMat,
   );
   slab.rotation.x = -Math.PI / 2;
-  slab.position.set(0, -1.6, 0);
+  slab.position.set(0, byLook(GROUND_Y, -1.6), 0);
   slab.receiveShadow = true;
   scene.add(slab);
 
