@@ -7,6 +7,8 @@
   import { quintOut } from 'svelte/easing';
   import { RenderChanges } from '$shared/render3d';
   import Operations from './Operations.svelte';
+  import { byLook } from './office3d/look.js';
+  import { clearGlow, glowLamp, installGlow, paintGlow } from './office3d/glow.js';
   import { roomAt, deskState, styleRooms } from './office3d/operations.js';
   import PerfOverlay from './PerfOverlay.svelte';
   import { agentFlowEvents, type AgentFlowEvent } from '$lib/stores.js';
@@ -2519,6 +2521,7 @@
 
     // ── Environment map for realistic reflections on glass/metal, plus the
     // fog / environment-intensity grading — see office3d/scene.ts ──
+    uninstallGlow = installGlow(renderer);
     applyEnvironment(THREE, renderer, scene);
 
     // Isometric-style camera (high angle, looking down). Factor in the
@@ -2526,7 +2529,7 @@
     // the building bounds, and with FOV 35° the default cd based only on the
     // desks was clipping the entire block outside the frame.
     const cd = initialCameraDistance(deskPos, worldBounds());
-    camera = new THREE.PerspectiveCamera(35, canvasEl.clientWidth / canvasEl.clientHeight, 0.5, 600);
+    camera = new THREE.PerspectiveCamera(35, canvasEl.clientWidth / canvasEl.clientHeight, 0.5, byLook(2400, 600));
     // Isometric angle: 45° from high above, looking down at the office
     camera.position.set(cd * 0.7, cd * 0.8, cd * 0.7);
 
@@ -2534,7 +2537,8 @@
     controls.target.set(0, 0, 0);
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
-    controls.maxPolarAngle = Math.PI / 2.5;  // keep high angle
+    // The town has a sky worth looking at: let the camera down to where it fills a third of the view.
+    controls.maxPolarAngle = byLook((84 * Math.PI) / 180, Math.PI / 2.5);
     controls.minPolarAngle = Math.PI / 6;    // don't go too flat
     // Lower bound lets the camera approach the reception screens / monitors
     // up close (≈2u from the face of the screen). Previously this was 15u
@@ -2604,6 +2608,7 @@
     if (!staticGroup) {
       staticGroup = new THREE.Group();
       staticGroup.userData._static = true;
+      clearGlow();
       buildFloor(staticGroup, corGrid.buildingBounds);
       // Central Hall (meetingRooms[1]) anchors the staircase so the entrance
       // lines up visually with the main indoor axis.
@@ -2623,6 +2628,7 @@
       buildDoorLeds(staticGroup, roomMap);
       // buildElevator(staticGroup, corGrid.buildingBounds); // hidden for now
       if (staticBakeEnabled()) bakeStaticMeshes(staticGroup, THREE);
+      paintLights();
       scene.add(staticGroup);
     }
     // Office shell is now in the scene — the loader can show "waiting for staff".
@@ -4463,9 +4469,22 @@
   function officePower(): { paused: Set<string>; offLabel: string } {
     return { paused: new Set(flows.filter(f => f.paused === 1).map(f => f.id)), offLabel: $translate('office.power.sign_off') };
   }
+  /** What glows in the evening look: every room, the doors, the junctions of the corridors. */
+  function paintLights(): void {
+    for (const n of corGrid.nodes) glowLamp({ x: n.x, z: n.z, r: 10, level: 0.42 });
+    for (const r of roomMap.values()) if (r.doorX !== undefined) glowLamp({ x: r.doorX, z: r.doorCZ ?? r.doorZ, r: 5, level: 0.55 });
+    paintGlow(officePower().paused, {
+      floor: corGrid.buildingBounds,
+      rooms: [
+        ...[...roomMap].map(([id, r]) => ({ id, cx: r.cx, cz: r.cz, w: r.w, d: r.d })),
+        ...meetingRooms.map((r, i) => ({ id: `slot-${i}`, cx: r.cx, cz: r.cz, w: r.w, d: r.d, level: i === 1 ? 0.78 : 0.74 })),
+      ],
+    });
+  }
   /** Live-repaint every door sign's on/off state (no scene rebuild). */
   function updateOfficePowerSigns(): void {
     const { paused } = officePower();
+    paintGlow(paused);
     document.querySelectorAll('[data-office-sign]').forEach((el) => {
       paintOfficePower(el as HTMLElement, paused.has((el as HTMLElement).getAttribute('data-office-sign') ?? ''));
     });
@@ -4772,6 +4791,7 @@
       staticGroup = new THREE.Group();
       staticGroup.userData._static = true;
 
+      clearGlow();
       buildFloor(staticGroup, corGrid.buildingBounds);
       const hallHint = meetingRooms[1] ?? meetingRooms[0];
       const entranceHint = hallHint ? { cx: hallHint.cx, width: hallHint.w } : undefined;
@@ -4794,6 +4814,7 @@
 
       // Fold the meshes that share a material into one draw each (static-bake.ts).
       if (staticBakeEnabled()) bakeStaticMeshes(staticGroup, THREE);
+      paintLights();
       scene.add(staticGroup);
       resetDelivery();
       resetTaxis(scene);
@@ -4901,7 +4922,9 @@
       window.addEventListener('office:focus', onOfficeFocus);
     }
   });
+  let uninstallGlow = () => {};
   onDestroy(() => {
+    uninstallGlow();
     setWalkerStatusMount(null);
     resizeObserver?.disconnect();
     resizeObserver = null;

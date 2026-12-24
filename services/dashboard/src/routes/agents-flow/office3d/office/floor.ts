@@ -1,4 +1,7 @@
+import { byLook, isTown } from '../look.js';
 import { rt } from '../runtime.js';
+import { GROUND_Y } from './surroundings.js';
+import { buildTownSky } from './sky.js';
 import { applyPBR } from './_materials.js';
 import { applyWorldTexture, scaleUV } from '../textures.js';
 
@@ -11,7 +14,7 @@ export function buildFloor(scene: any, _bounds: { minX: number; maxX: number; mi
   // as sitting on a surface (not floating in a void). The scene fog fades the
   // far edge back to the horizon colour, keeping the night mood + depth.
   // Lawn around the block: everything outside the streets reads as grass.
-  const slabMat = new rt.THREE.MeshStandardMaterial({ color: 0x1f3a1c, roughness: 1, metalness: 0 });
+  const slabMat = new rt.THREE.MeshStandardMaterial({ color: byLook(0x5d683c, 0x1f3a1c, 0x5c5f4c), roughness: 1, metalness: 0 });
   applyPBR(slabMat, 'cloth');
   // A lawn reflects next to nothing. At the grazing angles of a low camera the
   // environment map showed up on it as a grey-white sheen across the horizon.
@@ -19,22 +22,24 @@ export function buildFloor(scene: any, _bounds: { minX: number; maxX: number; mi
   // Fine blades keep the giant slab from reading as one flat poly; fog
   // hides any far-field tiling.
   applyWorldTexture(slabMat, 'grass');
-  const slabGeo = new rt.THREE.PlaneGeometry(500, 500);
-  scaleUV(slabGeo, 500 / 18, 500 / 18);
+  // By day the horizon is in plain sight: far enough for the haze to take the edge.
+  const SIZE = byLook(4000, 500);
+  const slabGeo = new rt.THREE.PlaneGeometry(SIZE, SIZE);
+  scaleUV(slabGeo, SIZE / 18, SIZE / 18);
   const slab = new rt.THREE.Mesh(
     slabGeo,
     slabMat,
   );
   slab.rotation.x = -Math.PI / 2;
-  slab.position.set(0, -1.6, 0);
+  slab.position.set(0, byLook(GROUND_Y, -1.6), 0);
   slab.receiveShadow = true;
   scene.add(slab);
 
-  buildSkyDome(scene);
+  if (isTown) buildTownSky(scene); else buildSkyDome(scene);
 }
 
 /**
- * Gradient sky dome — replaces the flat near-black clearColor backdrop (which
+ * The blue office's sky. Gradient sky dome — replaces the flat near-black clearColor backdrop (which
  * read as a cheap empty void) with a world-locked night-sky gradient: deep blue
  * at the zenith fading to a lighter horizon band that the ground fog blends into.
  * One unlit, fog-exempt mesh; zero per-frame cost. Camera (maxDistance 300)

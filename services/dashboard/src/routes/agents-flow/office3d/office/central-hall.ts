@@ -1,6 +1,8 @@
+import { byLook, isTown, lamp } from '../look.js';
+import { applyDaySurface } from '../day-textures.js';
 import { rt } from '../runtime.js';
 import { WALL_H } from './_shared.js';
-import { applyWorldTexture, scaleUV } from '../textures.js';
+import { applyWorldTexture, scaleUV, worldFloorUV } from '../textures.js';
 import { applyPBR } from './_materials.js';
 
 /** Build an open central hall unified with its south-running extensions and
@@ -38,7 +40,7 @@ export function buildCentralHall(
   const border = new rt.THREE.Mesh(
     new rt.THREE.PlaneGeometry(w + 0.3, slabD + 0.3),
     new rt.THREE.MeshStandardMaterial({
-      color: 0x3a4a7a, roughness: 0.85, metalness: 0,
+      color: byLook(0x8a7a5c, 0x3a4a7a), roughness: 0.85, metalness: 0,
       polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: 0,
     }),
   );
@@ -54,9 +56,9 @@ export function buildCentralHall(
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
   });
   applyPBR(lobbyMat, 'carpet');
-  applyWorldTexture(lobbyMat, 'carpet');
+  if (isTown) applyDaySurface(lobbyMat, 'paving', 0xfff6e2); else applyWorldTexture(lobbyMat, 'carpet');
   const lobbyGeo = new rt.THREE.PlaneGeometry(w, slabD);
-  scaleUV(lobbyGeo, w / 6, slabD / 6);
+  if (isTown) worldFloorUV(lobbyGeo, cx, slabCZ, 6); else scaleUV(lobbyGeo, w / 6, slabD / 6);
   const floor = new rt.THREE.Mesh(lobbyGeo, lobbyMat);
   floor.rotation.x = -Math.PI / 2; floor.position.set(cx, 0.03, slabCZ);
   floor.receiveShadow = true;
@@ -85,14 +87,14 @@ export function buildCentralHall(
         mesh.receiveShadow = true;
         scene.add(mesh);
       };
-      carpet(0x3b2716, runnerW, runnerD, 0.035, -4);               // binding
-      carpet(0x6a4f26, runnerW - 0.24, runnerD - 0.24, 0.037, -6); // field
+      carpet(byLook(0xd9c08a, 0x3b2716), runnerW, runnerD, 0.035, -4);               // binding
+      carpet(byLook(0x8c3b2c, 0x6a4f26), runnerW - 0.24, runnerD - 0.24, 0.037, -6); // field
     }
   }
 
   // ── Ceiling washes over extensions + entrance strip (softer than hall light) ──
   for (const ext of extensions ?? []) {
-    const wash = new rt.THREE.PointLight(0xffeedd, 0.9, Math.max(ext.w, ext.d) * 1.3);
+    const wash = lamp(new rt.THREE.PointLight(0xffeedd, 0.9, Math.max(ext.w, ext.d) * 1.3));
     wash.position.set(ext.cx, WALL_H - 0.2, ext.cz);
     wash.decay = 2;
     wash.matrixAutoUpdate = false; wash.updateMatrix();
@@ -101,7 +103,7 @@ export function buildCentralHall(
 
   // ── Ambient ceiling wash over the former Central Hall slot (the reception
   //    desk itself takes care of its own accent lighting). ──
-  const lobbyLight = new rt.THREE.PointLight(0xffeedd, 1.1, Math.max(w, d) * 1.5);
+  const lobbyLight = lamp(new rt.THREE.PointLight(0xffeedd, 1.1, Math.max(w, d) * 1.5));
   lobbyLight.position.set(cx, WALL_H - 0.2, cz);
   lobbyLight.decay = 2;
   lobbyLight.matrixAutoUpdate = false; lobbyLight.updateMatrix();

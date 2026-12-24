@@ -6,6 +6,7 @@
 //
 // Cost: three PointLights, no shadows. Every light is evaluated for every lit
 // fragment in the whole scene, so keep this list short.
+import { isTown } from '../look.js';
 import { rt } from '../runtime.js';
 import { realismPart, registerRealismSwitch, setVisible, swapStandIn } from '../realism.js';
 import { placeModel } from '../models.js';
@@ -22,7 +23,8 @@ export function addMyOfficeLights(scene: any, opts: {
   /** The back-wall window pane; gets a night-city view. */
   windowMesh: any;
 }): void {
-  if (!realismPart('lights')) return;
+  // By day the sun lights the room and the window shows the sky.
+  if (isTown || !realismPart('lights')) return;
   const T = rt.THREE;
 
   // Desk lamp: warm, short reach — a pool of light on the writing surface.

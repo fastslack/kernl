@@ -1,3 +1,4 @@
+import { byLook, lamp } from '../look.js';
 import { rt } from '../runtime.js';
 import type { RoomInfo } from '../types.js';
 import { WALL_H } from './_shared.js';
@@ -144,8 +145,8 @@ export function buildDataCenterOffice(
   const terminalWall = WALLS[sideWallIds[0]];
 
   // Shared palette ──────────────────────────────────────────────
-  const chassis = new rt.THREE.MeshStandardMaterial({ color: 0x16181c, roughness: 0.55, metalness: 0.45 });
-  applyPBR(chassis, 'metal'); // server rack / console / cabinet chassis — structural metal
+  const chassis = new rt.THREE.MeshStandardMaterial({ color: byLook(0x59606a, 0x16181c), roughness: 0.55, metalness: byLook(0.05, 0.45) });
+  applyPBR(chassis, byLook('plastic', 'metal')); // server rack / console / cabinet chassis — structural metal
   const chassisFront = new rt.THREE.MeshStandardMaterial({ color: 0x202329, roughness: 0.5, metalness: 0.5 });
   applyPBR(chassisFront, 'metal'); // rack front insert — structural metal
   const ventDark = new rt.THREE.MeshStandardMaterial({ color: 0x0a0b0e, roughness: 0.9 });
@@ -214,7 +215,7 @@ export function buildDataCenterOffice(
     // Chassis (slightly darker when empty)
     const cabMat = occupied
       ? chassis
-      : new rt.THREE.MeshStandardMaterial({ color: 0x101216, roughness: 0.7, metalness: 0.3 });
+      : new rt.THREE.MeshStandardMaterial({ color: byLook(0x454b54, 0x101216), roughness: 0.7, metalness: byLook(0.05, 0.3) });
     // Server rack chassis — the most prominent camera-facing solid in this
     // room. Subtle RoundedBoxGeometry chamfer (segments=2) softens the hard
     // box silhouette. Radius clamped to ≈3% of the smallest dimension (and
@@ -557,7 +558,7 @@ export function buildDataCenterOffice(
   consoleBody.position.set(consoleX, 0.5, consoleZ);
   scene.add(consoleBody);
   // Tilted control surface on top
-  const panelMat = new rt.THREE.MeshStandardMaterial({ color: 0x14171c, roughness: 0.5, metalness: 0.35 });
+  const panelMat = new rt.THREE.MeshStandardMaterial({ color: byLook(0x59606a, 0x14171c), roughness: 0.5, metalness: byLook(0.05, 0.35) });
   applyPBR(panelMat, 'metal'); // mainframe console control surface — metal
   const panel = new rt.THREE.Mesh(new rt.THREE.BoxGeometry(1.35, 0.04, 0.6), panelMat);
   panel.position.set(consoleX, 1.05, consoleZ);
@@ -944,7 +945,7 @@ export function buildDataCenterOffice(
 
   // ── 12. ACCENT WASH — magnetic green-tinted floor light ───────
   // Lower intensity than buildCommunicationsOffice — racks already glow.
-  const accentLight = new rt.THREE.PointLight(accent.getHex(), 0.8, Math.max(w, d) * 1.1);
+  const accentLight = lamp(new rt.THREE.PointLight(accent.getHex(), 0.8, Math.max(w, d) * 1.1));
   accentLight.position.set(cx, WALL_H - 0.6, cz);
   accentLight.decay = 2;
   accentLight.matrixAutoUpdate = false; accentLight.updateMatrix();
@@ -973,8 +974,8 @@ export function buildDataCenterOffice(
   const noc = new rt.THREE.Group();
   noc.position.set(dvx, 0, dvz);
   noc.rotation.y = Math.atan2(opsN.x, opsN.z); // local +Z faces into the room
-  const dvDeskMat = new rt.THREE.MeshStandardMaterial({ color: 0x1b2233, roughness: 0.7, metalness: 0.3 });
-  applyPBR(dvDeskMat, 'metal');
+  const dvDeskMat = new rt.THREE.MeshStandardMaterial({ color: byLook(0x7a4e2c, 0x1b2233), roughness: 0.7, metalness: byLook(0, 0.3) });
+  applyPBR(dvDeskMat, byLook('plastic', 'metal'));
   const dvDesk = new rt.THREE.Mesh(new rt.THREE.BoxGeometry(2.1, 0.06, 0.85), dvDeskMat);
   dvDesk.position.set(0, 0.76, 0);
   dvDesk.castShadow = true; dvDesk.receiveShadow = true;
@@ -1067,7 +1068,7 @@ export function buildDataCenterOffice(
   nocChair.add(ncStem);
   noc.add(nocChair);
   scene.add(noc);
-  const dvGlow = new rt.THREE.PointLight(accent, 1.4, 3.5);
+  const dvGlow = lamp(new rt.THREE.PointLight(accent, 1.4, 3.5));
   dvGlow.position.set(dvx + opsN.x * 0.6, 1.4, dvz + opsN.z * 0.6);
   scene.add(dvGlow);
   // Hitbox over the whole workstation: hover names it, click opens it.

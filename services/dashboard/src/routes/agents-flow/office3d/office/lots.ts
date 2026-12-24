@@ -5,6 +5,8 @@
  * signs are CSS2D.
  */
 
+import { byLook, isTown } from '../look.js';
+import { applyWorldTexture, scaleUV } from '../textures.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { rt } from '../runtime.js';
 import type { Lot } from '$shared/office-lots.js';
@@ -52,6 +54,7 @@ export function buildLotMarkers(target: any, lots: Lot[], labels: LotLabels, onP
   const edgeGeos: any[] = [];
   for (const lot of lots) {
     const ground = new T.PlaneGeometry(lot.w, lot.d);
+    if (isTown) scaleUV(ground, lot.w / 9, lot.d / 9);
     ground.rotateX(-Math.PI / 2);
     ground.translate(lot.cx, 0.015, lot.cz);
     groundGeos.push(ground);
@@ -62,12 +65,14 @@ export function buildLotMarkers(target: any, lots: Lot[], labels: LotLabels, onP
     dashes(edgeGeos, x0, z0, x0, z1);
     dashes(edgeGeos, x1, z0, x1, z1);
   }
-  const groundMat = new T.MeshStandardMaterial({ color: 0x5a4a3a, roughness: 1, metalness: 0 });
+  const groundMat = new T.MeshStandardMaterial({ color: byLook(0x646a47, 0x5a4a3a), roughness: 1, metalness: 0 });
+  // By day a free lot is a plot of grass, waiting.
+  if (isTown) applyWorldTexture(groundMat, 'grass');
   const ground = new T.Mesh(mergeGeometries(groundGeos, false), groundMat);
   ground.receiveShadow = true;
   ground.userData.lotMarkers = true;
   target.add(ground);
-  const edgeMat = new T.MeshBasicMaterial({ color: 0xf2b705, transparent: true, opacity: 0.75 });
+  const edgeMat = new T.MeshBasicMaterial({ color: byLook(0xf4e7bd, 0xf2b705), transparent: true, opacity: 0.75 });
   const edges = new T.Mesh(mergeGeometries(edgeGeos, false), edgeMat);
   edges.userData.lotMarkers = true;
   target.add(edges);

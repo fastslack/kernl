@@ -11,6 +11,7 @@
   import MessageStream from './MessageStream.svelte';
   import AgentWorld3D from './AgentWorld3D.svelte';
   import { loadScrollMode } from './office3d/trackpad.js';
+  import { LOOK, saveLook, type Look } from './office3d/look.js';
   import TimeMachine from './TimeMachine.svelte';
   import LearningLibrary from './LearningLibrary.svelte';
   import EngineRoom from './EngineRoom.svelte';
@@ -347,6 +348,13 @@
 
   let world: AgentWorld3D | null = null;
   let scrollMode = loadScrollMode();
+  /** The world is painted once, when it loads, so another look needs a fresh page. */
+  function changeLook(look: Look): void {
+    saveLook(look);
+    const url = new URL(window.location.href);
+    url.searchParams.delete('look');
+    if (url.href === window.location.href) window.location.reload(); else window.location.replace(url);
+  }
   /** The world's agent and chief panels while the directory (no 3D) is shown. */
   let sidePanels: WorldSidePanels | null = null;
   let rail: OfficeRail | null = null;
@@ -899,6 +907,8 @@
         on:activity={toggleActivity}
         on:fit={() => enterWorld(() => world?.fitAll())}
         bind:scrollMode
+        look={LOOK}
+        on:look={(e) => changeLook(e.detail)}
         on:turntable={() => enterWorld(() => world?.toggleRotationMode())}
         on:perf={() => enterWorld(() => world?.togglePerfHud())}
         on:stream={toggleStreamVisible}
