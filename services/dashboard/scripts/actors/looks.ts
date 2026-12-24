@@ -34,7 +34,7 @@ export const LOOKS: Look[] = [
   look("builder", "Obrero", b({ shoulders: 1.08, bulk: 1.1 }), T(0xc98f68, 0x3a2a1c, 0xe8762a, 0x34425a), (d) => d.person(1.1).hair("crop", { under: 0.05 }).beard("moustache").hat("hardhat", hex(0xf2c230)).top({ neck: "round", sleeves: 0.42, loose: 0.008 }).strap([0.1, d.hip + 0.12, 0], [0.085, d.sho + 0.05, 0], hex(0xe6efc0), 0.012, 0.02).strap([-0.1, d.hip + 0.12, 0], [-0.085, d.sho + 0.05, 0], hex(0xe6efc0), 0.012, 0.02).belt(hex(0x5a3a20), d.hip + 0.085, 0.016, 0.028).trousers({ wide: 0.016 }).shoes("boot", hex(0x8a5a2c), { up: 0.16 }), { jaw: 1.12, brow: 1.2, smile: 0.4 }),
   look("receptionist", "Recepción", b({ shoulders: 0.92, hips: 1.0, legs: 0.98, bulk: 0.93 }), T(0xe0ac86, 0x2a1a14, 0x26406a, 0x1d2333), (d) => d.person().hair("bun").top({ under: true, ink: hex(0xf2eee4), tint: 0, neck: "vee" }).coat({ down: 0.06, open: 0.3, buttons: hex(0xc9a24a), trim: hex(0xb8923e) }).neckerchief(hex(0xc9a24a)).trousers({ wide: -0.004 }).shoes("shoe", hex(0x15120f)), { woman: true, smile: 1.1, iris: 0x4a6a4a }),
   // What agents wear by default: robots run fixed code, Kernl's own robot thinks with a model.
-  look("kernl-bot", "Kernl", b({ head: 1.08 }), T(0xffffff, 0xffffff, 0x3c4674, 0x4f8f94), (d) => d.kernl()),
-  look("chief", "Chief", b({ head: 1.08 }), T(0xffffff, 0xffffff, 0x3c4674, 0x7c3aed), (d) => d.kernl(true)),
+  look("kernl-bot", "Kernl", b({ shoulders: 1.02, legs: 1.04, head: 1.13 }), T(0xffffff, 0xffffff, 0xffffff, 0x4f8f94), (d) => d.kernl()),
+  look("chief", "Chief", b({ shoulders: 1.02, legs: 1.04, head: 1.13 }), T(0xffffff, 0xffffff, 0xffffff, 0xd9a53a), (d) => d.kernl(true)),
   look("robot-2d", "Robot", b({ head: 1.08, bulk: 1 }), T(0xffffff, 0xffffff, 0xe6e2d6, 0x4f8f94), (d) => d.robot()),
 ];

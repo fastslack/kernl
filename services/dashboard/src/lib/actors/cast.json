@@ -17,7 +17,7 @@
   {"id":"adventure-3d","build":{"shoulders":1.03,"hips":1,"arms":1,"legs":1,"head":1,"bulk":1},"tints":{"skin":13736560,"hair":2759702,"main":8004656,"second":3814440,"third":15656658}},
   {"id":"builder","build":{"shoulders":1.08,"hips":1,"arms":1,"legs":1,"head":1,"bulk":1.1},"tints":{"skin":13209448,"hair":3811868,"main":15234602,"second":3424858,"third":16777215}},
   {"id":"receptionist","build":{"shoulders":0.92,"hips":1,"arms":1,"legs":0.98,"head":1,"bulk":0.93},"tints":{"skin":14724230,"hair":2759188,"main":2506858,"second":1909555,"third":16777215}},
-  {"id":"kernl-bot","build":{"shoulders":1,"hips":1,"arms":1,"legs":1,"head":1.08,"bulk":1},"tints":{"skin":16777215,"hair":16777215,"main":3950196,"second":5214100,"third":16777215}},
-  {"id":"chief","build":{"shoulders":1,"hips":1,"arms":1,"legs":1,"head":1.08,"bulk":1},"tints":{"skin":16777215,"hair":16777215,"main":3950196,"second":8141549,"third":16777215}},
+  {"id":"kernl-bot","build":{"shoulders":1.02,"hips":1,"arms":1,"legs":1.04,"head":1.13,"bulk":1},"tints":{"skin":16777215,"hair":16777215,"main":16777215,"second":5214100,"third":16777215}},
+  {"id":"chief","build":{"shoulders":1.02,"hips":1,"arms":1,"legs":1.04,"head":1.13,"bulk":1},"tints":{"skin":16777215,"hair":16777215,"main":16777215,"second":14263610,"third":16777215}},
   {"id":"robot-2d","build":{"shoulders":1,"hips":1,"arms":1,"legs":1,"head":1.08,"bulk":1},"tints":{"skin":16777215,"hair":16777215,"main":15131350,"second":5214100,"third":16777215}}
 ]

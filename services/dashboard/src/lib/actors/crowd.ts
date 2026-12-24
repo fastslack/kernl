@@ -40,11 +40,11 @@ function patch(m: THREE.Material, tex: { value: THREE.DataTexture }, lit: boolea
     // People fade through a fine screen pattern: no sorting, and no cost while they are whole.
     s.fragmentShader = "varying float vFade;\n" + s.fragmentShader.replace("#include <clipping_planes_fragment>", "#include <clipping_planes_fragment>\nif(vFade<.999 && fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))))>=vFade) discard;");
     if (!lit) return;
-    // Paint: rgb is colour × baked shade; alpha's low bits say which tint multiplies it. aBones.w is how glossy it is.
+    // Paint: rgb is colour × baked shade; alpha's low bits say which tint multiplies it, and 7 is light: it shines by itself. aBones.w is how glossy it is.
     s.vertexShader = "attribute vec4 aPaint; varying vec3 vInk; varying vec3 vGlow; varying float vGloss;\n" + s.vertexShader
       .replace("#include <beginnormal_vertex>", "vec3 objectNormal=mat3(actorBend())*normal.xyz;")
       .replace("#include <uv_vertex>", `#include <uv_vertex>
-int slot=int(aPaint.a*255.+.5); vInk=aPaint.rgb*aPaint.rgb; if(slot>0) vInk*=texelFetch(uActors,ivec2(${TINT0 - 1}+slot,int(aRow)),0).rgb; vGloss=aBones.w/255.; vGlow=texelFetch(uActors,ivec2(${GLOW},int(aRow)),0).rgb;`);
+int slot=int(aPaint.a*255.+.5); vInk=aPaint.rgb*aPaint.rgb; if(slot>0&&slot<7) vInk*=texelFetch(uActors,ivec2(${TINT0 - 1}+slot,int(aRow)),0).rgb; vGloss=aBones.w/255.; vGlow=texelFetch(uActors,ivec2(${GLOW},int(aRow)),0).rgb; if(slot==7) vGlow+=vInk*2.2;`);
     s.fragmentShader = "varying vec3 vInk; varying vec3 vGlow; varying float vGloss;\n" + s.fragmentShader
       .replace("#include <color_fragment>", "diffuseColor.rgb*=vInk;")
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor=1.-vGloss*.85;")
