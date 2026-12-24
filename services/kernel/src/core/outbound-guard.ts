@@ -3,7 +3,8 @@
  * `tools/call` that reaches the kernel's MCP dispatch from an agent run is
  * checked here. A run must draft (kernel_outbox_propose) instead of calling a
  * tool that publishes or sends when (a) it works for a project, (b) the tool
- * reaches the social network or other Kernl instances, or (c) egress is strict.
+ * reaches the social network or other Kernl instances, (c) egress is strict, or
+ * (d) its agent was imported from a file.
  * Native runs never even see these tools (executor filter); this covers Claude
  * Code agents and any other MCP caller.
  *
@@ -16,9 +17,15 @@ import type { ToolDefinition } from "./types.js";
 type ProjectRunLookup = (runId: string) => string | null;
 
 let lookup: ProjectRunLookup | null = null;
+let draftsOnly: ((runId: string) => boolean) | null = null;
 
 export function setProjectRunLookup(fn: ProjectRunLookup | null): void {
   lookup = fn;
+}
+
+/** Whether the agent behind a run came from somebody else's file and may only draft (`__drafts_only__`). */
+export function setDraftsOnlyLookup(fn: ((runId: string) => boolean) | null): void {
+  draftsOnly = fn;
 }
 
 /** Tools that reach other people's Kernl instances or the social network. */
@@ -34,9 +41,9 @@ export function egressStrict(): boolean {
 }
 
 /** Whether an agent run must draft this call through the outbox instead of making it. */
-export function mustDraft(tool: { name: string; outbound?: boolean }, projectId: string | null): boolean {
+export function mustDraft(tool: { name: string; outbound?: boolean }, projectId: string | null, agentDraftsOnly = false): boolean {
   if (!isOutboundTool(tool)) return false;
-  return projectId !== null || egressStrict() || isNetworkEgressTool(tool);
+  return projectId !== null || agentDraftsOnly || egressStrict() || isNetworkEgressTool(tool);
 }
 
 /** Calls to another instance's tools are never available to agent runs. */
@@ -62,11 +69,12 @@ function refusalAdvice(name: string, network: boolean): string {
 export function outboundRefusal(tool: { name: string; outbound?: boolean }, ctx: KernelRequestContext): string | null {
   if (!ctx.callerRunId) return null;
   const projectId = lookup ? lookup(ctx.callerRunId) : null;
-  if (!mustDraft(tool, projectId)) return null;
+  const imported = draftsOnly?.(ctx.callerRunId) ?? false;
+  if (!mustDraft(tool, projectId, imported)) return null;
   const network = isNetworkEgressTool(tool);
   const why = projectId
     ? "this run works for a project"
-    : network ? "agents never publish to the network directly" : "strict egress mode is on";
+    : network ? "agents never publish to the network directly" : imported ? "this agent was imported from a file, so it only drafts" : "strict egress mode is on";
   return `Refused: ${tool.name} publishes or sends outside Kernl, and ${why}. ${refusalAdvice(tool.name, network)}`;
 }
 

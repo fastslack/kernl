@@ -66,6 +66,13 @@ export function agentSkills(a: { skills_json?: string | null }): string[] {
  */
 export { readHandlerVars } from "../../sdk/agent-vars.js";
 
+/** Set on agents imported from a file: sending and publishing tools are refused, they draft instead. */
+export const DRAFTS_ONLY_VAR = "__drafts_only__";
+export function agentDraftsOnly(a: { variables?: string | null }): boolean {
+  const v = agentVariables(a)[DRAFTS_ONLY_VAR];
+  return v === true || v === "true";
+}
+
 /** A deterministic check run before a native agent's answer is accepted. */
 export interface AgentDoneCheck {
   /** Saved code skill (kernel_code_skill_save) that returns `{ ok, reason? }`. */

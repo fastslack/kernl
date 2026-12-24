@@ -51,7 +51,8 @@ import { createAgentsModule } from "../../modules/agents/index.js";
 import { createProjectsModule } from "../../modules/projects/index.js";
 import { createPanelsModule } from "../../modules/panels/index.js";
 import { startAgentRun } from "../../modules/agents/start-run.js";
-import { setProjectRunLookup } from "../outbound-guard.js";
+import { setDraftsOnlyLookup, setProjectRunLookup } from "../outbound-guard.js";
+import { agentDraftsOnly } from "../../modules/agents/agent-fields.js";
 import { dispatchPlanPeerCall } from "../peer-proxy.js";
 import { useProjects } from "../host-runtime.js";
 import { setOfficeSchedulesChangedHook } from "../../modules/agents/extension-facade.js";
@@ -387,6 +388,14 @@ export async function initCoreModules(args: {
     // Offices seeded since the last boot may carry new per_project templates.
     try { projectsService.syncAllOfficeSchedules(); } catch (err) { log.warn(`projects: schedule sync failed: ${String(err)}`); }
   }
+
+  // Agents imported from a file draft what they want to send, on every road to a tool.
+  setDraftsOnlyLookup((runId) => {
+    const svc = agentsModule.getService();
+    const run = svc?.getRun(runId);
+    const agent = run ? svc?.getAgent(run.agent_id) : undefined;
+    return !!agent && agentDraftsOnly(agent);
+  });
 
   // ── Performance indexes (post-migrations) ──────────
   applyPerformanceIndexes(ctx.sqlite);

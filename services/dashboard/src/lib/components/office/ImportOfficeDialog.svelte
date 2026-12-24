@@ -15,7 +15,7 @@
 	export let open = false;
 
 	const dispatch = createEventDispatcher<{ close: void; imported: ImportedOffice }>();
-	const ASK = ['sends', 'system', 'colleagues', 'private'] as const satisfies readonly ToolRisk[];
+	const ASK = ['system', 'colleagues', 'private'] as const satisfies readonly ToolRisk[];
 	const MAX_BYTES = 2_000_000;
 
 	let input: HTMLInputElement;
@@ -37,6 +37,7 @@
 	}
 
 	$: groups = ASK.map((risk) => ({ risk, tools: (review?.tools ?? []).filter((x) => x.risk === risk) })).filter((g) => g.tools.length);
+	$: sends = (review?.tools ?? []).filter((x) => x.risk === 'sends');
 	$: ordinary = (review?.tools ?? []).filter((x) => x.risk === 'ordinary');
 	$: missing = (review?.tools ?? []).filter((x) => x.risk === 'missing');
 	$: wantsAll = (review?.agents ?? []).filter((a) => a.wants_all_tools);
@@ -121,6 +122,7 @@
 					{/each}
 				</fieldset>
 			{/each}
+			<p class="im-text">{$t('office.share.drafts')}{#if sends.length} <code>{sends.map((x) => x.name).join(', ')}</code>{/if}</p>
 			{#if ordinary.length}<p class="im-text">{$t('office.share.ordinary', { names: ordinary.map((x) => x.name).join(', ') })}</p>{/if}
 			{#if missing.length}<p class="im-text">{$t('office.share.missing', { names: missing.map((x) => x.name).join(', ') })}</p>{/if}
 			{#if variables.length}<p class="im-text">{$t('office.share.fill_in', { names: variables.join(', ') })}</p>{/if}

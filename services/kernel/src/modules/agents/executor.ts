@@ -30,7 +30,7 @@ import {
   type ExecutionResult,
 } from "./executor/shared.js";
 import { wrapExternal, type ExternalMeta } from "../../sdk/external-content.js";
-import { agentAllowedTools, agentDeniedTools, agentDoneCheck, agentVariables } from "./agent-fields.js";
+import { agentAllowedTools, agentDeniedTools, agentDoneCheck, agentDraftsOnly, agentVariables } from "./agent-fields.js";
 import { runDoneCheck, type ToolHandler } from "./executor/done-check.js";
 import { buildModelChain, type ModelChainEntry, type ModelChainResolution } from "./executor/model-chain.js";
 import { assembleSystemPrompt } from "./executor/system-prompt.js";
@@ -163,9 +163,9 @@ function isQuotaErrorMessage(errorMsg: string): boolean {
 
 export { OUTBOUND_NAME_RE } from "../../core/outbound-guard.js";
 
-/** A run never sees tools it must draft instead (outbox): project runs, network tools, strict mode. */
-export function filterOutboundTools<T extends { name: string; outbound?: boolean }>(tools: T[], projectId: string | null): T[] {
-  return tools.filter((t) => !mustDraft(t, projectId));
+/** A run never sees tools it must draft instead (outbox): project runs, network tools, strict mode, imported agents. */
+export function filterOutboundTools<T extends { name: string; outbound?: boolean }>(tools: T[], projectId: string | null, draftsOnly = false): T[] {
+  return tools.filter((t) => !mustDraft(t, projectId, draftsOnly));
 }
 
 /** `__self_improve__: false` in an agent's variables turns off its self-grading after each run. */
@@ -1484,7 +1484,7 @@ export class AgentExecutor {
     // A run for a project never sees tools that publish or send: it drafts
     // through kernel_outbox_propose. Filtering here also scopes tool_search,
     // describe, code_run and activate, which are all built from `filtered`.
-    filtered = filterOutboundTools(filtered, opts.projectId);
+    filtered = filterOutboundTools(filtered, opts.projectId, agentDraftsOnly(agent));
 
     // Convert every filtered tool to its LLM-shaped schema once. We need this
     // catalog *fully* even when progressive_discovery is on — kernel_tool_search

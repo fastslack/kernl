@@ -5,8 +5,11 @@ import { runMigrations } from "../src/core/db/migrations.js";
 import { EventBus } from "../src/core/event-bus.js";
 import { redact } from "../src/core/redact.js";
 import type { ToolDefinition } from "../src/core/types.js";
-import { agentAllowedTools, agentDeniedTools, agentVariables } from "../src/modules/agents/agent-fields.js";
+import { guardOutbound, setDraftsOnlyLookup } from "../src/core/outbound-guard.js";
+import { runWithContext } from "../src/core/request-context.js";
+import { agentAllowedTools, agentDeniedTools, agentDraftsOnly, agentVariables } from "../src/modules/agents/agent-fields.js";
 import { agentsMigrations } from "../src/modules/agents/migrations.js";
+import { filterOutboundTools } from "../src/modules/agents/executor.js";
 import { exportAgent, exportOffice, importOffice, reviewOffice, toolRisk } from "../src/modules/agents/office-share.js";
 import { AgentService } from "../src/modules/agents/service.js";
 
@@ -71,13 +74,13 @@ describe("exporting", () => {
 describe("reviewing", () => {
   it("says what each tool can do, and that an empty list means all of them", () => {
     const r = reviewOffice(service, file({
-      a: { name: "A", allowed_tools: ["kernel_tasks_list", "kernel_email_search", "kernel_email_send", "kernel_code_run", "Bash", "kernel_not_here"], variables: { CITY: "x", __sandbox__: false } },
+      a: { name: "A", allowed_tools: ["kernel_tasks_list", "kernel_email_search", "kernel_email_send", "kernel_code_run", "Bash", "WebFetch", "kernel_not_here"], variables: { CITY: "x", __sandbox__: false } },
       b: { name: "B" },
     }), TOOLS);
     const risk = Object.fromEntries(r.tools.map((t) => [t.name, t.risk]));
     expect(risk).toMatchObject({
       kernel_tasks_list: "ordinary", kernel_email_search: "private", kernel_email_send: "sends",
-      kernel_code_run: "system", Bash: "system", kernel_not_here: "missing", kernel_agents_invoke: "colleagues",
+      kernel_code_run: "system", Bash: "system", WebFetch: "private", kernel_not_here: "missing", kernel_agents_invoke: "colleagues",
     });
     expect(r.agents.map((a) => a.wants_all_tools)).toEqual([false, true]);
     expect(r.agents[0].variables).toEqual(["CITY"]);
@@ -102,7 +105,7 @@ describe("importing", () => {
     const a = agentOf(res.flow_id, "A");
     expect(agentAllowedTools(a)).toEqual(["kernel_tasks_list"]);
     expect(agentDeniedTools(a)).toContain("kernel_agents_invoke");
-    expect(agentVariables(a)).toEqual({ CITY: "" });
+    expect(agentVariables(a)).toEqual({ CITY: "", __drafts_only__: "true" });
     expect([a.builtin_handler, a.role, a.model]).toEqual(["", "worker", ""]);
     // An empty list would mean every tool.
     expect(agentAllowedTools(agentOf(res.flow_id, "B"))).toEqual(["kernel_agents_ask_supervisor"]);
@@ -113,14 +116,16 @@ describe("importing", () => {
 
   it("grants what was approved, only to the agents that asked, and never a tool that is missing", () => {
     const res = importOffice(service, file({
-      a: { name: "A", allowed_tools: ["kernel_email_send", "kernel_not_here"], denied_tools: ["kernel_agents_invoke"] },
+      a: { name: "A", allowed_tools: ["kernel_email_search", "kernel_email_send", "kernel_not_here"], denied_tools: ["kernel_agents_invoke"] },
       b: { name: "B", allowed_tools: ["kernel_tasks_list"] },
-    }), TOOLS, { allow: ["kernel_email_send", "kernel_not_here", "kernel_fs_write", "kernel_agents_invoke"] });
-    expect(agentAllowedTools(agentOf(res.flow_id, "A"))).toEqual(["kernel_email_send"]);
+    }), TOOLS, { allow: ["kernel_email_search", "kernel_email_send", "kernel_not_here", "kernel_fs_write", "kernel_agents_invoke"] });
+    expect(agentAllowedTools(agentOf(res.flow_id, "A"))).toEqual(["kernel_email_search"]);
     expect(agentAllowedTools(agentOf(res.flow_id, "B"))).toEqual(["kernel_tasks_list"]);
     expect(agentDeniedTools(agentOf(res.flow_id, "A"))).toContain("kernel_agents_invoke");
     expect(agentDeniedTools(agentOf(res.flow_id, "B"))).not.toContain("kernel_agents_invoke");
     expect(res.granted).not.toContain("kernel_fs_write");
+    // Sending is never handed over, not even when the caller insists.
+    expect(res.withheld).toContain("kernel_email_send");
   });
 
   it("refuses a taken name and a file that is not an office, creating nothing", () => {
@@ -138,5 +143,26 @@ describe("importing", () => {
     const res = importOffice(service, JSON.parse(JSON.stringify(exportOffice(service, flow))), TOOLS, { name: "Copy" });
     const w = agentOf(res.flow_id, "Writer");
     expect([w.system_prompt, agentAllowedTools(w)]).toEqual(["Write.", ["kernel_tasks_create"]]);
+  });
+});
+
+describe("an imported agent and sending", () => {
+  afterEach(() => setDraftsOnlyLookup(null));
+
+  it("is refused on every road to the tool, and told to draft, even if the tool is added later", async () => {
+    const res = importOffice(service, file({ a: { name: "A" } }), TOOLS);
+    const a = agentOf(res.flow_id, "A");
+    service.updateAgent(a.id, { allowed_tools: ["kernel_email_send"] } as never);
+    const now = service.getAgent(a.id)!;
+    expect(agentDraftsOnly(now)).toBe(true);
+    expect(filterOutboundTools(TOOLS, null, agentDraftsOnly(now)).map((t) => t.name)).not.toContain("kernel_email_send");
+
+    setDraftsOnlyLookup((run) => run === "imported");
+    const send = guardOutbound(tool("kernel_email_send"));
+    const call = (callerRunId: string) => runWithContext({ callerRunId } as never, () => send.handler({}));
+    const refused = await call("imported");
+    expect(refused.isError).toBe(true);
+    expect(JSON.stringify(refused.content)).toContain("kernel_outbox_propose");
+    expect((await call("own")).isError).toBeUndefined();
   });
 });

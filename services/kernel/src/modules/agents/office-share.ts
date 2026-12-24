@@ -7,9 +7,10 @@
  *
  * In: somebody else's file is untrusted text that wants to run with tools.
  * `reviewOffice` says in advance what each agent would get, and `importOffice`
- * creates only that: the office starts switched off, tools that send, run
- * commands, touch the system, read private data or act on the owner's other
- * agents stay out unless named in `allow`, and nothing is scheduled.
+ * creates only that: the office starts switched off, tools that run commands,
+ * touch the system, read private data or act on the owner's other agents stay
+ * out unless named in `allow`, and nothing is scheduled. Sending is not even
+ * offered: whatever its agents want to send waits as a draft for the owner to approve.
  */
 import { z } from "zod";
 import { isOutboundTool } from "../../core/outbound-guard.js";
@@ -17,7 +18,7 @@ import { requirementForTool, RESERVED_MODULES, SYSTEM_MODULES } from "../../core
 import { redact, redactDeep } from "../../core/redact.js";
 import type { ToolDefinition } from "../../core/types.js";
 import { HttpError } from "../../sdk/http-error.js";
-import { agentAllowedTools, agentDeniedTools, agentVariables } from "./agent-fields.js";
+import { agentAllowedTools, agentDeniedTools, agentVariables, DRAFTS_ONLY_VAR } from "./agent-fields.js";
 import type { AgentService } from "./service.js";
 import { isFlowKind, type Agent, type AgentFlow } from "./types.js";
 
@@ -137,7 +138,10 @@ const officeFile = z.object({
 });
 type OfficeFile = z.infer<typeof officeFile>;
 
-/** What a tool can do to the owner, worst first. `missing`: this Kernl does not have it. */
+/**
+ * What a tool can do to the owner, worst first. `sends` is never granted: the
+ * agent drafts for approval instead. `missing`: this Kernl does not have it.
+ */
 export type ToolRisk = "sends" | "system" | "colleagues" | "private" | "ordinary" | "missing";
 
 export interface ReviewTool { name: string; description: string; risk: ToolRisk; agents: string[] }
@@ -175,8 +179,8 @@ const HARMLESS_TOOL = "kernel_agents_ask_supervisor";
 const CLI_TOOLS: Readonly<Record<string, ToolRisk>> = {
   Bash: "system", Edit: "system", Write: "system", MultiEdit: "system", NotebookEdit: "system", Task: "system", Agent: "system",
   Read: "private", Glob: "private", Grep: "private",
-  // A URL can carry data out.
-  WebFetch: "sends", WebSearch: "sends",
+  // Not a message anyone could approve, but a URL can carry data out: asked for like private data.
+  WebFetch: "private", WebSearch: "private",
 };
 
 /** The only modules handed over without a tick. Any other one, known or not, is asked for. */
@@ -252,8 +256,10 @@ export function importOffice(
   const granted = new Set<string>();
   const withheld = new Set<string>();
   for (const t of review(service, file, tools).tools) {
-    // A missing tool stays out even if allowed: it would switch itself on the day something registers that name.
-    (t.risk === "ordinary" || (t.risk !== "missing" && allow.has(t.name)) ? granted : withheld).add(t.name);
+    // Never, even if allowed: sending is drafted, and a missing tool would switch
+    // itself on the day something registers that name.
+    const never = t.risk === "sends" || t.risk === "missing";
+    (t.risk === "ordinary" || (!never && allow.has(t.name)) ? granted : withheld).add(t.name);
   }
 
   const kind = isFlowKind(file.flow.kind) ? file.flow.kind : "general";
@@ -274,7 +280,10 @@ export function importOffice(
         timeout_ms: a.timeout_ms,
         flow_id: flow.id,
         // Values from a stranger's file are not settings; the names tell the owner what to fill in.
-        variables: Object.fromEntries(Object.keys(a.variables).filter((k) => !k.startsWith("__")).map((k) => [k, ""])),
+        variables: {
+          ...Object.fromEntries(Object.keys(a.variables).filter((k) => !k.startsWith("__")).map((k) => [k, ""])),
+          [DRAFTS_ONLY_VAR]: "true",
+        },
       }).id);
     }
     for (const c of file.chains) {
