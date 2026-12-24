@@ -41,6 +41,8 @@ export interface SkinManifest {
   version?: string;
   /** Family of model the skin produces — guides which animation poses apply. */
   category?: 'humanoid' | 'mech' | 'drone';
+  /** Given by the world, never offered in the picker. */
+  reserved?: boolean;
   /** Optional preview image (URL or data-uri). */
   preview?: string;
 }

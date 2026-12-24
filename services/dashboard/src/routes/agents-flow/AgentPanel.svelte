@@ -14,7 +14,7 @@
   import { wsConnected, type AgentFlowEvent } from '$lib/stores.js';
   import { runDetailToLiveEvents, runDetailToHistorySteps, pickLiveRun } from '$lib/live-poll.js';
   import { rpcOrCall } from '$lib/ws.js';
-  import { agentType, type SkinDefinition } from './office3d/index.js';
+  import { agentSkinId, agentType, CHIEF_SKIN, type SkinDefinition } from './office3d/index.js';
   import CopyTextBtn from '$lib/components/CopyTextBtn.svelte';
   import WorkspaceTab from './WorkspaceTab.svelte';
   import ChatTab from './ChatTab.svelte';
@@ -1295,7 +1295,8 @@ Boss says: "${msg || '(see the attached files)'}"`;
       <ConfigTab
         {store}
         running={liveIsRunning}
-        skins={availableSkins}
+        skins={agentSkinId(selRow) === CHIEF_SKIN ? [] : availableSkins}
+        defaultSkin={agentSkinId(selRow)}
         {savingSkin}
         ready={!!agentDetail?.agent}
         bind:runtimeSection={runtimeSectionRef}

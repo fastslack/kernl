@@ -10,4 +10,4 @@ import { CAST } from './cast.js';
 import { registerSkin, setDefaultSkin } from './skin-registry.js';
 
 for (const skin of CAST) registerSkin(skin);
-setDefaultSkin('office-worker');
+setDefaultSkin('kernl-bot');
