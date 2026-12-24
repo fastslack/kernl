@@ -29,12 +29,12 @@ export function cloth(color: string): number {
   return (part(r) << 16) | (part(g) << 8) | part(b);
 }
 
-const CHIEF = skin('chief', 'Chief', "Captain's cap, golden epaulettes and a red cape. There is only one.", () => ({}), 'mech');
+const CHIEF = skin('chief', 'Chief', "Kernl's robot with a captain's cap. There is only one.", (second) => ({ second }), 'mech');
 CHIEF.manifest.reserved = true;
 
 // Which one an agent wears until someone picks another: `agentSkinId`.
 export const CAST: SkinDefinition[] = [
-  skin('kernl-bot', 'Kernl', 'The robot of the logo, in a jersey of the office colour. Agents that think with a model.', (third) => ({ third }), 'mech'),
+  skin('kernl-bot', 'Kernl', 'The robot of the logo, with legs in the office colour. Agents that think with a model.', (second) => ({ second }), 'mech'),
   skin('office-worker', 'Office Worker', 'Rolled-up sleeves, tie and slacks.'),
   skin('ra-soldier', 'Infantry', 'Steel helmet, webbing belt and tall boots.'),
   skin('retro-worker', 'Retro Worker', 'Seventies shirt, tinted glasses and a proud moustache.'),
