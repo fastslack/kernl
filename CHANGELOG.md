@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- **Kernl no longer announces itself until you trust a friend.** Up to 0.6.1
+  every install published a card on public Nostr relays at each start, with the
+  machine's name and local network addresses readable by anyone. Now nothing is
+  published without a trusted friend, and the name and local addresses are
+  encrypted for the friends you trust. After upgrading, a Kernl without friends
+  asks the relays to delete its old card; relays belong to others, so that
+  cannot be guaranteed. `docs/PRIVACY.md` said there were no such connections:
+  it now lists every one.
+- `/.well-known/kernl`, open to anyone who can reach your Kernl, no longer
+  shows the machine's name or local addresses.
+
 ### Changed
 
 - **Meetings between agents.** Each agent brings the result of its last run
@@ -17,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A Nostr relay that could not be reached was counted as having accepted a post.
 - A meeting no longer hangs or takes its caller's answer with it: a silent
   turn is skipped after 90 seconds, a long meeting closes with what was said,
   and MCP clients hear progress while they wait. One attendee without a

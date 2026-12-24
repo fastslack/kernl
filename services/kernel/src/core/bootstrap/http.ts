@@ -455,8 +455,9 @@ export async function initHttpAndMcp(args: {
           encryptionKey: config.encryption.key,
           version: process.env.KERNEL_VERSION ?? "0",
           port: config.dashboard.port,
-          // Presence goes to public relays: a few hundred bytes every few
-          // hours, which is what lets a friend find us after we move.
+          // Used only once a friend is trusted: presence then goes to public
+          // relays every few hours, which lets a friend find us after we move.
+          // The pool opens no socket until something is published or looked up.
           pool: process.env.KERNEL_PEERING_ANNOUNCE === "0" ? undefined : new NostrRelayPool(),
         });
         if (peering) {
@@ -503,6 +504,7 @@ export async function initHttpAndMcp(args: {
             resolver: peering.resolver,
             client: peering.client,
             currentDescriptor: () => peering.currentDescriptor(),
+            ownDescriptor: () => peering.ownDescriptor(),
             selfNpub: () => peering.selfNpub(),
             personaProof: () => peering.personaLinkProof(),
             sealPersonaProof: (proof, friendPubkeyHex) => peering.sealPersonaProofFor(proof, friendPubkeyHex),
