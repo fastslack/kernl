@@ -13,6 +13,17 @@ export function zodToJsonSchema(schema: ZodType<unknown>): Record<string, unknow
   return convertType(schema);
 }
 
+/**
+ * The output schema to advertise for a tool, if it declares a real one.
+ * `z.unknown()` and `z.any()` say nothing about the result, yet advertising
+ * them makes MCP clients demand a `structuredContent` the tool never sends.
+ */
+export function outputJsonSchema(schema: ZodType<unknown> | undefined): Record<string, unknown> | undefined {
+  const typeName = (schema as unknown as ZodNode | undefined)?._def?.typeName;
+  if (!schema || typeName === "ZodUnknown" || typeName === "ZodAny") return undefined;
+  return zodToJsonSchema(schema);
+}
+
 /** The bits of a zod node read here, from whichever zod copy built it. */
 interface ZodNode {
   _def: {

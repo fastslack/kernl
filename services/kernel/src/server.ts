@@ -17,7 +17,7 @@ import {
   ReadResourceRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import { zodToJsonSchema } from "./core/zod-to-json.js";
+import { outputJsonSchema, zodToJsonSchema } from "./core/zod-to-json.js";
 import type { ModuleRegistry } from "./core/module-registry.js";
 import type { EventBus } from "./core/event-bus.js";
 import { errorResult, stripInternalArgs } from "./core/helpers.js";
@@ -239,11 +239,10 @@ export function createMcpServer(
         description: t.description,
         inputSchema: zodToJsonSchema(t.inputSchema),
       };
-      if (t.outputSchema) {
-        // Structured output: clients on protocol ≥ 2025-03-26 use this to
-        // type-check results. Older clients ignore unknown fields per spec.
-        entry.outputSchema = zodToJsonSchema(t.outputSchema);
-      }
+      // Structured output: clients on protocol ≥ 2025-03-26 use this to
+      // type-check results. Older clients ignore unknown fields per spec.
+      const outputSchema = outputJsonSchema(t.outputSchema);
+      if (outputSchema) entry.outputSchema = outputSchema;
       return entry;
     }),
   };

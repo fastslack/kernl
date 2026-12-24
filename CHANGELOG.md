@@ -58,6 +58,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Tools that answer in plain text work with strict MCP clients.** Some
+  extensions declared an output format that says nothing, Kernl announced it,
+  and clients that check it refused every answer from those tools. Kernl now
+  announces only real output formats.
 - A Nostr relay that could not be reached was counted as having accepted a post.
 - A meeting no longer hangs or takes its caller's answer with it: a silent
   turn is skipped after 90 seconds, a long meeting closes with what was said,

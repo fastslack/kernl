@@ -263,12 +263,12 @@ export function buildToolDescribe(getCatalog: () => ToolDefinition[]): ToolDefin
 
       // We can't lazily import zodToJsonSchema at module top level
       // without introducing a circular dep, so do it here.
-      const { zodToJsonSchema } = await import("../../core/zod-to-json.js");
+      const { outputJsonSchema, zodToJsonSchema } = await import("../../core/zod-to-json.js");
       const description = {
         name: tool.name,
         description: tool.description,
         inputSchema: zodToJsonSchema(tool.inputSchema),
-        outputSchema: tool.outputSchema ? zodToJsonSchema(tool.outputSchema) : undefined,
+        outputSchema: outputJsonSchema(tool.outputSchema),
         tags: tool.tags ?? [],
       };
       return structuredResult(description);
