@@ -51,6 +51,7 @@
     initialCameraDistance, createPostProcessing,
   } from './office3d/scene.js';
   import { processLiveEvents, type LiveEventContext } from './office3d/events.js';
+  import { updateDeskDetail, type DeskDetail } from './office3d/desk-set.js';
   import { buildLotMarkers, lotAtPoint } from './office3d/office/lots.js';
   import { setGroundHeight } from './office3d/walkers/ground.js';
   import { rpcPost } from '$lib/api';
@@ -207,6 +208,7 @@
   let sittingWorkers = new Map<string, import('./office3d/walkers/index.js').SittingWorkerEntry>();
   // Draws everyone in the scene, one call per look (lib/actors).
   let troupe: Troupe | null = null;
+  let deskDetail: DeskDetail | null = null;
   let deskAabbs = new Map<string, Aabb2D>();
   let hallwayLines: HallwayLine[] = [];
   let roomMap = new Map<string, RoomInfo>();
@@ -2660,6 +2662,7 @@
 
     const deskResult = buildDesks(scene, agents, flows, deskPos, runningAgentIds, ranks);
     deskGroups = deskResult.deskGroups;
+    deskDetail = deskResult.detail;
     deskLabels = deskResult.deskLabels;
     sittingWorkers = deskResult.sittingWorkers;
     deskAabbs = deskResult.deskAabbs;
@@ -4257,6 +4260,7 @@
     renderer.info.reset();
     troupe ??= new Troupe(scene);
     troupe.update(camera, sceneTimeSec, _frustum);
+    updateDeskDetail(deskDetail, camera);
     // Use EffectComposer (bloom) if available, fallback to direct render
     if (composer) {
       composer.render(deltaSec);
@@ -4688,6 +4692,7 @@
     // An office under construction gets its desks only once its walls are up.
     const deskAgents = desksPendingFlows.size ? agents.filter(a => !desksPendingFlows.has(a.flow_id ?? '')) : agents;
     const r = buildDesks(scene, deskAgents, flows, deskPos, runningAgentIds, ranks);
+    deskDetail = r.detail;
     deskGroups = r.deskGroups; deskLabels = r.deskLabels; sittingWorkers = r.sittingWorkers; deskAabbs = r.deskAabbs;
     for (const fid of seatedHiddenFlows) {
       for (const a of officeAgents(fid)) sittingWorkers.get(a.id)?.setVisible(false);

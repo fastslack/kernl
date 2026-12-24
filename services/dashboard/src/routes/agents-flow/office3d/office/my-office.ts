@@ -4,9 +4,10 @@ import {
   makeSignClickable, addWall, addWallWithDoor,
 } from './_shared.js';
 import { applyPBR, bakeVertexAO } from './_materials.js';
-import { applyWorldTexture, scaleUV } from '../textures.js';
+import { applyWorldTexture, getScreenTexture, scaleUV } from '../textures.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { keyboardMesh, mouseShape } from '../desk-set.js';
 import { addMyOfficeLights, addMyOfficeProps } from './my-office-lights.js';
 
 /**
@@ -286,14 +287,15 @@ export function buildMyOffice(
 
   // Monitor on the desk, screen facing the occupant (-Z, toward the back wall).
   const monMat = new rt.THREE.MeshStandardMaterial({
-    color: 0x080810, emissive: new rt.THREE.Color(0x3366cc), emissiveIntensity: 0.35, roughness: 0.1,
+    color: 0x080810, emissive: new rt.THREE.Color(0x4d86e0), emissiveIntensity: 0.75, roughness: 0.1,
+    emissiveMap: getScreenTexture(1),
   });
   applyPBR(monMat, 'screen');
   const monitor = new rt.THREE.Mesh(new rt.THREE.BoxGeometry(1.3, 0.78, 0.05), monMat);
   monitor.position.set(cx + deskW * 0.18, deskTopY + 0.5, deskCZ - 0.25);
   scene.add(monitor);
-  const stand = new rt.THREE.Mesh(new rt.THREE.CylinderGeometry(0.04, 0.09, 0.22, 8), legMat);
-  stand.position.set(cx + deskW * 0.18, deskTopY + 0.12, deskCZ - 0.25);
+  const stand = new rt.THREE.Mesh(new rt.THREE.BoxGeometry(0.09, 0.34, 0.03), steelMat);
+  stand.position.set(cx + deskW * 0.18, deskTopY + 0.25, deskCZ - 0.17);
   scene.add(stand);
 
   // Brass desk lamp on the far corner.
@@ -557,9 +559,22 @@ export function buildMyOffice(
 
   // Desk accessories: keyboard on the occupant's side, phone, pen cup,
   // folders and a photo turned toward him.
-  dark.add(new T.BoxGeometry(0.56, 0.025, 0.17), cx + deskW * 0.18, deskSurfY + 0.012, deskCZ - 0.55);
-  dark.add(new T.BoxGeometry(0.22, 0.06, 0.18), cx + deskW * 0.4, deskSurfY + 0.03, deskCZ - 0.15, { ry: -0.3 });
-  dark.add(new T.BoxGeometry(0.06, 0.04, 0.2), cx + deskW * 0.4 - 0.04, deskSurfY + 0.08, deskCZ - 0.15, { ry: -0.3 });
+  const board = keyboardMesh();
+  board.position.set(cx + deskW * 0.18, deskSurfY + 0.001, deskCZ - 0.55); board.rotation.y = Math.PI; board.scale.setScalar(1.15);
+  scene.add(board);
+  for (const [geo, color] of mouseShape()) tinted.add(geo.rotateY(Math.PI).scale(1.15, 1.15, 1.15), cx + deskW * 0.18 - 0.42, deskSurfY + 0.001, deskCZ - 0.55, { color });
+  // The monitor's foot, under it on the far side of the keyboard.
+  dark.add(new RoundedBoxGeometry(0.42, 0.018, 0.26, 1, 0.007), cx + deskW * 0.18, deskSurfY + 0.01, deskCZ - 0.2);
+  // Phone: a wedge with its keys and display, the handset lying across its left side.
+  {
+    const px = cx + deskW * 0.4, pz = deskCZ - 0.2, ry = Math.PI + 0.3, tilt = 0.2;
+    const put = (batch: ReturnType<typeof propBatch>, geo: any, x: number, y: number, z: number, color?: number) => batch.add(geo.translate(x, y, z).rotateX(tilt), px, deskSurfY + 0.032, pz, { ry, color });
+    put(tinted, new RoundedBoxGeometry(0.24, 0.032, 0.2, 2, 0.01), 0, 0, 0, 0x23262e);
+    put(tinted, new RoundedBoxGeometry(0.05, 0.03, 0.2, 2, 0.013), -0.085, 0.034, 0, 0x343944);
+    for (const z of [-0.08, 0.08]) put(tinted, new RoundedBoxGeometry(0.056, 0.024, 0.045, 1, 0.01), -0.085, 0.022, z, 0x343944);
+    put(tinted, new T.BoxGeometry(0.12, 0.004, 0.05), 0.035, 0.018, -0.058, 0x86a9b8);
+    for (let k = 0; k < 12; k++) put(tinted, new T.BoxGeometry(0.026, 0.006, 0.016), 0.0 + (k % 3) * 0.035, 0.019, -0.012 + Math.floor(k / 3) * 0.024, 0xc9ced8);
+  }
   gold.add(new T.CylinderGeometry(0.045, 0.04, 0.12, 10), cx - deskW * 0.28, deskSurfY + 0.06, deskCZ - 0.4);
   for (const [dx, rz] of [[-0.01, 0.2], [0.012, -0.15]] as [number, number][]) {
     dark.add(new T.CylinderGeometry(0.008, 0.008, 0.18, 4), cx - deskW * 0.28 + dx, deskSurfY + 0.15, deskCZ - 0.4, { rz });
