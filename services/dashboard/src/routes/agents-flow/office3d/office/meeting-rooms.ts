@@ -1,3 +1,5 @@
+import { byLook, isDay, lamp } from '../look.js';
+import { applyDaySurface } from '../day-textures.js';
 import { rt } from '../runtime.js';
 import {
   WALL, WALL_BRIGHT, WALL_H, WALL_T,
@@ -33,12 +35,12 @@ export function buildMeetingRooms(
   // One material of each kind for every room: what is the same in all of them
   // can then be drawn together.
   const wallMat = new rt.THREE.MeshStandardMaterial({ color: WALL, roughness: 0.8, metalness: 0 });
-  applyWorldTexture(wallMat, 'wall');
+  if (isDay) applyDaySurface(wallMat, 'plaster', WALL); else applyWorldTexture(wallMat, 'wall');
   const wallBright = new rt.THREE.MeshStandardMaterial({ color: WALL_BRIGHT, roughness: 0.7 });
-  const tableMat = new rt.THREE.MeshStandardMaterial({ color: 0x3a2818, roughness: 0.4, metalness: 0.05 });
+  const tableMat = new rt.THREE.MeshStandardMaterial({ color: byLook(0x7a5232, 0x3a2818), roughness: 0.4, metalness: 0.05 });
   const tLegMat = new rt.THREE.MeshStandardMaterial({ color: 0x2a1a0a });
   applyPBR(tLegMat, 'metal'); // table legs + chair leg posts — structural metal
-  const chairMat = new rt.THREE.MeshStandardMaterial({ color: 0x2a4060, roughness: 0.6 });
+  const chairMat = new rt.THREE.MeshStandardMaterial({ color: byLook(0x4f6a5c, 0x2a4060), roughness: 0.6 });
   applyPBR(chairMat, 'cloth'); // upholstered meeting chairs — soft cloth role
   const bezelMat = new rt.THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.4 });
   applyPBR(bezelMat, 'plastic'); // screen bezel — dark plastic casing
@@ -204,7 +206,7 @@ export function buildMeetingRooms(
     scene.add(lbl);
 
     // Ceiling light — single moderate PointLight per meeting room (needed for table/chair shadowing)
-    const roomLight = new rt.THREE.PointLight(0xffeedd, 1.2, Math.max(w, d) * 1.2);
+    const roomLight = lamp(new rt.THREE.PointLight(0xffeedd, 1.2, Math.max(w, d) * 1.2));
     roomLight.position.set(cx, WALL_H - 0.3, cz);
     roomLight.decay = 2;
     roomLight.matrixAutoUpdate = false; roomLight.updateMatrix();

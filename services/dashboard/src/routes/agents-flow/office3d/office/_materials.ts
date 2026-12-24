@@ -1,6 +1,7 @@
 // office3d/office/_materials.ts
 // Helpers reutilizables de tratamiento PBR + AO por vertex-color.
 // They create NO new per-instance geometry or materials: they adjust in place.
+import { isDay } from '../look.js';
 import { rt } from '../runtime.js';
 
 export type PbrRole =
@@ -26,7 +27,8 @@ export function applyPBR(material: any, role: PbrRole): any {
   if (!material) return material;
   material.roughness = p.roughness;
   material.metalness = p.metalness;
-  if ('envMapIntensity' in material) material.envMapIntensity = p.envMapIntensity;
+  // By day the sky lights everything already; only metal and glass still mirror the room.
+  if ('envMapIntensity' in material) material.envMapIntensity = isDay && p.metalness < 0.5 && role !== 'glass' ? p.envMapIntensity * 0.5 : p.envMapIntensity;
   material.needsUpdate = true;
   return material;
 }

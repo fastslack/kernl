@@ -1,3 +1,5 @@
+import { byLook, isDay, lamp } from '../look.js';
+import { applyDaySurface } from '../day-textures.js';
 import type { CorridorGrid } from '../floor-plan.js';
 import { rt } from '../runtime.js';
 import { CORRIDOR_CARPET } from './_shared.js';
@@ -83,27 +85,27 @@ export function buildStreets(
     color: 0x787d87, roughness: 0.9, metalness: 0.02,
   });
   const sidewalkJointMat = new rt.THREE.MeshStandardMaterial({
-    color: 0x3a3d44, roughness: 0.95, metalness: 0,
+    color: byLook(0x8b8470, 0x3a3d44), roughness: 0.95, metalness: 0,
   });
   // Curb (raised lip between pedestrian sidewalk and asphalt)
   const curbMat = new rt.THREE.MeshStandardMaterial({
-    color: 0xa8adb5, roughness: 0.85, metalness: 0.04,
+    color: byLook(0xc9c0aa, 0xa8adb5), roughness: 0.85, metalness: 0.04,
   });
   const wallMat = new rt.THREE.MeshStandardMaterial({
-    color: 0x3d4250, roughness: 0.9, metalness: 0.02,
+    color: byLook(0xb3a88f, 0x3d4250), roughness: 0.9, metalness: 0.02,
   });
   const copingMat = new rt.THREE.MeshStandardMaterial({
-    color: 0x9aa0ac, roughness: 0.8, metalness: 0.05,
+    color: byLook(0xd3c9b1, 0x9aa0ac), roughness: 0.8, metalness: 0.05,
   });
   const stepTreadMat = new rt.THREE.MeshStandardMaterial({
-    color: 0x7a8090, roughness: 0.82, metalness: 0.04,
+    color: byLook(0xcbc1a9, 0x7a8090), roughness: 0.82, metalness: 0.04,
   });
   const stepRiserMat = new rt.THREE.MeshStandardMaterial({
-    color: 0x4a4e58, roughness: 0.9, metalness: 0.02,
+    color: byLook(0x9c927b, 0x4a4e58), roughness: 0.9, metalness: 0.02,
   });
   const dashMat = new rt.THREE.MeshStandardMaterial({
-    color: 0xf4c440, roughness: 0.55, metalness: 0.05,
-    emissive: 0x6a4e10, emissiveIntensity: 0.18,
+    color: byLook(0xeadfc0, 0xf4c440), roughness: 0.55, metalness: 0.05,
+    emissive: 0x6a4e10, emissiveIntensity: byLook(0, 0.18),
   });
   const zebraMat = new rt.THREE.MeshStandardMaterial({
     color: 0xe8e8ea, roughness: 0.7, metalness: 0,
@@ -113,10 +115,10 @@ export function buildStreets(
     color: 0x1f2230, roughness: 0.4, metalness: 0.75,
   });
   const planterMat = new rt.THREE.MeshStandardMaterial({
-    color: 0x2e2a26, roughness: 0.88, metalness: 0,
+    color: byLook(0x9a5a3c, 0x2e2a26), roughness: 0.88, metalness: 0,
   });
   const foliageMat = new rt.THREE.MeshStandardMaterial({
-    color: 0x3d5a3a, roughness: 0.85, metalness: 0,
+    color: byLook(0x5f7a3c, 0x3d5a3a), roughness: 0.85, metalness: 0,
   });
 
   // ── PBR roles for large/structural surfaces (color unchanged) ──
@@ -133,9 +135,15 @@ export function buildStreets(
   applyPBR(foliageMat, 'cloth');        // diffuse, non-metal foliage
 
   // ── Procedural surface detail (map + normalMap, generated once) ──
-  applyWorldTexture(asphaltMat, 'asphalt');
-  applyWorldTexture(plinthMat, 'concrete');
-  applyWorldTexture(pedSidewalkMat, 'concrete');
+  if (isDay) {
+    applyDaySurface(asphaltMat, 'cobbles');
+    applyDaySurface(plinthMat, 'paving');
+    applyDaySurface(pedSidewalkMat, 'paving', 0xf0e6d0);
+  } else {
+    applyWorldTexture(asphaltMat, 'asphalt');
+    applyWorldTexture(plinthMat, 'concrete');
+    applyWorldTexture(pedSidewalkMat, 'concrete');
+  }
   applyWorldTexture(curbMat, 'concrete');
   applyWorldTexture(copingMat, 'concrete');
   applyWorldTexture(stepTreadMat, 'concrete');
@@ -451,7 +459,7 @@ export function buildStreets(
     const head = new rt.THREE.Mesh(new rt.THREE.SphereGeometry(0.24, 14, 12), lampMat);
     head.position.set(cx, lampHeadY, cz);
     scene.add(head);
-    const pl = new rt.THREE.PointLight(0xffc98a, 1.8, 16, 1.4);
+    const pl = lamp(new rt.THREE.PointLight(0xffc98a, 1.8, 16, 1.4));
     pl.position.set(cx, lampLightY, cz);
     pl.matrixAutoUpdate = false; pl.updateMatrix();
     scene.add(pl);
@@ -498,7 +506,7 @@ export function buildStreets(
   // Canopy — flat overhang jutting outward (toward the street)
   const canopy = new rt.THREE.Mesh(
     new rt.THREE.BoxGeometry(STAIR_W + 1.2, 0.12, 2.0),
-    new rt.THREE.MeshStandardMaterial({ color: 0x1c2030, roughness: 0.5, metalness: 0.4 }),
+    new rt.THREE.MeshStandardMaterial({ color: byLook(0xa4553a, 0x1c2030), roughness: byLook(0.8, 0.5), metalness: byLook(0, 0.4) }),
   );
   canopy.position.set(entryCX, PORTAL_H + 0.18, portalZ + 1.0);
   canopy.castShadow = false;
@@ -573,7 +581,7 @@ export function buildStreets(
     );
     pendant.position.set(entryCX + s * (STAIR_W / 4), PORTAL_H + 0.12, portalZ + 0.3);
     scene.add(pendant);
-    const pl = new rt.THREE.PointLight(0xffb870, 1.2, 8, 1.5);
+    const pl = lamp(new rt.THREE.PointLight(0xffb870, 1.2, 8, 1.5));
     pl.position.set(entryCX + s * (STAIR_W / 4), PORTAL_H + 0.05, portalZ + 0.3);
     pl.matrixAutoUpdate = false; pl.updateMatrix();
     scene.add(pl);
@@ -587,7 +595,7 @@ export function buildCorridorGrid(scene: any, grid: CorridorGrid) {
     color: CORRIDOR_CARPET, roughness: 0.6, metalness: 0.05,
   });
   applyPBR(corridorMat, 'carpet');
-  applyWorldTexture(corridorMat, 'carpet');
+  if (isDay) applyDaySurface(corridorMat, 'paving'); else applyWorldTexture(corridorMat, 'carpet');
   const baseMat = new rt.THREE.MeshStandardMaterial({ color: 0x2a3555, roughness: 0.5, metalness: 0.2 });
   const inlayMat = new rt.THREE.MeshStandardMaterial({
     roughness: 0.7, metalness: 0, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
@@ -611,6 +619,9 @@ export function buildCorridorGrid(scene: any, grid: CorridorGrid) {
     const f = new rt.THREE.Mesh(fGeo, corridorMat);
     f.rotation.x = -Math.PI / 2; f.position.set(cx, 0.01, cz); f.receiveShadow = true;
     scene.add(f);
+
+    // The day's flagstones bring their own joints, and run on into the hall.
+    if (isDay) continue;
 
     // Baseboard strips along corridor edges
     // Carpet tiles: a joint across the corridor every TILE, and a lighter

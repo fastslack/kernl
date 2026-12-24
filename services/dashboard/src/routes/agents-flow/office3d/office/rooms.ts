@@ -1,3 +1,5 @@
+import { isDay } from '../look.js';
+import { applyDaySurface } from '../day-textures.js';
 import type { RoomInfo } from '../types.js';
 import { rt } from '../runtime.js';
 import {
@@ -24,7 +26,7 @@ export function buildRooms(
   }));
   let roomIdx = 0;
   const wallMat = new rt.THREE.MeshStandardMaterial({ color: WALL, roughness: 0.8, metalness: 0 });
-  applyWorldTexture(wallMat, 'wall');
+  if (isDay) applyDaySurface(wallMat, 'plaster', WALL); else applyWorldTexture(wallMat, 'wall');
   const wallBright = new rt.THREE.MeshStandardMaterial({ color: WALL_BRIGHT, roughness: 0.7, metalness: 0 });
   const wallDark = new rt.THREE.MeshStandardMaterial({ color: WALL_DARK, roughness: 0.85, metalness: 0 });
   // One floor and one furnishing material for every office: the rug carries each office's colour.

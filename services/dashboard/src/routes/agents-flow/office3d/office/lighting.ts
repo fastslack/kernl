@@ -1,6 +1,7 @@
 // office3d/office/lighting.ts
 // Global lighting — key/fill/rim scheme. Same light count (4) as the
 // bloque inline original. NO agrega luces.
+import { byLook, isDay } from '../look.js';
 import { rt } from '../runtime.js';
 
 export function setupLighting(
@@ -8,13 +9,19 @@ export function setupLighting(
   bounds?: { minX: number; maxX: number; minZ: number; maxZ: number },
 ): void {
   const THREE = rt.THREE;
+  if (isDay) {
+    // Sky and sunlit ground: enough fill for the walls in shade to keep their colour.
+    scene.add(new THREE.HemisphereLight(0xd3e0ec, 0xb39e78, 1.75));
+  } else {
   // Low fill: let the key define the shapes (more architectural contrast).
   scene.add(new THREE.HemisphereLight(0x6a90d8, 0x0a0e1a, 0.42));
   scene.add(new THREE.AmbientLight(0x2c3c5c, 0.14));
+  }
 
   // Strong, warm KEY → pronounced shadows that draw the walls/rooms.
-  const key = new THREE.DirectionalLight(0xfff1dc, 2.05);
-  key.position.set(48, 88, 26);
+  const key = new THREE.DirectionalLight(byLook(0xffe6bd, 0xfff1dc), byLook(2.9, 2.05));
+  // The day's sun comes from the left of the first view, like the city's.
+  if (isDay) key.position.set(-50, 84, 38); else key.position.set(48, 88, 26);
   key.castShadow = true;
   // 2048² + frustum ajustado al mundo real (edificio + anillo de calle) en
   // instead of a fixed ±120: shadow texel density improves 2–4× in worlds
@@ -37,6 +44,8 @@ export function setupLighting(
   key.shadow.normalBias = 0.02;
   key.shadow.radius = 3;
   scene.add(key);
+
+  if (isDay) return;
 
   // Cool, more present RIM → separates silhouettes/edges from the dark background.
   const rim = new THREE.DirectionalLight(0x4a7df0, 0.55);

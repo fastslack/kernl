@@ -1,6 +1,6 @@
 <script lang="ts" context="module">
 	export type IconName =
-		| 'chat' | 'plus' | 'users' | 'activity' | 'eye' | 'help' | 'search' | 'lock' | 'inbox' | 'star'
+		| 'sun' | 'moon' | 'chat' | 'plus' | 'users' | 'activity' | 'eye' | 'help' | 'search' | 'lock' | 'inbox' | 'star'
 		| 'chev-r' | 'chev-d' | 'pencil' | 'x' | 'play' | 'check' | 'spark' | 'fit' | 'minus'
 		| 'branch' | 'trash' | 'download' | 'info' | 'alert' | 'panel' | 'shield' | 'grid' | 'sliders' | 'folder' | 'server' | 'mail' | 'phone' | 'globe' | 'clock' | 'arrow-l' | 'more' | 'move' | 'cube';
 
@@ -22,6 +22,8 @@
 		x: '<path d="M18 6 6 18M6 6l12 12"/>',
 		play: '<path d="M7 4v16l13-8Z"/>',
 		check: '<path d="M20 6 9 17l-5-5"/>',
+		sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+		moon: '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/>',
 		spark: '<path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2Z"/>',
 		fit: '<path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/>',
 		minus: '<path d="M5 12h14"/>',

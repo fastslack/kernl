@@ -1,3 +1,4 @@
+import { byLook } from '../look.js';
 import { rt } from '../runtime.js';
 import { applyPBR } from './_materials.js';
 import { applyWorldTexture, scaleUV } from '../textures.js';
@@ -11,7 +12,7 @@ export function buildFloor(scene: any, _bounds: { minX: number; maxX: number; mi
   // as sitting on a surface (not floating in a void). The scene fog fades the
   // far edge back to the horizon colour, keeping the night mood + depth.
   // Lawn around the block: everything outside the streets reads as grass.
-  const slabMat = new rt.THREE.MeshStandardMaterial({ color: 0x1f3a1c, roughness: 1, metalness: 0 });
+  const slabMat = new rt.THREE.MeshStandardMaterial({ color: byLook(0x5d683c, 0x1f3a1c), roughness: 1, metalness: 0 });
   applyPBR(slabMat, 'cloth');
   // A lawn reflects next to nothing. At the grazing angles of a low camera the
   // environment map showed up on it as a grey-white sheen across the horizon.
@@ -46,8 +47,8 @@ export function buildSkyDome(scene: any): void {
   const geo = new THREE.SphereGeometry(R, 32, 16);
   const pos = geo.attributes.position;
   const colors = new Float32Array(pos.count * 3);
-  const zenith = new THREE.Color(0x06090f);   // deep night blue overhead
-  const horizon = new THREE.Color(0x16243c);  // lighter blue at the horizon
+  const zenith = new THREE.Color(byLook(0x6f93ad, 0x06090f));   // deep night blue overhead
+  const horizon = new THREE.Color(byLook(0xc9cdb8, 0x16243c));  // lighter blue at the horizon
   const c = new THREE.Color();
   for (let i = 0; i < pos.count; i++) {
     const y = pos.getY(i) / R;                 // -1 (down) .. 1 (up)

@@ -1,3 +1,4 @@
+import { lamp } from '../look.js';
 import { rt } from '../runtime.js';
 import type { RoomInfo } from '../types.js';
 import { WALL_H } from './_shared.js';
@@ -944,7 +945,7 @@ export function buildDataCenterOffice(
 
   // ── 12. ACCENT WASH — magnetic green-tinted floor light ───────
   // Lower intensity than buildCommunicationsOffice — racks already glow.
-  const accentLight = new rt.THREE.PointLight(accent.getHex(), 0.8, Math.max(w, d) * 1.1);
+  const accentLight = lamp(new rt.THREE.PointLight(accent.getHex(), 0.8, Math.max(w, d) * 1.1));
   accentLight.position.set(cx, WALL_H - 0.6, cz);
   accentLight.decay = 2;
   accentLight.matrixAutoUpdate = false; accentLight.updateMatrix();
@@ -1067,7 +1068,7 @@ export function buildDataCenterOffice(
   nocChair.add(ncStem);
   noc.add(nocChair);
   scene.add(noc);
-  const dvGlow = new rt.THREE.PointLight(accent, 1.4, 3.5);
+  const dvGlow = lamp(new rt.THREE.PointLight(accent, 1.4, 3.5));
   dvGlow.position.set(dvx + opsN.x * 0.6, 1.4, dvz + opsN.z * 0.6);
   scene.add(dvGlow);
   // Hitbox over the whole workstation: hover names it, click opens it.

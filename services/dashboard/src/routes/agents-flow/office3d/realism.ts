@@ -12,6 +12,7 @@
 // Single parts: ?realismSkip=tex,env,lights,models (empty value clears it).
 //
 // Assets live in static/office3d/ (see static/office3d/CREDITS.md).
+import { byLook } from './look.js';
 import { rt } from './runtime.js';
 import type { WorldTexKind } from './textures.js';
 
@@ -144,7 +145,7 @@ const SETS: Record<WorldTexKind, {
 /** Environment: HDRI file + intensity (replaces GRADING.environmentIntensity while ON). */
 export const REALISM_ENV = {
   url: `${ASSET_BASE}/hdri/studio_small_08_1k.hdr`,
-  intensity: 0.55,
+  intensity: byLook(0.3, 0.55),
 };
 
 type PhotoSet = { map: any; normalMap: any; roughnessMap: any; avg: [number, number, number] };

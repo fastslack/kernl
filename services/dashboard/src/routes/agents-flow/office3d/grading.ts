@@ -1,8 +1,9 @@
 // office3d/grading.ts
+import { byLook } from './look.js';
 import { rt } from './runtime.js';
 
 export const GRADING = {
-  clearColor: 0x05070f,
+  clearColor: byLook(0xc9cdb8, 0x05070f),
   // Tonemapper: 'agx' (modern filmic, more natural highlights, somewhat
   // flatter/desaturated) | 'aces' (the previous one, more contrast/saturation) |
   // 'neutral'. Changing this one word is all it takes to switch back.
@@ -12,10 +13,10 @@ export const GRADING = {
   toneMapping: 'neutral' as 'agx' | 'aces' | 'neutral',
   // Exposure per tonemapper. The brightness people liked was the exposure, not
   // AgX → raised across all three so any of them comes out luminous.
-  exposure: { agx: 1.55, aces: 1.45, neutral: 1.5 },
-  fogColor: 0x0e1932,        // ~horizonte del sky dome → el piso lejano se funde sin banda oscura
-  fogDensity: 0.0013,        // menos haze cercano (menos "muddy"), conserva profundidad lejana
-  environmentIntensity: 1.4, // metal/glass reflections more present
+  exposure: byLook({ agx: 1.05, aces: 0.95, neutral: 1.0 }, { agx: 1.55, aces: 1.45, neutral: 1.5 }),
+  fogColor: byLook(0xc9cdb8, 0x0e1932),        // ~horizonte del sky dome → el piso lejano se funde sin banda oscura
+  fogDensity: byLook(0.0016, 0.0013),        // menos haze cercano (menos "muddy"), conserva profundidad lejana
+  environmentIntensity: byLook(0.35, 1.4), // metal/glass reflections more present
   bloom: { strength: 0.22, radius: 0.34, threshold: 0.80 },
 };
 

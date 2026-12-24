@@ -4,6 +4,7 @@
 // casts no shadow, so a furnished office takes fewer draw calls than the bare one did.
 //
 // The mesh stands at the room's centre, so the construction stage pops it in place like any other 'decor' child.
+import { byLook } from '../look.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { rt } from '../runtime.js';
 import { getPlankFloorTexture, PLANK_TILE, scaleUV } from '../textures.js';
@@ -32,7 +33,7 @@ const WALL_FACE = 0.225 + 0.05;
 const CORNER = 1.0;
 const MIN_FOR_PIECE = 9;
 
-const WALL_SHADE = 0.62, SHADE_REACH = 1.5;
+const WALL_SHADE = byLook(0.78, 0.62), SHADE_REACH = 1.5;
 
 /** An office's floor: a grid with one ring of vertices near the walls, darkened at the wall. */
 export function shadedFloor(w: number, d: number): any {
@@ -152,8 +153,8 @@ export function furnishRoom(
   const { w: rw, d: rd } = rug ?? layout.rug;
   const base = new T.Color(color);
   // Muted on purpose: the agents wear the office's colour and must stand out against it.
-  p.flat(base.clone().lerp(hex(0x262a33), 0.86), rw - 2 * B, rd - 2 * B, 0, RUG_Y, 0);
-  const edge = base.clone().lerp(hex(0xffffff), 0.28);
+  p.flat(base.clone().lerp(hex(byLook(0x8b8168, 0x262a33)), byLook(0.66, 0.86)), rw - 2 * B, rd - 2 * B, 0, RUG_Y, 0);
+  const edge = base.clone().lerp(hex(byLook(0xf3e8cf, 0xffffff)), byLook(0.6, 0.28));
   for (const s of [-1, 1]) {
     p.flat(edge, rw, B, 0, RUG_Y, s * (rd - B) / 2);
     p.flat(edge, B, rd - 2 * B, s * (rw - B) / 2, RUG_Y, 0);

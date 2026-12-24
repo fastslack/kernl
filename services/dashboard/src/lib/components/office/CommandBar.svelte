@@ -25,12 +25,15 @@
 	/** What scrolling does in the world: slide it (trackpad), zoom (mouse), or tell them apart. */
 	export let scrollMode: 'auto' | 'trackpad' | 'mouse' = 'auto';
 	const scrollModes = ['auto', 'trackpad', 'mouse'] as const;
+	/** How the world is lit and painted. Choosing another reloads the page. */
+	export let look: 'day' | 'night' = 'day';
+	const looks = ['day', 'night'] as const;
 
 	const dispatch = createEventDispatcher<{
 		newoffice: void;
 		meeting: void;
 		activity: void;
-		fit: void;
+		fit: void; look: 'day' | 'night';
 		focusplugin: { stats: WorldStats };
 		turntable: void;
 		perf: void;
@@ -108,6 +111,14 @@
 						<button class="bar-pop-item bar-pop-item--row" type="button" role="menuitem" on:click|stopPropagation={() => pick(() => dispatch('turntable'))}>
 							<Icon name="move" /><span>{$t('office.bar.view_turntable')}</span>
 						</button>
+					</div>
+					<div class="bar-sec" role="group" aria-label={$t('office.bar.sec_look')}>
+						<span class="bar-sec-h">{$t('office.bar.sec_look')}</span>
+						{#each looks as id (id)}
+							<button class="bar-pop-item bar-pop-item--row" type="button" role="menuitemradio" aria-checked={look === id} on:click|stopPropagation={() => pick(() => { if (look !== id) dispatch('look', id); })}>
+								<Icon name={id === 'day' ? 'sun' : 'moon'} /><span>{$t(`office.bar.look_${id}`)}</span><span class="bar-check" aria-hidden="true">{look === id ? '✓' : ''}</span>
+							</button>
+						{/each}
 					</div>
 					<div class="bar-sec" role="group" aria-label={$t('office.bar.sec_scroll')}>
 						<span class="bar-sec-h">{$t('office.bar.sec_scroll')}</span>
