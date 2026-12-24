@@ -1,4 +1,3 @@
-import { byLook } from '../look.js';
 import { rt } from '../runtime.js';
 import { createPerformer, perform } from '../../../../lib/actors/troupe.js';
 import { WALL_H, makeSignClickable } from './_shared.js';
@@ -92,7 +91,7 @@ export function buildReception(
   // ── Counter top slab (polished marble with gold rim) ──
   // Polished black granite: dark enough to frame the gold, glossy enough to
   // catch the lobby lights and the environment.
-  const topMat = new rt.THREE.MeshStandardMaterial({ color: byLook(0x47564c, 0x121419), roughness: byLook(0.45, 0.2), metalness: 0 });
+  const topMat = new rt.THREE.MeshStandardMaterial({ color: 0x47564c, roughness: 0.45, metalness: 0 });
   if ('envMapIntensity' in topMat) topMat.envMapIntensity = 1.3;
   // Polished marble counter top — prominent camera-facing slab. Subtle
   // RoundedBoxGeometry chamfer (segments=2) rounds the edges for a finished
@@ -150,7 +149,7 @@ export function buildReception(
   // ── Flanking gold columns (hotel entrance feel) ──
   const columnMat = new rt.THREE.MeshStandardMaterial({ color: 0xb89648, roughness: 0.3, metalness: 0.7 });
   applyPBR(columnMat, 'trim'); // gold column shaft/capital — accent trim
-  const columnBaseMat = new rt.THREE.MeshStandardMaterial({ color: byLook(0xb3a88f, 0x2a3050), roughness: 0.4, metalness: 0.3 });
+  const columnBaseMat = new rt.THREE.MeshStandardMaterial({ color: 0xb3a88f, roughness: 0.4, metalness: 0.3 });
   const colH = WALL_H - 0.1;
   for (const side of [-1, 1]) {
     const colX = cx + side * (counterW / 2 + RECEPTION_COLUMN_GAP);
@@ -175,7 +174,7 @@ export function buildReception(
   //       backWallSouthFaceZ. Keep them in sync.
   const WALL_GAP_BEHIND_COUNTER = RECEPTION_WALL_GAP;
   const backWallZ = counterZ - counterD / 2 - WALL_GAP_BEHIND_COUNTER;
-  const backMat = new rt.THREE.MeshStandardMaterial({ color: byLook(0x5f7466, 0x141a2c), roughness: 0.7, metalness: 0.05 });
+  const backMat = new rt.THREE.MeshStandardMaterial({ color: 0x5f7466, roughness: 0.7, metalness: 0.05 });
   const backH = WALL_H - 0.5;
   const back = new rt.THREE.Mesh(
     new rt.THREE.BoxGeometry(counterW + 0.8, backH, 0.1),
@@ -245,7 +244,7 @@ export function buildReception(
   // screens form a single video-wall row.
   const wallScreenMat = new rt.THREE.MeshStandardMaterial({
     color: 0x0a0f1c,
-    emissive: new rt.THREE.Color(byLook(0x4f86a8, 0x2288ff)),
+    emissive: new rt.THREE.Color(0x4f86a8),
     emissiveIntensity: 0.6,
     roughness: 0.15, metalness: 0.25,
   });
@@ -279,7 +278,7 @@ export function buildReception(
 
   // ── Two monitors angled on the counter (one per station) ──
   const monMat = new rt.THREE.MeshStandardMaterial({
-    color: 0x0a0f1c, emissive: new rt.THREE.Color(byLook(0x4f86a8, 0x2288ff)), emissiveIntensity: 0.35,
+    color: 0x0a0f1c, emissive: new rt.THREE.Color(0x4f86a8), emissiveIntensity: 0.35,
     roughness: 0.15, metalness: 0.2,
   });
   applyPBR(monMat, 'screen'); // counter station monitor — screen surface (emissive)
@@ -311,7 +310,7 @@ export function buildReception(
   scene.add(spot);
 
   // ── Side planters with topiaries flanking the front (guides visitors) ──
-  const potMat = new rt.THREE.MeshStandardMaterial({ color: byLook(0x9a5a3c, 0x2a3050), roughness: 0.5, metalness: 0.3 });
+  const potMat = new rt.THREE.MeshStandardMaterial({ color: 0x9a5a3c, roughness: 0.5, metalness: 0.3 });
   const leafMat = new rt.THREE.MeshStandardMaterial({ color: 0x2a6e2a, roughness: 0.75 });
   const topiaries: Array<{ x: number; z: number; stand: any[] }> = [];
   for (const pl of receptionPlanters(cx, counterZ)) {
@@ -410,11 +409,11 @@ export function buildReception(
       m.receiveShadow = true;
       scene.add(m);
     };
-    ring(0, 1.7, byLook(0x5f7466, 0x1a1f33), -16);
+    ring(0, 1.7, 0x5f7466, -16);
     ring(1.55, 1.62, 0xc9a84c, -18, 0.7);
     ring(0, 1.15, 0xe8e2d4, -18);
     ring(1.05, 1.1, 0xc9a84c, -20, 0.7);
-    ring(0, 0.55, byLook(0x5f7466, 0x1a1f33), -20);
+    ring(0, 0.55, 0x5f7466, -20);
     // A compass star in gold across the centre.
     for (let i = 0; i < 4; i++) {
       const mat = new rt.THREE.MeshStandardMaterial({
@@ -493,7 +492,7 @@ export function buildReception(
   // over the lobby marble slab it sits flush against (top face ~0.01u apart),
   // avoiding z-fighting under the counter when the camera pulls back.
   const platformMat = new rt.THREE.MeshStandardMaterial({
-    color: byLook(0x8c7a5c, 0x2a3555), roughness: byLook(0.7, 0.05), metalness: byLook(0, 0.4),
+    color: 0x8c7a5c, roughness: 0.7, metalness: 0,
     polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6,
   });
   const platform = new rt.THREE.Mesh(

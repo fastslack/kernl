@@ -10,7 +10,6 @@
 // relationship types, counts, indexes). C5 · a question's shortest path floats
 // above the rack as a chain of nodes.
 
-import { lamp } from './look.js';
 import { rt } from './runtime.js';
 import { textSprite, disposeObj } from './hologram.js';
 
@@ -124,9 +123,6 @@ export function buildEngineRoom(scene: any, lot: { cx: number; cz: number; w: nu
   const beacon = new T.Mesh(new T.SphereGeometry(0.22, 16, 12), beaconMat);
   beacon.position.set(0.55, RACK_H + 0.25, 0.3);
   rack.add(beacon);
-  const beaconLight = lamp(new T.PointLight(0xffb020, 0, 7));
-  beaconLight.position.copy(beacon.position);
-  rack.add(beaconLight);
   let warning = false;
 
   // Pulses: pooled bars climbing the lanes.
@@ -326,7 +322,6 @@ export function buildEngineRoom(scene: any, lot: { cx: number; cz: number; w: nu
       leds.forEach((l, i) => { l.visible = Math.sin(t * (3 + (i % 5)) + i * 1.7) > -0.4 || live.length > 3; });
       const b = warning ? 0.55 + 0.45 * Math.max(0, Math.sin(t * 5)) : 0;
       beaconMat.opacity = b;
-      beaconLight.intensity = b * 3;
       if (pathGroup) pathGroup.children.forEach((o: any) => { if (o.userData.pathNode !== undefined) o.scale.setScalar(1 + 0.12 * Math.sin(t * 3 + o.userData.pathNode)); });
     },
     dispose() {

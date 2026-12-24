@@ -4,7 +4,7 @@
 // casts no shadow, so a furnished office takes fewer draw calls than the bare one did.
 //
 // The mesh stands at the room's centre, so the construction stage pops it in place like any other 'decor' child.
-import { byLook, isEvening, isTown } from '../look.js';
+import { isNight } from '../look.js';
 import { LIT, shining } from '../glow.js';
 import { dayTexture, WEAVE_PLAIN, WEAVE_TILE } from '../day-textures.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -35,7 +35,7 @@ const WALL_FACE = 0.225 + 0.05;
 const CORNER = 1.0;
 const MIN_FOR_PIECE = 9;
 
-const WALL_SHADE = byLook(0.78, 0.62), SHADE_REACH = 1.5;
+const WALL_SHADE = 0.78, SHADE_REACH = 1.5;
 
 /** An office's floor: a grid with one ring of vertices near the walls, darkened at the wall. */
 export function shadedFloor(w: number, d: number): any {
@@ -103,7 +103,7 @@ export function doorWallWindows(A: number): { a: number; width: number }[] {
 /** The material of the furnishings: vertex colours, and by day the weave the rugs show. */
 export function furnishingMaterial(): any {
   return shining(new rt.THREE.MeshStandardMaterial({
-    map: isTown ? dayTexture('weave') : null, roughness: byLook(0.88, 0.75), metalness: 0, vertexColors: true,
+    map: dayTexture('weave'), roughness: 0.88, metalness: 0, vertexColors: true,
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
   }), 'room');
 }
@@ -148,7 +148,7 @@ export class RoomPieces {
     this.list = [];
     const m = new rt.THREE.Mesh(merged, mat);
     m.receiveShadow = true;
-    m.castShadow = isTown;
+    m.castShadow = true;
     return m;
   }
 }
@@ -243,7 +243,7 @@ function dayWalls(p: RoomPieces, w: number, d: number, door: DoorDir, rand: () =
     const run = A / 2 - half - DOOR_GAP / 2;
     if (run > 0.2) place(wood, s * (DOOR_GAP / 2 + run / 2), H / 2, half + T / 2, run, H, T);
   }
-  const frame = hex(0x5f7466), glass = isEvening ? new rt.THREE.Color(...LIT) : hex(0x9fc0c8), sill = hex(0xd8ccb0);
+  const frame = hex(0x5f7466), glass = isNight ? new rt.THREE.Color(...LIT) : hex(0x9fc0c8), sill = hex(0xd8ccb0);
   const Y = 1.85, WH = 1.3, through = 2 * half + 0.06;
   for (const { a, width } of doorWallWindows(A)) {
     place(glass, a, Y, 0, width, WH, through);
@@ -278,40 +278,13 @@ export function furnishRoom(
   const layout = roomDecorLayout(w, d, door, variant);
   const rand = prng(variant * 97 + 13);
 
-  // ── Rug: the field and four strips round it, one height (nothing stacks, nothing flickers) ──
-  const RUG_Y = 0.03, B = 0.22;
+  // ── Rug ──
+  const RUG_Y = 0.03;
   const { w: rw, d: rd } = rug ?? layout.rug;
   const base = new T.Color(color);
-  if (isTown) {
-    dayRug(p, rw, rd, RUG_Y, base);
-    dayWalls(p, w, d, door, rand);
-    for (const pl of layout.plants) dayPlant(p, pl, rand);
-  } else {
-  // Muted on purpose: the agents wear the office's colour and must stand out against it.
-  p.flat(base.clone().lerp(hex(0x262a33), 0.86), rw - 2 * B, rd - 2 * B, 0, RUG_Y, 0);
-  const edge = base.clone().lerp(hex(0xffffff), 0.28);
-  for (const s of [-1, 1]) {
-    p.flat(edge, rw, B, 0, RUG_Y, s * (rd - B) / 2);
-    p.flat(edge, B, rd - 2 * B, s * (rw - B) / 2, RUG_Y, 0);
-  }
-
-  // ── Plants: pot on its saucer, leafy clumps ──
-  const greens = [0x2f7d46, 0x3f9455, 0x256b3c, 0x4da05c].map(hex);
-  for (const pl of layout.plants) {
-    const s = pl.size;
-    p.cyl(hex(0x6e3f26), 0.42 * s, 0.42 * s, 0.03, 10, pl.dx, 0.04, pl.dz);
-    p.cyl(hex(0xa65a35), 0.34 * s, 0.25 * s, 0.55 * s, 8, pl.dx, 0.055 + 0.275 * s, pl.dz);
-    const clumps = s > 1 ? 5 : 3;
-    for (let k = 0; k < clumps; k++) {
-      const ang = (k / clumps) * Math.PI * 2 + rand(), r = k === 0 ? 0 : 0.28 * s;
-      const g = new T.IcosahedronGeometry((0.32 + rand() * 0.14) * s * (k === 0 ? 1.15 : 1), 0);
-      g.scale(1, 1.25, 1);
-      g.rotateY(rand() * 3);
-      p.add(greens[k % greens.length], g, pl.dx + Math.cos(ang) * r, (k === 0 ? 1.4 : 1 + rand() * 0.2) * s, pl.dz + Math.sin(ang) * r);
-    }
-  }
-
-  }
+  dayRug(p, rw, rd, RUG_Y, base);
+  dayWalls(p, w, d, door, rand);
+  for (const pl of layout.plants) dayPlant(p, pl, rand);
 
   // ── The piece against the side wall ──
   const pc = layout.piece;
@@ -322,21 +295,19 @@ export function furnishRoom(
     const o = toRoom(door, w, d, a, b);
     p.box(c, alongZ ? sb : sa, h, alongZ ? sa : sb, o.dx, y, o.dz);
   };
-  const walnut = hex(byLook(0x7a4e2c, 0x5a3a24)), light = hex(0xd9c7a8), dark = hex(0x2a2d33);
+  const walnut = hex(0x7a4e2c), light = hex(0xd9c7a8);
   const { a, b, len, deep } = pc;
   if (pc.kind === 'credenza') {
     place(walnut, a, 0.42, b, deep, 0.84, len);
     place(light, a, 0.87, b, deep + 0.06, 0.05, len + 0.06);
-    if (isTown) {
-      // A stack of books and a tray, where the night has a dark box.
-      [0x9c4a38, 0xd8cbb0, 0x4d6a80, 0xc09a4e].forEach((c, k) =>
-        place(hex(c), a + (k % 2) * 0.02, 0.93 + k * 0.07, b - len * 0.28 + (k % 3) * 0.02, 0.32, 0.065, 0.46 - k * 0.03));
-    } else place(dark, a, 1.1, b - len * 0.28, 0.4, 0.42, 0.5);
+    // A stack of books and a tray.
+    [0x9c4a38, 0xd8cbb0, 0x4d6a80, 0xc09a4e].forEach((c, k) =>
+      place(hex(c), a + (k % 2) * 0.02, 0.93 + k * 0.07, b - len * 0.28 + (k % 3) * 0.02, 0.32, 0.065, 0.46 - k * 0.03));
     [0xe8e4dc, 0xc94f4f, 0x3a6df0].forEach((m, i) => {
       const o = toRoom(door, w, d, a - 0.05, b + 0.1 + i * 0.4);
       p.cyl(hex(m), 0.06, 0.05, 0.13, 7, o.dx, 0.96, o.dz);
     });
-    if (isTown) {
+    {
       // Doors with their knobs, and the skirting it stands on.
       const face = a - deep / 2, n = Math.max(2, Math.round(len / 0.8));
       for (let k = 0; k < n; k++) {
@@ -346,12 +317,10 @@ export function furnishRoom(
       }
     }
   } else if (pc.kind === 'bookcase') {
-    if (isTown) {
-      place(walnut, a - 0.02, 2.05, b, deep + 0.08, 0.1, len + 0.14);
-      for (const s of [-1, 1]) place(walnut, a - 0.02, 1, b + s * (len / 2), deep + 0.04, 2, 0.07);
-    }
+    place(walnut, a - 0.02, 2.05, b, deep + 0.08, 0.1, len + 0.14);
+    for (const s of [-1, 1]) place(walnut, a - 0.02, 1, b + s * (len / 2), deep + 0.04, 2, 0.07);
     place(walnut, a + 0.03, 1, b, deep - 0.06, 2, len);
-    const spines = byLook([0x9c4a38, 0x4d6a80, 0xc09a4e, 0x5f7a4c, 0xd8cbb0], [0xc94f4f, 0x3a6df0, 0xe0b341, 0x2fae7a, 0x7b5cf0]).map((m) => hex(m).multiplyScalar(byLook(0.9, 0.62)));
+    const spines = [0x9c4a38, 0x4d6a80, 0xc09a4e, 0x5f7a4c, 0xd8cbb0].map((m) => hex(m).multiplyScalar(0.9));
     const face = a - deep / 2 + 0.03;
     for (let row = 0; row < 4; row++) {
       place(light, face + 0.02, 0.22 + row * 0.47, b, 0.1, 0.04, len - 0.1);
@@ -366,7 +335,7 @@ export function furnishRoom(
       }
     }
   } else {
-    const teal = base.clone().lerp(hex(byLook(0x9a5a3c, 0x2f7f86)), byLook(0.85, 0.7)), darker = teal.clone().multiplyScalar(0.8);
+    const teal = base.clone().lerp(hex(0x9a5a3c), 0.85), darker = teal.clone().multiplyScalar(0.8);
     place(darker, a, 0.22, b, deep, 0.44, len);
     place(teal, a + deep / 2 - 0.13, 0.55, b, 0.26, 1.1, len);
     for (const s of [-1, 1]) {

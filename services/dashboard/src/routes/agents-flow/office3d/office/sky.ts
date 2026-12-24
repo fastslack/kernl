@@ -8,7 +8,7 @@
 // its foot it is the colour of the fog, into which the ground fades; the fog is
 // added after the tone mapping, so the sky skips it too.
 import { GRADING } from '../grading.js';
-import { byLook, isEvening } from '../look.js';
+import { byLook, isNight } from '../look.js';
 import { rt } from '../runtime.js';
 
 /** Degrees over the horizon that the picture covers. */
@@ -50,7 +50,7 @@ function puff(g: CanvasRenderingContext2D, x: number, py: number, rx: number, ry
 }
 
 function clouds(g: CanvasRenderingContext2D, rnd: () => number): void {
-  const lit = byLook(0xfbf6ea, 0, 0x36425f), shade = byLook(0x9fadb2, 0, 0x1c2742), alpha = byLook(0.62, 0, 0.3);
+  const lit = byLook(0xfbf6ea, 0x36425f), shade = byLook(0x9fadb2, 0x1c2742), alpha = byLook(0.62, 0.3);
   for (let i = 0; i < 30; i++) {
     const el = 4 + rnd() ** 1.3 * 26, cx = rnd() * W, wide = (3 + rnd() ** 2 * 9) * PX, tall = wide * (0.16 + rnd() * 0.1);
     const parts = Array.from({ length: 46 }, () => ({ a: rnd() * 2 - 1, b: rnd(), r: 0.45 + rnd() * 0.55 }));
@@ -76,12 +76,12 @@ function stars(g: CanvasRenderingContext2D, rnd: () => number): void {
 
 /** Three ranges of hills, the farther the paler, each sinking into the haze at its foot. */
 function hills(g: CanvasRenderingContext2D, rnd: () => number): void {
-  const haze = GRADING.fogColor, tones = byLook([0xa9b8b4, 0x96a897, 0x84966f], [], [0x202c4a, 0x1e2945, 0x1a2540]);
+  const haze = GRADING.fogColor, tones = byLook([0xa9b8b4, 0x96a897, 0x84966f], [0x202c4a, 0x1e2945, 0x1a2540]);
   tones.forEach((tone, k) => {
     const high = [2.9, 2.0, 1.25][k], waves = [3, 5, 9, 17].map((n) => ({ n: n + k * 2, p: rnd() * 6.283, s: 1 / Math.sqrt(n) }));
     const sum = waves.reduce((t, w) => t + w.s, 0);
     const f = g.createLinearGradient(0, y(high), 0, y(0));
-    f.addColorStop(0, css(tone)); f.addColorStop(byLook(0.9, 1, 0.6), css(haze)); f.addColorStop(1, css(haze));
+    f.addColorStop(0, css(tone)); f.addColorStop(byLook(0.9, 0.6), css(haze)); f.addColorStop(1, css(haze));
     g.fillStyle = f;
     g.beginPath(); g.moveTo(0, H);
     for (let x = 0; x <= W; x += 4) {
@@ -97,12 +97,12 @@ function picture(): any {
   cv.width = W; cv.height = H;
   const g = cv.getContext('2d')!, rnd = random(19), haze = GRADING.fogColor;
   const f = g.createLinearGradient(0, H, 0, 0);
-  const steps = byLook([[0.1, 0xbccac8], [0.35, 0x9dbccb], [1, 0x6f9dbd]], [], [[0.1, 0x18233f], [0.35, 0x101a34], [1, 0x090f22]]) as [number, number][];
+  const steps = byLook([[0.1, 0xbccac8], [0.35, 0x9dbccb], [1, 0x6f9dbd]], [[0.1, 0x18233f], [0.35, 0x101a34], [1, 0x090f22]]) as [number, number][];
   f.addColorStop(0, css(haze));
   for (const [at, c] of steps) f.addColorStop(at, css(c));
   g.fillStyle = f;
   g.fillRect(0, 0, W, H);
-  if (isEvening) stars(g, rnd);
+  if (isNight) stars(g, rnd);
   clouds(g, rnd);
   hills(g, rnd);
   // Over the picture's top the dome is one colour, which its last row must be.
@@ -147,7 +147,7 @@ export function buildTownSky(scene: any): void {
   const dome = new T.SphereGeometry(R, 64, 48), pos = dome.attributes.position, uv = dome.attributes.uv;
   for (let i = 0; i < pos.count; i++) uv.setXY(i, uv.getX(i) * TURNS, skyRow((Math.asin(pos.getY(i) / R) * 180) / Math.PI));
   carried(dome, picture(), -3, false);
-  if (!isEvening) return;
+  if (!isNight) return;
   // Low, where the first view looks: a moon nobody sees lights nothing.
   const moon = new T.PlaneGeometry(17, 17);
   moon.lookAt(new T.Vector3(0.44, -0.13, 0.89));

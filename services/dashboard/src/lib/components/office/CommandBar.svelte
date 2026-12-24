@@ -26,14 +26,14 @@
 	export let scrollMode: 'auto' | 'trackpad' | 'mouse' = 'auto';
 	const scrollModes = ['auto', 'trackpad', 'mouse'] as const;
 	/** How the world is lit and painted. Choosing another reloads the page. */
-	export let look: 'day' | 'evening' | 'night' = 'day';
-	const looks = ['day', 'evening', 'night'] as const;
+	export let look: 'day' | 'night' = 'day';
+	const looks = ['day', 'night'] as const;
 
 	const dispatch = createEventDispatcher<{
 		newoffice: void;
 		meeting: void;
 		activity: void;
-		fit: void; look: 'day' | 'evening' | 'night';
+		fit: void; look: 'day' | 'night';
 		focusplugin: { stats: WorldStats };
 		turntable: void;
 		perf: void;

@@ -1,15 +1,14 @@
-import { byLook, isTown } from '../look.js';
 import { rt } from '../runtime.js';
 import { bakeVertexAO } from './_materials.js';
 import { scaleUV } from '../textures.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 // D-Generation palette
-export const WALL = byLook(0xf6eedd, 0x506294);          // plaster by day, slate blue walls (PBR will shade it down)
-export const WALL_BRIGHT = byLook(0xf3e8cf, 0x8fb0ff);   // the lit line along the top of a wall
-export const WALL_DARK = byLook(0xc9bda2, 0x3655a0);     // darker wall side
-export const FLOOR_CARPET = byLook(0xb5a98c, 0x394a78);  // carpet — lifted so rooms read as lit interiors under the glowing rim
-export const CORRIDOR_CARPET = byLook(0xcfc6b0, 0x303f54); // corridor — warm slate (lifted to match)
+export const WALL = 0xf6eedd;          // plaster
+export const WALL_BRIGHT = 0xf3e8cf;   // the lit line along the top of a wall
+export const WALL_DARK = 0xc9bda2;     // darker wall side
+export const FLOOR_CARPET = 0xb5a98c;  // the floor of a room
+export const CORRIDOR_CARPET = 0xcfc6b0; // corridor stone
 export const WALL_H = 3.5;
 export const WALL_T = 0.45;
 
@@ -47,19 +46,6 @@ export function addOfficeOffLine(sign: HTMLDivElement, flowId: string, offLabel:
   sign.appendChild(off);
 }
 
-/** Makes the wall's top trim emit a subtle glow in its own colour, boosted by
- *  the existing bloom → the rooms read as outlined (HQ look).
- *  Idempotent on the shared top material (creates no new materials). */
-function glowTopTrim(topMat: any): void {
-  if (!topMat || topMat.__glow) return;
-  topMat.__glow = true;
-  if (!isTown && topMat.emissive && topMat.color) {
-    topMat.emissive.copy(topMat.color);
-    topMat.emissiveIntensity = 0.9;
-    topMat.needsUpdate = true;
-  }
-}
-
 // ── Wall profile ──────────────────────────────────────────────
 // A wall is a body with a baseboard and a coping, all one geometry (the two
 // trims are darker through vertex colours, so they cost no draw call), a thin
@@ -85,12 +71,12 @@ function wallGeometry(length: number, isXWall: boolean): any {
     isXWall ? [len, h, t] as const : [t, h, len] as const;
   const body = new rt.THREE.BoxGeometry(...box(length, WALL_H, WALL_T));
   // Contact AO baked into vertex colors (the base sits at -WALL_H/2).
-  bakeVertexAO(body, { floorY: -WALL_H / 2, reach: 0.9, strength: byLook(0.24, 0.4) });
+  bakeVertexAO(body, { floorY: -WALL_H / 2, reach: 0.9, strength: 0.24 });
   // Constant texel density for the wall texture regardless of wall length.
   scaleUV(body, Math.max(1, length / 4), 1);
   const [bx, , bz] = box(length + TRIM_OUT, 0, WALL_T + TRIM_OUT);
-  const base = shadeBox(bx, BASE_H, bz, -WALL_H / 2 + BASE_H / 2, byLook(0.55, 0.42));
-  const coping = shadeBox(bx, COPING_H, bz, WALL_H / 2 - COPING_H / 2 + 0.04, byLook(0.78, 0.5));
+  const base = shadeBox(bx, BASE_H, bz, -WALL_H / 2 + BASE_H / 2, 0.55);
+  const coping = shadeBox(bx, COPING_H, bz, WALL_H / 2 - COPING_H / 2 + 0.04, 0.78);
   const parts = [body, base, coping];
   const geo = mergeGeometries(parts, false);
   for (const g of parts) g.dispose();
@@ -133,7 +119,6 @@ function addWallRun(scene: any, x: number, z: number, length: number, isXWall: b
   wall.castShadow = true; wall.receiveShadow = true;
   scene.add(wall);
 
-  glowTopTrim(topMat);
   const lineLen = Math.max(0.1, length - 0.1);
   const top = new rt.THREE.Mesh(
     isXWall ? new rt.THREE.BoxGeometry(lineLen, 0.04, LINE_W) : new rt.THREE.BoxGeometry(LINE_W, 0.04, lineLen),

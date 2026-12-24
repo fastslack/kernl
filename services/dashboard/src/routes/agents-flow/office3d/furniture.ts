@@ -10,7 +10,6 @@ import { animateSitting } from './humanoid.js';
 import { applyPBR, bakeVertexAO } from './office/_materials.js';
 import { applyWorldTexture, getScreenTexture, scaleUV } from './textures.js';
 import { KEYBOARD_Z, PAD, deskCase, deskDetail, deskFrame, deskThings, keyboardMaterial, keyboardSlab, paperTexture, type DeskDetail } from './desk-set.js';
-import { isTown } from './look.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
@@ -371,7 +370,7 @@ export function buildDesks(
     setLocalAt(chairSeatInstance, idx, pos.x + 0 * S,  0.545 * S, pos.z + 0.84 * S);
     setLocalAt(chairBackInstance, idx, pos.x + 0 * S,  0.92 * S, pos.z + 1.08 * S);
     tmpColor.set(furnColor).multiplyScalar(0.8);
-    if (isTown) tmpColor.lerp(leather, 0.45);
+    tmpColor.lerp(leather, 0.45);
     setInstColor(chairSeatInstance, idx, tmpColor);
     setInstColor(chairBackInstance, idx, tmpColor);
 

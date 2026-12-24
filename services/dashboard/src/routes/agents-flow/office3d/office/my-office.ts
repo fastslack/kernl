@@ -1,4 +1,4 @@
-import { byLook, isTown, lamp } from '../look.js';
+import { byLook } from '../look.js';
 import { applyDaySurface } from '../day-textures.js';
 import { rt } from '../runtime.js';
 import {
@@ -10,7 +10,7 @@ import { applyWorldTexture, getScreenTexture, scaleUV } from '../textures.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { keyboardMesh, mouseShape } from '../desk-set.js';
-import { addMyOfficeLights, addMyOfficeProps } from './my-office-lights.js';
+import { addMyOfficeProps } from './my-office-props.js';
 
 /**
  * Static props merged per material: every piece added here costs vertices,
@@ -132,7 +132,7 @@ export function buildMyOffice(
   // Bottom of the floor stack: the rugs lie on it, each layer biased in depth
   // (see floorRug) so they never z-fight with it when the camera pulls back.
   const marbleMat = new rt.THREE.MeshStandardMaterial({
-    color: byLook(0xb9a583, 0x2a2236), roughness: byLook(0.7, 0.22), metalness: byLook(0, 0.32),
+    color: 0xb9a583, roughness: 0.7, metalness: 0,
     polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: 0,
   });
   applyWorldTexture(marbleMat, 'marble');
@@ -145,8 +145,8 @@ export function buildMyOffice(
 
   // ── Walls with gold trim ──
   const wallMat = new rt.THREE.MeshStandardMaterial({ color: 0x2a3050, roughness: 0.6, metalness: 0.1 });
-  if (isTown) applyDaySurface(wallMat, 'plaster', 0xefe0c2);
-  const wallBright = new rt.THREE.MeshStandardMaterial({ color: byLook(0xc9a84c, 0x3d4868), roughness: 0.5 });
+  applyDaySurface(wallMat, 'plaster', 0xefe0c2);
+  const wallBright = new rt.THREE.MeshStandardMaterial({ color: 0xc9a84c, roughness: 0.5 });
   const goldTrim = new rt.THREE.MeshStandardMaterial({ color: 0xc9a84c, roughness: 0.3, metalness: 0.6 });
   applyPBR(goldTrim, 'trim'); // gold baseboard / window frame / accents — accent trim
   addWall(scene, cx, cz - d / 2, w, true, wallMat, wallBright);  // back wall (north, no door)
@@ -172,7 +172,7 @@ export function buildMyOffice(
   applyPBR(steelMat, 'metal');
 
   // ── Dais: two steps of dark marble with gold nosing, carpeted on top ─────
-  const daisStone = new rt.THREE.MeshStandardMaterial({ color: byLook(0x8f7c60, 0x1c1726), roughness: byLook(0.7, 0.28), metalness: byLook(0, 0.3) });
+  const daisStone = new rt.THREE.MeshStandardMaterial({ color: 0x8f7c60, roughness: 0.7, metalness: 0 });
   applyWorldTexture(daisStone, 'marble');
   const daisD = daisFrontZ - daisBackZ;
   const daisCZ = (daisFrontZ + daisBackZ) / 2;
@@ -470,7 +470,7 @@ export function buildMyOffice(
   // ── Large window (back wall, backlit glow) — at the occupant's back ──
   const windowW = Math.min(w * 0.4, 3.0);
   const windowMat = new rt.THREE.MeshStandardMaterial({
-    color: byLook(0x8fb4cc, 0x101830, 0x1a2740), emissive: new rt.THREE.Color(byLook(0x9cc3dc, 0x1a3060, 0x2c4066)), emissiveIntensity: 0.4,
+    color: byLook(0x8fb4cc, 0x1a2740), emissive: new rt.THREE.Color(byLook(0x9cc3dc, 0x2c4066)), emissiveIntensity: 0.4,
     roughness: 0.05, metalness: 0.3, transparent: true, opacity: 0.85,
   });
   const windowMesh = new rt.THREE.Mesh(new rt.THREE.BoxGeometry(windowW, 1.8, 0.04), windowMat);
@@ -596,7 +596,7 @@ export function buildMyOffice(
     const loungeW = Math.min(2.6, xR - visitorRugEdge - 0.35);
     if (loungeW > 1.5) {
       const lx = xR - loungeW / 2 - 0.05;
-      floorRug(scene, lx, sofaZ, loungeW, 3.0, byLook(0x4d6350, 0x1c2442), 0x8a6a32, 0.08);
+      floorRug(scene, lx, sofaZ, loungeW, 3.0, 0x4d6350, 0x8a6a32, 0.08);
     }
     const tx = xR - 1.55;
     wood.add(new RoundedBoxGeometry(0.72, 0.06, 1.25, 2, 0.02), tx, 0.42, sofaZ);
@@ -666,17 +666,6 @@ export function buildMyOffice(
   const from = rowRugBack + 0.05, to = zDoor - 0.3;
   if (to - from > 0.3) floorRug(scene, cx, (from + to) / 2, 1.3, to - from, 0x7a1422, 0xc9a84c, 0.06);
 
-  // ── Warm ambient lighting — single PointLight (kept to one for perf) ──
-  // Brighter + pulled toward the desk/visitor zone so the executive furniture
-  // and the four chairs read as the lit centerpiece of the office.
-  const mainLight = lamp(new rt.THREE.PointLight(0xffe4b5, 3.4, Math.max(w, d) * 2.4));
-  mainLight.position.set(cx, WALL_H - 0.1, deskFrontZ + 0.3);
-  mainLight.decay = 2;
-  mainLight.matrixAutoUpdate = false; mainLight.updateMatrix();
-  scene.add(mainLight);
-
-  // Lamps and window that actually light the room (realism layer only).
-  addMyOfficeLights(scene, { deskLamp: lampGlow.position, floorLamp: { x: xR - 0.42, y: 1.62, z: cz + 1.75 }, windowMesh });
   addMyOfficeProps(scene, { plants: plantSpots, bust: { x: shelfInX + 0.22, y: 2.9, z: shelfZ } });
 
   // ── Name sign (above the door, facing the hall) ──

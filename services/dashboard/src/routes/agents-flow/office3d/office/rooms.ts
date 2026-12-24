@@ -1,4 +1,3 @@
-import { isTown } from '../look.js';
 import { applyDaySurface } from '../day-textures.js';
 import type { RoomInfo } from '../types.js';
 import { rt } from '../runtime.js';
@@ -6,7 +5,7 @@ import {
   WALL, WALL_BRIGHT, WALL_DARK, WALL_H, WALL_T,
   makeSignClickable, addOfficeOffLine, paintOfficePower, addWall, addWallWithDoor,
 } from './_shared.js';
-import { applyWorldTexture, getWhiteboardTexture } from '../textures.js';
+import { getWhiteboardTexture } from '../textures.js';
 import { furnishingMaterial, furnishRoom, plankFloorMaterial, RoomPieces, shadedFloor, type DoorDir } from './room-decor.js';
 
 /** Build rooms — 4 walls with door on the wall facing the corridor.
@@ -26,7 +25,7 @@ export function buildRooms(
   }));
   let roomIdx = 0;
   const wallMat = new rt.THREE.MeshStandardMaterial({ color: WALL, roughness: 0.8, metalness: 0 });
-  if (isTown) applyDaySurface(wallMat, 'plaster', WALL); else applyWorldTexture(wallMat, 'wall');
+  applyDaySurface(wallMat, 'plaster', WALL);
   const wallBright = new rt.THREE.MeshStandardMaterial({ color: WALL_BRIGHT, roughness: 0.7, metalness: 0 });
   const wallDark = new rt.THREE.MeshStandardMaterial({ color: WALL_DARK, roughness: 0.85, metalness: 0 });
   // One floor and one furnishing material for every office: the rug carries each office's colour.

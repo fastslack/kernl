@@ -1,5 +1,5 @@
 // office3d/office/surroundings.ts
-// The neighbourhood of the day look: trees, lamps and benches on the pavement,
+// The neighbourhood of the town: trees, lamps and benches on the pavement,
 // a row of houses across the street and woods behind them, in the manner of the
 // city. Few draws: per side of the block one mesh of walls, one of roofs and one
 // of instanced trees, plus two for everything on the pavement.
@@ -10,7 +10,7 @@
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { rt } from '../runtime.js';
 import { addGlow, glowLamp, LIT, shining } from '../glow.js';
-import { isEvening } from '../look.js';
+import { isNight } from '../look.js';
 import { dayTexture, FOLIAGE_PLAIN } from '../day-textures.js';
 import type { OffGridSite } from '$shared/world-plugin.js';
 
@@ -173,10 +173,10 @@ class Bag {
   cyl(color: number, top: number, bottom: number, h: number, x: number, y: number, z: number, seg = 8): void {
     this.add(color, new rt.THREE.CylinderGeometry(top, bottom, h, seg), x, y, z);
   }
-  /** A pane or a lantern: by evening it shines by itself, see LIT. */
+  /** A pane or a lantern: by night it shines by itself, see LIT. */
   shine(color: number, geo: any, x: number, y: number, z: number): void {
     this.add(color, geo, x, y, z);
-    if (!isEvening) return;
+    if (!isNight) return;
     const c = this.list[this.list.length - 1].attributes.color;
     for (let i = 0; i < c.count; i++) c.setXYZ(i, ...LIT);
   }
