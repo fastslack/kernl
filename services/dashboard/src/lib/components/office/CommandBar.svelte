@@ -22,6 +22,9 @@
 	export let extraItems: Array<MenuEntry & { icon?: IconName | (string & {}) }> = [];
 	/** Whether the Message Stream bar at the bottom is shown (toggled from the View menu). */
 	export let streamVisible = true;
+	/** What scrolling does in the world: slide it (trackpad), zoom (mouse), or tell them apart. */
+	export let scrollMode: 'auto' | 'trackpad' | 'mouse' = 'auto';
+	const scrollModes = ['auto', 'trackpad', 'mouse'] as const;
 
 	const dispatch = createEventDispatcher<{
 		newoffice: void;
@@ -105,6 +108,14 @@
 						<button class="bar-pop-item bar-pop-item--row" type="button" role="menuitem" on:click|stopPropagation={() => pick(() => dispatch('turntable'))}>
 							<Icon name="move" /><span>{$t('office.bar.view_turntable')}</span>
 						</button>
+					</div>
+					<div class="bar-sec" role="group" aria-label={$t('office.bar.sec_scroll')}>
+						<span class="bar-sec-h">{$t('office.bar.sec_scroll')}</span>
+						{#each scrollModes as mode (mode)}
+							<button class="bar-pop-item bar-pop-item--row" type="button" role="menuitemradio" aria-checked={scrollMode === mode} on:click|stopPropagation={() => pick(() => (scrollMode = mode))}>
+								<Icon name={mode === 'auto' ? 'spark' : mode === 'trackpad' ? 'move' : 'search'} /><span>{$t(`office.bar.scroll_${mode}`)}</span><span class="bar-check" aria-hidden="true">{scrollMode === mode ? '✓' : ''}</span>
+							</button>
+						{/each}
 					</div>
 					<div class="bar-sec" role="group" aria-label={$t('office.bar.sec_panels')}>
 						<span class="bar-sec-h">{$t('office.bar.sec_panels')}</span>
