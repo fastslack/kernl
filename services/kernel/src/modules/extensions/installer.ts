@@ -16,6 +16,7 @@ import { log } from "../../core/logger.js";
 import { runMigrations, type Migration } from "../../core/db/migrations.js";
 import type { SqliteDb } from "../../core/db/sqlite.js";
 import type { ExtensionManifest } from "./schema.js";
+import type { ExtensionTrust } from "./types.js";
 import { registerWorldKinds } from "./loader.js";
 
 /**
@@ -95,6 +96,7 @@ export async function dispatchInstall(
   manifest: ExtensionManifest,
   installDir: string,
   deps: InstallerDeps,
+  trust: ExtensionTrust,
 ): Promise<void> {
   // Backend migrations run first regardless of type, because any type MAY
   // ship migrations (unlikely for theme/template, but not forbidden).
@@ -108,13 +110,13 @@ export async function dispatchInstall(
       await installSkills(manifest, installDir, deps);
       break;
     case "agent-bundle":
-      await installAgentBundle(manifest, installDir, deps);
+      await installAgentBundle(manifest, installDir, deps, trust);
       break;
     case "office":
-      await installOffice(manifest, installDir, deps);
+      await installOffice(manifest, installDir, deps, trust);
       break;
     case "flow":
-      await installFlow(manifest, installDir, deps);
+      await installFlow(manifest, installDir, deps, trust);
       break;
     case "theme":
       await installTheme(manifest, deps);
@@ -137,7 +139,7 @@ export async function dispatchInstall(
       break;
   }
 
-  await installComposableExtras(manifest, installDir, deps);
+  await installComposableExtras(manifest, installDir, deps, trust);
 
   log.info(`Extension installed: ${manifest.slug} (${manifest.type})`);
 }
@@ -158,12 +160,13 @@ export async function installComposableExtras(
   manifest: ExtensionManifest,
   installDir: string,
   deps: InstallerDeps,
+  trust: ExtensionTrust,
 ): Promise<void> {
   if (manifest.office && manifest.type !== "office") {
-    await installOffice(manifest, installDir, deps);
+    await installOffice(manifest, installDir, deps, trust);
   }
   if ((manifest.flows?.length || manifest.agents?.length) && manifest.type !== "agent-bundle" && manifest.type !== "flow") {
-    await installAgentBundle(manifest, installDir, deps);
+    await installAgentBundle(manifest, installDir, deps, trust);
   }
 }
 
@@ -253,10 +256,21 @@ async function installSkills(
   if (skillId) await deps.skillRegistry.enableSkill(skillId);
 }
 
+/** A payload file, stamped with who ships it. The stamps overwrite whatever the file says about itself. */
+async function readAgentPayload(
+  manifest: ExtensionManifest, installDir: string, rel: string, trust: ExtensionTrust,
+): Promise<Record<string, unknown>> {
+  const payload = JSON.parse(await readFile(join(installDir, rel), "utf-8")) as Record<string, unknown>;
+  payload.__extension_id = manifest.id;
+  payload.__third_party = trust !== "official";
+  return payload;
+}
+
 async function installAgentBundle(
   manifest: ExtensionManifest,
   installDir: string,
   deps: InstallerDeps,
+  trust: ExtensionTrust,
 ): Promise<void> {
   if (!deps.agentsFacade) {
     log.warn(`agent-bundle ${manifest.slug}: agents subsystem unavailable`);
@@ -264,13 +278,11 @@ async function installAgentBundle(
   }
   // Flows first — agent payloads reference them via `flow_slug`.
   for (const rel of manifest.flows ?? []) {
-    const payload = JSON.parse(await readFile(join(installDir, rel), "utf-8"));
-    payload.__extension_id = manifest.id;
+    const payload = await readAgentPayload(manifest, installDir, rel, trust);
     await deps.agentsFacade.installFlowFromPayload(payload);
   }
   for (const rel of manifest.agents ?? []) {
-    const payload = JSON.parse(await readFile(join(installDir, rel), "utf-8"));
-    payload.__extension_id = manifest.id;
+    const payload = await readAgentPayload(manifest, installDir, rel, trust);
     await deps.agentsFacade.installAgentFromPayload(payload);
   }
 }
@@ -279,14 +291,14 @@ async function installFlow(
   manifest: ExtensionManifest,
   installDir: string,
   deps: InstallerDeps,
+  trust: ExtensionTrust,
 ): Promise<void> {
   if (!deps.agentsFacade) {
     log.warn(`flow ${manifest.slug}: agents subsystem unavailable`);
     return;
   }
   for (const rel of manifest.flows ?? []) {
-    const payload = JSON.parse(await readFile(join(installDir, rel), "utf-8"));
-    payload.__extension_id = manifest.id;
+    const payload = await readAgentPayload(manifest, installDir, rel, trust);
     await deps.agentsFacade.installFlowFromPayload(payload);
   }
 }
@@ -295,6 +307,7 @@ async function installOffice(
   manifest: ExtensionManifest,
   installDir: string,
   deps: InstallerDeps,
+  trust: ExtensionTrust,
 ): Promise<void> {
   if (!deps.agentsFacade) {
     log.warn(`office ${manifest.slug}: agents subsystem unavailable`);
@@ -304,8 +317,7 @@ async function installOffice(
   registerWorldKinds({ frontend: manifest.frontend });
   // 1) Office spec → upserts the flow row (+ extended metadata).
   if (manifest.office) {
-    const payload = JSON.parse(await readFile(join(installDir, manifest.office), "utf-8"));
-    payload.__extension_id = manifest.id;
+    const payload = await readAgentPayload(manifest, installDir, manifest.office, trust);
     if (deps.agentsFacade.installOfficeFromPayload) {
       await deps.agentsFacade.installOfficeFromPayload(payload);
     } else {
@@ -316,8 +328,7 @@ async function installOffice(
   // 2) Agents (in declaration order, so inter-agent refs resolve by the time
   //    chains run).
   for (const rel of manifest.agents ?? []) {
-    const payload = JSON.parse(await readFile(join(installDir, rel), "utf-8"));
-    payload.__extension_id = manifest.id;
+    const payload = await readAgentPayload(manifest, installDir, rel, trust);
     await deps.agentsFacade.installAgentFromPayload(payload);
   }
   // 2b) Office panels — after the agents, which their actions may name.
@@ -328,8 +339,7 @@ async function installOffice(
   // 3) Internal chains (source_slug → target_slug).
   if (deps.agentsFacade.installChainFromPayload) {
     for (const rel of manifest.chains ?? []) {
-      const payload = JSON.parse(await readFile(join(installDir, rel), "utf-8"));
-      payload.__extension_id = manifest.id;
+      const payload = await readAgentPayload(manifest, installDir, rel, trust);
       await deps.agentsFacade.installChainFromPayload(payload);
     }
   }

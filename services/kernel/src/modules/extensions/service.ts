@@ -548,7 +548,7 @@ export class ExtensionService {
         throw new Error(`Refusing to update ${manifest.slug}: ${auth.reason}`);
       }
 
-      await dispatchInstall(manifest, targetDir, this.opts.installerDeps);
+      await dispatchInstall(manifest, targetDir, this.opts.installerDeps, auth.trust ?? "unverified");
 
       const now = isoNow();
       const updatedRow: InstalledExtension = {
@@ -707,7 +707,7 @@ export class ExtensionService {
     if (!onFail) this.insertRow(row);
     try {
       if (onFail) this.insertRow(row);
-      await dispatchInstall(manifest, row.install_path, this.opts.installerDeps);
+      await dispatchInstall(manifest, row.install_path, this.opts.installerDeps, row.trust);
       const finalStatus = this.postInstallStatus(manifest, row.install_path);
       this.setStatus(row.id, finalStatus);
       row.status = finalStatus;
@@ -923,7 +923,7 @@ export class ExtensionService {
     // life. Idempotent (facade upserts key on slug) and best-effort: a failure
     // here must not leave the extension stuck disabled.
     try {
-      await installComposableExtras(manifest, row.install_path, this.opts.installerDeps);
+      await installComposableExtras(manifest, row.install_path, this.opts.installerDeps, this.mustGet(id).trust);
     } catch (err) {
       log.warn(
         `enable ${row.slug}: office/agents materialization failed: ${err instanceof Error ? err.message : err}`,
