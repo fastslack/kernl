@@ -346,6 +346,7 @@
       {pending.length === 1 ? 'it' : 'them'}. Nothing is shared until you do.
     </p>
   {/if}
+  <p class="hint">{$t('ui.friendsNotice')}</p>
 </Panel>
 
 <!-- ── The list ────────────────────────────────────────────────── -->

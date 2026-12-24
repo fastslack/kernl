@@ -49,6 +49,40 @@ All data resides on your machine. There is no cloud storage, no remote database,
 
 **No user data, personal information, or identifiers are sent to these APIs.**
 
+### Friends (off until you trust someone)
+
+Two Kernls can become friends and share directly. To find each other after a
+network change they use public Nostr relays (six by default).
+
+- **With no trusted friend, nothing is published** and no relay is contacted
+  for it.
+- **Once you trust a friend**, your Kernl publishes a small signed card every
+  few hours: its public key, the Kernl version, and the public URL or Tor
+  address if you set one up. Your machine's name and local addresses travel
+  encrypted, readable only by the friends you trust. Anyone can see that the
+  card exists and how many friends it was encrypted for.
+- **When your last friend goes**, Kernl replaces the card with an empty one and
+  asks the relays to delete it. They are run by other people, so that is a
+  request, not a guarantee.
+- `KERNEL_PEERING_ANNOUNCE=0` keeps Friends off the relays altogether.
+
+**Versions up to 0.6.1 published the card on every start, friends or not, with
+the machine's name and local network addresses in the clear.** This page did
+not say so. After upgrading, a Kernl without friends withdraws its old card by
+itself on the first start.
+
+### On by default
+
+A new install also makes these requests. None carries your data, but each
+server sees your IP address, as with any download:
+
+| Request | Why |
+|---------|-----|
+| huggingface.co | Downloads the local embedding model, once |
+| raw.githubusercontent.com | Public list of model prices |
+| The feeds in the RSS reader's starter list | Fetches their articles; remove the ones you do not want |
+| archive.org | Fills the public-domain media catalogs |
+
 ### Optional Services (user-configured, opt-in only)
 
 | Service | When Used | What Is Sent |
@@ -78,7 +112,7 @@ Configure via `PII_FILTER_ENABLED` (default: `true`).
 
 ## Telemetry
 
-**Kernl collects zero telemetry.** There are no analytics, no usage tracking, no crash reporting, no phone-home calls. The application makes no network requests unless you explicitly configure an external service.
+**Kernl collects zero telemetry.** There are no analytics, no usage tracking, no crash reporting, no phone-home calls. The requests Kernl does make are listed under [External API Calls](#external-api-calls).
 
 ## Data Export
 

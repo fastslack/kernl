@@ -21,7 +21,7 @@ import type { KernelConfig, KernelLanguage } from "../../../core/config.js";
 import type { Agent } from "../types.js";
 import type { AgentService } from "../service.js";
 import type { SkillBodyResolver } from "../skill-resolver.js";
-import { agentAllowedTools, agentSkills } from "../agent-fields.js";
+import { agentAllowedTools, agentDraftsOnly, agentSkills } from "../agent-fields.js";
 import type { RunRecorder } from "./run-recorder.js";
 import { getAttachmentService } from "../../attachments/index.js";
 import { subjectKeyOf } from "../subject-key.js";
@@ -196,6 +196,12 @@ const projectContext: SystemPromptStep = (ctx) => {
   if (!ctx.projectId) return ctx.service.getProjectGate()?.unscoped?.(ctx.agent.flow_id ?? "") ?? null;
   return ctx.service.getProjectGate()?.context?.(ctx.agent.flow_id ?? "", ctx.projectId)?.block ?? null;
 };
+
+// An agent imported from a file was written for tools that send; here it drafts.
+const draftsOnly: SystemPromptStep = (ctx) =>
+  agentDraftsOnly(ctx.agent)
+    ? "\n\nYou cannot send or publish anything directly. Whatever should leave Kernl (posts, emails, messages) goes through kernel_outbox_propose as a draft, and the user approves it before it goes out."
+    : null;
 
 // Semantic ranking gate — ONE embed of the goal serves all three rankers
 // (learnings, similar runs, memory). Falls back to lexical when the flag
@@ -481,6 +487,7 @@ export const SYSTEM_PROMPT_STEPS: ReadonlyArray<SystemPromptStep> = [
   fleetDirectory,
   hierarchy,
   projectContext,
+  draftsOnly,
   officeInbox,
   semanticRankingGate,
   learnings,

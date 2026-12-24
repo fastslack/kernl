@@ -6,8 +6,9 @@
  *   - other Kernl instances, using NIP-98: prove who they are.
  *
  * `/.well-known/kernl` is deliberately public and unauthenticated. It carries
- * no secrets and it is signed, so serving it to anyone is safe — and being
- * public is the point: it is how a friend finds you the first time.
+ * neither the machine's name nor a local address in the clear (those are sealed
+ * per friend, see publicDescriptor) and it is signed, so serving it to anyone is
+ * safe — and being public is the point: it is how a friend finds you.
  */
 import type { IncomingMessage } from "node:http";
 import { HttpError, type KernelHttpServer } from "../http-server.js";
@@ -29,6 +30,8 @@ export interface PeeringRoutesDeps {
   client?: PeerClient;
   /** The current signed descriptor. A getter, since reach changes at runtime. */
   currentDescriptor: () => NostrEvent | null;
+  /** The whole descriptor, name and local addresses included: for the owner only. */
+  ownDescriptor?: () => unknown;
   selfNpub: () => string;
   /** Called when a friend is revoked, so in-flight transfers with them stop. */
   onRevoked?: (npub: string) => void;
@@ -97,7 +100,7 @@ export function registerPeeringRoutes(server: KernelHttpServer, deps: PeeringRou
     const event = deps.currentDescriptor();
     let descriptor: unknown = null;
     try {
-      descriptor = event ? JSON.parse(event.content) : null;
+      descriptor = deps.ownDescriptor?.() ?? (event ? JSON.parse(event.content) : null);
     } catch {
       descriptor = null;
     }

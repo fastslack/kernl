@@ -13,9 +13,12 @@ import { FriendsStore } from "./friends-store.js";
 import { PeerResolver, buildReach } from "./resolver.js";
 import { PeerClient } from "./client.js";
 import { detectTor, makeTorAwareFetch, isTorListening, DEFAULT_HTTP_TUNNEL_PORT } from "./tor.js";
-import { PresenceAnnouncer } from "./announce.js";
+import { PresenceAnnouncer, PresenceState } from "./announce.js";
 import type { NostrRelayPool } from "../nostr/nostr-relay-pool.js";
-import { buildDescriptor, signDescriptor, DEFAULT_PRIORITY, type InstanceDescriptor } from "./descriptor.js";
+import {
+  buildDescriptor, signDescriptor, publicDescriptor, openSealed, DEFAULT_PRIORITY, PRESENCE_KIND, PRESENCE_D_TAG,
+  type InstanceDescriptor,
+} from "./descriptor.js";
 import { currentLanEnv, lanReachUrls } from "./lan.js";
 import { buildLinkProof, sealLinkProof, type LinkProof, type SealedLinkProof } from "../social-net/link-proof.js";
 
@@ -42,6 +45,16 @@ export interface PeeringOptions {
   dataDir?: string;
 }
 
+/**
+ * Could an earlier version have put our presence on the relays? It announced
+ * every instance with a key, so a key older than this process means yes.
+ */
+function mayHaveAnnounced(db: SqliteDb): boolean {
+  const row = db.prepare("SELECT created_at FROM kernel_nostr_seed WHERE id = 'default'").get() as { created_at: string } | undefined;
+  const friends = db.prepare("SELECT COUNT(*) AS n FROM kernl_friends").get() as { n: number };
+  return friends.n > 0 || (!!row && Date.parse(row.created_at) < Date.now() - process.uptime() * 1000);
+}
+
 export class PeeringService {
   readonly identity: NostrIdentity;
   readonly friends: FriendsStore;
@@ -50,7 +63,10 @@ export class PeeringService {
   readonly announcer: PresenceAnnouncer | null;
 
   private descriptor: InstanceDescriptor;
+  /** What is published: no name or local address in the clear. */
   private signed: NostrEvent;
+  /** Newest created_at we signed. Relays keep the newest, so each must be later. */
+  private lastSignedAt = 0;
   /** Link-proof for the Social persona running here; memory only, friends only. */
   private personaProof: LinkProof | null = null;
   /** npub → earliest time its persona may be asked for again. Memory only. */
@@ -70,12 +86,19 @@ export class PeeringService {
     // Announcing is optional: without relays the instance still serves its
     // descriptor over HTTP, it just cannot be found again after it moves.
     this.announcer = opts.pool
-      ? new PresenceAnnouncer({ pool: opts.pool, currentDescriptor: () => this.signed })
+      ? new PresenceAnnouncer({
+          pool: opts.pool,
+          currentDescriptor: () => this.signed,
+          wanted: () => this.friends.trusted().length > 0,
+          retraction: () => this.retraction(),
+          state: new PresenceState(opts.sqlite, mayHaveAnnounced(opts.sqlite)),
+        })
       : null;
 
     this.resolver = new PeerResolver({
       friends: this.friends,
       fetchImpl,
+      open: (d) => openSealed(d, this.identity.secretKey),
       lookupPresence: this.announcer ? (npub) => this.announcer!.lookup(npub) : undefined,
     });
     this.client = new PeerClient({
@@ -91,7 +114,9 @@ export class PeeringService {
     this.friends.onTrusted((npub) => void this.refreshPersona(npub, { force: true }));
 
     this.descriptor = this.buildOwn(tor.onionUrl);
-    this.signed = signDescriptor(identity, this.descriptor);
+    this.signed = this.sign();
+    // Trust decides both whether we announce and who can read the sealed part.
+    this.friends.onTrustChange(() => this.publishChange());
 
     log.info(
       `peering: instance is ${identity.npub().slice(0, 16)}… with ${this.descriptor.reach.length} reach entr${
@@ -232,8 +257,42 @@ export class PeeringService {
     return this.signed;
   }
 
+  /** Everything we know about ourselves, for the owner's own screens. */
+  ownDescriptor(): InstanceDescriptor {
+    return this.descriptor;
+  }
+
+  /** A created_at later than any before it, even twice within a second. */
+  private nextSignedAt(): number {
+    this.lastSignedAt = Math.max(Math.floor(Date.now() / 1000), this.lastSignedAt + 1);
+    return this.lastSignedAt;
+  }
+
+  private sign(): NostrEvent {
+    const pub = publicDescriptor(this.descriptor, this.identity.secretKey, this.friends.trusted().map((f) => f.pubkey_hex));
+    pub.updated_at = new Date(this.nextSignedAt() * 1000).toISOString();
+    return signDescriptor(this.identity, pub);
+  }
+
+  /** An empty presence that replaces ours, then a request to delete it (NIP-09). */
+  private retraction(): NostrEvent[] {
+    const created_at = this.nextSignedAt();
+    return [
+      this.identity.signEvent({ kind: PRESENCE_KIND, created_at, tags: [["d", PRESENCE_D_TAG]], content: "" }),
+      this.identity.signEvent({
+        kind: 5, created_at, content: "",
+        tags: [["a", `${PRESENCE_KIND}:${this.identity.pubkeyHex}:${PRESENCE_D_TAG}`], ["k", String(PRESENCE_KIND)]],
+      }),
+    ];
+  }
+
+  private publishChange(): void {
+    this.signed = this.sign();
+    void this.announcer?.sync();
+  }
+
   /**
-   * Begin announcing presence. Before the first announcement, confirm tor is
+   * Begin announcing presence, if there is a trusted friend. Before the first announcement, confirm tor is
    * actually up: the onion hostname persists in the data volume, so a kernel
    * started with tor off would otherwise advertise an address that answers
    * nobody and cost every friend a full circuit timeout.
@@ -253,11 +312,11 @@ export class PeeringService {
     if (advertising && !live) {
       log.warn("peering: tor is not listening — dropping the onion address from our reach");
       this.descriptor = this.buildOwn("");
-      this.signed = signDescriptor(this.identity, this.descriptor);
+      this.signed = this.sign();
     } else if (!advertising && live && tor.onionUrl) {
       log.info("peering: tor came up — advertising the onion address");
       this.descriptor = this.buildOwn(tor.onionUrl);
-      this.signed = signDescriptor(this.identity, this.descriptor);
+      this.signed = this.sign();
     }
   }
 
@@ -274,8 +333,7 @@ export class PeeringService {
   refresh(onionUrl?: string): void {
     const onion = onionUrl ?? detectTor({ dataDir: this.opts.dataDir }).onionUrl;
     this.descriptor = this.buildOwn(onion);
-    this.signed = signDescriptor(this.identity, this.descriptor);
-    void this.announcer?.publishOnce();
+    this.publishChange();
   }
 
   private buildOwn(onionUrl: string): InstanceDescriptor {

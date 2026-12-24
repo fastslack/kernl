@@ -71,6 +71,9 @@ export class FriendsStore {
   /** Listeners for a friend becoming trusted (added trusted, or pending/revoked → trusted). */
   private trustedListeners: Array<(npub: string) => void> = [];
 
+  /** Listeners for the set of trusted friends changing, either way. */
+  private trustChangeListeners: Array<() => void> = [];
+
   constructor(private db: SqliteDb) {
     this.db.exec(MIGRATION);
     const cols = this.db.prepare(`PRAGMA table_info(kernl_friends)`).all() as Array<{ name: string }>;
@@ -93,7 +96,23 @@ export class FriendsStore {
     this.trustedListeners.push(cb);
   }
 
+  /** Run `cb` whenever a friend starts or stops being trusted. */
+  onTrustChange(cb: () => void): void {
+    this.trustChangeListeners.push(cb);
+  }
+
+  private emitTrustChange(): void {
+    for (const cb of this.trustChangeListeners) {
+      try {
+        cb();
+      } catch {
+        // a listener must never break the write that triggered it
+      }
+    }
+  }
+
   private emitTrusted(npub: string): void {
+    this.emitTrustChange();
     for (const cb of this.trustedListeners) {
       try {
         cb(npub);
@@ -190,6 +209,7 @@ export class FriendsStore {
         npub,
       );
     if (patch.trust === "trusted" && existing.trust !== "trusted") this.emitTrusted(npub);
+    else if (patch.trust && patch.trust !== "trusted" && existing.trust === "trusted") this.emitTrustChange();
     return this.get(npub);
   }
 
@@ -229,8 +249,10 @@ export class FriendsStore {
   }
 
   remove(npub: string): void {
+    const wasTrusted = this.get(npub)?.trust === "trusted";
     this.db.prepare(`DELETE FROM kernl_friends WHERE npub = ?`).run(npub);
     this.db.prepare(`DELETE FROM kernl_presence WHERE npub = ?`).run(npub);
+    if (wasTrusted) this.emitTrustChange();
   }
 
   /** Record a successful contact and the transport that worked. */

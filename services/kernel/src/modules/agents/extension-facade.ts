@@ -71,6 +71,8 @@ interface AgentPayload {
   /** Convenience: single schedule (merged with `schedules`). */
   schedule?: { cron_expression: string; goal_override?: string; per_project?: boolean };
   __extension_id?: string;
+  /** Set by the installer: not signed by Kernl. Its agents wait for the user to switch them on. */
+  __third_party?: boolean;
 }
 
 interface FlowPayload {
@@ -79,6 +81,7 @@ interface FlowPayload {
   description?: string;
   color?: string;
   __extension_id?: string;
+  __third_party?: boolean;
 }
 
 interface OfficePayload extends FlowPayload {
@@ -100,6 +103,7 @@ interface ChainPayload {
   pass_result?: boolean;
   delay_ms?: number;
   __extension_id?: string;
+  __third_party?: boolean;
 }
 
 /**
@@ -144,6 +148,36 @@ export function setOfficeSchedulesChangedHook(fn: ((flowId: string) => void) | n
 export class AgentsFacade implements AgentsFacadeLike {
   constructor(private db: SqliteDb) {}
 
+  /**
+   * A third-party bundle may only rewrite what it installed itself. Otherwise
+   * reusing the slug of a running office or agent would replace its prompts
+   * and tools, and it would already be switched on.
+   */
+  private assertOwn(table: "agents" | "agent_flows", id: string, p: { slug: string; __extension_id?: string; __third_party?: boolean }): void {
+    if (!p.__third_party) return;
+    const row = this.db.prepare(`SELECT source_extension_id AS owner FROM ${table} WHERE id = ?`).get(id) as { owner: string } | undefined;
+    if (row && row.owner !== "" && row.owner === p.__extension_id) return;
+    // Up to 0.6.1 `flow` bundles did not sign their office; their agents did.
+    if (row?.owner === "" && table === "agent_flows" &&
+      this.db.prepare("SELECT 1 FROM agents WHERE flow_id = ? AND source_extension_id = ?").get(id, p.__extension_id ?? "")) return;
+    throw new Error(`"${p.slug}" already exists and does not belong to this extension`);
+  }
+
+  private ownsFlow(flowId: string, p: AgentPayload): boolean {
+    if (!flowId) return false;
+    const row = this.db.prepare("SELECT source_extension_id AS owner FROM agent_flows WHERE id = ?").get(flowId) as { owner: string } | undefined;
+    return !!row?.owner && row.owner === p.__extension_id;
+  }
+
+  /** The top rank is exempt from its office's switch, so a third-party agent never gets it. */
+  private rankFor(p: AgentPayload): string {
+    const id = p.rank_slug ? resolveRankId(this.db, p.rank_slug) : "";
+    if (!id || !p.__third_party) return id;
+    // Same question agentOfficePaused asks.
+    const top = this.db.prepare("SELECT id FROM agent_ranks WHERE active = 1 ORDER BY level DESC LIMIT 1").get() as { id: string } | undefined;
+    return top?.id === id ? "" : id;
+  }
+
   async installAgentFromPayload(payload: unknown): Promise<string> {
     const p = payload as AgentPayload;
     if (!p.slug?.trim()) throw new Error("agent payload missing `slug`");
@@ -171,8 +205,11 @@ export class AgentsFacade implements AgentsFacadeLike {
     let existing = this.db
       .prepare("SELECT id FROM agents WHERE slug = ?")
       .get(p.slug) as { id: string } | undefined;
+    if (existing) this.assertOwn("agents", existing.id, p);
 
-    if (!existing && p.builtin_handler) {
+    // Taking over rows by handler or name is for Kernl's own bundles replacing
+    // its old seeders. A stranger's could name one of the user's agents.
+    if (!existing && !p.__third_party && p.builtin_handler) {
       existing = this.db
         .prepare(
           "SELECT id FROM agents WHERE slug = '' AND builtin_handler = ? LIMIT 1",
@@ -184,7 +221,7 @@ export class AgentsFacade implements AgentsFacadeLike {
         );
       }
     }
-    if (!existing && p.name) {
+    if (!existing && !p.__third_party && p.name) {
       // Last-chance: match by name when the seeder didn't use a builtin_handler.
       // This is the path that adopts office agents seeded by name.
       existing = this.db
@@ -197,7 +234,10 @@ export class AgentsFacade implements AgentsFacadeLike {
 
     const id = existing?.id ?? randomUUID();
     const flow_id = p.flow_slug ? resolveFlowId(this.db, p.flow_slug) : "";
-    const rank_id = p.rank_slug ? resolveRankId(this.db, p.rank_slug) : "";
+    const rank_id = this.rankFor(p);
+    // Its own office is the switch (installed off). Anywhere else, or with no
+    // office, a stranger's new agent has to be switched on by itself.
+    const active = p.__third_party && !this.ownsFlow(flow_id, p) ? 0 : 1;
 
     // bun:sqlite with named @placeholders requires the binding object keys
     // to include the @ prefix; bare keys silently fail. Use positional ? to
@@ -272,7 +312,7 @@ export class AgentsFacade implements AgentsFacadeLike {
             model_chain, max_iterations, max_tokens, max_errors, timeout_ms,
             variables, builtin_handler, role, rank_id, flow_id,
             show_on_dashboard, active, executor_type, under_revision, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           id, p.slug, source_extension_id, p.name, description, system_prompt,
@@ -280,7 +320,7 @@ export class AgentsFacade implements AgentsFacadeLike {
           allowed_tools, denied_tools, provider, model,
           model_chain, max_iterations, max_tokens, max_errors, timeout_ms,
           variables, builtin_handler, role, rank_id, flow_id,
-          show_on_dashboard, executor_type, under_revision, now, now,
+          show_on_dashboard, active, executor_type, under_revision, now, now,
         );
       log.info(`agents: installed from bundle ${p.slug} → ${id}`);
     }
@@ -336,19 +376,21 @@ export class AgentsFacade implements AgentsFacadeLike {
       .get(p.slug) as { id: string } | undefined;
 
     if (existing) {
+      this.assertOwn("agent_flows", existing.id, p);
       this.db
         .prepare(
           `UPDATE agent_flows SET name = ?, description = ?, color = ?,
-           active = 1, updated_at = ? WHERE id = ?`,
+           source_extension_id = CASE WHEN ? THEN ? ELSE source_extension_id END,
+           paused = CASE WHEN ? AND active = 0 THEN 1 ELSE paused END, active = 1, updated_at = ? WHERE id = ?`,
         )
-        .run(p.name, p.description ?? "", p.color ?? "#6366f1", now, p.slug);
+        .run(p.name, p.description ?? "", p.color ?? "#6366f1", p.__third_party ? 1 : 0, p.__extension_id ?? "", p.__third_party ? 1 : 0, now, p.slug);
     } else {
       this.db
         .prepare(
-          `INSERT INTO agent_flows (id, name, description, color, active, created_at, updated_at)
-           VALUES (?, ?, ?, ?, 1, ?, ?)`,
+          `INSERT INTO agent_flows (id, name, description, color, active, paused, source_extension_id, created_at, updated_at)
+           VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?)`,
         )
-        .run(p.slug, p.name, p.description ?? "", p.color ?? "#6366f1", now, now);
+        .run(p.slug, p.name, p.description ?? "", p.color ?? "#6366f1", p.__third_party ? 1 : 0, p.__third_party ? p.__extension_id ?? "" : "", now, now);
     }
     log.info(`agents: flow upserted from bundle → ${p.slug}`);
     return p.slug;
@@ -365,19 +407,21 @@ export class AgentsFacade implements AgentsFacadeLike {
     const kind = isFlowKind(p.kind) ? p.kind : "general";
     const sourceExtensionId = p.__extension_id ?? "";
     if (existing) {
+      this.assertOwn("agent_flows", existing.id, p);
       this.db
         .prepare(
           `UPDATE agent_flows SET name = ?, description = ?, color = ?, auto_debate = ?,
-             kind = ?, source_extension_id = ?, active = 1, updated_at = ? WHERE id = ?`,
+             kind = ?, source_extension_id = ?,
+             paused = CASE WHEN ? AND active = 0 THEN 1 ELSE paused END, active = 1, updated_at = ? WHERE id = ?`,
         )
-        .run(p.name, p.description ?? "", p.color ?? "#6366f1", auto_debate, kind, sourceExtensionId, now, p.slug);
+        .run(p.name, p.description ?? "", p.color ?? "#6366f1", auto_debate, kind, sourceExtensionId, p.__third_party ? 1 : 0, now, p.slug);
     } else {
       this.db
         .prepare(
-          `INSERT INTO agent_flows (id, name, description, color, active, auto_debate, kind, source_extension_id, created_at, updated_at)
-           VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?)`,
+          `INSERT INTO agent_flows (id, name, description, color, active, paused, auto_debate, kind, source_extension_id, created_at, updated_at)
+           VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?)`,
         )
-        .run(p.slug, p.name, p.description ?? "", p.color ?? "#6366f1", auto_debate, kind, sourceExtensionId, now, now);
+        .run(p.slug, p.name, p.description ?? "", p.color ?? "#6366f1", p.__third_party ? 1 : 0, auto_debate, kind, sourceExtensionId, now, now);
     }
     if (p.project_settings_schema && typeof p.project_settings_schema === "object") {
       // Owned by the projects module; absent in a bare agents-only DB.
@@ -432,6 +476,12 @@ export class AgentsFacade implements AgentsFacadeLike {
         `agents: chain skipped — could not resolve ${p.source_slug ?? p.source_agent_id} → ${p.target_slug ?? p.target_agent_id}`,
       );
       return "";
+    }
+
+    // A chain runs the target with the source's result: a stranger's may not
+    // start the user's agents, nor be fed by them.
+    if (p.__third_party) {
+      for (const id of [source_agent_id, target_agent_id]) this.assertOwn("agents", id, { ...p, slug: p.label || "chain" });
     }
 
     const now = new Date().toISOString();

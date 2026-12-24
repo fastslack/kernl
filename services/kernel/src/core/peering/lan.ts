@@ -37,6 +37,17 @@ export function isPrivateIPv4(ip: string): boolean {
   return p[0] === 10 || (p[0] === 172 && p[1] >= 16 && p[1] <= 31) || (p[0] === 192 && p[1] === 168);
 }
 
+/** A host that means nothing, or says too much, outside the owner's network. */
+export function isPrivateHost(host: string): boolean {
+  const h = host.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  if (h.includes(":")) return /^(::1?$|f[cd]|fe[89ab]|::ffff:)/.test(h);
+  if (/^\d+(\.\d+){3}$/.test(h)) {
+    const [a, b] = h.split(".").map(Number);
+    return isPrivateIPv4(h) || a === 0 || a === 127 || (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127);
+  }
+  return !h.includes(".") || /\.(local|localhost|lan|home|internal|intranet|arpa|ts\.net)$/.test(h);
+}
+
 export function lanReachUrls(env: LanEnv): string[] {
   const explicit = (env.lanUrl ?? "")
     .split(",")

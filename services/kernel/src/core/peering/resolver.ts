@@ -52,6 +52,8 @@ export interface ResolverDeps {
   /** Optional: when absent, a total failure simply fails. */
   lookupPresence?: PresenceLookup;
   timeoutMs?: number;
+  /** Opens what the friend sealed for us (its name and local addresses). */
+  open?: (descriptor: InstanceDescriptor) => InstanceDescriptor;
 }
 
 export class PeerResolver {
@@ -151,7 +153,7 @@ export class PeerResolver {
       const res = await this.deps.fetchImpl(url, { signal: controller.signal });
       if (!res.ok) return null;
       const body = (await res.json()) as unknown;
-      return verifyDescriptor(body as never, { expectNpub });
+      return this.opened(verifyDescriptor(body as never, { expectNpub }));
     } catch (err) {
       log.debug(`peering: probe failed for ${url}: ${String(err)}`);
       return null;
@@ -160,12 +162,16 @@ export class PeerResolver {
     }
   }
 
+  private opened(d: InstanceDescriptor | null): InstanceDescriptor | null {
+    return d && this.deps.open ? this.deps.open(d) : d;
+  }
+
   private async refreshFromNostr(npub: string): Promise<InstanceDescriptor | null> {
     if (!this.deps.lookupPresence) return null;
     try {
       const event = await this.deps.lookupPresence(npub);
       if (!event) return null;
-      const descriptor = verifyDescriptor(event as never, { expectNpub: npub });
+      const descriptor = this.opened(verifyDescriptor(event as never, { expectNpub: npub }));
       if (!descriptor) return null;
       this.deps.friends.cachePresence(npub, JSON.stringify(descriptor), "nostr");
       return descriptor;

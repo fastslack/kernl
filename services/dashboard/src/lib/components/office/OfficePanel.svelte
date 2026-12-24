@@ -37,12 +37,13 @@
 	import { hueOf } from '$lib/panels/look.js';
 	import LockedFeature from '$lib/components/ui/LockedFeature.svelte';
 	import OfficeInfraPanel from '$lib/components/OfficeInfraPanel.svelte';
+	import ExportOfficeDialog from './ExportOfficeDialog.svelte';
 	import DeleteOfficeDialog from './DeleteOfficeDialog.svelte';
 	import ExtOfficeTab from './ExtOfficeTab.svelte';
 	import { extOfficeTabs, tabsForKind } from '$lib/office/ext-tabs.js';
 	import RepoPicker from './RepoPicker.svelte';
 	import { isAbsoluteHostPath } from '$lib/host-path.js';
-	import { apiFetch, createAgent } from '$lib/api.js';
+	import { createAgent } from '$lib/api.js';
 	import { t, locale } from '$lib/i18n/index.js';
 	import { extWorlds, extensionKindLabel } from '$lib/world-plugins.js';
 	import { OFFICE_KINDS, officeKindOf } from '$lib/office/office-kinds.js';
@@ -419,22 +420,7 @@
 		}
 	}
 
-	async function exportOffice() {
-		if (!office) return;
-		actionError = '';
-		try {
-			const data = await apiFetch(`/api/agents/flows/${encodeURIComponent(office.id)}/export`);
-			const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-			const url = URL.createObjectURL(blob);
-			const link = document.createElement('a');
-			link.href = url;
-			link.download = `${office.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'office'}.json`;
-			link.click();
-			URL.revokeObjectURL(url);
-		} catch (err) {
-			actionError = errorMessage(err);
-		}
-	}
+	let exportOpen = false;
 
 	// ── Member menu ────────────────────────────────────────────
 	async function openMenu(e: MouseEvent, agentId: string) {
@@ -643,7 +629,7 @@
 						</button>
 					{/if}
 					<!-- Export sits up here as an icon: a footer bar took height from the panels. -->
-					<button class="op-icon" type="button" title={$t('office.panel.export')} aria-label={$t('office.panel.export')} on:click={exportOffice}><Icon name="download" size={15} /></button>
+					<button class="op-icon" type="button" title={$t('office.panel.export')} aria-label={$t('office.panel.export')} on:click={() => (exportOpen = true)}><Icon name="download" size={15} /></button>
 					<button class="op-icon op-close" type="button" aria-label={$t('office.common.close')} on:click={() => dispatch('close')}><Icon name="x" size={15} /></button>
 				</div>
 				<div class="op-meta">
@@ -953,6 +939,7 @@
 </Drawer>
 
 {#if office}
+	<ExportOfficeDialog open={exportOpen} officeId={office.id} on:close={() => (exportOpen = false)} />
 	<DeleteOfficeDialog
 		open={deleteOpen}
 		officeId={office.id}

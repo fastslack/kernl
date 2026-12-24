@@ -90,7 +90,9 @@ export class NostrRelayPool {
       promises.map(async (p, i) => {
         const relay = this.relays[i];
         try {
-          await p;
+          // nostr-tools resolves, not rejects, when it could not connect.
+          const reply = await p;
+          if (typeof reply === "string" && reply.startsWith("connection failure")) throw new Error(reply);
           outcomes.push({ relay, ok: true });
           this.markState(relay, "connected");
         } catch (err) {

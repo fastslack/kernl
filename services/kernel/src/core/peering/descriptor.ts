@@ -13,9 +13,11 @@
  */
 import { npubEncode } from "nostr-tools/nip19";
 import { getEventHash } from "nostr-tools/pure";
+import { decrypt as nip44Decrypt, encrypt as nip44Encrypt, getConversationKey } from "nostr-tools/nip44";
 import type { Event as NostrEvent } from "nostr-tools/core";
 import { NostrIdentity } from "../nostr/nostr-identity.js";
 import { isoNow } from "../helpers.js";
+import { isPrivateHost } from "./lan.js";
 
 /** NIP-78 application-specific replaceable event. */
 export const PRESENCE_KIND = 30078;
@@ -43,7 +45,17 @@ export interface InstanceDescriptor {
   /** Paths a peer may call, so endpoints can move without breaking friends. */
   endpoints: Record<string, string>;
   updated_at: string;
+  /**
+   * The name and every address, encrypted once per trusted friend (NIP-44,
+   * instance key to instance key). Only in the published form.
+   */
+  sealed?: string[];
 }
+
+/** What the published form says instead of the machine's name. */
+export const PUBLIC_NAME = "Kernl";
+/** Keeps the event under what relays accept (64 KB is common). */
+export const MAX_SEALED = 60;
 
 export const DEFAULT_PRIORITY: Record<ReachKind, number> = {
   lan: 10,
@@ -70,6 +82,58 @@ export function buildDescriptor(identity: NostrIdentity, opts: BuildOptions): In
     endpoints: opts.endpoints ?? {},
     updated_at: isoNow(),
   };
+}
+
+/**
+ * The form anyone may read: relays and /.well-known/kernl. No machine name and
+ * no local address; those travel sealed, readable only by the friends given.
+ */
+export function publicDescriptor(full: InstanceDescriptor, secretKey: Uint8Array, friendPubkeysHex: string[]): InstanceDescriptor {
+  const own = JSON.stringify({ name: full.name, reach: full.reach });
+  const sealed: string[] = [];
+  for (const hex of friendPubkeysHex.slice(0, MAX_SEALED)) {
+    try {
+      sealed.push(nip44Encrypt(own, getConversationKey(secretKey, hex.toLowerCase())));
+    } catch {
+      // A key that is not on the curve: that friend cannot be written to.
+    }
+  }
+  return {
+    ...full,
+    name: PUBLIC_NAME,
+    reach: full.reach.filter((r) => r.kind !== "lan" && !isPrivateHost(new URL(r.url).hostname)),
+    ...(sealed.length ? { sealed } : {}),
+  };
+}
+
+/**
+ * A friend's verified descriptor with the part sealed for us opened. Without
+ * one (an older Kernl, or they do not trust us yet) it comes back as it is.
+ */
+export function openSealed(descriptor: InstanceDescriptor, secretKey: Uint8Array): InstanceDescriptor {
+  const { sealed, ...open } = descriptor;
+  if (!Array.isArray(sealed) || sealed.length === 0) return open;
+  let key: Uint8Array;
+  try {
+    key = getConversationKey(secretKey, hexOf(descriptor.npub));
+  } catch {
+    return open;
+  }
+  for (const blob of sealed.slice(0, MAX_SEALED)) {
+    if (typeof blob !== "string") continue;
+    try {
+      const own = JSON.parse(nip44Decrypt(blob, key)) as { name?: unknown; reach?: unknown };
+      if (!Array.isArray(own.reach)) continue;
+      return {
+        ...open,
+        name: typeof own.name === "string" ? own.name : open.name,
+        reach: (own.reach as ReachEntry[]).filter((r) => isSafeReach(r)).sort((a, b) => a.prio - b.prio),
+      };
+    } catch {
+      // sealed for another friend
+    }
+  }
+  return open;
 }
 
 /** Wrap a descriptor into the signed, replaceable event that carries it. */

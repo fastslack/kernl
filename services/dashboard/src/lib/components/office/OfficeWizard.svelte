@@ -4,6 +4,7 @@
 	import Icon from '$lib/components/ui/Icon.svelte';
 	import OfficeBlueprint from './OfficeBlueprint.svelte';
 	import RepoPicker from './RepoPicker.svelte';
+	import ImportOfficeDialog from './ImportOfficeDialog.svelte';
 	import { t, locale } from '$lib/i18n/index.js';
 	import { extWorlds, extensionKindLabel } from '$lib/world-plugins.js';
 	import { OFFICE_KINDS } from '$lib/office/office-kinds.js';
@@ -15,7 +16,7 @@
 		officeStepErrors, teamStepErrors, namedAgents, leadOf, type WizardError,
 	} from '$lib/office/wizard-model.js';
 	import {
-		draftOffice, createOfficeFromWizard, type OfficeReport, type OfficeTemplate, type OfficeTemplatesResponse,
+		draftOffice, createOfficeFromWizard, type ImportedOffice, type OfficeReport, type OfficeTemplate, type OfficeTemplatesResponse,
 	} from '$lib/office/office-api.js';
 
 	export let open = false;
@@ -35,6 +36,8 @@
 		4: 'office.wizard.step_review',
 	};
 
+	/** The other way in: an office somebody shared as a file. */
+	let importing = false;
 	let step: Step = 1;
 	let state = emptyWizard();
 	let description = '';
@@ -54,6 +57,7 @@
 
 	$: if (open !== wasOpen) {
 		wasOpen = open;
+		importing = false;
 		if (open) {
 			step = 1;
 			state = emptyWizard();
@@ -153,6 +157,12 @@
 		state = { ...state, agents: rest };
 	}
 
+	function imported(e: CustomEvent<ImportedOffice>) {
+		const { flow_id, name, agents } = e.detail;
+		const report: OfficeReport = { flowId: flow_id, flowName: name, created: [], updated: [], chained: [], warnings: [$t('office.share.created_off')] };
+		dispatch('created', { report, name, agentCount: agents });
+	}
+
 	async function found() {
 		creating = true;
 		createMessage = '';
@@ -172,7 +182,9 @@
 	}
 </script>
 
-<Modal {open} title={$t('office.wizard.title')} width="960px" on:close={() => dispatch('close')}>
+<ImportOfficeDialog open={open && importing} on:close={() => (importing = false)} on:imported={imported} />
+
+<Modal open={open && !importing} title={$t('office.wizard.title')} width="960px" on:close={() => dispatch('close')}>
 	<svelte:fragment slot="header">
 		<ol class="wz-steps" aria-label={$t('office.wizard.steps_label')}>
 			{#each STEPS as s (s)}
@@ -394,6 +406,7 @@
 		{/if}
 		<span class="wz-spacer"></span>
 		{#if step === 1}
+			<button class="k-btn k-btn--ghost" type="button" on:click={() => (importing = true)}>{$t('office.share.open_file')}</button>
 			<button class="k-btn k-btn--ghost" type="button" on:click={() => dispatch('close')}>{$t('office.common.cancel')}</button>
 		{:else if step < 4}
 			<button class="k-btn k-btn--primary" type="button" on:click={next}>{$t('office.wizard.next')}</button>

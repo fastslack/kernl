@@ -7,6 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- **Kernl no longer announces itself until you trust a friend.** Up to 0.6.1
+  every install published a card on public Nostr relays at each start, with the
+  machine's name and local network addresses readable by anyone. Now nothing is
+  published without a trusted friend, and the name and local addresses are
+  encrypted for the friends you trust. After upgrading, a Kernl without friends
+  asks the relays to delete its old card; relays belong to others, so that
+  cannot be guaranteed. `docs/PRIVACY.md` said there were no such connections:
+  it now lists every one.
+- `/.well-known/kernl`, open to anyone who can reach your Kernl, no longer
+  shows the machine's name or local addresses.
+- **An exported office or agent no longer carries your private data.** The
+  file held the value of every variable, tokens included, and prompts as
+  written. Now variables go by name only, and emails, phones, keys, home
+  folders and private network addresses are blanked. The dashboard shows every
+  text before the download, so you can change what no rule can spot.
+- **Offices from extensions that Kernl did not sign install switched off**, so
+  their schedules wait until you turn the office on; their agents outside an
+  office of their own start inactive. An update keeps your choice. Such an
+  extension can no longer replace an office or agent it did not install, nor
+  chain itself to your agents.
+
+### Added
+
+- **Import an office from a file**, from the new office dialog. It shows what
+  each agent is told to do and which tools it asks for. The office is created
+  switched off and without schedules; tools that run commands, change the
+  system, use your other agents or reach your data stay out unless you tick
+  them. What its agents want to send or publish waits as a draft for you to
+  approve. This replaces two marketplace installers that nothing called and
+  that granted whatever the file asked for.
+
 ### Changed
 
 - **Meetings between agents.** Each agent brings the result of its last run
@@ -17,6 +50,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A Nostr relay that could not be reached was counted as having accepted a post.
 - A meeting no longer hangs or takes its caller's answer with it: a silent
   turn is skipped after 90 seconds, a long meeting closes with what was said,
   and MCP clients hear progress while they wait. One attendee without a
