@@ -6,7 +6,7 @@ import { CORRIDOR_CARPET } from './_shared.js';
 import { applyPBR, bakeVertexAO } from './_materials.js';
 import { applyWorldTexture, scaleUV, worldFloorUV } from '../textures.js';
 import { RoomPieces } from './room-decor.js';
-import { buildSurroundings } from './surroundings.js';
+import { buildSurroundings, siteGround } from './surroundings.js';
 
 /**
  * Realistic streetscape with a single front-entrance staircase.
@@ -28,6 +28,8 @@ export function buildStreets(
   scene: any,
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number },
   entrance?: { cx: number; width: number },
+  /** Buildings of world plugins: the neighbourhood leaves their ground free. */
+  sites: Parameters<typeof siteGround>[0] = [],
 ) {
   const PLINTH_W   = 5.0;        // raised plinth around the building ("cantero")
   const PED_W      = 5.5;        // pedestrian sidewalk at street level (wider for breathing room)
@@ -457,6 +459,7 @@ export function buildStreets(
       pavement: { x0: pedOuterX0, z0: pedOuterZ0, x1: pedOuterX1, z1: pedOuterZ1 }, pavementY: PED_Y,
       street: { x0: streetOuterX0, z0: streetOuterZ0, x1: streetOuterX1, z1: streetOuterZ1 }, streetY: -STREET_DROP,
       entrance: { x: entryCX, half: halfStair },
+      ...siteGround(sites),
     });
   }
   // By day the lamps are the city's, all along the pavement.
