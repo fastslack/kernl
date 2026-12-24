@@ -4,7 +4,7 @@
  * Split into:
  *   - easing.ts   primitives (lerp, damp, easeOutCubic, …)
  *   - path.ts     polyline navigation (interpolatePath, pathDirection, …)
- *   - poses/      pure body-pose math, shared by humanoid.ts + humanoid-pool.ts
+ *   - poses/      the hammer's rhythm (body moves live in lib/actors)
  *   - effects/    Ticker factories: cameraTween, haloPulse, risingParticles…
  *   - registry.ts the Ticker host — the animate() loop calls `tick(dt, t)`
  *

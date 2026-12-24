@@ -3,17 +3,11 @@
 import type { HumanoidParts, Vec3, RoomInfo, Walker, Aabb2D } from '../types.js';
 import type { CorridorGrid } from '../floor-plan.js';
 
-/** Type for the sittingWorkers map shared with furniture.ts. The `group`
- *  field is nullable because pooled (InstancedMesh-backed) workers don't have
- *  a per-instance Object3D; visibility goes through `setVisible()` instead. */
+/** Type for the sittingWorkers map shared with furniture.ts. */
 export interface SittingWorkerEntry {
-  /** Per-instance humanoid hierarchy. Null when pooled. */
-  group: HumanoidParts | null;
+  group: HumanoidParts;
   phase: number;
-  /** Toggle visibility. Works for both individual and pooled workers. */
   setVisible: (visible: boolean) => void;
-  /** True when this worker lives in the InstancedMesh pool. */
-  pooled: boolean;
 }
 export type SittingWorkers = Map<string, SittingWorkerEntry>;
 

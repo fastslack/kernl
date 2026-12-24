@@ -1,0 +1,21 @@
+[
+  {"id":"sailor","build":{"shoulders":1.04,"hips":1,"arms":1,"legs":1,"head":1,"bulk":1},"tints":{"skin":14262906,"hair":4862498,"main":2767698,"second":3093568,"third":15327952}},
+  {"id":"traveller","build":{"shoulders":0.9,"hips":1.02,"arms":0.95,"legs":0.96,"head":1,"bulk":0.93},"tints":{"skin":15119762,"hair":6961696,"main":10242610,"second":5916212,"third":14205066}},
+  {"id":"inspector","build":{"shoulders":1.02,"hips":1,"arms":1,"legs":1.03,"head":1,"bulk":1},"tints":{"skin":13605492,"hair":2827038,"main":10980448,"second":5063992,"third":8006181}},
+  {"id":"mechanic","build":{"shoulders":0.93,"hips":1,"arms":0.96,"legs":0.97,"head":1,"bulk":0.95},"tints":{"skin":12090710,"hair":2365974,"main":14208436,"second":5465407,"third":11681580}},
+  {"id":"postman","build":{"shoulders":1,"hips":1,"arms":1,"legs":1.01,"head":1,"bulk":0.96},"tints":{"skin":14856332,"hair":10119994,"main":4150896,"second":3425884,"third":3360607}},
+  {"id":"painter","build":{"shoulders":0.9,"hips":1.03,"arms":0.95,"legs":0.95,"head":1,"bulk":0.92},"tints":{"skin":15778980,"hair":1906453,"main":4747386,"second":4012608,"third":12076335}},
+  {"id":"office-worker","build":{"shoulders":1,"hips":1,"arms":1,"legs":1,"head":1,"bulk":1},"tints":{"skin":14263936,"hair":3811872,"main":8365256,"second":2896708,"third":16777215}},
+  {"id":"ra-soldier","build":{"shoulders":1.1,"hips":1,"arms":1,"legs":1,"head":1,"bulk":1.08},"tints":{"skin":13803642,"hair":3877407,"main":9187110,"second":4868666,"third":16777215}},
+  {"id":"life-sim","build":{"shoulders":0.92,"hips":1.02,"arms":1,"legs":0.98,"head":1,"bulk":0.93},"tints":{"skin":13209448,"hair":4860442,"main":5220490,"second":4151416,"third":16777215}},
+  {"id":"arcade-brawler","build":{"shoulders":1.24,"hips":1,"arms":1.03,"legs":0.98,"head":1,"bulk":1.24},"tints":{"skin":13208160,"hair":2759444,"main":12729132,"second":3884640,"third":16777215}},
+  {"id":"inventor-2d","build":{"shoulders":0.95,"hips":1,"arms":1,"legs":1,"head":1.05,"bulk":0.95},"tints":{"skin":15252892,"hair":14210768,"main":5929606,"second":7035464,"third":16777215}},
+  {"id":"adventure-worker","build":{"shoulders":1,"hips":1,"arms":1,"legs":1,"head":1,"bulk":1},"tints":{"skin":14196856,"hair":12618302,"main":15129794,"second":5521452,"third":10238762}},
+  {"id":"toon-face-3d","build":{"shoulders":0.88,"hips":1,"arms":0.88,"legs":0.8,"head":1.42,"bulk":0.98},"tints":{"skin":15777690,"hair":12866858,"main":15250746,"second":4156815,"third":16777215}},
+  {"id":"detective-2d","build":{"shoulders":0.94,"hips":1,"arms":1,"legs":1,"head":1,"bulk":0.94},"tints":{"skin":10118469,"hair":1511695,"main":3817808,"second":2303534,"third":9187130}},
+  {"id":"retro-worker","build":{"shoulders":1,"hips":1,"arms":1,"legs":1.03,"head":1,"bulk":0.95},"tints":{"skin":9067068,"hair":1708560,"main":14254635,"second":7028522,"third":16777215}},
+  {"id":"adventure-3d","build":{"shoulders":1.03,"hips":1,"arms":1,"legs":1,"head":1,"bulk":1},"tints":{"skin":13736560,"hair":2759702,"main":8004656,"second":3814440,"third":15656658}},
+  {"id":"builder","build":{"shoulders":1.08,"hips":1,"arms":1,"legs":1,"head":1,"bulk":1.1},"tints":{"skin":13209448,"hair":3811868,"main":15234602,"second":3424858,"third":16777215}},
+  {"id":"receptionist","build":{"shoulders":0.92,"hips":1,"arms":1,"legs":0.98,"head":1,"bulk":0.93},"tints":{"skin":14724230,"hair":2759188,"main":2506858,"second":1909555,"third":16777215}},
+  {"id":"robot-2d","build":{"shoulders":1,"hips":1,"arms":1,"legs":1,"head":1.08,"bulk":1},"tints":{"skin":16777215,"hair":16777215,"main":15131350,"second":5214100,"third":16777215}}
+]

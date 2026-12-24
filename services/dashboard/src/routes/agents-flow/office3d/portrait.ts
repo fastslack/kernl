@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { setRuntime } from './runtime.js';
 import { resolveSkin } from './skins/index.js';
 import { animateSitting } from './humanoid.js';
+import { Troupe } from '../../../lib/actors/troupe.js';
 
 /** A single office worker, independent of the city, its camera and its polling. */
 export function mountPortrait(canvas: HTMLCanvasElement, id: string, skinId: string | undefined, color: string, running: () => boolean) {
@@ -9,8 +10,8 @@ export function mountPortrait(canvas: HTMLCanvasElement, id: string, skinId: str
   const skin = resolveSkin(skinId);
   skin.init?.(THREE);
   const worker = skin.createHumanoid({ flowColor: color, palette: skin.pickPalette(id), scale: 1, walker: false });
-  worker.leftLeg.rotation.x = worker.rightLeg.rotation.x = -1.5;
   const scene = new THREE.Scene();
+  const troupe = new Troupe(scene);
   scene.add(worker.group, new THREE.HemisphereLight(0xffffff, 0x898bb8, 1.9));
   const key = new THREE.DirectionalLight(0xffedd7, 2.2);
   key.position.set(2, 4, 3);
@@ -37,16 +38,19 @@ export function mountPortrait(canvas: HTMLCanvasElement, id: string, skinId: str
   let previous: boolean | undefined;
   function draw() {
     const active = running();
-    if (document.hidden || (reduced.matches && previous === active)) return;
+    // With reduced motion the picture holds still, once the figure has arrived.
+    if (document.hidden || (reduced.matches && previous === active && troupe.drawn)) return;
     previous = active;
     indicator.material.emissive.set(active ? '#34d399' : '#000000');
-    animateSitting(worker, performance.now() / 1000, 0, active);
+    animateSitting(worker, active);
+    troupe.update(camera, performance.now() / 1000);
     renderer.render(scene, camera);
   }
   draw();
   const timer = window.setInterval(draw, 80);
   return () => {
     window.clearInterval(timer);
+    troupe.dispose();
     scene.traverse(node => {
       if (!(node instanceof THREE.Mesh)) return;
       node.geometry.dispose();

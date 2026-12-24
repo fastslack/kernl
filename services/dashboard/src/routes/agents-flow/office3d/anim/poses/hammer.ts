@@ -1,43 +1,17 @@
 /**
- * Hammering pose — a builder standing at a wall, right arm raising a hammer
- * and bringing it down; the left arm steadies the work. Pure math, like the
- * other poses: the construction crew (construction/crew.ts) applies it.
+ * The rhythm of a hammer: a slow wind-up, a fast strike and a short recoil.
+ * The crew raises the arm with it and the sparks fly on its beat.
  */
 
 /** Strikes per second. A strike lands each time `hammerStrikeIndex` ticks over. */
 export const HAMMER_HZ = 1.6;
 
-export interface HammerPose {
-  /** X rotation of the right arm pivot (negative = raised forward/up). */
-  armRX: number;
-  armLX: number;
-  headX: number;
-  torsoX: number;
-  legL: number;
-  legR: number;
-}
-
-/** Fraction 0..1 through the current swing: 0 = hammer raised, ~0.8 = impact. */
-function swingPhase(timeSec: number, phase: number): number {
-  const x = timeSec * HAMMER_HZ + phase;
-  return x - Math.floor(x);
-}
-
-export function computeHammerPose(timeSec: number, phase = 0): HammerPose {
-  const s = swingPhase(timeSec, phase);
-  // Slow wind-up (0 → 0.65), fast strike (0.65 → 0.8), short recoil.
-  let lift: number;
-  if (s < 0.65) lift = s / 0.65;
-  else if (s < 0.8) lift = 1 - (s - 0.65) / 0.15;
-  else lift = (s - 0.8) / 0.2 * 0.15;
-  return {
-    armRX: -0.5 - lift * 2.1,
-    armLX: -0.7 + Math.sin(timeSec * 2 + phase) * 0.05,
-    headX: 0.12 - lift * 0.1,
-    torsoX: 0.06 + (1 - lift) * 0.06,
-    legL: 0.08,
-    legR: -0.08,
-  };
+/** How high the hammer is, 0 (on the wall) to 1. */
+export function hammerLift(timeSec: number, phase = 0): number {
+  const x = timeSec * HAMMER_HZ + phase, s = x - Math.floor(x);
+  if (s < 0.65) return s / 0.65;
+  if (s < 0.8) return 1 - (s - 0.65) / 0.15;
+  return ((s - 0.8) / 0.2) * 0.15;
 }
 
 /** Counts strikes: changes value exactly when a swing lands. */

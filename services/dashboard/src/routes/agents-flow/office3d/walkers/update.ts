@@ -2,10 +2,13 @@
  *  Extracted from walkers.ts (structural refactor). */
 
 import type { Vec3, Walker } from '../types.js';
-import { animateWalk, animateRun, animateTalking } from '../humanoid.js';
+import { animateWalk, animateRun, animateTalking, joinTable, standStill } from '../humanoid.js';
 import { interpolatePath, pathDirection } from '../anim/path.js';
 import type { SittingWorkers } from './types.js';
 import { groundHeightAt } from './ground.js';
+
+/** Height of the chairs in the meeting rooms and in My Office. */
+const MEETING_SEAT = 0.5;
 
 /** Update all walkers each frame.
  *  deltaSec is the real time elapsed since last frame (for constant world-space speed).
@@ -103,23 +106,12 @@ export function updateWalkers(
         const dz = w.talkFacingPos.z - finalPt.z;
         w.group.rotation.y = Math.atan2(dx, dz);
       }
-      // Reset walking limbs
-      w.leftLeg.rotation.x = 0; w.rightLeg.rotation.x = 0;
       w.group.position.y = 0;
 
-      // Meeting + My Office arrivals: drop into a seated pose so the room
-      // actually looks like a meeting (not people standing/sitting on the
-      // floor). Lower the group to chair height + bend the legs forward and
-      // let the arms rest. The animation loop below leaves these alone for
-      // `meeting`/`myoffice`, so the pose persists until the return is triggered.
-      if (w.targetId === 'meeting' || w.targetId === 'myoffice') {
-        w.group.position.y = -0.45;          // chair height drop
-        w.leftLeg.rotation.x = -1.4;          // hips folded forward (~80°)
-        w.rightLeg.rotation.x = -1.4;
-        w.leftArm.rotation.x = -0.25;         // hands resting on the table
-        w.rightArm.rotation.x = -0.25;
-        w.torso.rotation.x = 0.05;            // slight forward lean
-      }
+      // Meeting + My Office arrivals take a chair, so the room actually looks
+      // like a meeting. They stay seated until the return is triggered.
+      if (w.targetId === 'meeting' || w.targetId === 'myoffice') joinTable(w, MEETING_SEAT / w.group.scale.y);
+      else standStill(w);
 
       onArrival?.(w.targetId);
 
@@ -178,12 +170,8 @@ export function updateWalkers(
         continue;
       }
 
-      // Animate talking/idle while standing — but NOT for seated meeting /
-      // My Office walkers; the arrival code above already locked them into a
-      // seated pose and animateTalking would un-bend the legs every frame.
-      if (w.targetId !== 'meeting' && w.targetId !== 'myoffice') {
-        animateTalking(w as any, w.arrivedSec!, w.talkPhase ?? 0);
-      }
+      // Whoever stands here talks; those around a table already do it seated.
+      if (w.targetId !== 'meeting' && w.targetId !== 'myoffice') animateTalking(w);
 
       // Auto-return timers. Meetings get a generous safety window — the LLM-
       // backed real meetings can take 60–120s to play out and the kernel is
@@ -208,9 +196,7 @@ export function updateWalkers(
         // Stand up: clear the seated pose so the return walk starts clean
         // (otherwise the bent legs + chair-height drop carry into the walk).
         w.group.position.y = 0;
-        w.leftLeg.rotation.x = 0; w.rightLeg.rotation.x = 0;
-        w.leftArm.rotation.x = 0; w.rightArm.rotation.x = 0;
-        w.torso.rotation.x = 0;
+        standStill(w);
         // Drop the envelope
         if (w.envelope.parent) w.envelope.parent.remove(w.envelope);
         w.envelope.geometry?.dispose(); w.envelope.material?.dispose();
@@ -220,10 +206,7 @@ export function updateWalkers(
 
     // Returned home — fade out, restore seated worker, then remove
     if (w.returning && w.progress > 1) {
-      w.leftLeg.rotation.x = 0; w.rightLeg.rotation.x = 0;
-      w.leftArm.rotation.x = 0; w.rightArm.rotation.x = 0;
-      w.torso.rotation.x = 0; w.torso.rotation.z = 0; // reset run lean
-      w.head.rotation.x = 0;
+      standStill(w);
       const mats = w.fadeMats;
       if (w.fadeState !== 2) {
         w.fadeState = 2;
@@ -274,11 +257,7 @@ export function updateWalkers(
         // Reset seated pose so animateWalking starts clean — copied from
         // removeArrivedWalkers' meeting-dismiss logic.
         w.group.position.y = 0;
-        w.leftLeg.rotation.x = 0;
-        w.rightLeg.rotation.x = 0;
-        w.leftArm.rotation.x = 0;
-        w.rightArm.rotation.x = 0;
-        w.torso.rotation.x = 0;
+        standStill(w);
         // Give the return walk + fade a fresh 20s budget so this safety
         // path doesn't immediately re-fire on the next frame.
         w.age = 0;
@@ -331,11 +310,7 @@ export function removeArrivedWalkers(
       // Reset the seated pose so walkAnimation starts from a clean standing
       // posture; otherwise the walker tries to walk while folded into a chair.
       w.group.position.y = 0;
-      w.leftLeg.rotation.x = 0;
-      w.rightLeg.rotation.x = 0;
-      w.leftArm.rotation.x = 0;
-      w.rightArm.rotation.x = 0;
-      w.torso.rotation.x = 0;
+      standStill(w);
       // Fresh 20s budget for the return walk + fade. The previous code only
       // changed maxAge, leaving age at its accumulated value (often >60s for
       // long meetings) → instant force-cleanup.

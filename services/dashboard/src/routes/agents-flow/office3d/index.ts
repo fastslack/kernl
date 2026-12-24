@@ -1,8 +1,8 @@
 export { paintMeetingScreen, clearMeetingScreen, type MeetingScreenHandle, type MeetingScreenContent } from './office/meeting-rooms.js';
 export { buildNameplate, NAMEPLATE_HEIGHT, NAMEPLATE_SEAT_DZ, nameplateTransform, type NameplateOpts, type NameplateRank } from './nameplate.js';
 export { computeFloorPlan, nearestCorridorNode, type CorridorGrid, type CorridorSegment } from './floor-plan.js';
-export { initHumanoid, createHumanoid, animateWalk, animateRun, animateSitting } from './humanoid.js';
-export { initHumanoidPool, createSittingHumanoidPool, type SittingHumanoidPool } from './humanoid-pool.js';
+export { animateWalk, animateRun, animateSitting } from './humanoid.js';
+export { Troupe } from '../../../lib/actors/troupe.js';
 export { initOffice, buildFloor, buildStreets, buildCorridor, buildCorridorGrid, buildRooms, paintOfficePower, buildMeetingRooms, buildMyOffice, buildCentralHall, buildHallExtension, buildReception, buildCommunicationsOffice, buildDataCenterOffice, updateDataCenter, setupLighting, type ReceptionAnchors, type DataCenterHandles, type DataCenterActions, type RepoBookmark } from './office/index.js';
 export { applyRendererGrading, applySceneGrading, GRADING } from './grading.js';
 export { initDelivery, initDeliveryScene, enqueueDelivery, resetDelivery, markPackagePickedUp, updateDelivery, deliveryActive, type DeliveryInfo, type DeliveryContext } from './delivery.js';
