@@ -33,6 +33,8 @@
   export let runtimeSection: RuntimeSection | null = null;
   /** Installed skins. With one or none there is nothing to choose. */
   export let skins: Array<{ manifest: { id: string; name: string; description?: string } }> = [];
+  /** What it wears until someone picks one. */
+  export let defaultSkin = '';
   export let savingSkin = false;
   /** Is the detail row in? The limits only that row carries wait for it. */
   export let ready = true;
@@ -41,7 +43,7 @@
   $: goal = String(agent.goal_template ?? '').trim();
   $: tools = asList(agent.allowed_tools);
   $: vars = Object.entries(asRecord(agent.variables));
-  $: skin = String(agent.skin_id || 'office-worker');
+  $: skin = String(agent.skin_id || defaultSkin);
   $: skinDesc = skins.find((s) => s.manifest.id === skin)?.manifest.description ?? '';
 
   /** The columns are TEXT holding JSON, and older rows hold the value already. */

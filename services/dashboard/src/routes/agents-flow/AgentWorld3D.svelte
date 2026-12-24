@@ -16,7 +16,7 @@
   import {
     computeFloorPlan, initOffice, initFurniture, initWalkers, initAmbiance,
     Troupe,
-    initAllSkins, resolveSkin, listSkins, agentSkinId, type SkinDefinition,
+    initAllSkins, resolveSkin, listSkins, agentSkinId, setChief, type SkinDefinition,
     buildFloor, buildStreets, buildCorridorGrid, buildRooms, paintOfficePower, buildMeetingRooms, buildMyOffice, buildCentralHall, buildHallExtension, buildReception, buildCommunicationsOffice, buildDataCenterOffice, updateDataCenter, buildDesks, buildHallways,
     setupLighting,
     buildAmbiance, buildWallClock, buildActivityBoard, buildDoorLeds, updateDoorLeds, buildElevator, updateAmbiance,
@@ -1791,11 +1791,12 @@
     // hardcoded name.
     const topRank = highestRank();
     const holder = topRank ? agents.find(a => a.rank_id === topRank.id) : undefined;
+    setChief(holder?.id);
     if (!holder) return;
     topAgentId = holder.id;
     topAgentSeatPos = seatPos;
 
-    // Seated figure, in the holder's own skin.
+    // Seated figure, in the chief's own look.
     const skin = resolveSkin(agentSkinId(holder as Parameters<typeof agentSkinId>[0]));
     const palette = skin.pickPalette(holder.id);
     const human = skin.createHumanoid({
@@ -2376,7 +2377,7 @@
     initAllSkins(THREE);
     initAnimEffects(THREE, CSS2DObject);
     // Snapshot the registry once skins are loaded — feeds the panel dropdown.
-    availableSkins = listSkins();
+    availableSkins = listSkins().filter((s) => !s.manifest.reserved);
     // Reusable frustum / projection matrix for per-frame culling.
     _frustum = new THREE.Frustum();
     _projScreenMatrix = new THREE.Matrix4();

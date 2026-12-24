@@ -9,7 +9,7 @@
  */
 
 import { describe, it, expect } from 'bun:test';
-import { agentType, agentUsesSkills } from './types.js';
+import { agentSkinId, agentType, agentUsesSkills, setChief } from './types.js';
 
 const agent = (over: Record<string, unknown> = {}) =>
   ({ id: 'a', name: 'A', builtin_handler: '', executor_type: 'native', ...over }) as never;
@@ -68,5 +68,27 @@ describe('agentUsesSkills', () => {
       agentType(agent({ builtin_handler: 'script:y' })),
     ]);
     expect(kinds).toEqual(new Set(['llm', 'claude_code', 'function', 'cli']));
+  });
+});
+
+describe('agentSkinId', () => {
+  it('dresses agents by how they work', () => {
+    expect(agentSkinId(agent({ builtin_handler: 'script:x' }))).toBe('robot-2d');
+    expect(agentSkinId(agent({ builtin_handler: 'proactive:morning-briefing' }))).toBe('robot-2d');
+    expect(agentSkinId(agent())).toBe('kernl-bot');
+    expect(agentSkinId(agent({ executor_type: 'claude_code' }))).toBe('kernl-bot');
+    expect(agentSkinId(null)).toBe('kernl-bot');
+  });
+
+  it('keeps the skin somebody picked', () => {
+    expect(agentSkinId(agent({ skin_id: 'ra-soldier', builtin_handler: 'script:x' }))).toBe('ra-soldier');
+  });
+
+  it('gives the chief a look nobody else can wear', () => {
+    setChief('boss');
+    expect(agentSkinId(agent({ id: 'boss', skin_id: 'ra-soldier' }))).toBe('chief');
+    expect(agentSkinId(agent({ id: 'other', skin_id: 'chief' }))).toBe('kernl-bot');
+    setChief(null);
+    expect(agentSkinId(agent({ id: 'boss' }))).toBe('kernl-bot');
   });
 });

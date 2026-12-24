@@ -22,4 +22,6 @@ Then, from `services/dashboard`:
     scripts/actors/all.sh              # all of them, about 30 seconds
 
 That writes `static/office3d/actors/<id>.bin` and `cast.json`. Commit both. To
-offer a look in the picker, add it to `office3d/skins/cast.ts`.
+offer a look in the picker, add it to `office3d/skins/cast.ts`. Mark it
+`reserved` if the world gives it out itself, as it does with `chief`. What an
+agent wears when nobody picked anything is `agentSkinId` in `office3d/types.ts`.

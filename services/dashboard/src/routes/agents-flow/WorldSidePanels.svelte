@@ -22,7 +22,7 @@
   import EmailModal from './EmailModal.svelte';
   import OfficeCreatorChat from '$lib/components/OfficeCreatorChat.svelte';
   import OfficePanel from '$lib/components/office/OfficePanel.svelte';
-  import { resolveFlowColor } from './office3d/types.js';
+  import { resolveFlowColor, setChief } from './office3d/types.js';
   import { buildRailModel, latestRunStatus } from '$lib/office/rail-model.js';
   import { fetchOfficeTemplates, fetchLicenseFeatures, moveAgentToOffice, type OfficeTemplatesResponse } from '$lib/office/office-api.js';
   import { environmentLicensed, officeRepoPath } from '$lib/office/team-model.js';
@@ -125,6 +125,7 @@
     const a = rk ? agents.find((x) => x.rank_id === rk.id) : null;
     return a ? { id: a.id, name: a.name } : null;
   }
+  $: { void ranks; void agents; setChief(topAgent()?.id); }
 
   // The selected agent's run just ended: the drawer re-reads its last result (the world does this from its live events).
   let lastSeenEnd = '';

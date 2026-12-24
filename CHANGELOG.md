@@ -47,9 +47,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with their forearms on the desk, sit with their feet on the floor, walk,
   talk in meetings and swing a hammer. Each agent keeps the look you chose,
   redrawn, and there are six new ones (Sailor, Traveller, Inspector, Mechanic,
-  Postman, Painter), 17 in all. Desks got a proper chair, lamp and mug, with
-  the screen in front of whoever works there. Mixing looks no longer costs
-  more: a look is one draw call however many agents wear it.
+  Postman, Painter). Agents you never dressed now show what they are: the
+  white robot runs fixed code, and the one with the face of Kernl's logo thinks
+  with a model. The chief is that same robot in a captain's coat and cap
+  nobody else can wear. Desks got a proper chair, lamp and mug, with the
+  screen in front of whoever works there. Mixing looks no longer costs more: a
+  look is one draw call however many agents wear it.
 - **Meetings between agents.** Each agent brings the result of its last run
   and reads the caller's context, and leaves remembering what was decided and
   what it owes. Whoever calls the meeting chairs it unless someone outranks

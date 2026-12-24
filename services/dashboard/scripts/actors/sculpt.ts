@@ -55,7 +55,7 @@ export type Ink = Rgb | ((x: number, y: number, z: number, n: V3) => Rgb);
 export type Bend = (x: number, y: number, z: number) => [number, number, number];
 export interface Part { shape: Sdf; lo: V3; hi: V3; cell: number; tris: number; ink: Ink; tint?: number; gloss?: number; bend: Bend; solid?: boolean; sharp?: number }
 /** Ready-made triangles: eyes, buttons, glasses. */
-export interface Piece { pos: number[]; nor: number[]; idx: number[]; ink: Rgb[]; tint?: number; gloss?: number; bend: Bend; far?: boolean }
+export interface Piece { pos: number[]; nor: number[]; idx: number[]; ink: Rgb[]; tint?: number; gloss?: number; bend: Bend; far?: boolean; /** Only for the distant body. */ distant?: boolean }
 interface Mesh { pos: Float32Array; nor: Float32Array; ink: Float32Array; idx: Uint32Array; part: Part | Piece }
 
 function net(p: Part): { pos: number[]; idx: number[] } {
@@ -81,7 +81,7 @@ function net(p: Part): { pos: number[]; idx: number[] } {
   }
   return { pos, idx };
 }
-const slope = (f: Sdf, x: number, y: number, z: number, e: number): V3 => { const a = f(x + e, y - e, z - e), b = f(x - e, y - e, z + e), c = f(x - e, y + e, z - e), d = f(x + e, y + e, z + e), gx = a - b - c + d, gy = -a - b + c + d, gz = -a + b - c + d, l = hypot(gx, gy, gz) || 1; return [gx / l, gy / l, gz / l]; };
+export const slope = (f: Sdf, x: number, y: number, z: number, e: number): V3 => { const a = f(x + e, y - e, z - e), b = f(x - e, y - e, z + e), c = f(x - e, y + e, z - e), d = f(x + e, y + e, z + e), gx = a - b - c + d, gy = -a - b + c + d, gz = -a + b - c + d, l = hypot(gx, gy, gz) || 1; return [gx / l, gy / l, gz / l]; };
 
 function simplify(m: Mesh, tris: number, sharp: number): Mesh {
   const n = m.pos.length / 3, at = new Float32Array(n * 6); for (let i = 0; i < n; i++) { at.set(m.nor.subarray(i * 3, i * 3 + 3), i * 6); at.set(m.ink.subarray(i * 3, i * 3 + 3), i * 6 + 3); }
@@ -103,7 +103,7 @@ export function sculpt(parts: Part[], pieces: Piece[]): { near: Body; far: Body 
       for (let k = 0; k < 2; k++) { const s = slope(p.shape, x, y, z, p.cell * 0.3), d = clamp(p.shape(x, y, z), -p.cell * 0.5, p.cell * 0.5); x -= s[0] * d; y -= s[1] * d; z -= s[2] * d; }
       const s = slope(p.shape, x, y, z, p.cell * 0.45); g.pos[i * 3] = x; g.pos[i * 3 + 1] = y; g.pos[i * 3 + 2] = z; nor.set(s, i * 3);
       for (const q of solid) if (q !== p && inBox(q, x, y, z, 0) && q.shape(x, y, z) < -0.006) { hidden[i] = 1; break; }
-      const c = typeof p.ink === "function" ? p.ink(x, y, z, s) : p.ink, a = hidden[i] ? 0.4 : shade(x, y, z, s); ink.set([c[0] * a, c[1] * a, c[2] * a], i * 3);
+      const c = typeof p.ink === "function" ? p.ink(x, y, z, s) : p.ink, a = p.tint === 7 ? 1 : hidden[i] ? 0.4 : shade(x, y, z, s); ink.set([c[0] * a, c[1] * a, c[2] * a], i * 3);
     }
     // What another garment covers is never seen.
     const idx: number[] = []; for (let i = 0; i < g.idx.length; i += 3) if (!(hidden[g.idx[i]!] && hidden[g.idx[i + 1]!] && hidden[g.idx[i + 2]!])) idx.push(g.idx[i]!, g.idx[i + 1]!, g.idx[i + 2]!);
@@ -111,8 +111,8 @@ export function sculpt(parts: Part[], pieces: Piece[]): { near: Body; far: Body 
     near.push(simplify(full, p.tris, p.sharp ?? 0.35)); far.push(simplify(full, Math.max(24, p.tris * 0.14), 0.12));
   }
   for (const p of pieces) {
-    const ink = new Float32Array(p.pos.length); for (let i = 0; i < p.pos.length / 3; i++) { const n: V3 = [p.nor[i * 3]!, p.nor[i * 3 + 1]!, p.nor[i * 3 + 2]!], a = mix(shade(p.pos[i * 3]!, p.pos[i * 3 + 1]!, p.pos[i * 3 + 2]!, n), 1, 0.35), c = p.ink[i] ?? p.ink[0]!; ink.set([c[0] * a, c[1] * a, c[2] * a], i * 3); }
-    const m: Mesh = { pos: new Float32Array(p.pos), nor: new Float32Array(p.nor), ink, idx: new Uint32Array(p.idx), part: p }; near.push(m); if (p.far) far.push(m);
+    const ink = new Float32Array(p.pos.length); for (let i = 0; i < p.pos.length / 3; i++) { const n: V3 = [p.nor[i * 3]!, p.nor[i * 3 + 1]!, p.nor[i * 3 + 2]!], a = p.tint === 7 ? 1 : mix(shade(p.pos[i * 3]!, p.pos[i * 3 + 1]!, p.pos[i * 3 + 2]!, n), 1, 0.35), c = p.ink[i] ?? p.ink[0]!; ink.set([c[0] * a, c[1] * a, c[2] * a], i * 3); }
+    const m: Mesh = { pos: new Float32Array(p.pos), nor: new Float32Array(p.nor), ink, idx: new Uint32Array(p.idx), part: p }; if (!p.distant) near.push(m); if (p.far) far.push(m);
   }
   return { near: pack(near), far: pack(far) };
 }

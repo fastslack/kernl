@@ -1,10 +1,10 @@
 /** Heads, hair, clothes and gear, cut to any body. A look is a handful of these. */
 import * as THREE from "three";
 import { J, rig, SPREAD, type Build, type Rig, type V3 } from "../../src/lib/actors/rig.js";
-import { above, ball, below, bends, both, box, bump, clamp, crease, cut, drum, egg, grow, hex, join, limb, mix, noise, only, placed, ring, ss, sum, type Bend, type Ink, type Part, type Piece, type Rgb, type Sdf } from "./sculpt.ts";
+import { above, ball, below, bends, both, box, bump, clamp, crease, cut, drum, egg, grow, hex, join, limb, mix, noise, only, placed, ring, slope, ss, sum, type Bend, type Ink, type Part, type Piece, type Rgb, type Sdf } from "./sculpt.ts";
 
-const { sin, cos, abs, hypot, atan2, min, max } = Math;
-export const SKIN = 1, HAIR = 2, MAIN = 3, SECOND = 4, THIRD = 5, W: Rgb = [1, 1, 1];
+const { sin, cos, abs, hypot, atan2, min, max, sqrt } = Math;
+export const SKIN = 1, HAIR = 2, MAIN = 3, SECOND = 4, THIRD = 5, /** Shines by itself. */ LIGHT = 7, W: Rgb = [1, 1, 1];
 export interface Face { woman?: boolean; jaw?: number; nose?: number; eyes?: number; brow?: number; age?: number; iris?: number; lips?: number; smile?: number; wide?: number }
 const tone = (c: Rgb, k: number): Rgb => [c[0] * k, c[1] * k, c[2] * k];
 /** Woven cloth: slightly uneven, a little worn on the edges. */
@@ -235,5 +235,100 @@ export class Dress {
     this.add({ ...arms, shape: both(join(0.004, limb(a, f, 0.026), limb(f, w, 0.024), ball(f, 0.036), ball(w, 0.03))), ink: dark, gloss: 0.45, tris: 700 }); this.add({ ...arms, shape: both((x, y, z) => min(ball([a[0] + 0.006, a[1] - 0.004, a[2]], 0.07)(x, y, z), limb(m(a, f, 0.42), m(a, f, 0.72), 0.043, 0.04)(x, y, z), limb(m(f, w, 0.32), m(f, w, 0.78), 0.041, 0.048)(x, y, z))), tint: MAIN, ink: plate, gloss: 0.7, tris: 900 });
     this.add({ ...legs, shape: both(join(0.004, limb(t, n, 0.034), limb(n, k, 0.03), ball(n, 0.046), ball(k, 0.04))), ink: dark, gloss: 0.45, tris: 700 }); this.add({ ...legs, shape: both((x, y, z) => min(limb(m(t, n, 0.2), m(t, n, 0.72), 0.064, 0.056)(x, y, z), limb(m(n, k, 0.26), m(n, k, 0.8), 0.052, 0.066)(x, y, z))), tint: SECOND, ink: plate, gloss: 0.7, tris: 800 });
     void H; return this.hands({ tint: 0, ink: dark, glove: 1.12 }).shoes("clunky", W, { tint: MAIN, gloss: 0.7, up: 0.1, sole: dark });
+  }
+
+  /** Paint laid on a surface seen from the front: a grid of points (u, v) → (x, y), each dropped onto `on`. */
+  private decal(on: Sdf, nu: number, nv: number, at: (u: number, v: number) => [number, number], ink: (x: number, y: number, u: number, v: number) => Rgb, bend: Bend, o: { lift?: number; tint?: number; gloss?: number; far?: boolean; distant?: boolean; k?: number; o?: V3 } = {}): this {
+    // Seen from afar half the points do.
+    if (o.far && !o.distant) { this.decal(on, Math.ceil(nu / 2), Math.ceil(nv / 2), at, ink, bend, { ...o, distant: true }); return this.decal(on, nu, nv, at, ink, bend, { ...o, far: false }); }
+    const pos: number[] = [], nor: number[] = [], inks: Rgb[] = [], idx: number[] = [], k = o.k ?? 1, c = o.o ?? [0, 0, 0];
+    for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
+      const [x, y] = at(i / nu, j / nv); let z = 0.3; for (let n = 0; n < 90; n++) z -= on(x, y, z) * 0.7; const m = slope(on, x, y, z, 0.002), l = o.lift ?? 0.0008;
+      pos.push((x + m[0] * l) * k + c[0], (y + m[1] * l) * k + c[1], (z + m[2] * l) * k + c[2]); nor.push(...m); inks.push(ink(x, y, i / nu, j / nv));
+      if (i && j) { const d = j * (nu + 1) + i, a = d - nu - 2, b = a + 1, e = d - 1, flat = (p: number, q: number, r: number): void => { const s = (pos[q * 3]! - pos[p * 3]!) * (pos[r * 3 + 1]! - pos[p * 3 + 1]!) - (pos[r * 3]! - pos[p * 3]!) * (pos[q * 3 + 1]! - pos[p * 3 + 1]!); if (abs(s) > 1e-10) idx.push(...(s > 0 ? [p, q, r] : [p, r, q])); }; flat(a, b, d); flat(a, d, e); }
+    }
+    this.pieces.push({ pos, nor, idx, ink: inks, bend, tint: o.tint, gloss: o.gloss ?? 0.5, far: o.far, distant: o.distant }); return this;
+  }
+
+  /** Kernl's own robot: the logo's head, lit visor and sprout, on somebody who dresses for work. The chief is its captain. */
+  kernl(chief = false): this {
+    const h = this.hip, S = this.sho, head = this.b.fixed(J.head), cyan: Rgb = [0.03, 0.72, 0.68], dark = hex(0x14162c), gold = hex(0xe9b645);
+    const blend = (a: Rgb, b: Rgb, t: number): Rgb => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)], deep = hex(0x2a2d6e), blue = hex(0x5a57ad), violet = hex(0xa89bea), sea = hex(0x3a8db4);
+    /** The enamel of the logo: violet where light falls, blue at the sides, a cool bounce from below. */
+    const enamel = (_x: number, _y: number, _z: number, n: V3): Rgb => { let c = blend(deep, blue, ss(-0.5, 0.5, n[1] + n[2] * 0.25)); c = blend(c, violet, ss(0.45, 1, n[1]) * 0.6); return blend(c, sea, ss(-0.25, -0.95, n[1]) * 0.55); };
+    const suit: Ink = (x, y, z) => tone(dark, 0.9 + noise(x * 50, y * 50, z * 50) * 0.15);
+
+    // ── Head, in the face's own measures ──
+    const helmet = join(0.045, egg([0, 0.026, -0.008], [0.084, 0.09, 0.095]), egg([0, -0.028, 0.012], [0.064, 0.058, 0.07])), visor = join(0.035, egg([0, 0.012, 0.1], [0.073, 0.045, 0.095]), egg([0, -0.016, 0.1], [0.06, 0.04, 0.095])), glass = grow(helmet, -0.0035);
+    const seam = bump(helmet, (x, y, z) => -0.0022 * (1 - ss(0.0006, 0.0022, abs(z + 0.022 + (y - 0.03) * 0.25))));
+    // The helmet catches a wide soft light on one side and the glow of the visor along its edge.
+    const mine = (x: number, y: number, z: number): V3 => [x / this.hk, (y - this.head[1]) / this.hk, (z - this.head[2]) / this.hk], blob = (x: number, y: number, cx: number, cy: number, a: number, b: number, tilt: number): number => { const u = (x - cx) * cos(tilt) + (y - cy) * sin(tilt), v = (y - cy) * cos(tilt) - (x - cx) * sin(tilt); return 1 - ss(0.35, 1, hypot(u / a, v / b)); };
+    const lacquer: Ink = (X, Y, Z, n) => { const [x, y, z] = mine(X, Y, Z), sheen = z > 0 ? max(blob(x, y, 0.034, 0.087, 0.026, 0.0115, -0.55), blob(x, y, 0.061, 0.066, 0.0085, 0.0065, -0.8) * 0.8) : 0; let c = blend(enamel(X, Y, Z, n), hex(0xc9bdff), sheen * 0.7); c = blend(c, [0.05, 0.55, 0.66], Math.exp(-max(0, visor(x, y, z)) / 0.0075) * 0.6 * ss(-0.02, 0.03, z)); return c; };
+    const deepGlass = (x: number, y: number): Rgb => blend(blend(hex(0x110f36), hex(0x43319c), ss(0.035, -0.055, y)), hex(0x0a0928), ss(0.035, 0.07, abs(x)) * 0.7);
+    this.onHead({ shape: cut(0.004, seam, visor), ink: lacquer, gloss: 0.55, tris: 2700, cell: 0.0034 });
+    this.onHead({ shape: only(0.001, grow(visor, 0.002), glass), ink: (X, Y, Z) => { const [x, y] = mine(X, Y, Z); return deepGlass(x, y); }, gloss: 0.92, tris: 700, cell: 0.0036 });
+    const front = (x: number, y: number): number => { let z = 0.3; for (let k = 0; k < 90; k++) z -= helmet(x, y, z) * 0.7; return z; }, edge = Array.from({ length: 57 }, (_, k) => { const a = (k / 56) * Math.PI * 2; let q = 0.02; for (; q < 0.09; q += 0.0004) { const x = sin(a) * q, y = 0.004 + cos(a) * q; if (visor(x, y, front(x, y)) > 0.0006) break; } return q; });
+    const lip = edge.map((_, k) => { let t = 0; for (let d = -2; d <= 2; d++) t += edge[(k + d + 56) % 56]!; return t / 5; });
+    this.decal(grow(helmet, 0.0004), 56, 1, (u, v) => { const k = Math.round(u * 56), q = lip[k]! + (v - 0.3) * 0.0034, a = u * Math.PI * 2; return [sin(a) * q, 0.004 + cos(a) * q]; }, (_x, y) => tone(cyan, mix(1, 0.45, ss(-0.05, 0.05, y))), head, { k: this.hk, o: this.head, tint: LIGHT, far: true });
+    const on = { k: this.hk, o: this.head, tint: LIGHT, far: true };
+    for (const q of [1, -1]) {
+      // The logo's eye: a dark lens with the light pooled in its lower half.
+      const ex = 0.0302, ey = 0.0062, w = 0.0182, t = 0.0196;
+      this.decal(glass, 32, 11, (u, v) => { const a = u * Math.PI * 2, y = sin(a), k = v; return [q * (ex + cos(a) * w * k), ey + (y > 0 ? y * 0.9 : y) * t * k]; }, (x, y) => {
+        const dx = (x - q * ex) / w, dy = (y - ey) / t, d = hypot(dx, dy > 0 ? dy / 0.9 : dy);
+        let c = blend([0.002, 0.05, 0.09], [0.004, 0.4, 0.42], ss(0.5, -0.6, dy)); c = blend(c, [0.09, 0.9, 0.72], ss(0.6, 0.78, d) * (1 - ss(0.82, 0.95, d)) * ss(0, -0.7, dy)); c = blend(c, [0.002, 0.012, 0.035], 1 - ss(0.5, 0.64, hypot(dx, dy - 0.07))); return blend(c, [0.002, 0.03, 0.06], ss(0.88, 0.97, d) * 0.9); }, head, on);
+      const dot = (x0: number, y0: number, a: number, b: number, c: Rgb): this => this.decal(glass, 16, 1, (u, v) => [x0 + cos(u * 6.2832) * a * v, y0 + sin(u * 6.2832) * b * v], () => c, head, { ...on, lift: 0.0014, far: false }); dot(q * ex - 0.0055, ey + 0.0072, 0.0052, 0.0057, [1, 1, 1]); dot(q * ex + 0.0062, ey + 0.0022, 0.0021, 0.0024, [0.8, 1, 1]); dot(q * ex + 0.0036, ey - 0.0098, 0.0016, 0.0013, [0.7, 1, 0.95]);
+      // The lid, drawn once and lifting at the outer corner; a relaxed brow; the warmth of the cheeks.
+      this.decal(glass, 20, 1, (u, v) => { const a = mix(2.75, 0.22, u), th = 0.0004 + 0.0025 * ss(0, 0.62, u) * (1 - ss(0.72, 1, u)), k = 1.03; return [q * (ex + cos(a) * w * k + ss(0.8, 1, u) * 0.0026), ey + sin(a) * 0.9 * t * k + ss(0.8, 1, u) * 0.0012 + v * th]; }, () => hex(0xa79cff), head, { ...on, lift: 0.0013 });
+      this.decal(glass, 16, 1, (u, v) => { const b = sin(u * Math.PI); return [q * mix(0.0175, 0.0445, u), 0.0342 + b * 0.0036 - u * 0.0012 + (v - 0.5) * (0.0004 + b * 0.0024) * (1.1 - u * 0.35)]; }, () => hex(0x6f66d2), head, { ...on, far: false });
+      this.decal(glass, 18, 4, (u, v) => [q * 0.0472 + cos(u * 6.2832) * 0.0088 * v, -0.0198 + sin(u * 6.2832) * 0.0052 * v], (x, y, _u, v) => blend(hex(0x7a45b8), deepGlass(x, y), ss(0.1, 1, v)), head, { ...on, lift: 0.0012, far: false });
+      // Ear: a flush hub with a thread of light.
+      const e = 0.0785; this.headPiece(new THREE.CylinderGeometry(0.0175, 0.0215, 0.011, 24).rotateZ(-q * Math.PI / 2).translate(q * e, 0.006, -0.02), dark, { gloss: 0.7, far: true }); this.headPiece(new THREE.TorusGeometry(0.0128, 0.0013, 6, 24).rotateY(Math.PI / 2).translate(q * (e + 0.0057), 0.006, -0.02), cyan, { tint: LIGHT });
+    }
+    // An easy open smile: a fine lip that turns up at the corners, and the tongue.
+    const lipY = (x: number): number => -0.027 + x * x * 0.0034;
+    this.decal(glass, 20, 5, (u, v) => { const x = 2 * u - 1, top = lipY(x), low = top - 0.0092 * max(0, 1 - x ** 4) ** 0.8; return [x * 0.0142, mix(top, low, v)]; }, (x, y) => blend([0.42, 0.02, 0.09], [1, 0.22, 0.3], ss(-0.0305, -0.0325, y - x * x * 9)), head, on);
+    this.decal(glass, 22, 1, (u, v) => { const x = (2 * u - 1) * 1.16; return [x * 0.0142, lipY(x) + (v - 0.3) * (0.0004 + 0.0009 * (1 - ss(0.6, 1.16, abs(x))))]; }, () => [0.8, 0.26, 0.42], head, { ...on, lift: 0.0013, far: false });
+    if (chief) this.captain(gold); else this.sprout();
+    for (const [x, y, a] of [[-0.052, 0.074, 9], [-0.03, 0.093, 6], [0.012, 0.079, 5], [-0.066, 0.045, 6], [0.068, -0.03, 6], [-0.05, -0.055, 7], [0.03, -0.072, 5]] as const) if (!chief || y < 0.05) this.decal(helmet, 8, 1, (u, v) => [x + cos(u * 6.2832) * a * 1e-4 * v, y + sin(u * 6.2832) * a * 1e-4 * v], () => [0.55, 0.9, 1], head, { k: this.hk, o: this.head, tint: LIGHT });
+
+    // ── Neck and hands: all that shows of the robot under its clothes ──
+    this.add({ lo: [-0.08, S - 0.04, -0.09], hi: [0.08, S + 0.17, 0.09], shape: bump(limb([0, S - 0.02, -0.012], [0, S + 0.15, 0.004], 0.047, 0.04), (_x, y) => -0.0025 * (1 - ss(0.002, 0.005, abs(((y + 1) % 0.022) - 0.011)))), ink: suit, gloss: 0.4, tris: 500, bend: (_x, y) => [J.head, J.chest, ss(S + 0.03, S + 0.12, y)] });
+    this.hands({ tint: 0, ink: suit, glove: 1.02 });
+    if (chief) this.top({ under: true, ink: hex(0xf2eee4), tint: 0, neck: "collar" }).tie(hex(0x14172e), 0, false, 0.12).coat({ ink: hex(0x232a5c), tint: 0, down: 0.16, open: 0.42, double: true, flare: 0.03, buttons: gold }).trousers().shoes("shoe", hex(0x14131a)).rank(gold);
+    else this.top({ neck: "collar" }).tie(hex(0x232653)).trousers().belt(hex(0x1b1a26), h + 0.075, 0.009, 0.015).shoes("shoe", hex(0x1b1a24));
+    // The core of the logo, worn as a pin that shines.
+    const at: V3 = [chief ? 0.108 : 0.082, S - (chief ? 0.105 : 0.12), 0.3]; for (let k = 0; k < 60; k++) at[2] -= this.worn(...at) * 0.8;
+    const pin = (rad: number, c: Rgb, z: number, tint = 0): this => this.piece(new THREE.CylinderGeometry(rad, rad, 0.004, 20).rotateX(Math.PI / 2 - 0.12).rotateY(0.35).translate(at[0], at[1], at[2] + z), c, this.b.trunk, { tint, gloss: 0.8, far: true });
+    pin(0.0135, chief ? gold : dark, 0.002); return pin(0.0095, cyan, 0.0036, LIGHT);
+  }
+
+  /** Two gold rings on each sleeve and a board on each shoulder. */
+  private rank(gold: Rgb): this {
+    const f = this.r.at[J.foreL]!, w = this.r.at[J.handL]!, a = this.r.at[J.armL]!;
+    const l = hypot(w[0] - f[0], w[1] - f[1], w[2] - f[2]), along = (x: number, y: number, z: number): number => ((abs(x) - f[0]) * (w[0] - f[0]) + (y - f[1]) * (w[1] - f[1]) + (z - f[2]) * (w[2] - f[2])) / l;
+    const rings = only(0.0015, grow(this.arm(0.013, 0.97, 0.008), 0.006), (x, y, z) => { const t = along(x, y, z) / l; return min(abs(t - 0.66), abs(t - 0.76)) * l - 0.0055; });
+    this.add({ shape: rings, lo: [-0.62, w[1] - 0.06, -0.14], hi: [0.62, f[1] + 0.02, 0.14], ink: gold, gloss: 0.7, tris: 420, cell: 0.004, solid: false, bend: this.b.arms });
+    const board = both(only(0.003, grow(this.worn, 0.007), box([a[0] - 0.035, a[1] + 0.05, a[2]], [0.05, 0.08, 0.024], 0.008)));
+    return this.add({ shape: board, lo: [-0.32, a[1] - 0.02, -0.12], hi: [0.32, a[1] + 0.14, 0.12], ink: gold, gloss: 0.7, tris: 260, cell: 0.0045, bend: this.b.top });
+  }
+
+  /** Two leaves on the crown. */
+  private sprout(): this {
+    const L = 0.088, half = 0.0235, R = (L * L / 4 + half * half) / (2 * half), crown = 0.116;
+    const leaf: Sdf = (x, y, z) => { const e = max(hypot(x - L / 2, z - (R - half)), hypot(x - L / 2, z + (R - half))) - R, s = y - 0.016 * sin(x / L * 2.6) + abs(z) * 0.22 * 0.5; return max(e, abs(s) - 0.0016) * 0.8; }, one = placed(leaf, [0.001, crown + 0.012, -0.012], 1, 0.85, 0.52), inv = (x: number, y: number, z: number): V3 => { let a = abs(x) - 0.001, b = y - crown - 0.012, c = z + 0.012; const k = cos(-0.52), s = sin(-0.52), p = cos(-0.85), q = sin(-0.85); [a, b] = [a * k - b * s, a * s + b * k]; [b, c] = [b * p - c * q, b * q + c * p]; return [a, b, c]; };
+    const [, hy, hz] = this.head, K = this.hk;
+    return this.onHead({ shape: join(0.004, (x, y, z) => one(abs(x), y, z), limb([0, crown - 0.008, -0.012], [0, crown + 0.014, -0.012], 0.0042, 0.003)), cell: 0.0024, tris: 900, gloss: 0.6, ink: (x, y, z) => {
+      const [u, , v] = inv(x / K, (y - hy) / K, (z - hz) / K), rib = 1 - ss(0.0005, 0.0018, abs(v)), side = 1 - ss(0, 0.32, abs(sin((u - abs(v) * 0.9) * 210))), t = clamp(ss(0.0235, 0.002, abs(v)) * 0.75 + 0.1), a = hex(0x2a8f1f), b = hex(0x9be32c), c = hex(0xd6f77a); const g: Rgb = [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)], q = max(rib * 0.8, side * 0.3); return [mix(g[0], c[0], q), mix(g[1], c[1], q), mix(g[2], c[2], q)]; } });
+  }
+
+  /** A captain's cap with the leaves in gold. */
+  private captain(gold: Rgb): this {
+    const y0 = 0.081, z0 = -0.008, tilt = (f: Sdf): Sdf => placed(f, [0, y0, z0], 1, -0.13), navy = hex(0x191d47), cream = hex(0xf3efe6), wool = (c: Rgb): Ink => (x, y, z) => tone(c, 0.93 + noise(x * 60, y * 60, z * 60) * 0.12);
+    this.onHead({ shape: tilt(drum([0, 0.012, 0], 0.0835, 0.0965, 0.017, 0.004)), ink: wool(navy), gloss: 0.25, tris: 420 }, 0.24);
+    this.onHead({ shape: tilt(join(0.014, drum([0, 0.033, 0], 0.086, 0.098, 0.006, 0.004), egg([0, 0.05, 0.004], [0.112, 0.0205, 0.119]))), ink: wool(cream), gloss: 0.25, tris: 800 }, 0.24);
+    for (const [y, a, b, w] of [[-0.001, 0.0845, 0.0975, 0.0022], [0.0285, 0.0862, 0.0992, 0.0024]] as const) this.headPiece(new THREE.TorusGeometry(1, 0.026, 6, 44).rotateX(Math.PI / 2).scale(a, w / 0.026, b).translate(0, y, 0).rotateX(-0.13).translate(0, y0, z0), gold, { gloss: 0.9 });
+    this.onHead({ shape: tilt(only(0.002, placed(drum([0, 0, 0], 0.078, 0.062, 0.003, 0.0025), [0, -0.007, 0.076], 1, 0.38), (_x, _y, z) => 0.07 - z)), ink: hex(0x0b0c16), gloss: 1, tris: 300 }, 0.24);
+    const l = placed(egg([0.017, 0, 0], [0.018, 0.0024, 0.0072]), [0, y0 + 0.022, z0 + 0.1], 1, 1.1, 0.5); return this.onHead({ shape: join(0.002, (x, y, z) => l(abs(x), y, z), ball([0, y0 + 0.019, z0 + 0.1], 0.0072)), ink: gold, gloss: 0.9, tris: 380, cell: 0.0024 }, 0.24);
   }
 }

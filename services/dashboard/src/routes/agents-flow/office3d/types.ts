@@ -13,10 +13,20 @@ export interface AgentData {
   skin_id?: string;
 }
 
-/** Script handlers use the robot skin by default; an explicit skin_id wins. */
-export function agentSkinId(agent: { builtin_handler?: string; skin_id?: string } | null | undefined): string | undefined {
-  if (agent?.skin_id) return agent.skin_id;
-  return agent?.builtin_handler?.startsWith('script:') ? 'robot-2d' : undefined;
+/** Who sits in My Office. The world and the inbox say so; everybody else asks `agentSkinId`. */
+let chief: string | null = null;
+export function setChief(id: string | null | undefined): void { chief = id ?? null; }
+export const CHIEF_SKIN = 'chief';
+
+/**
+ * What an agent looks like. The chief has a look of its own that nobody else
+ * can wear. For the rest an explicit skin_id wins; without one, whoever runs
+ * fixed code is the robot and whoever thinks with a model is Kernl's own.
+ */
+export function agentSkinId(agent: { id?: string; builtin_handler?: string; skin_id?: string } | null | undefined): string {
+  if (agent?.id && agent.id === chief) return CHIEF_SKIN;
+  if (agent?.skin_id && agent.skin_id !== CHIEF_SKIN) return agent.skin_id;
+  return agent?.builtin_handler ? 'robot-2d' : 'kernl-bot';
 }
 
 /** Backend default when a claude_code agent leaves `model` empty. */
