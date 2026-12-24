@@ -53,6 +53,9 @@
   import { processLiveEvents, type LiveEventContext } from './office3d/events.js';
   import { buildLotMarkers, lotAtPoint } from './office3d/office/lots.js';
   import { setGroundHeight } from './office3d/walkers/ground.js';
+  import {
+    attachTrackpad, keepInside, loadScrollMode, saveScrollMode, slideOverFloor, zoomAt, type ScrollMode,
+  } from './office3d/trackpad.js';
   import { rpcPost } from '$lib/api';
   import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
   import { applyPBR } from './office3d/office/_materials.js';
@@ -2412,12 +2415,7 @@
       renderer.domElement.dispatchEvent(new PointerEvent('pointerdown', ev));
     });
     labelRenderer.domElement.addEventListener('wheel', (ev: WheelEvent) => {
-      if (ev.target === renderer.domElement) return;
-      // A label with its own scrolling list keeps the wheel.
-      for (let el = ev.target as HTMLElement | null; el && el !== labelRenderer.domElement; el = el.parentElement) {
-        const oy = getComputedStyle(el).overflowY;
-        if ((oy === 'auto' || oy === 'scroll') && el.scrollHeight > el.clientHeight) return;
-      }
+      if (ev.target === renderer.domElement || scrollsItself(ev.target)) return;
       ev.preventDefault();
       renderer.domElement.dispatchEvent(new WheelEvent('wheel', ev));
     }, { passive: false });
@@ -2485,6 +2483,18 @@
     } catch { /* private mode — best effort */ }
     // En turntable el giro lo maneja nuestro handler → OrbitControls no rota.
     controls.enableRotate = (rotationMode === 'recenter');
+    detachTrackpad = attachTrackpad(canvasEl, {
+      mode: () => scrollMode,
+      accepts: (target) => !follow && !scrollsItself(target),
+      pan: (dx, dy) => steer(() => {
+        const from = { x: controls.target.x, z: controls.target.z };
+        slideOverFloor(camera.position, controls.target, dx, dy, camera.fov, canvasEl.clientHeight);
+        keepInside(camera.position, controls.target, from, worldBounds());
+      }),
+      zoom: (factor, x, y) => steer(() =>
+        zoomAt(camera.position, controls.target, pivotUnderCursor(x, y), factor, controls.minDistance, controls.maxDistance)),
+      rotate: (yaw, pitch, x, y) => steer(() => turntableRotate(pivotUnderCursor(x, y), yaw, pitch)),
+    });
     renderer.domElement.addEventListener('pointerdown', onWorldPointerDown);
     // move/up on window so the drag keeps tracking outside the canvas.
     window.addEventListener('pointermove', onWorldPointerMove);
@@ -2816,6 +2826,11 @@
     // A drag that orbits the camera ends in a click too; only a still click picks a lot.
     let pressAt = { x: 0, y: 0 };
     renderer.domElement.addEventListener('pointerdown', (e: PointerEvent) => { pressAt = { x: e.clientX, y: e.clientY }; });
+    renderer.domElement.addEventListener('dblclick', (e: MouseEvent) => {
+      // What already answers to a click keeps it.
+      if (hoveredLot || hoveredTopAgent || hoveredWorld || hoveredProp?.prop.click || hoveredMeetingRoomIdx >= 0) return;
+      flyToCursor(e);
+    });
     renderer.domElement.addEventListener('click', (e: MouseEvent) => {
       if (hoveredLot && (!preview || showLots)) {
         if (Math.hypot(e.clientX - pressAt.x, e.clientY - pressAt.y) < 5) pickFreeLot(hoveredLot);
@@ -3206,6 +3221,45 @@
       }
     }
     controls.update(); // resync + emite 'change' (persistencia de cámara / labels)
+  }
+
+  // ── Trackpad (see office3d/trackpad.ts) ──
+  /** What two fingers or the wheel do: guess the device, or trust the user's choice. */
+  export let scrollMode: ScrollMode = loadScrollMode();
+  $: saveScrollMode(scrollMode);
+  let detachTrackpad: (() => void) | null = null;
+
+  /** A move by the user's own hand: it takes over from any flight in progress. */
+  function steer(move: () => void): void {
+    if (!camera || !controls) return;
+    lastUserSteerAt = performance.now();
+    animRegistry.cancelByTag('camera-tween');
+    move();
+    controls.update();
+  }
+
+  /** A label with its own scrolling list keeps the wheel. */
+  function scrollsItself(target: EventTarget | null): boolean {
+    for (let el = target as HTMLElement | null; el && el !== canvasEl; el = el.parentElement) {
+      const oy = getComputedStyle(el).overflowY;
+      if ((oy === 'auto' || oy === 'scroll') && el.scrollHeight > el.clientHeight) return true;
+    }
+    return false;
+  }
+
+  /** Double tap: fly to that spot, or frame the whole office when it is still far. */
+  function flyToCursor(ev: MouseEvent): void {
+    if (follow || !camera || !controls) return;
+    const p = pivotUnderCursor(ev.clientX, ev.clientY);
+    const dist = camera.position.distanceTo(controls.target);
+    lastUserSteerAt = performance.now();
+    const room = roomMap.get(roomAt(roomMap, p.x, p.z, 0));
+    if (room && dist > Math.max(room.w, room.d) * 1.8) { focusOffice(room); return; }
+    const k = Math.max(controls.minDistance * 3, dist * 0.5) / dist;
+    tweenCameraTo(p.x, 0, p.z,
+      p.x + (camera.position.x - controls.target.x) * k,
+      (camera.position.y - controls.target.y) * k,
+      p.z + (camera.position.z - controls.target.z) * k);
   }
 
   // Custom drag state (only active in 'turntable' mode).
@@ -4766,6 +4820,7 @@
     setWalkerStatusMount(null);
     resizeObserver?.disconnect();
     resizeObserver = null;
+    detachTrackpad?.();
     if (animId) cancelAnimationFrame(animId);
     hologram?.dispose();
     if (reposRefreshTimer) { clearInterval(reposRefreshTimer); reposRefreshTimer = null; }

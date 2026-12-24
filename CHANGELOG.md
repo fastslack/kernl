@@ -40,6 +40,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   approve. This replaces two marketplace installers that nothing called and
   that granted whatever the file asked for.
 
+- **The 3D world moves with one hand on a trackpad.** Two fingers slide the
+  building, a pinch zooms at the cursor, Shift with two fingers turns the view
+  (so does twisting them, in Safari and the desktop app), and a double tap
+  flies to an office. A mouse wheel still zooms; if Kernl mistakes one for the
+  other, choose it in View → Scrolling.
+
 ### Changed
 
 - **New people in the 3D world.** Every agent, the receptionist, the courier
