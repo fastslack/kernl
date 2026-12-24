@@ -1,9 +1,6 @@
 import { expect, test } from 'bun:test';
 const THREE = require('three');
 import { DemandFrames, prepareBloom, RenderChanges } from '../../../../../kernel/assets/extensions/_shared/render3d.js';
-import { createSittingHumanoidPool, initHumanoidPool } from './humanoid-pool.js';
-import { raSoldierSkin } from './skins/ra-soldier.js';
-import { setRuntime } from './runtime.js';
 
 test('static labels and shadows refresh independently on movement and removal', () => {
   const scene = new THREE.Scene();
@@ -34,40 +31,6 @@ test('static labels and shadows refresh independently on movement and removal', 
   expect(check()).toEqual([true, false]);
   expect(check()).toEqual([false, false]);
 });
-
-for (const soldier of [false, true]) {
-  test('seated pool updates only moving parts and restores hidden slots (' + (soldier ? 'soldier' : 'office') + ')', () => {
-    setRuntime(THREE);
-    initHumanoidPool(THREE);
-    raSoldierSkin.init?.(THREE);
-    const scene = new THREE.Scene();
-    const pool = (soldier ? raSoldierSkin.createPool! : createSittingHumanoidPool)(scene, 10);
-    const slot = pool.add({ pos: [2, 0, 0], rotY: 0, color: 0xffffff });
-    const parts: any[] = scene.children.map((o: any) => o.instanceMatrix);
-    const clear = () => parts.forEach(a => a.clearUpdateRanges());
-    const touched = () => parts.filter(a => a.updateRanges.length);
-    pool.update(1);
-    expect(touched().length).toBe(parts.length);
-    clear();
-    pool.update(2);
-    expect(touched().length).toBe(soldier ? 5 : 3);
-    for (const a of touched()) expect(a.updateRanges).toEqual([{ start: 0, count: 16 }]);
-    clear();
-    pool.setAnimMode(slot, true, false);
-    pool.update(3);
-    expect(touched().length).toBe(soldier ? 9 : 7);
-    pool.setHidden(slot, true);
-    pool.update(4);
-    expect(touched().length).toBe(parts.length);
-    clear();
-    pool.update(5);
-    expect(touched().length).toBe(0);
-    pool.setHidden(slot, false);
-    pool.update(6);
-    expect(touched().length).toBe(parts.length);
-    pool.dispose();
-  });
-}
 
 test('requests coalesce, wake after cancellation and stop on disposal', () => {
   const saved = { requestAnimationFrame: globalThis.requestAnimationFrame, cancelAnimationFrame: globalThis.cancelAnimationFrame };

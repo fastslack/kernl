@@ -16,11 +16,11 @@
 
 /** Skin tones — ordered light → dark, perceptually distinct. */
 export const SKIN_TONES: number[] = [
-  0xf5e0cc, // very light
-  0xe8d5c0, // light
-  0xd4a87c, // tan
-  0xa67c5b, // medium
-  0x6b4a2e, // dark
+  0xf0c4a4, // very light
+  0xe2b08c, // light
+  0xcb9468, // tan
+  0xa06c48, // medium
+  0x6a4229, // dark
 ];
 
 /** Hair tones — natural human hair colors. */

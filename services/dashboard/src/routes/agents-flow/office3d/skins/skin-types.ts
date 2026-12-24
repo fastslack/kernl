@@ -1,14 +1,12 @@
 /**
  * Skin system — interfaces every installable agent-skin must implement.
  *
- * A skin describes how an agent LOOKS — geometry + materials + per-agent
- * palette. The animation system (anim/poses) is shared across all skins, so
- * skins must produce `HumanoidParts` with the same { head, torso, leftArm,
- * rightArm, leftLeg, rightLeg } structure for the poses to drive limbs.
+ * A skin describes how an agent LOOKS — body, clothes and per-agent palette.
+ * What it does is shared by all of them (lib/actors/poses.ts); the
+ * `HumanoidParts` are where the office hangs what people carry.
  */
 
 import type { HumanoidParts } from '../types.js';
-import type { SittingHumanoidPool } from '../humanoid-pool.js';
 
 export interface SkinPalette {
   /** Skin tone color (numeric hex). */
@@ -50,20 +48,17 @@ export interface SkinManifest {
 /**
  * A skin definition. Skins are registered into the skin-registry at boot and
  * referenced by id from `agents.skin_id`. The dashboard resolves the skin per
- * agent and uses it to build both the seated worker (via `createPool`, if
- * available) and the walker (via `createHumanoid`).
+ * agent and uses it to build both the seated worker and the walker.
  */
 export interface SkinDefinition {
   manifest: SkinManifest;
   /** Initialize the skin once at scene boot — gets handed the THREE module
-   *  (and CSS2DObject if the skin uses CSS labels). Mirrors initHumanoid /
+   *  (and CSS2DObject if the skin uses CSS labels). Mirrors
    *  initAnimEffects. Optional. */
   init?(three: any, css2d?: any): void;
-  /** Build a per-mesh humanoid (used by walkers + any non-pool fallback). */
+  /** Build one figure, seated or walking. Built-in skins return a performer
+   *  of the shared engine (lib/actors): all of a look are one draw call. */
   createHumanoid(opts: SkinCreateOpts): HumanoidParts;
-  /** Optional InstancedMesh-backed pool factory. Skins that omit this fall
-   *  back to per-mesh humanoids for seated workers (slower with many agents). */
-  createPool?(scene: any, capacity: number): SittingHumanoidPool;
   /** Per-agent palette picker — deterministic from a seed (typically agent.id). */
   pickPalette(seed: string): SkinPalette;
 }

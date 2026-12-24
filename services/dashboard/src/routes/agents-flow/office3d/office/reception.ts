@@ -1,4 +1,5 @@
 import { rt } from '../runtime.js';
+import { createPerformer, perform } from '../../../../lib/actors/troupe.js';
 import { WALL_H, makeSignClickable } from './_shared.js';
 import { applyPBR, bakeVertexAO } from './_materials.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -360,87 +361,12 @@ export function buildReception(
   chairPiping.position.set(cx, 1.48, seatZ - 0.22);
   scene.add(chairPiping);
 
-  // ── Receptionist (seated humanoid) ───────────────────────────
-  const receptionist = new rt.THREE.Group();
-  const uniformMat = new rt.THREE.MeshStandardMaterial({ color: 0x1a3555, roughness: 0.7, metalness: 0.05 });
-  const skinMat = new rt.THREE.MeshStandardMaterial({ color: 0xe8d5c0, roughness: 0.8 });
-  const darkMat = new rt.THREE.MeshStandardMaterial({ color: 0x141820, roughness: 0.85 });
-  const trouserMat = new rt.THREE.MeshStandardMaterial({ color: 0x141820, roughness: 0.85 });
-
-  // Torso + tie accent
-  const rTorso = new rt.THREE.Mesh(new rt.THREE.BoxGeometry(0.5, 0.6, 0.3), uniformMat);
-  rTorso.position.y = 1.05; receptionist.add(rTorso);
-  const rTieMat = new rt.THREE.MeshStandardMaterial({ color: 0xc9a84c, roughness: 0.35, metalness: 0.5 });
-  applyPBR(rTieMat, 'trim'); // receptionist gold tie accent — trim
-  const rTie = new rt.THREE.Mesh(
-    new rt.THREE.BoxGeometry(0.06, 0.32, 0.02),
-    rTieMat,
-  );
-  rTie.position.set(0, 1.07, 0.16); receptionist.add(rTie);
-
-  // Pants + sitting legs (flexed -1.5 rad like every other seated worker)
-  const rPants = new rt.THREE.Mesh(new rt.THREE.BoxGeometry(0.5, 0.2, 0.3), trouserMat);
-  rPants.position.y = 0.7; receptionist.add(rPants);
-  const legGeo = new rt.THREE.CapsuleGeometry(0.07, 0.5, 4, 8);
-  const shoeGeo = new rt.THREE.BoxGeometry(0.1, 0.06, 0.18);
-  const shoeMat = new rt.THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.7 });
-  for (const side of [-1, 1]) {
-    const legPivot = new rt.THREE.Group();
-    legPivot.position.set(side * 0.12, 0.62, 0);
-    legPivot.rotation.x = -1.5;
-    const leg = new rt.THREE.Mesh(legGeo, trouserMat);
-    leg.position.y = -0.3; legPivot.add(leg);
-    const shoe = new rt.THREE.Mesh(shoeGeo, shoeMat);
-    shoe.position.set(0, -0.56, 0.03); legPivot.add(shoe);
-    receptionist.add(legPivot);
-  }
-
-  // Neck + head + hair
-  const rNeck = new rt.THREE.Mesh(new rt.THREE.CylinderGeometry(0.06, 0.08, 0.15, 6), skinMat);
-  rNeck.position.y = 1.38; receptionist.add(rNeck);
-  const rHeadGeo = new rt.THREE.SphereGeometry(0.18, 10, 10);
-  rHeadGeo.scale(1, 1.08, 1);
-  const rHead = new rt.THREE.Mesh(rHeadGeo, skinMat);
-  rHead.position.y = 1.55; receptionist.add(rHead);
-  const rHair = new rt.THREE.Mesh(
-    new rt.THREE.SphereGeometry(0.2, 10, 7, 0, Math.PI * 2, 0, Math.PI * 0.65),
-    darkMat,
-  );
-  rHair.position.y = 1.58; receptionist.add(rHair);
-  // Eyes (head-local)
-  const eyeGeo = new rt.THREE.SphereGeometry(0.022, 5, 5);
-  const eyeMat = new rt.THREE.MeshBasicMaterial({ color: 0x1a1a1a });
-  const lEye = new rt.THREE.Mesh(eyeGeo, eyeMat); lEye.position.set(-0.06, 0.02, 0.155); rHead.add(lEye);
-  const rEye = new rt.THREE.Mesh(eyeGeo, eyeMat); rEye.position.set( 0.06, 0.02, 0.155); rHead.add(rEye);
-
-  // Brass name tag on the chest
-  const tagMat = new rt.THREE.MeshStandardMaterial({ color: 0xc9a84c, roughness: 0.3, metalness: 0.7 });
-  applyPBR(tagMat, 'trim'); // brass name tag — trim
-  const tag = new rt.THREE.Mesh(
-    new rt.THREE.BoxGeometry(0.18, 0.05, 0.02),
-    tagMat,
-  );
-  tag.position.set(0.14, 1.2, 0.16); receptionist.add(tag);
-
-  // Arms — upper arm resting forward (as if hands on counter), forearm reaching
-  // toward the counter top.
-  const armMat = new rt.THREE.MeshStandardMaterial({ color: 0x264366, roughness: 0.7 });
-  for (const side of [-1, 1]) {
-    const shoulder = new rt.THREE.Mesh(new rt.THREE.CapsuleGeometry(0.06, 0.35, 4, 8), armMat);
-    shoulder.position.set(side * 0.3, 1.12, 0.05);
-    shoulder.rotation.z = side * 0.1;
-    receptionist.add(shoulder);
-    const fore = new rt.THREE.Mesh(new rt.THREE.CapsuleGeometry(0.05, 0.32, 4, 8), skinMat);
-    fore.position.set(side * 0.35, 0.95, 0.2);
-    fore.rotation.x = Math.PI / 2;
-    receptionist.add(fore);
-  }
-
-  // Seated on the chair behind the counter — group y=0 so feet rest where
-  // shoe boxes naturally fall.
-  receptionist.position.set(cx, 0, seatZ);
-  receptionist.rotation.y = 0; // facing +Z (south) toward the main entrance
-  scene.add(receptionist);
+  // ── Receptionist, facing +Z (south) toward the main entrance ──
+  const receptionist = createPerformer('receptionist');
+  // On a high stool: seated on the floor's level, the counter hid all but the hair.
+  receptionist.group.position.set(cx, 0.3, seatZ);
+  perform(receptionist, 'hear');
+  scene.add(receptionist.group);
 
   // ─────────────────────────────────────────────────────────────
   // ── Luxury / glamour layer ──

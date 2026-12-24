@@ -14,8 +14,8 @@
   import { escapeHtml } from '$shared/sanitize';
   import { traitsOf } from '$lib/office/office-kinds.js';
   import {
-    computeFloorPlan, initHumanoid, initOffice, initFurniture, initWalkers, initAmbiance,
-    initHumanoidPool, createSittingHumanoidPool, type SittingHumanoidPool,
+    computeFloorPlan, initOffice, initFurniture, initWalkers, initAmbiance,
+    Troupe,
     initAllSkins, resolveSkin, listSkins, agentSkinId, type SkinDefinition,
     buildFloor, buildStreets, buildCorridorGrid, buildRooms, paintOfficePower, buildMeetingRooms, buildMyOffice, buildCentralHall, buildHallExtension, buildReception, buildCommunicationsOffice, buildDataCenterOffice, updateDataCenter, buildDesks, buildHallways,
     setupLighting,
@@ -177,7 +177,7 @@
       });
       return;
     }
-    // Seated at desk — glow the desk top (works for pooled workers too).
+    // Seated at desk — glow the desk top.
     const mat = deskGroups.get(agentId)?.userData._deskTop?.material;
     if (mat) {
       if (on) { mat.emissiveIntensity = 0.25; mat.emissive.set(flowColor(agentId)); }
@@ -205,11 +205,8 @@
   let deskLabels = new Map<string, any>();
   let deskPos = new Map<string, { x: number; y: number; z: number }>();
   let sittingWorkers = new Map<string, import('./office3d/walkers/index.js').SittingWorkerEntry>();
-  // Optional InstancedMesh pool — when non-null, all sitting humanoids share
-  // 13 InstancedMesh draw calls instead of ~14 meshes per worker. Toggle
-  // with USE_HUMANOID_POOL below to A/B benchmark.
-  const USE_HUMANOID_POOL = true;
-  let humanoidPool: SittingHumanoidPool | null = null;
+  // Draws everyone in the scene, one call per look (lib/actors).
+  let troupe: Troupe | null = null;
   let deskAabbs = new Map<string, Aabb2D>();
   let hallwayLines: HallwayLine[] = [];
   let roomMap = new Map<string, RoomInfo>();
@@ -244,8 +241,7 @@
   let topAgentHaloMesh: any = null;
   let topAgentSeatPos: { x: number; y: number; z: number } | null = null;
   // The full HumanoidParts struct (head/torso/leftArm/.../leftLeg) returned
-  // by skin.createHumanoid. animateSitting reads .leftArm/.rightArm/.head off
-  // this, so ensureTopAgentWiring must re-inject the SAME struct — not a
+  // by skin.createHumanoid. animateSitting needs it, so ensureTopAgentWiring must re-inject the SAME struct — not a
   // bare THREE.Group — when the desk rebuild wipes sittingWorkers.
   let topAgentHumanParts: any = null;
   // Module-level handle to the raycaster cache so placeTopAgent() can null
@@ -412,7 +408,7 @@
   // per-desk monitor pulse off desks nobody is looking at.
   const _deskViewVec = { x: 0, y: 0, z: 0 };
   /** True if the agent's desk world position is inside the camera frustum.
-   *  Mirrors the seated-worker cull (humanoidPool.update → frustum.containsPoint).
+   *  Mirrors the seated-worker cull (Troupe.update).
    *  Returns true when the frustum isn't ready yet so we never hard-block FX. */
   function deskInView(aid: string): boolean {
     if (!_frustum || !THREE) return true;
@@ -1799,9 +1795,7 @@
     topAgentId = holder.id;
     topAgentSeatPos = seatPos;
 
-    // Seated humanoid — we use the default skin's createHumanoid (not the
-    // shared InstancedMesh pool) so this one figure can carry per-instance
-    // gold trim without forcing a pool-level change.
+    // Seated figure, in the holder's own skin.
     const skin = resolveSkin(agentSkinId(holder as Parameters<typeof agentSkinId>[0]));
     const palette = skin.pickPalette(holder.id);
     const human = skin.createHumanoid({
@@ -1814,11 +1808,7 @@
     group.position.set(seatPos.x, seatLift, seatPos.z);
     group.add(human.group);
     human.group.rotation.y = facingY;
-    // Seated pose offsets (same numbers used for regular seated workers).
-    human.leftLeg.rotation.x  = -1.5;
-    human.rightLeg.rotation.x = -1.5;
-    human.leftArm.rotation.x  = -0.8;
-    human.rightArm.rotation.x = -0.8;
+    animateSitting(human, false);
     // Hitbox around the seated top agent — small box just over the torso so
     // clicks route to him, not to the broader My Office room hitbox.
     const hitbox = new THREE.Mesh(
@@ -1901,7 +1891,6 @@
     sittingWorkers.set(holder.id, {
       group: human,
       phase: 0,
-      pooled: false,
       setVisible: (v: boolean) => { human.group.visible = v; },
     });
 
@@ -1936,8 +1925,7 @@
       sittingWorkers.set(topAgentId, {
         group: human,
         phase: 0,
-        pooled: false,
-        setVisible: (v: boolean) => { human.group.visible = v; },
+          setVisible: (v: boolean) => { human.group.visible = v; },
       });
     }
   }
@@ -2383,15 +2371,13 @@
     CSS2DObject = css2d.CSS2DObject;
 
     // Init modules
-    initHumanoid(THREE);
-    initHumanoidPool(THREE);
     // Initialise every registered skin (office-worker, ra-soldier, …) — each
     // skin's init() runs once and wires its module-level THREE handle.
     initAllSkins(THREE);
     initAnimEffects(THREE, CSS2DObject);
     // Snapshot the registry once skins are loaded — feeds the panel dropdown.
     availableSkins = listSkins();
-    // Reusable frustum / projection matrix for per-frame pool culling.
+    // Reusable frustum / projection matrix for per-frame culling.
     _frustum = new THREE.Frustum();
     _projScreenMatrix = new THREE.Matrix4();
     _labelSphere = new THREE.Sphere(new THREE.Vector3(), 2.5);
@@ -2671,17 +2657,7 @@
     };
     lastLayoutKey = agents.map(a => `${a.id}:${a.flow_id}`).sort().join('|') + `|${flows.length}|${meetingRooms.length}`;
 
-    if (USE_HUMANOID_POOL) {
-      // Capacity = active agent count + 20% headroom for late additions.
-      const activeCount = agents.filter(a => a.active === 1).length;
-      // Resolve the default skin's pool factory. Agents with non-default
-      // skin_ids render per-mesh (handled in furniture.ts).
-      const defaultSkin = resolveSkin(undefined);
-      humanoidPool = defaultSkin.createPool
-        ? defaultSkin.createPool(scene, Math.max(8, Math.ceil(activeCount * 1.2)))
-        : null;
-    }
-    const deskResult = buildDesks(scene, agents, flows, deskPos, runningAgentIds, ranks, humanoidPool);
+    const deskResult = buildDesks(scene, agents, flows, deskPos, runningAgentIds, ranks);
     deskGroups = deskResult.deskGroups;
     deskLabels = deskResult.deskLabels;
     sittingWorkers = deskResult.sittingWorkers;
@@ -3858,7 +3834,7 @@
   let lastFrameTime = 0;
   let sceneTimeSec = 0; // accumulated scene time in seconds for frame-rate-independent animation
 
-  // Reusable frustum + projection matrix for pool culling — avoids per-frame
+  // Reusable frustum + projection matrix for culling — avoids per-frame
   // allocation. Lazily initialised on first animate() call.
   let _frustum: any = null;
   let _projScreenMatrix: any = null;
@@ -4079,7 +4055,7 @@
       const camX = camera.position.x, camY = camera.position.y, camZ = camera.position.z;
 
       // ── Camera frustum — computed once per frame here; shared by the
-      // nameplate culling below and the humanoid pool culling further down.
+      // nameplate culling below and the actors further down.
       camera.updateMatrixWorld();
       if (_frustum) {
         _projScreenMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
@@ -4154,11 +4130,7 @@
       }
     }
 
-    // Sitting workers (timeSec-based animation).
-    // Pool path: write per-slot anim modes, then a single pool.update()
-    // recomputes 13 InstancedMesh × N matrices in one go.
-    // Individual path: per-worker animateSitting (legacy).
-    let slotIdx = 0;
+    // Sitting workers.
     for (const [aid, sw] of sittingWorkers) {
       const isRunning = runningAgentIds.has(aid);
       const isSpokenTo = beingSpokenTo.has(aid);
@@ -4173,22 +4145,17 @@
         isStretching = true;
       } else if (
         !isRunning && !isSpokenTo &&
-        sceneTimeSec - lastSec > IDLE_BEFORE_STRETCH_SEC &&
+        sceneTimeSec - lastSec > IDLE_BEFORE_STRETCH_SEC + ((sw.phase * 37) % 40) && // each at their own moment
         (!stretch || sceneTimeSec > stretch.nextEligibleSec)
       ) {
         stretchState.set(aid, {
           endSec: sceneTimeSec + STRETCH_DURATION_SEC,
-          nextEligibleSec: sceneTimeSec + STRETCH_DURATION_SEC + STRETCH_COOLDOWN_SEC,
+          nextEligibleSec: sceneTimeSec + STRETCH_DURATION_SEC + STRETCH_COOLDOWN_SEC + ((sw.phase * 23) % 40),
         });
         isStretching = true;
       }
 
-      if (sw.pooled) {
-        humanoidPool?.setAnimMode(slotIdx, isRunning, isSpokenTo, isStretching);
-        slotIdx++;
-      } else if (sw.group) {
-        animateSitting(sw.group, sceneTimeSec, sw.phase, isRunning, isSpokenTo, isStretching);
-      }
+      animateSitting(sw.group, isRunning, isSpokenTo, isStretching);
       const dg = deskGroups.get(aid);
       if (dg) {
         const mon = dg.userData._monitor;
@@ -4199,13 +4166,6 @@
         }
       }
     }
-    // Single InstancedMesh matrix update for all pooled humanoids in one shot.
-    // The camera frustum was computed once in the nameplate block above —
-    // off-screen slots get a zero-scale matrix and skip body-part composition.
-    if (humanoidPool) {
-      humanoidPool.update(sceneTimeSec, _frustum, 2.5);
-    }
-
     // Walkers — pass deltaSec for constant world speed and sittingWorkers for restore on return
     updateWalkers(scene, walkers, (targetId) => {
       if (typeof targetId === 'string' && targetId.startsWith('delivery_pickup_')) {
@@ -4294,6 +4254,8 @@
     // Reset stats just before rendering so the per-frame accumulator captures
     // exactly this frame's draws / tris (across all passes).
     renderer.info.reset();
+    troupe ??= new Troupe(scene);
+    troupe.update(camera, sceneTimeSec, _frustum);
     // Use EffectComposer (bloom) if available, fallback to direct render
     if (composer) {
       composer.render(deltaSec);
@@ -4721,25 +4683,10 @@
     for (const inst of instToRemove) { scene.remove(inst); inst.geometry?.dispose(); inst.material?.dispose(); }
 
     deskGroups.clear(); deskLabels.clear(); sittingWorkers.clear(); deskAabbs.clear();
-    // Tear down the previous pool (its InstancedMeshes were just removed
-    // above with the rest of the scene's instanced meshes) and rebuild a
-    // fresh one sized to the new agent count.
-    if (USE_HUMANOID_POOL) {
-      humanoidPool?.dispose();
-      const activeCount = agents.filter(a => a.active === 1).length;
-      // Resolve the default skin's pool factory. Agents with non-default
-      // skin_ids render per-mesh (handled in furniture.ts).
-      const defaultSkin = resolveSkin(undefined);
-      humanoidPool = defaultSkin.createPool
-        ? defaultSkin.createPool(scene, Math.max(8, Math.ceil(activeCount * 1.2)))
-        : null;
-    } else {
-      humanoidPool = null;
-    }
 
     // An office under construction gets its desks only once its walls are up.
     const deskAgents = desksPendingFlows.size ? agents.filter(a => !desksPendingFlows.has(a.flow_id ?? '')) : agents;
-    const r = buildDesks(scene, deskAgents, flows, deskPos, runningAgentIds, ranks, humanoidPool);
+    const r = buildDesks(scene, deskAgents, flows, deskPos, runningAgentIds, ranks);
     deskGroups = r.deskGroups; deskLabels = r.deskLabels; sittingWorkers = r.sittingWorkers; deskAabbs = r.deskAabbs;
     for (const fid of seatedHiddenFlows) {
       for (const a of officeAgents(fid)) sittingWorkers.get(a.id)?.setVisible(false);
@@ -4829,6 +4776,7 @@
     // Dispose every pending Ticker — fires onDispose callbacks (scene/material
     // cleanup for trade celebrations) so we don't leak ahead of the renderer.
     animRegistry.clear();
+    troupe?.dispose();
     constructionStage?.dispose();
     constructionStage = null;
     demolitionStage?.dispose();

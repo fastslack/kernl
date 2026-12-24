@@ -12,7 +12,7 @@
 
 import type { Vec3 } from './types.js';
 import { pathLength, interpolatePath, pathDirection } from './anim/path.js';
-import { computeCarrierPose } from './anim/poses/walk.js';
+import { createPerformer, perform, type Performer } from '../../../lib/actors/troupe.js';
 import { freeDropSpot, type Spot } from './drop-spot.js';
 
 let THREE: any;
@@ -80,7 +80,8 @@ let truck: any = null;
 let truckWheels: any[] = [];
 let truckCargoAnchor: any = null;   // where the package sits while inside the truck
 let driver: any = null;             // humanoid group
-let driverParts: { leftLeg: any; rightLeg: any; leftArm: any; rightArm: any; hand: any } | null = null;
+let driverParts: Performer | null = null;
+let hold: any = null;               // where the driver carries the parcel
 let animTime = 0;
 
 let ctx: DeliveryContext | null = null;
@@ -200,61 +201,14 @@ export function initDeliveryScene(scene: any, context: DeliveryContext): void {
   truck.visible = false;
   scene.add(truck);
 
-  // ═════ Driver (simple humanoid built inline to avoid circular import) ═════
-  driver = new THREE.Group();
-  const uniformCol = new THREE.Color(0x3a5f8a);
-  const skinCol = 0xe8d5c0;
-  const uniformMat = new THREE.MeshStandardMaterial({ color: uniformCol, roughness: 0.7 });
-  const skinMat = new THREE.MeshStandardMaterial({ color: skinCol, roughness: 0.8 });
-  const pantsMat = new THREE.MeshStandardMaterial({ color: 0x2a2d3a, roughness: 0.85 });
-
-  const dTorso = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.6, 0.3), uniformMat);
-  dTorso.position.y = 1.05; driver.add(dTorso);
-  // Cap
-  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.08, 12), new THREE.MeshStandardMaterial({ color: 0x1a2030, roughness: 0.5 }));
-  cap.position.y = 1.7; driver.add(cap);
-  const capBrim = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.03, 0.05), new THREE.MeshStandardMaterial({ color: 0x1a2030 }));
-  capBrim.position.set(0, 1.68, 0.2); driver.add(capBrim);
-  const dHead = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 10), skinMat);
-  dHead.position.y = 1.55; driver.add(dHead);
-  const dPants = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.2, 0.3), pantsMat);
-  dPants.position.y = 0.7; driver.add(dPants);
-
-  const armGeo = new THREE.CapsuleGeometry(0.06, 0.45, 4, 8);
-  const handGeo = new THREE.SphereGeometry(0.05, 6, 6);
-  const legGeo = new THREE.CapsuleGeometry(0.07, 0.5, 4, 8);
-  const shoeGeo = new THREE.BoxGeometry(0.1, 0.06, 0.18);
-  const shoeMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a });
-
-  const leftArmPivot = new THREE.Group();
-  leftArmPivot.position.set(-0.32, 1.28, 0);
-  const leftArm = new THREE.Mesh(armGeo, uniformMat); leftArm.position.y = -0.28; leftArmPivot.add(leftArm);
-  const leftHand = new THREE.Mesh(handGeo, skinMat); leftHand.position.y = -0.52; leftArmPivot.add(leftHand);
-  driver.add(leftArmPivot);
-
-  const rightArmPivot = new THREE.Group();
-  rightArmPivot.position.set(0.32, 1.28, 0);
-  const rightArm = new THREE.Mesh(armGeo, uniformMat); rightArm.position.y = -0.28; rightArmPivot.add(rightArm);
-  const rightHand = new THREE.Mesh(handGeo, skinMat); rightHand.position.y = -0.52; rightArmPivot.add(rightHand);
-  driver.add(rightArmPivot);
-  // Held-package anchor follows the right hand
-  const holdAnchor = new THREE.Object3D();
-  holdAnchor.position.set(0, -0.52, 0.15);
-  rightArmPivot.add(holdAnchor);
-
-  const leftLegPivot = new THREE.Group();
-  leftLegPivot.position.set(-0.12, 0.62, 0);
-  const leftLeg = new THREE.Mesh(legGeo, pantsMat); leftLeg.position.y = -0.3; leftLegPivot.add(leftLeg);
-  const leftShoe = new THREE.Mesh(shoeGeo, shoeMat); leftShoe.position.set(0, -0.56, 0.03); leftLegPivot.add(leftShoe);
-  driver.add(leftLegPivot);
-
-  const rightLegPivot = new THREE.Group();
-  rightLegPivot.position.set(0.12, 0.62, 0);
-  const rightLeg = new THREE.Mesh(legGeo, pantsMat); rightLeg.position.y = -0.3; rightLegPivot.add(rightLeg);
-  const rightShoe = new THREE.Mesh(shoeGeo, shoeMat); rightShoe.position.set(0, -0.56, 0.03); rightLegPivot.add(rightShoe);
-  driver.add(rightLegPivot);
-
-  driverParts = { leftLeg: leftLegPivot, rightLeg: rightLegPivot, leftArm: leftArmPivot, rightArm: rightArmPivot, hand: holdAnchor };
+  // ═════ Driver: the postman ═════
+  driverParts = createPerformer('postman');
+  driver = driverParts.group;
+  driver.scale.setScalar(1.15);
+  // The parcel rides on both hands, in front of the chest.
+  hold = new THREE.Object3D();
+  hold.position.set(0.16, -0.5, 0.24);
+  driverParts.rightArm.add(hold);
   driver.visible = false;
   scene.add(driver);
 }
@@ -364,24 +318,15 @@ function interpAlong(path: Vec3[], t: number): { pos: Vec3; heading: number } {
   };
 }
 
-/** Drive the delivery driver's body via the shared carrier pose. The driver
- *  walks while carrying the package — right arm pinned to chest. */
-function animateWalk(dt: number, running: boolean = false) {
+/** The driver walks holding the parcel, and swings the arms once it is delivered. */
+function animateWalk(dt: number) {
   if (!driverParts) return;
   animTime += dt;
-  const p = computeCarrierPose(animTime, running);
-  driverParts.leftLeg.rotation.x = p.legL;
-  driverParts.rightLeg.rotation.x = p.legR;
-  driverParts.leftArm.rotation.x = p.armL;
-  driverParts.rightArm.rotation.x = p.armR;
+  perform(driverParts, active?.pkg.parent === hold ? 'carry' : 'stroll', animTime * 9);
 }
 
 function resetDriverPose() {
-  if (!driverParts) return;
-  driverParts.leftLeg.rotation.x = 0;
-  driverParts.rightLeg.rotation.x = 0;
-  driverParts.leftArm.rotation.x = 0;
-  driverParts.rightArm.rotation.x = -0.9; // keep holding package
+  if (driverParts) perform(driverParts, 'idle');
 }
 
 function reparentPackageTo(pkg: any, label: any | null, parent: any, localPos: Vec3) {
@@ -463,7 +408,7 @@ export function updateDelivery(scene: any, deltaSec: number): void {
       driver.rotation.y = Math.atan2(ctx.entryCX - exitPos.x, ctx.plinthOuterZ1 - exitPos.z);
       driver.visible = true;
       // Move package into driver's right hand
-      reparentPackageTo(active.pkg, active.pkgLabel, driverParts!.hand, { x: 0, y: 0, z: 0 });
+      reparentPackageTo(active.pkg, active.pkgLabel, hold, { x: 0, y: 0, z: 0 });
       active.phase = 'driver_walking_in';
       active.phaseTime = 0;
       break;

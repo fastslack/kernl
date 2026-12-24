@@ -3,19 +3,14 @@
 import { buildNameplate, NAMEPLATE_HEIGHT, NAMEPLATE_SEAT_DZ } from './nameplate.js';
 import type { AgentData, Vec3, HumanoidParts, Aabb2D, RankData } from './types.js';
 import { resolveFlowColor, type FlowData } from './types.js';
-import type { SittingHumanoidPool } from './humanoid-pool.js';
 import type { SittingWorkerEntry } from './walkers/index.js';
 import { resolveSkin } from './skins/index.js';
 import { agentSkinId } from './types.js';
+import { animateSitting } from './humanoid.js';
 import { applyPBR, bakeVertexAO } from './office/_materials.js';
 import { applyWorldTexture, getScreenTexture } from './textures.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-
-// `DEFAULT_SKIN_ID` agents go into the shared InstancedMesh pool when one is
-// provided; all other skins render per-mesh (one humanoid hierarchy per
-// agent). This keeps the perf win for the default crowd while letting users
-// install custom skins on individual agents.
-const DEFAULT_SKIN_ID = 'office-worker';
 
 let THREE: any;
 let CSS2DObject: any;
@@ -29,6 +24,46 @@ function meshAt(geo: any, mat: any, x: number, y: number, z: number): any {
   const m = new THREE.Mesh(geo, mat);
   m.position.set(x, y, z);
   return m;
+}
+
+/** Bends the backrest around the sitter. */
+function curveBack(g: any): void {
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) p.setZ(i, p.getZ(i) - p.getX(i) ** 2 * 1.1 + Math.max(0, p.getY(i)) * 0.16);
+  g.computeVertexNormals();
+}
+
+/** Five legs on casters. */
+function starBase(): any {
+  const parts: any[] = [];
+  for (let i = 0; i < 5; i++) {
+    const arm = new THREE.BoxGeometry(0.045, 0.03, 0.27); arm.translate(0, 0.03, 0.135);
+    const wheel = new THREE.CylinderGeometry(0.03, 0.03, 0.04, 8); wheel.rotateZ(Math.PI / 2); wheel.translate(0, 0, 0.26);
+    for (const g of [arm, wheel]) { g.rotateY((i * Math.PI * 2) / 5); parts.push(g); }
+  }
+  return mergeGeometries(parts);
+}
+
+/** Within reach of whoever sits there. */
+const KB_Z = 0.13;
+
+/** A mug with a handle, open at the top. */
+function mugShape(): any {
+  const wall = new THREE.LatheGeometry([[0, -0.055], [0.044, -0.06], [0.05, -0.05], [0.052, 0.06], [0.046, 0.06], [0.044, -0.03], [0, -0.03]].map(([x, y]) => new THREE.Vector2(x, y)), 18);
+  const handle = new THREE.TorusGeometry(0.03, 0.008, 6, 12, Math.PI);
+  handle.rotateZ(-Math.PI / 2); handle.translate(0.05, 0.002, 0);
+  return mergeGeometries([wall, handle]);
+}
+
+/** A desk lamp: foot, two arms and a shade tilted over the desk. Its origin is on the desk top. */
+function lampShape(): any {
+  const rod = (x0: number, y0: number, x1: number, y1: number) => {
+    const g = new THREE.CylinderGeometry(0.009, 0.009, Math.hypot(x1 - x0, y1 - y0), 8);
+    g.rotateZ(-Math.atan2(x1 - x0, y1 - y0)); g.translate((x0 + x1) / 2, (y0 + y1) / 2, 0); return g;
+  };
+  const foot = new THREE.CylinderGeometry(0.075, 0.085, 0.022, 20); foot.translate(0, 0.011, 0);
+  const shade = new THREE.CylinderGeometry(0.03, 0.085, 0.1, 20, 1, true); shade.rotateZ(-0.45); shade.translate(-0.17, 0.41, 0);
+  return mergeGeometries([foot, rod(0, 0.02, 0.07, 0.24), rod(0.07, 0.24, -0.15, 0.45), shade]);
 }
 
 export interface DeskResult {
@@ -65,12 +100,6 @@ export function buildDesks(
   deskPos: Map<string, Vec3>,
   runningAgentIds: Set<string>,
   ranks: RankData[] = [],
-  /**
-   * Optional InstancedMesh pool for sitting workers. When provided, all
-   * seated humanoids share 13 InstancedMesh draw calls instead of 14
-   * meshes per worker. Animation runs via pool.update() in the parent.
-   */
-  pool: SittingHumanoidPool | null = null,
 ): DeskResult {
   clearDeskObjects(scene);
   const deskGroups = new Map<string, any>();
@@ -121,16 +150,17 @@ export function buildDesks(
   const monGeo = new THREE.BoxGeometry(0.85, 0.55, 0.04);
   const bezGeo = new RoundedBoxGeometry(0.9, 0.6, 0.03, 2, 0.01);
   const kbGeo = new THREE.BoxGeometry(0.5, 0.02, 0.18);
-  const chairSeatGeo = new THREE.BoxGeometry(0.6, 0.06, 0.55);
-  const chairBackGeo = new THREE.BoxGeometry(0.55, 0.5, 0.05);
+  const chairSeatGeo = new RoundedBoxGeometry(0.54, 0.09, 0.5, 3, 0.04);
+  const chairBackGeo = new RoundedBoxGeometry(0.48, 0.56, 0.08, 3, 0.035);
+  curveBack(chairBackGeo);
   // Contact-shadow grounding on the chair seat + back: darken the bottom edges
   // (local bottom = -height/2) so the seat reads as occluded where it meets the
   // post and the back reads as occluded where it meets the seat. Baked at build
   // → zero per-frame cost. chairMat is dedicated to these two geometries only
   // (verified), so enabling vertexColors is safe; it multiplies with the
   // per-instance flow tint already on instanceColor.
-  bakeVertexAO(chairSeatGeo, { floorY: -0.03, reach: 0.02, strength: 0.35 });
-  bakeVertexAO(chairBackGeo, { floorY: -0.25, reach: 0.18, strength: 0.35 });
+  bakeVertexAO(chairSeatGeo, { floorY: -0.045, reach: 0.03, strength: 0.35 });
+  bakeVertexAO(chairBackGeo, { floorY: -0.28, reach: 0.18, strength: 0.35 });
 
   // ── InstancedMesh for desk legs: 4 legs × n desks ──
   const legGeo = new THREE.CylinderGeometry(0.04, 0.04, 0.78, 6);
@@ -141,11 +171,11 @@ export function buildDesks(
   const legOffsets: [number, number][] = [[-1.05, -0.55], [1.05, -0.55], [-1.05, 0.55], [1.05, 0.55]];
 
   // ── InstancedMesh for chair post: 1 per desk ──
-  const chairPostGeo = new THREE.CylinderGeometry(0.04, 0.04, 0.45, 6);
+  const chairPostGeo = new THREE.CylinderGeometry(0.03, 0.04, 0.47, 10);
   const chairPostInstance = new THREE.InstancedMesh(chairPostGeo, legMat, n);
 
   // ── InstancedMesh for chair base: 1 per desk ──
-  const chairBaseGeo = new THREE.CylinderGeometry(0.25, 0.25, 0.03, 5);
+  const chairBaseGeo = starBase();
   const chairBaseInstance = new THREE.InstancedMesh(chairBaseGeo, legMat, n);
 
   // ── InstancedMesh for monitor stand: 1 per desk ──
@@ -174,9 +204,9 @@ export function buildDesks(
   // read as real key separations instead of bare slab. Fully matte.
   const kbMat  = new THREE.MeshStandardMaterial({ color: 0x14161c, roughness: 0.85, metalness: 0.0 });
   if ('envMapIntensity' in kbMat) kbMat.envMapIntensity = 0.1;
-  const mugGeo = new THREE.CylinderGeometry(0.06, 0.05, 0.12, 8);
-  const lampGeo = new THREE.SphereGeometry(0.08, 6, 6);
-  const lampMat = new THREE.MeshBasicMaterial({ color: 0xfff8f0, transparent: true, opacity: 0.4 });
+  const mugGeo = mugShape();
+  const lampGeo = lampShape();
+  const lampMat = new THREE.MeshStandardMaterial({ color: 0xd8d2c4, roughness: 0.4, metalness: 0.2, side: THREE.DoubleSide });
 
   const panelInstance     = new THREE.InstancedMesh(deskPanelGeo, deskColorMat, n);
   const bezInstance       = new THREE.InstancedMesh(bezGeo, bezMat, n);
@@ -328,13 +358,13 @@ export function buildDesks(
     });
     applyPBR(monMat, 'screen'); // monitor screen surface (emissive); emissiveIntensity kept (per-frame driven)
     const mon = new THREE.Mesh(monGeo, monMat);
-    mon.position.set(-0.3, 1.2, -0.4);
+    mon.position.set(0, 1.2, -0.4);
     group.add(mon);
     group.userData._monitor = mon; // tagged for animation loop lookup
 
     // Bezel + Keyboard → InstancedMesh (constant color)
-    setLocalAt(bezInstance, idx, pos.x + (-0.3) * S, 1.2 * S, pos.z + (-0.42) * S);
-    setLocalAt(kbInstance,  idx, pos.x + (-0.3) * S, 0.83 * S, pos.z + (-0.05) * S);
+    setLocalAt(bezInstance, idx, pos.x, 1.2 * S, pos.z + (-0.42) * S);
+    setLocalAt(kbInstance,  idx, pos.x, 0.83 * S, pos.z + KB_Z * S);
     // Keycaps sit on the keyboard top (deck top ≈ 0.84; cap half-height 0.006).
     // Tight grid that covers most of the 0.5×0.18 deck so little bare base
     // shows (usable 0.44×0.13, leaving a thin frame).
@@ -344,16 +374,16 @@ export function buildDesks(
         const localZ = -0.065 + (kr + 0.5) * (0.13 / KB_ROWS);
         setLocalAt(
           keycapInstance, idx * KB_KEYS + kr * KB_COLS + kc,
-          pos.x + (-0.3 + localX) * S, 0.847 * S, pos.z + (-0.05 + localZ) * S,
+          pos.x + localX * S, 0.847 * S, pos.z + (KB_Z + localZ) * S,
         );
       }
     }
 
     // Monitor stand + base → InstancedMesh
     tempMatrix.makeScale(S, S, S);
-    tempMatrix.setPosition(pos.x + (-0.3) * S, 0.96 * S, pos.z + (-0.4) * S);
+    tempMatrix.setPosition(pos.x, 0.96 * S, pos.z + (-0.4) * S);
     monStandInstance.setMatrixAt(idx, tempMatrix);
-    tempMatrix.setPosition(pos.x + (-0.3) * S, 0.79 * S, pos.z + (-0.4) * S);
+    tempMatrix.setPosition(pos.x, 0.79 * S, pos.z + (-0.4) * S);
     monBaseInstance.setMatrixAt(idx, tempMatrix);
 
     // Inactive agents render no seated worker (see below) — so the desk would
@@ -377,13 +407,13 @@ export function buildDesks(
       const pz = pos.z + (0.18 + (h - 0.5) * 0.16) * S;
       tempMatrix.makeRotationY(yaw);
       tempMatrix.scale(new THREE.Vector3(S, S, S));
-      tempMatrix.setPosition(px, 0.846 * S, pz);
+      tempMatrix.setPosition(px, 0.824 * S, pz);
       paperInstance.setMatrixAt(idx, tempMatrix);
     }
 
     // Chair seat + back — InstancedMesh + per-instance color (flow tint × 0.8)
-    setLocalAt(chairSeatInstance, idx, pos.x + 0 * S,  0.48 * S, pos.z + 0.85 * S);
-    setLocalAt(chairBackInstance, idx, pos.x + 0 * S,  0.75 * S, pos.z + 1.12 * S);
+    setLocalAt(chairSeatInstance, idx, pos.x + 0 * S,  0.545 * S, pos.z + 0.84 * S);
+    setLocalAt(chairBackInstance, idx, pos.x + 0 * S,  0.92 * S, pos.z + 1.08 * S);
     tmpColor.set(furnColor).multiplyScalar(0.8);
     setInstColor(chairSeatInstance, idx, tmpColor);
     setInstColor(chairBackInstance, idx, tmpColor);
@@ -395,54 +425,24 @@ export function buildDesks(
     tempMatrix.setPosition(pos.x, 0.03 * S, pos.z + 0.85 * S);
     chairBaseInstance.setMatrixAt(idx, tempMatrix);
 
-    // Worker — pool path (InstancedMesh) preferred; otherwise individual mesh tree
+    // Worker
     if (isActive) {
-      // Resolve the agent's visual skin. The default goes into the pool when
-      // available; alternate skins always render per-mesh.
       const skin = resolveSkin(agentSkinId(agent));
-      const palette = skin.pickPalette(agent.id);
-      const phase = Math.random() * Math.PI * 2;
-      const canUsePool = pool && skin.manifest.id === DEFAULT_SKIN_ID;
-      if (canUsePool && pool) {
-        // The desk group has scale S=1.3 → world position = pos + 0.85*S in z;
-        // also pass scale=S so the pool renders the same physical size.
-        const slot = pool.add({
-          pos: [pos.x, 0, pos.z + 0.85 * S],
-          rotY: Math.PI,
-          scale: S,
-          color,
-          skinColor: palette.skin,
-          hairColor: palette.hair,
-          pantsColor: palette.pants,
-          phase,
-        });
-        sittingWorkers.set(agent.id, {
-          group: null,
-          phase,
-          pooled: true,
-          setVisible: (v: boolean) => pool.setHidden(slot, !v),
-        });
-      } else {
-        const human = skin.createHumanoid({ flowColor: color, palette, scale: 1.0, walker: false });
-        human.group.position.set(0, 0, 0.85);
-        human.group.rotation.y = Math.PI;
-        human.leftLeg.rotation.x = -1.5;
-        human.rightLeg.rotation.x = -1.5;
-        human.leftArm.rotation.x = -0.8;
-        human.rightArm.rotation.x = -0.8;
-        group.add(human.group);
-        sittingWorkers.set(agent.id, {
-          group: human,
-          phase,
-          pooled: false,
-          setVisible: (v: boolean) => { human.group.visible = v; },
-        });
-      }
+      const human = skin.createHumanoid({ flowColor: color, palette: skin.pickPalette(agent.id), scale: 1.0, walker: false });
+      human.group.position.set(0, 0, 0.8);
+      human.group.rotation.y = Math.PI;
+      animateSitting(human, false);
+      group.add(human.group);
+      sittingWorkers.set(agent.id, {
+        group: human,
+        phase: Math.random() * Math.PI * 2,
+        setVisible: (v: boolean) => { human.group.visible = v; },
+      });
     }
 
     // Desk lamp — InstancedMesh; inactive desks get hidden (zero-scale).
     if (isActive) {
-      setLocalAt(lampInstance, idx, pos.x + 0.8 * S, 1.1 * S, pos.z + (-0.3) * S);
+      setLocalAt(lampInstance, idx, pos.x + 0.86 * S, 0.82 * S, pos.z + (-0.36) * S);
     } else {
       lampInstance.setMatrixAt(idx, hiddenMat);
     }
