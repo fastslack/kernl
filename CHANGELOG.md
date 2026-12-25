@@ -80,6 +80,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **An agent that starts working shows up everywhere at once.** The AI overview
+  and the header box asked on separate timers, so one could list an agent up to
+  20 seconds before the other. Both now react when a run starts or ends.
 - **Tools that answer in plain text work with strict MCP clients.** Some
   extensions declared an output format that says nothing, Kernl announced it,
   and clients that check it refused every answer from those tools. Kernl now
