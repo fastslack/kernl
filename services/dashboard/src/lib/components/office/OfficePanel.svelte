@@ -612,9 +612,18 @@
 			<div class="op-hero" style:--oc={office.color}>
 				<div class="ol-mhead">
 					<span class="ol-mark lg" aria-hidden="true">{office.name.slice(0, 2).toUpperCase()}</span>
+					<!-- Name, and under it what the office is doing: the drawer already says it is an office. -->
 					<div class="ol-ttl">
-						<p class="ol-eyebrow">{$t('office.drawer.office')}</p>
 						<h2 class="ol-title">{office.name}</h2>
+						<div class="op-meta">
+							<span class="ol-st" class:live={officeState === 'working'} style:--sc={STATE_COLOR[officeState]}><i aria-hidden="true"></i>{$t('office.directory.' + officeState)}</span>
+							<span class="ol-chip soft" style:--c={office.color}>{kindLabel(kind)}</span>
+							<span class="ol-cnt">{#if working > 0}<b>{$t('office.panel.working', { n: working })}</b> · {/if}{$t('office.panel.agents', { n: agents.length })}</span>
+							{#if draining}
+								<span class="ol-chip soft" style="--c:#FBBF24"><i aria-hidden="true"></i>{$t('office.power.draining', { n: working })}</span>
+								<button class="ol-chip op-cut" style="--c:#F87171" type="button" disabled={busy === 'power'} title={$t('office.power.cut_now_help')} on:click={cutNow}>{$t('office.power.cut_now')}</button>
+							{:else if office.paused === 1}<span class="ol-chip soft" style="--c:#64748B"><i aria-hidden="true"></i>{$t('office.power.off_help')}</span>{/if}
+						</div>
 					</div>
 					<button class="op-power" class:on={office.paused !== 1} type="button" role="switch" aria-checked={office.paused !== 1}
 						disabled={busy === 'power'}
@@ -632,16 +641,7 @@
 					<button class="op-icon" type="button" title={$t('office.panel.export')} aria-label={$t('office.panel.export')} on:click={() => (exportOpen = true)}><Icon name="download" size={15} /></button>
 					<button class="op-icon op-close" type="button" aria-label={$t('office.common.close')} on:click={() => dispatch('close')}><Icon name="x" size={15} /></button>
 				</div>
-				<div class="op-meta">
-					<span class="ol-st" class:live={officeState === 'working'} style:--sc={STATE_COLOR[officeState]}><i aria-hidden="true"></i>{$t('office.directory.' + officeState)}</span>
-					<span class="ol-chip soft" style:--c={office.color}>{kindLabel(kind)}</span>
-					<span class="ol-cnt">{#if working > 0}<b>{$t('office.panel.working', { n: working })}</b> · {/if}{$t('office.panel.agents', { n: agents.length })}</span>
-					{#if draining}
-						<span class="ol-chip soft" style="--c:#FBBF24"><i aria-hidden="true"></i>{$t('office.power.draining', { n: working })}</span>
-						<button class="ol-chip op-cut" style="--c:#F87171" type="button" disabled={busy === 'power'} title={$t('office.power.cut_now_help')} on:click={cutNow}>{$t('office.power.cut_now')}</button>
-					{:else if office.paused === 1}<span class="ol-chip soft" style="--c:#64748B"><i aria-hidden="true"></i>{$t('office.power.off_help')}</span>{/if}
-				</div>
-				<span class="ol-meter" aria-hidden="true"><i style="width: {working ? Math.max(8, (working / Math.max(1, agents.length)) * 100) : 0}%"></i></span>
+				<span class="ol-meter op-meter" aria-hidden="true"><i style="width: {working ? Math.max(8, (working / Math.max(1, agents.length)) * 100) : 0}%"></i></span>
 				<div class="ol-seg op-tabs" role="tablist" aria-label={$t('office.panel.tabs_label')}>
 					{#each tabList as it (it.id)}
 						<button role="tab" type="button" style:--c={office.color} aria-selected={tab === it.id} class:on={tab === it.id} on:click={() => selectTab(it.id)}>
@@ -954,13 +954,17 @@
 	/* Hero: the directory tile, grown. The office colour washes the head so it never reads as an agent's drawer;
 	   mark, title, state, meter, chips and tabs come from office-look.css. */
 	.op-hero {
-		display: grid; gap: 8px; margin: -16px -16px -14px -20px; padding: 14px 16px 10px 20px;
+		position: relative; display: grid; gap: 8px; margin: -16px -16px -14px -20px; padding: 10px 16px 8px 20px;
 		background:
 			radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--oc) 22%, transparent), transparent 60%),
 			linear-gradient(180deg, color-mix(in srgb, var(--oc) 8%, var(--surface-1)), var(--surface-1));
 		border-bottom: 1px solid color-mix(in srgb, var(--oc) 30%, var(--border));
 	}
-	.op-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; min-width: 0; }
+	.op-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; min-width: 0; margin-top: 3px; }
+	.op-hero .ol-mhead .ol-title { margin: 0; font-size: 19px; }
+	/* How many are working, as the head's bottom edge instead of a row of its own. */
+	.op-meter { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; border-radius: 0; }
+	.op-meter i { border-radius: 0; }
 	.op-cut { cursor: pointer; }
 	.op-cut:hover:not(:disabled) { background: color-mix(in srgb, var(--c) 32%, transparent); }
 	.op-cut:disabled { opacity: .55; cursor: wait; }
@@ -995,7 +999,7 @@
 	/* Tabs: ol-seg, scrolling sideways when the drawer is narrow. */
 	.op-tabs { display: flex; max-width: 100%; overflow-x: auto; scrollbar-width: none; justify-self: start; }
 	.op-tabs::-webkit-scrollbar { display: none; }
-	.op-tabs button { flex: none; }
+	.op-tabs button { flex: none; height: 26px; padding: 0 10px; }
 	.op-tabs button :global(svg) { color: color-mix(in srgb, var(--c) 70%, white); }
 	.op-tab-live { width: 6px; height: 6px; border-radius: 50%; background: #34D399; box-shadow: 0 0 8px #34D399; animation: ol-blink 1.3s ease-in-out infinite; }
 	.op-tab-warn { display: grid; place-items: center; width: 15px; height: 15px; border-radius: 50%; background: #F43F5E; color: #fff; font: 800 9.5px var(--font-body); box-shadow: 0 0 8px #F43F5E; }

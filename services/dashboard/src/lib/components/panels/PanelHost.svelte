@@ -49,7 +49,6 @@
   $: tabs = spec ? tabViews(spec) : [];
   $: areas = spec ? workAreas(spec) : [];
   $: activeArea = spec && active ? areaOf(spec, active) : null;
-  $: areaViews = areas.find((a) => a.id === activeArea)?.views ?? [];
   /** An area opens on the view of it last shown. */
   let lastInArea: Record<string, string> = {};
   $: if (activeArea && active) lastInArea[activeArea] = active;
@@ -147,9 +146,21 @@
     {#if !only}
     <div class="ph-tabs" role="tablist">
       {#each areas as a, i (a.id)}
-        <button role="tab" aria-selected={activeArea === a.id} class:on={activeArea === a.id} style="--hue:{CYCLE[i % CYCLE.length]}" on:click={() => selectArea(a.id)}>
-          <i aria-hidden="true"></i>{textOf(a.title, $locale)}{#if a.views.length > 1}<em class="ph-n">{a.views.length}</em>{/if}
-        </button>
+        {#if activeArea === a.id && a.views.length > 1}
+          <!-- The open area shows its ways of seeing the same work right here, one row instead of a second bar;
+               its own name would only repeat its first view's, so it is the group's label, not a tab. -->
+          <span class="ph-group" role="group" aria-label={textOf(a.title, $locale)} style="--hue:{CYCLE[i % CYCLE.length]}">
+            {#each a.views as v, j (v.id)}
+              <button role="tab" type="button" aria-selected={active === v.id} class:on={active === v.id} style="--hue:{CYCLE[(i + j) % CYCLE.length]}" on:click={() => select(v.id)}>
+                {#if j === 0}<i aria-hidden="true"></i>{/if}{textOf(v.title, $locale)}
+              </button>
+            {/each}
+          </span>
+        {:else}
+          <button role="tab" aria-selected={activeArea === a.id} class:on={activeArea === a.id} style="--hue:{CYCLE[i % CYCLE.length]}" title={a.views.length > 1 ? a.views.map((v) => textOf(v.title, $locale)).join(' · ') : undefined} on:click={() => selectArea(a.id)}>
+            <i aria-hidden="true"></i>{textOf(a.title, $locale)}{#if a.views.length > 1}<em class="ph-n">{a.views.length}</em>{/if}
+          </button>
+        {/if}
       {/each}
       {#if showLog}
       <button role="tab" class="ph-log" aria-selected={active === '__activity'} class:on={active === '__activity'} style="--hue:#94A3B8" on:click={() => select('__activity')}>
@@ -158,14 +169,6 @@
       </button>
       {/if}
     </div>
-    {#if areaViews.length > 1}
-      <!-- One area, several ways to see it: a queue, a board, a graph of the same work. -->
-      <div class="ol-seg ph-ways" role="tablist" aria-label={textOf(areas.find((a) => a.id === activeArea)?.title ?? '', $locale)}>
-        {#each areaViews as v, i (v.id)}
-          <button role="tab" type="button" style="--c:{CYCLE[(i + 2) % CYCLE.length]}" class:on={active === v.id} aria-selected={active === v.id} on:click={() => select(v.id)}>{textOf(v.title, $locale)}</button>
-        {/each}
-      </div>
-    {/if}
     {/if}
     {#if error}<p class="ph-err" role="alert">{error}</p>{/if}
     <div class="ph-view">
@@ -212,8 +215,12 @@
   .ph-view > :global(*) { flex: none; }
   .ph-view > :global(.pb), .ph-view > :global(.pg), .ph-view > :global([data-fill]) { flex: 1; min-height: 0; }
   .ph.only { gap: 0; }
-  .ph-ways { align-self: flex-start; margin-top: -4px; }
-  .ph-ways button { font-size: 12px; padding: 4px 10px; }
+  /* The open area: its views as one raised group inside the track, framed in the area's hue. */
+  .ph-group {
+    flex: none; display: inline-flex; align-items: center; gap: 2px; padding: 2px; border-radius: 8px;
+    background: color-mix(in srgb, var(--hue) 9%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hue) 38%, transparent);
+  }
+  .ph-tabs .ph-group button { height: 24px; padding: 0 9px; }
   .ph-n { font-style: normal; font-size: 10px; padding: 0 5px; border-radius: 6px; background: color-mix(in srgb, var(--hue) 22%, transparent); color: var(--text-1); }
   /* The views read as tabs, not tags: one segmented track, the active segment raised and underlined in its hue. */
   .ph-tabs {

@@ -527,8 +527,9 @@
           </span>
         </button>
         {#if timeMachine}
-          <button class="ol-btn ghost ip-btn" type="button" on:click={() => dispatch('timemachine')} title={$t('tm.agent.open')}>
-            <span class="ip-btn-ico">⏱</span><span>{$t('tm.title')}</span>
+          <!-- An icon, like the close button: the run button is the head's one wide action. -->
+          <button class="ip-icon" type="button" on:click={() => dispatch('timemachine')} title={$t('tm.agent.open')} aria-label={$t('tm.title')}>
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 2.64-6.36L3 8" /><path d="M3 3v5h5" /><path d="M12 7v5l3 2" /></svg>
           </button>
         {/if}
         {#if creativosOffice}
@@ -856,6 +857,13 @@
     flex-shrink:0;
   }
   .ip-close:hover{background:rgba(239,93,110,.12);border-color:rgba(239,93,110,.3);color:#ef5d6e}
+  .ip-icon{
+    flex-shrink:0;display:grid;place-items:center;width:32px;height:32px;border-radius:8px;cursor:pointer;
+    color:#8a8fa8;background:rgba(255,255,255,.03);border:1px solid rgba(120,130,160,.12);transition:all .15s;
+  }
+  .ip-icon:hover{color:#22D3EE;background:rgba(34,211,238,.1);border-color:rgba(34,211,238,.35)}
+  .ip-icon:focus-visible,.ip-close:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+  @media (prefers-reduced-motion: reduce){.ip-icon{transition:none}}
 
   /* ── Primary actions ─────────── */
   /* Inside the header band now, pushed to the right edge. */
