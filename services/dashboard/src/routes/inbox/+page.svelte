@@ -26,7 +26,7 @@
   import { rpcOrCall } from '$lib/ws.js';
   import DraftDetail from '$lib/outbox/DraftDetail.svelte';
   import OfficeQuestions from '$lib/components/office/OfficeQuestions.svelte';
-  import { buildInbox, matches, type InboxItem } from '$lib/inbox/inbox';
+  import { buildInbox, matches, sortInbox, arrivedAt, dayBucket, shortAge, INBOX_SORTS, type InboxItem, type InboxSort, type DayBucket } from '$lib/inbox/inbox';
   import { isRehearsal, facets, matchesFilter, batchSummary, valueCounts, type ReviewFilter } from '$lib/outbox/review.js';
   import { glance, channel, ago, initials, projectHue, rich, type OutboxItem, type OutboxProject } from '$lib/outbox/view.js';
 
@@ -122,6 +122,13 @@
   let fRepo = '';
   let fChannel = '';
   let search = '';
+  /** How the list is ordered; newest first unless the operator chose otherwise (kept between visits). */
+  const SORT_KEY = 'kernl.inbox.sort';
+  let sortBy: InboxSort = (() => { try { const v = localStorage.getItem(SORT_KEY) as InboxSort | null; return v && INBOX_SORTS.includes(v) ? v : 'new'; } catch { return 'new'; } })();
+  function setSort(v: InboxSort) { sortBy = v; try { localStorage.setItem(SORT_KEY, v); } catch { /* private mode */ } void scrollToSelected(); }
+  // The ages tick once a minute.
+  let nowMin = Date.now();
+  const minuteTimer = setInterval(() => (nowMin = Date.now()), 60_000);
   let filter: ReviewFilter = { paso: '', perfil: '', especialidad: '' };
   let selectedKey = '';
   let wantKey = '';
@@ -332,20 +339,20 @@
       const line = issue ? `${issue.label}${tk ? ` · ${tk.now}` : ''}`
         : office && r.preview?.choice?.value === 'issue' ? '' : g.intent;
       return { k, hue: projectHue(projects, r.project_id), mark: initials(g.who), who: g.who, agentId: r.agent_id ?? '', title: g.title, line, to: office && r.preview?.choice?.value === 'issue' && !issue ? office.name : '', toId: office?.id ?? '', tone: tk?.tone ?? '',
-        meta: [typeof r.payload?.repo === 'string' ? r.payload.repo : '', { t: projectName(r.project_id), project: r.project_id }, r.status === 'sent' && r.sent_at ? tr('inbox.row.sent_ago', { ago: ago(r.sent_at, tr) }) : ago(r.created_at, tr)],
+        meta: [typeof r.payload?.repo === 'string' ? r.payload.repo : '', { t: projectName(r.project_id), project: r.project_id }, r.status === 'sent' && r.sent_at ? tr('inbox.row.sent_ago', { ago: ago(r.sent_at, tr) }) : ''],
         lock: r.payload?.confidential === true || r.payload?.confidential === 'true', ch: g.ch };
     }
     if (i.kind === 'answer') {
       const who = agentNames[r.from_agent_id] ?? tr('inbox.requester.agent');
       const n = Array.isArray(r.options) ? r.options.length : 0;
-      return { k, hue: HUE.answer, mark: '?', who, agentId: r.from_agent_id ?? '', title: i.title,
+      return { k, hue: HUE.answer, mark: initials(who), who, agentId: r.from_agent_id ?? '', title: i.title,
         line: r.status === 'owed' ? tr('inbox.row.answer.owed') : n ? tr('inbox.row.answer.options', { n }) : tr('inbox.row.answer.free'),
-        meta: [{ t: flowName(r.flow_id), office: r.flow_id }, { t: r.project?.name ?? '', project: r.project?.id }, ago(r.created_at, tr)], lock: false, ch: null };
+        meta: [{ t: flowName(r.flow_id), office: r.flow_id }, { t: r.project?.name ?? '', project: r.project?.id }], lock: false, ch: null };
     }
     if (i.kind === 'task') {
       return { k, hue: HUE.task, mark: '✓', who: tr('inbox.row.task.who'), title: i.title,
         line: r.due_date ? tr(i.urgent ? 'inbox.row.overdue' : 'inbox.row.task.due', { date: fmt(r.due_date) }) : tr('inbox.row.task.no_date'),
-        meta: [r.tags, ago(r.created_at, tr)], lock: false, ch: null };
+        meta: [r.tags], lock: false, ch: null };
     }
     return { k, hue: HUE.reminder, mark: '◔', who: tr('inbox.row.reminder.who'), title: i.title, line: tr(i.urgent ? 'inbox.row.overdue' : 'inbox.row.reminder.rings', { date: fmt(r.trigger_at) }),
       meta: [], lock: false, ch: null };
@@ -381,7 +388,18 @@
   $: repos = valueCounts(ofKind.filter((i) => inProject(i)).filter((i) => !fWho || whoOf(i) === fWho).map(repoOf), fRepo);
   $: inFacets = (i: InboxItem) => inProject(i) && (!fOffice || (i.raw?.flow_id ?? '') === fOffice) && (!fWho || whoOf(i) === fWho) && (!fRepo || repoOf(i) === fRepo);
   $: counts = Object.fromEntries(KINDS.map((k) => [k.id, (fChannel ? [...scoped, ...unchanneled] : scoped).filter((i) => kindOf(i) === k.id && inFacets(i)).length])) as Record<Kind, number>;
-  $: visible = ofKind.filter(inFacets);
+  $: visible = sortInbox(ofKind.filter(inFacets), sortBy);
+  /** Ordered by date, the list is split by day: a header where the stretch of time changes. */
+  $: dayHead = ((n: number) => {
+    const m = new Map<string, DayBucket>();
+    if (sortBy === 'urgent') return m;
+    let prev: DayBucket | null = null;
+    for (const i of visible) { const b = dayBucket(arrivedAt(i), n); if (b !== prev) m.set(i.key, b); prev = b; }
+    return m;
+  })(nowMin);
+  $: dayCount = ((n: number) => { const c = new Map<DayBucket, number>(); for (const i of visible) { const b = dayBucket(arrivedAt(i), n); c.set(b, (c.get(b) ?? 0) + 1); } return c; })(nowMin);
+  $: lang = $dateLocale.startsWith('en') ? 'en' : $dateLocale.startsWith('nl') ? 'nl' : 'es';
+  const ageTone = (t: number, n: number) => (n - t < 86_400_000 ? 'fresh' : n - t > 14 * 86_400_000 ? 'old' : '');
   $: selected = visible.find((i) => i.key === selectedKey) ?? (loading ? null : visible[0] ?? null);
   /** What hides part of the list, said in words on top of it. */
   $: hiding = [fOffice && (flowName(fOffice) || fOffice), fProject && (fProject === NO_PROJECT ? $t('inbox.handoff.no_project') : projectName(fProject)), fWho, fRepo, kind && $t(`inbox.kind.${kind}`), fChannel && channel(fChannel, $t).label, search.trim() && `«${search.trim()}»`,
@@ -543,7 +561,7 @@
     void loadGraph();
     graphTimer = setInterval(() => { if (!document.hidden && (open.busy() || following)) void loadGraph(); }, 20_000);
   });
-  onDestroy(() => { clearInterval(timer); clearInterval(ticketTimer); clearInterval(graphTimer); clearTimeout(soon); });
+  onDestroy(() => { clearInterval(minuteTimer); clearInterval(timer); clearInterval(ticketTimer); clearInterval(graphTimer); clearTimeout(soon); });
 </script>
 
 <svelte:window on:keydown={onKey} />
@@ -666,6 +684,20 @@
 
   <div class="layout">
     <section class="list" aria-label={$t('inbox.header.title')}>
+      {#if !loading && visible.length}
+        <div class="lhead">
+          <span class="lhead-n">{#each rich($t('inbox.list.count'), { n: visible.length }) as p}{#if p.b}<b>{p.s}</b>{:else}{p.s}{/if}{/each}</span>
+          <div class="sort" role="radiogroup" aria-label={$t('inbox.sort.label')}>
+            {#each INBOX_SORTS as s (s)}
+              <button type="button" role="radio" aria-checked={sortBy === s} class:on={sortBy === s} on:click={() => setSort(s)}>
+                <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                  {#if s === 'new'}<path d="M7 20V4m-4 4 4-4 4 4M14 6h7M14 11h5M14 16h3" />{:else if s === 'old'}<path d="M7 4v16m-4-4 4 4 4-4M14 6h3M14 11h5M14 16h7" />{:else}<path d="M12 3 2.5 20h19L12 3zM12 10v4M12 17.5v.01" />{/if}
+                </svg>{$t(`inbox.sort.${s}`)}
+              </button>
+            {/each}
+          </div>
+        </div>
+      {/if}
       {#if hiding.length && !loading}
         <div class="hiding"><span>{#each rich($t('inbox.hiding', { total: base.length }), { n: visible.length }) as p}{#if p.b}<b>{p.s}</b>{:else}{p.s}{/if}{/each} {hiding.join(' · ')}</span><button class="ol-btn ghost sm" on:click={showAll}>{$t('inbox.show_all')}</button></div>
       {/if}
@@ -705,6 +737,9 @@
       <ul class="rows">
         {#each visible as i (i.key)}
           {@const r = rows.get(i.key)}
+          {@const day = dayHead.get(i.key)}
+          {@const t0 = arrivedAt(i)}
+          {#if day}<li class="bx-day" aria-hidden="true"><span>{$t(`inbox.day.${day}`)}</span><b>{dayCount.get(day) ?? 0}</b></li>{/if}
           {#if r}
             <li class="bx-row" class:on={selected?.key === i.key} class:picked={picked.has(i.key)} class:urgent={i.urgent} style="--oc:{r.hue};--kc:{HUE[r.k]}">
               {#if pickable(i)}
@@ -722,13 +757,17 @@
               </button>
                 <small class="meta">
                   {#if r.k === 'failed'}<span class="kind">{$t('inbox.kind.failed')}</span>{/if}
-                  {#if r.line}<span class="line {r.tone ? `tn-${r.tone}` : ''}" title={r.line}>{r.line}</span>{/if}
+                  {#if r.k === 'answer'}
+                    {#if i.raw.status === 'owed'}<span class="tag owed" title={r.line}>{$t('inbox.row.answer.owed_short')}</span>
+                    {:else}<span class="tag" title={r.line}>{Array.isArray(i.raw.options) && i.raw.options.length ? $t('inbox.row.answer.options_short', { n: i.raw.options.length }) : $t('inbox.row.answer.free_short')}</span>{/if}
+                  {:else if r.line}<span class="line {r.tone ? `tn-${r.tone}` : ''}" title={r.line}>{r.line}</span>{/if}
                   {#if r.k === 'approve' || r.k === 'failed' || r.k === 'answer'}{#if r.agentId}<button class="who go" title={$t('inbox.open.agent')} on:click={() => open.agent(r.agentId)}>{r.who}</button>{:else}<span class="who">{r.who}</span>{/if}{/if}
                   {#if r.to}<button class="to go" title={$t('inbox.open.office')} on:click={() => open.office(r.toId)}>→ {r.to}</button>{/if}
                   {#each r.meta as m}{#if m.project}<button class="go" title={$t('inbox.open.project')} on:click={() => open.project(m.project)}>{m.t}</button>{:else if m.office}<button class="go" title={$t('inbox.open.office')} on:click={() => open.office(m.office ?? '')}>{m.t}</button>{:else}<span>{m.t}</span>{/if}{/each}
                   {#if r.lock}<span class="lock" title={$t('inbox.confidential')} aria-label={$t('inbox.confidential')}><svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg></span>{/if}
                 </small>
               </div>
+              <time class="age age--{ageTone(t0, nowMin)}" datetime={new Date(t0).toISOString()} title={fmt(new Date(t0).toISOString())}>{shortAge(t0, nowMin, lang)}</time>
             </li>
           {/if}
         {/each}
@@ -823,7 +862,7 @@
   /* rows: full-bleed lines split by hairlines, a kind-colored edge, the mark doubles as the batch picker */
   .rows { list-style: none; margin: 0; padding: 0; }
   .bx-row {
-    position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px; padding: 7px 12px 7px 14px;
+    position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 11px; padding: 10px 14px 10px 16px;
     border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent); transition: background .12s;
   }
   .bx-row::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--kc); opacity: .35; transition: opacity .12s; }
@@ -858,7 +897,45 @@
   .lk { padding: 0; border: 0; background: none; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; cursor: pointer; }
   .meta .go:focus-visible, .lk:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; border-radius: 3px; }
   .body { min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 0; border: 0; background: none; color: var(--text-1); text-align: left; font: inherit; cursor: pointer; }
-  .t { font: 700 13px/1.3 var(--font-display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* The title reads in full over two lines: the question is what the row is about. */
+  .t { font: 600 13.5px/1.38 var(--font-display); letter-spacing: -.005em; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+  .bx-row.on .t { color: #fff; }
+
+  /* ---- the list's own head: how many, and the order */
+  .lhead {
+    position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 10px; padding: 7px 10px 7px 16px;
+    background: color-mix(in srgb, var(--surface-1) 92%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border);
+  }
+  .lhead-n { font: 500 12px var(--font-body, 'Manrope'), sans-serif; color: var(--text-3); }
+  .lhead-n :global(b) { font: 700 13px var(--font-display); color: var(--text-1); font-variant-numeric: tabular-nums; }
+  .sort { margin-left: auto; display: inline-flex; gap: 1px; padding: 2px; border-radius: 9px; background: color-mix(in srgb, var(--surface-1) 60%, #000); border: 1px solid var(--border); }
+  .sort button {
+    display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border: 0; border-radius: 7px; cursor: pointer;
+    font: 600 12px var(--font-body, 'Manrope'), sans-serif; color: var(--text-2); background: transparent; transition: background .15s, color .15s;
+  }
+  .sort button:hover { color: var(--text-1); background: var(--surface-2); }
+  .sort button.on { color: #67e8f9; background: color-mix(in srgb, #22D3EE 16%, var(--surface-2)); box-shadow: inset 0 0 0 1px color-mix(in srgb, #22D3EE 40%, transparent); }
+  .sort button:focus-visible { outline: 2px solid #22D3EE; outline-offset: 1px; }
+
+  /* ---- day headers, when ordered by date */
+  .bx-day {
+    position: sticky; top: 41px; z-index: 2; display: flex; align-items: baseline; gap: 8px; padding: 9px 16px 5px;
+    background: linear-gradient(var(--surface-1) 70%, color-mix(in srgb, var(--surface-1) 0%, transparent));
+  }
+  .bx-day span { font: italic 400 15px/1 var(--font-serif, Georgia), serif; color: var(--text-1); }
+  .bx-day b { font: 500 11px var(--font-mono, monospace); color: var(--text-3); font-variant-numeric: tabular-nums; }
+
+  /* ---- age, its own column on the right: bright while fresh, faded once old */
+  .age { align-self: start; margin-top: 2px; font: 500 11.5px var(--font-mono, monospace); color: var(--text-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .age--fresh { color: #67e8f9; font-weight: 700; }
+  .age--old { color: var(--text-3); opacity: .75; }
+
+  /* ---- what the row waits for, as a small tag instead of a sentence */
+  .meta .tag {
+    flex: none; padding: 1px 7px; border-radius: 6px; font: 700 10.5px var(--font-body, 'Manrope'), sans-serif;
+    color: color-mix(in srgb, var(--kc) 70%, white); background: color-mix(in srgb, var(--kc) 13%, transparent); border: 1px solid color-mix(in srgb, var(--kc) 30%, transparent);
+  }
+  .meta .tag.owed { color: #fed7aa; background: color-mix(in srgb, #FB923C 20%, transparent); border-color: color-mix(in srgb, #FB923C 55%, transparent); text-transform: uppercase; letter-spacing: .06em; font-size: 9.5px; }
   .line { flex: 0 1 auto; min-width: 90px; color: color-mix(in srgb, var(--oc) 55%, var(--text-2)); overflow: hidden; text-overflow: ellipsis; }
   .meta { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 11px; color: var(--text-3); white-space: nowrap; overflow: hidden; }
   .meta .who { color: var(--text-2); font-weight: 700; }
@@ -922,6 +999,22 @@
     background: color-mix(in srgb, var(--oc) 9%, var(--surface-2)); border: 1px solid color-mix(in srgb, var(--oc) 30%, var(--border)); }
   .ointent b { margin-right: 6px; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: color-mix(in srgb, var(--oc) 70%, white); }
   .obody { padding: 12px 16px 16px; }
+  /* A question opened in the Bandeja gets the room the pane has: the question as a headline, who asks as a byline,
+     the options as large targets. The card is the offices' own (OfficeQuestionCard); only its size changes here. */
+  .obody :global(.bq-card) { gap: 12px; padding: 18px 22px 20px; border-radius: 16px; }
+  .obody :global(.bq-head) { gap: 10px; font-size: 11.5px; }
+  .obody :global(.bq-mark) { width: 30px; height: 30px; border-radius: 9px; font-size: 11px; }
+  .obody :global(.bq-from) { font: italic 400 16.5px/1.2 var(--font-serif, Georgia), serif; }
+  .obody :global(.bq-time) { font: 500 11.5px var(--font-mono, monospace); }
+  .obody :global(.bq-question) { font: 650 clamp(16px, 1.3vw, 19px)/1.35 var(--font-display); letter-spacing: -.015em; text-wrap: pretty; max-width: 62ch; }
+  .obody :global(.bq-chose) { font-size: 13px; }
+  .obody :global(.bq-context summary) { font-size: 12px; }
+  .obody :global(.bq-context-body) { font-size: 13.5px; line-height: 1.6; }
+  .obody :global(.bq-options) { grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 8px; }
+  .obody :global(.bq-option) { min-height: 42px; padding: 8px 13px; font-size: 13px; border-radius: 10px; }
+  .obody :global(.bq-option-idx) { min-width: 20px; height: 20px; font-size: 11px; }
+  .obody :global(.bq-free-input) { height: 40px; padding: 0 12px; font-size: 13.5px; border-radius: 10px; }
+  .obody :global(.bq-opinion-answer) { font-size: 14px; line-height: 1.6; }
   .obody pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 13.5px/1.6 var(--font-body, inherit); color: var(--text-1); }
 
   .acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }

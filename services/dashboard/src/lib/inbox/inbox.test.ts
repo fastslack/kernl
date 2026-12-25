@@ -51,3 +51,45 @@ describe('buildInbox', () => {
     expect(items.filter((i) => matches(i, '')).length).toBe(items.length);
   });
 });
+
+import { sortInbox, dayBucket, shortAge, type InboxItem as SortItem } from './inbox';
+describe('sortInbox', () => {
+  const it3 = (key: string, created: string, rank: number, at = created): SortItem =>
+    ({ key, kind: 'answer', id: key, title: key, sub: '', at, urgent: false, rank, raw: { created_at: created } });
+  const items = [it3('a', '2026-12-01T10:00:00Z', 0), it3('b', '2026-12-20T10:00:00Z', 3), it3('c', '2026-12-10T10:00:00Z', 1)];
+  test('puts the newest first by default order', () => {
+    expect(sortInbox(items, 'new').map((i) => i.key)).toEqual(['b', 'c', 'a']);
+  });
+  test('can put the oldest first', () => {
+    expect(sortInbox(items, 'old').map((i) => i.key)).toEqual(['a', 'c', 'b']);
+  });
+  test('keeps the urgency ranks when asked', () => {
+    expect(sortInbox(items, 'urgent').map((i) => i.key)).toEqual(['a', 'c', 'b']);
+  });
+  test('orders a task by when it arrived, not by its due date', () => {
+    const task = it3('t', '2026-12-21T10:00:00Z', 5, '2027-01-30T10:00:00Z');
+    expect(sortInbox([...items, task], 'new')[0].key).toBe('t');
+  });
+  test('does not touch the list it was given', () => {
+    sortInbox(items, 'new');
+    expect(items.map((i) => i.key)).toEqual(['a', 'b', 'c']);
+  });
+});
+
+describe('dayBucket and shortAge', () => {
+  const now = new Date('2026-12-25T18:00:00').getTime();
+  test('buckets by calendar day', () => {
+    expect(dayBucket(new Date('2026-12-25T08:00:00').getTime(), now)).toBe('today');
+    expect(dayBucket(new Date('2026-12-24T23:00:00').getTime(), now)).toBe('yesterday');
+    expect(dayBucket(new Date('2026-12-21T10:00:00').getTime(), now)).toBe('week');
+    expect(dayBucket(new Date('2026-12-02T10:00:00').getTime(), now)).toBe('month');
+    expect(dayBucket(new Date('2026-10-02T10:00:00').getTime(), now)).toBe('older');
+  });
+  test('says an age in a few characters', () => {
+    expect(shortAge(now - 20_000, now)).toBe('ahora');
+    expect(shortAge(now - 12 * 60_000, now)).toBe('12 min');
+    expect(shortAge(now - 5 * 3_600_000, now)).toBe('5 h');
+    expect(shortAge(now - 45 * 86_400_000, now)).toBe('45 d');
+    expect(shortAge(now - 70 * 86_400_000, now)).toBe('10 sem');
+  });
+});
