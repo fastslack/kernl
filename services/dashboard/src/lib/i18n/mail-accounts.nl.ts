@@ -234,6 +234,7 @@ const nl: Record<MailAccountsKey, string> = {
   "mail.toast.blocked": "Afzender geblokkeerd: {email}",
   "mail.err.load": "De e-mails konden niet worden geladen",
   "mail.err.action": "De actie kon niet worden uitgevoerd",
+  "mail.err.attachment": "Het bestand is hier niet meer en kon niet van de mailserver worden gehaald",
   "mail.note.title": "Notitie toevoegen",
   "mail.note.label": "Notitie",
   "mail.switcher.all": "Alle accounts",

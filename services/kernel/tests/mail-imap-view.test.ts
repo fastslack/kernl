@@ -4,7 +4,7 @@
  * plus a per-account sync status that explains an empty mailbox.
  */
 import { describe, it, expect, beforeEach, afterEach } from "bun:test";
-import { mkdtempSync, rmSync, existsSync, readFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, renameSync, rmSync, existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runMigrations } from "../src/core/db/migrations.js";
@@ -18,6 +18,7 @@ import { EventBus } from "../src/core/event-bus.js";
 import { storableHtml } from "../assets/extensions/people/comms/_module/gmail-helpers.js";
 import { bodyHtmlMigrations } from "../assets/extensions/integration/google-sync/_module/migrations/006_body_html.js";
 import { makeCommsDb } from "./mail-test-db.js";
+import { AttachmentService } from "../src/modules/attachments/service.js";
 
 const NOW = "2026-10-02T12:00:00.000Z";
 let db: ReturnType<typeof makeCommsDb>["db"];
@@ -300,7 +301,7 @@ describe("IMAP mail attachments", () => {
     expect(mail.listEmails({ folder: "inbox" }).emails[0].has_attachments).toBe(1);
 
     const stored = comms.getAttachment(email.attachments[1].id)!;
-    expect(stored.stored_path.startsWith(join("data", "attachments", "c1"))).toBe(true);
+    expect(stored.stored_path.startsWith(join("data", "mail-attachments", "c1"))).toBe(true);
     expect(existsSync(stored.stored_path)).toBe(true);
     expect(new Uint8Array(readFileSync(comms.getAttachment(email.attachments[0].id)!.stored_path))).toEqual(png);
   });
@@ -320,6 +321,49 @@ describe("IMAP mail attachments", () => {
     await comms.ensureReceivedAttachments("c1");
     await comms.ensureReceivedAttachments("c1");
     expect(calls).toBe(2);
+  });
+
+  it("downloads the files again when they are gone from disk, until the message is gone too", async () => {
+    addComm("c1", "i1", "2026-10-01T10:00:00.000Z");
+    db.run(`UPDATE communications SET gmail_message_id = '42' WHERE id = 'c1'`);
+    const calls: string[] = [];
+    fakeImap(calls);
+    await comms.ensureReceivedAttachments("c1");
+    rmSync(join("data", "mail-attachments", "c1"), { recursive: true });
+
+    const again = await comms.ensureReceivedAttachments("c1");
+    expect(calls).toEqual(["42", "42"]);
+    expect(again.map((a) => existsSync(a.stored_path))).toEqual([true, true]);
+
+    rmSync(join("data", "mail-attachments", "c1"), { recursive: true });
+    let misses = 0;
+    (comms as unknown as { providers: Map<string, unknown> }).providers.set("i1", {
+      name: "imap_smtp",
+      capabilities: { fetchEmail: true },
+      async fetchEmail() { misses++; throw new Error("IMAP message not found: 42"); },
+    });
+    await comms.ensureReceivedAttachments("c1");
+    expect((await comms.ensureReceivedAttachments("c1")).length).toBe(2);
+    expect(misses).toBe(1);
+  });
+
+  it("survives the chat's orphan sweep, also for files kept in the chat's folder before", async () => {
+    const id = crypto.randomUUID();
+    addComm(id, "i1", "2026-10-01T10:00:00.000Z");
+    db.run(`UPDATE communications SET gmail_message_id = '42' WHERE id = ?`, [id]);
+    fakeImap([]);
+    const [first] = await comms.ensureReceivedAttachments(id);
+    const shared = join("data", "attachments", id);
+    mkdirSync(shared, { recursive: true });
+    renameSync(first.stored_path, join(shared, "1-image.png"));
+    db.run("UPDATE comm_attachments SET stored_path = ? WHERE id = ?", [join(shared, "1-image.png"), first.id]);
+
+    expect(comms.rescueSharedAttachments()).toBe(1);
+    db.run("CREATE TABLE IF NOT EXISTS attachments (id TEXT PRIMARY KEY, bound_at TEXT, created_at TEXT)");
+    const chat = new AttachmentService(db as never, { dataDir: join(process.cwd(), "data") });
+    await chat.sweepOrphans(0, Date.now() + 1000);
+    expect(existsSync(shared)).toBe(false);
+    expect(comms.getAttachments(id).map((a) => existsSync(a.stored_path))).toEqual([true, true]);
   });
 
   it("does not take the files of another message that now holds the same UID", async () => {

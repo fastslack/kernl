@@ -171,7 +171,7 @@ export function commsTools(service: CommsService): ToolDefinition[] {
     defineTool({
       name: "kernel_comms_attach",
       description:
-        "Attach a file to a communication draft. Copies the file to ./data/attachments/{comm-id}/. Only works on drafts.",
+        "Attach a file to a communication draft. Copies the file to ./data/mail-attachments/{comm-id}/. Only works on drafts.",
       schema: z.object({
         comm_id: z.string().describe("Communication ID"),
         file_path: z.string().describe("Absolute path to the file to attach"),

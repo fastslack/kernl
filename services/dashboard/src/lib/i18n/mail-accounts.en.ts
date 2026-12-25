@@ -231,6 +231,7 @@ const en = {
   "mail.toast.blocked": "Sender blocked: {email}",
   "mail.err.load": "Could not load emails",
   "mail.err.action": "The action could not be completed",
+  "mail.err.attachment": "The file is no longer here and could not be downloaded from the mail server",
   "mail.note.title": "Add a note",
   "mail.note.label": "Note",
   "mail.switcher.all": "All accounts",
