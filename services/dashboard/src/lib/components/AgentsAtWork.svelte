@@ -5,28 +5,27 @@
   */
   import { onDestroy, onMount } from 'svelte';
   import { t } from '$lib/i18n';
-  import { apiFetch } from '$lib/api';
+  import { activeRuns } from '$lib/active-runs-live.js';
   import HeaderIcon, { badgeText } from './HeaderIcon.svelte';
   import AgentWindow from './AgentWindow.svelte';
-  import { agentsAtWork, elapsed, type ActiveRun } from '$lib/header-boxes.js';
+  import { elapsed, type ActiveRun } from '$lib/header-boxes.js';
 
   let open = false;
-  let runs: ActiveRun[] = [];
+  $: runs = $activeRuns;
   let watching: ActiveRun | null = null;
   let now = Date.now();
-  let timer: ReturnType<typeof setTimeout> | undefined;
   let clock: ReturnType<typeof setInterval> | undefined;
-  let gone = false;
 
-  async function poll() {
-    clearTimeout(timer);
-    try { runs = agentsAtWork(await apiFetch('/api/agents/runs/active')); } catch { /* the kernel is restarting: keep the last list */ }
-    if (!gone) timer = setTimeout(poll, open || watching ? 4000 : document.hidden ? 60_000 : 15_000);
-  }
-  onMount(() => { void poll(); clock = setInterval(() => { if (open || watching) now = Date.now(); }, 1000); });
-  onDestroy(() => { gone = true; clearTimeout(timer); clearInterval(clock); });
+  let fast: ReturnType<typeof setInterval> | undefined;
 
-  function toggle() { open = !open; now = Date.now(); if (open) void poll(); }
+  onMount(() => {
+    clock = setInterval(() => { if (open || watching) now = Date.now(); }, 1000);
+    // Open, it also shows what each one is on, which moves with every step.
+    fast = setInterval(() => { if (open || watching) void activeRuns.refresh(); }, 4000);
+  });
+  onDestroy(() => { clearInterval(clock); clearInterval(fast); });
+
+  function toggle() { open = !open; now = Date.now(); if (open) void activeRuns.refresh(); }
   function watch(r: ActiveRun) { watching = r; open = false; }
   // The window keeps the latest data of the agent it shows (its focus moves while it works).
   $: live = watching ? runs.find((r) => r.agent_id === watching?.agent_id) ?? null : null;

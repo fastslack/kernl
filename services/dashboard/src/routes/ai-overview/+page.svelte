@@ -12,6 +12,7 @@
   import { onDestroy, onMount } from 'svelte';
   import { skills, automations } from '$lib/stores.js';
   import { runPreview } from '$lib/run-preview.js';
+  import { activeRuns } from '$lib/active-runs-live.js';
   import { locale } from '$lib/i18n';
   import { PALETTE } from '$lib/components/bench/model.js';
   import OfficeRail from '$lib/components/office/OfficeRail.svelte';
@@ -130,7 +131,16 @@
   $: agentById = new Map(agents.map((a) => [a.id, a]));
   $: flowById = new Map(flows.map((f) => [f.id, f]));
   $: activeAgents = agents.filter((a) => a.active !== 0);
-  $: liveRuns = runs.filter((r) => r.status === 'running');
+  // The same live list as the header box; the page's own poll is 20 s behind.
+  $: liveRuns = $activeRuns;
+  // Someone started or finished: the latest runs and the numbers moved too.
+  let liveKey = '';
+  $: onLiveChange(liveRuns.map((r) => r.id).join());
+  function onLiveChange(key: string) {
+    if (key === liveKey) return;
+    liveKey = key;
+    if (loaded) void load();
+  }
   $: doneRuns = runs.filter((r) => r.status !== 'running' && r.status !== 'pending');
   $: scriptRuns = doneRuns.filter((r) => agentById.get(r.agent_id)?.builtin_handler);
   $: scriptFailures = scriptRuns.filter((r) => r.status === 'failed').length;

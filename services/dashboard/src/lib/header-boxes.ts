@@ -51,8 +51,8 @@ export interface ActiveRun {
 	flow_id: string; office: string; color: string; steps: number; focus: string;
 }
 
-/** The running runs, one per agent (its latest), the longest-running first. */
-export function agentsAtWork(raw: unknown): ActiveRun[] {
+/** The running runs, one per agent (its latest), the longest-running first. `ended`: ids to leave out. */
+export function agentsAtWork(raw: unknown, ended?: ReadonlySet<string>): ActiveRun[] {
 	const runs = (raw && typeof raw === 'object' && Array.isArray((raw as { runs?: unknown }).runs) ? (raw as { runs: unknown[] }).runs : []);
 	const byAgent = new Map<string, ActiveRun>();
 	for (const r of runs) {
@@ -62,7 +62,7 @@ export function agentsAtWork(raw: unknown): ActiveRun[] {
 			started_at: str(o.started_at, 40), flow_id: str(o.flow_id, 80), office: str(o.office, 80),
 			color: /^#[0-9a-f]{3,8}$/i.test(str(o.color)) ? str(o.color) : '', steps: Number(o.steps) || 0, focus: str(o.focus, 200),
 		};
-		if (!run.id || !run.agent_id) continue;
+		if (!run.id || !run.agent_id || ended?.has(run.id)) continue;
 		const had = byAgent.get(run.agent_id);
 		if (!had || run.started_at > had.started_at) byAgent.set(run.agent_id, run);
 	}
