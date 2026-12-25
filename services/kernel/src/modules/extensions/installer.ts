@@ -10,6 +10,8 @@
  * the dynamic loading happens at bootstrap via loader.ts.
  */
 
+import type { KernelLanguage } from "../../core/config.js";
+import type { KeptEdit } from "../agents/shipped-defaults.js";
 import { join, resolve, sep } from "node:path";
 import { readdir, readFile } from "node:fs/promises";
 import { log } from "../../core/logger.js";
@@ -40,6 +42,9 @@ export interface InstallerDeps {
   llmProviderRegistry: LlmProviderRegistryLike | null;
   /** Resolver for live module lifecycle — used to unload `module` extensions on uninstall. */
   moduleRegistry?: ModuleRegistryLike | null;
+  /** Tell the user, wherever they get Kernl's notices. */
+  notify?: (notice: { title: string; body: string }) => void;
+  language?: KernelLanguage;
 }
 
 export interface ModuleRegistryLike {
@@ -59,6 +64,10 @@ export interface AgentsFacadeLike {
   installOfficeFromPayload?(payload: unknown): Promise<string>;
   installChainFromPayload?(payload: unknown): Promise<string>;
   installOfficePanelsFromPayload?(payload: unknown): Promise<void>;
+  /** Note what the installed version shipped, before an update replaces its files. */
+  rememberShipped?(kind: "agent" | "flow" | "chain", payload: unknown): void;
+  /** What an update brought and left out because the user had changed it. */
+  takeKeptEdits?(extensionId: string): KeptEdit[];
   uninstallBySource(extensionId: string): Promise<void>;
 }
 
@@ -264,6 +273,32 @@ async function readAgentPayload(
   payload.__extension_id = manifest.id;
   payload.__third_party = trust !== "official";
   return payload;
+}
+
+/**
+ * Records what the version on disk shipped for its agents, offices and chains,
+ * where that is not known yet, so the update that follows can tell the user's
+ * edits apart. A file it cannot read leaves that item unknown, and an unknown
+ * item is kept as it is.
+ */
+export async function rememberShippedDefaults(
+  manifest: ExtensionManifest, installDir: string, deps: InstallerDeps, trust: ExtensionTrust,
+): Promise<void> {
+  const facade = deps.agentsFacade;
+  if (!facade?.rememberShipped) return;
+  const items: Array<["agent" | "flow" | "chain", string]> = [
+    ...(manifest.office ? [["flow", manifest.office] as ["flow", string]] : []),
+    ...(manifest.flows ?? []).map((f): ["flow", string] => ["flow", f]),
+    ...(manifest.agents ?? []).map((f): ["agent", string] => ["agent", f]),
+    ...(manifest.chains ?? []).map((f): ["chain", string] => ["chain", f]),
+  ];
+  for (const [kind, rel] of items) {
+    try {
+      facade.rememberShipped(kind, await readAgentPayload(manifest, installDir, rel, trust));
+    } catch (err) {
+      log.warn(`${manifest.slug}: could not read what ${rel} shipped: ${err instanceof Error ? err.message : err}`);
+    }
+  }
 }
 
 async function installAgentBundle(

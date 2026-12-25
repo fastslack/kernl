@@ -153,6 +153,10 @@ export async function loadExtensions(args: {
     moduleRegistry: {
       unregisterModule: (name) => registry.unregisterModule(name),
     },
+    notify: (notice) => {
+      void Promise.resolve(ctx.notifier?.send({ ...notice, source: "extensions" })).catch(() => {});
+    },
+    language: ctx.config.language,
   });
 
   // 3b. Re-register dynamically-installed llm-provider extensions (built-ins are

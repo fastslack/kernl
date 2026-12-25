@@ -80,6 +80,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Updating an extension no longer undoes your changes to its agents.** Up to
+  0.6.1, updating one, or switching it off and on, reset the instructions,
+  tools, model, limits, rank, office and schedules of the agents it brought,
+  and turned back on the chains you had switched off. Now Kernl remembers what
+  the extension shipped: values you never touched move to the new version,
+  yours stay, and a notice lists where the update had something new for them.
+  Tools and variables are merged, so an agent you customised still gets the
+  ones a new version needs. Chains and schedules you deleted stay deleted.
+
 - **An agent that starts working shows up everywhere at once.** The AI overview
   and the header box asked on separate timers, so one could list an agent up to
   20 seconds before the other. Both now react when a run starts or ends.

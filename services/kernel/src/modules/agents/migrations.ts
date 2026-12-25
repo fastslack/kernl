@@ -1227,6 +1227,22 @@ export const agentsMigrations: Migration[] = [
     version: 68,
     sql: `ALTER TABLE agents ADD COLUMN handoff_at_tokens INTEGER NOT NULL DEFAULT 0;`,
   },
+  {
+    // What each extension last shipped for its agents, offices and chains
+    // (shipped-defaults.ts): an update compares against it to keep the user's edits.
+    version: 69,
+    sql: `
+      CREATE TABLE IF NOT EXISTS extension_shipped_defaults (
+        kind         TEXT NOT NULL CHECK(kind IN ('agent','flow','chain')),
+        item_key     TEXT NOT NULL,
+        extension_id TEXT NOT NULL DEFAULT '',
+        shipped      TEXT NOT NULL,
+        updated_at   TEXT NOT NULL,
+        PRIMARY KEY (kind, item_key)
+      );
+      CREATE INDEX IF NOT EXISTS idx_shipped_defaults_extension ON extension_shipped_defaults(extension_id);
+    `,
+  },
   // NOTE: versions 38-40 were rename/back-compat migrations for the themed
   // Spanish naming scheme. They are gone — the neutral names are seeded
   // directly (ranks-seeder.ts, top-agent-seeder.ts), so a fresh install is
@@ -1235,5 +1251,5 @@ export const agentsMigrations: Migration[] = [
   //
   // NOTE: versions 61 and 62 are burned too. They belonged to a learning
   // import from other instances that was removed before any release; a dev
-  // DB may have recorded them. The next migration is 69.
+  // DB may have recorded them. The next migration is 70.
 ];
