@@ -76,3 +76,44 @@ export function matches(item: InboxItem, q: string): boolean {
   const needle = norm(q.trim());
   return !needle || norm(`${item.title} ${item.sub}`).includes(needle);
 }
+
+/** How the list is ordered: newest first (the default), oldest first, or most urgent first (buildInbox's ranks). */
+export type InboxSort = 'new' | 'old' | 'urgent';
+export const INBOX_SORTS: InboxSort[] = ['new', 'old', 'urgent'];
+
+/** When it reached the inbox: its creation, not the due date a task or reminder is ordered by in its rank. */
+export const arrivedAt = (i: InboxItem): number => {
+  const t = Date.parse(i.raw?.created_at ?? i.at);
+  return Number.isNaN(t) ? Date.parse(i.at) || 0 : t;
+};
+
+export function sortInbox(items: InboxItem[], by: InboxSort): InboxItem[] {
+  if (by === 'urgent') return [...items].sort((a, b) => a.rank - b.rank || Date.parse(a.at) - Date.parse(b.at));
+  const dir = by === 'new' ? -1 : 1;
+  return [...items].sort((a, b) => dir * (arrivedAt(a) - arrivedAt(b)));
+}
+
+/** The stretch of time a row falls in, for the day headers of a list ordered by date. */
+export type DayBucket = 'today' | 'yesterday' | 'week' | 'month' | 'older';
+export function dayBucket(t: number, now = Date.now()): DayBucket {
+  const start = new Date(now); start.setHours(0, 0, 0, 0);
+  const day = 86_400_000;
+  if (t >= start.getTime()) return 'today';
+  if (t >= start.getTime() - day) return 'yesterday';
+  if (t >= start.getTime() - 6 * day) return 'week';
+  if (t >= start.getTime() - 29 * day) return 'month';
+  return 'older';
+}
+
+/** A row's age in a few characters: "ahora", "12 min", "5 h", "3 d", "8 sem". */
+export function shortAge(t: number, now = Date.now(), lang = 'es'): string {
+  const m = Math.max(0, Math.round((now - t) / 60_000));
+  if (m < 1) return lang === 'en' ? 'now' : lang === 'nl' ? 'nu' : 'ahora';
+  if (m < 60) return `${m} min`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h} h`;
+  const d = Math.floor(h / 24);
+  if (d < 60) return `${d} d`;
+  const w = Math.floor(d / 7);
+  return lang === 'en' ? `${w} wk` : lang === 'nl' ? `${w} wk` : `${w} sem`;
+}
