@@ -93,3 +93,18 @@ describe('dayBucket and shortAge', () => {
     expect(shortAge(now - 70 * 86_400_000, now)).toBe('10 sem');
   });
 });
+
+describe('overdue tasks', () => {
+  test('rank with overdue reminders, the most pressing priority first', () => {
+    const now = Date.parse('2026-12-25T12:00:00Z');
+    const list = buildInbox({
+      questions: [{ id: 'q', status: 'pending', question: 'q', created_at: '2026-12-25T10:00:00Z' }],
+      tasks: [
+        { id: 'late-medium', status: 'todo', title: 'm', priority: 'medium', due_date: '2026-12-01', created_at: '2026-11-01T00:00:00Z' },
+        { id: 'late-urgent', status: 'todo', title: 'u', priority: 'urgent', due_date: '2026-12-20', created_at: '2026-11-01T00:00:00Z' },
+        { id: 'soon', status: 'todo', title: 's', priority: 'high', due_date: '2026-12-30', created_at: '2026-11-01T00:00:00Z' },
+      ],
+    }, now);
+    expect(list.map((i) => i.id)).toEqual(['late-urgent', 'late-medium', 'q', 'soon']);
+  });
+});

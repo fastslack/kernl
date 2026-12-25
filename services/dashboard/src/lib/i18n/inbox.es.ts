@@ -47,6 +47,8 @@ const es: Record<InboxKey, string> = {
   "inbox.row.answer.owed_short": "Te toca",
   "inbox.row.answer.options_short": "{n} opciones",
   "inbox.row.answer.free_short": "Respuesta libre",
+  "inbox.priority.urgent": "Urgente",
+  "inbox.priority.high": "Alta",
   "inbox.row.task.who": "Pendiente",
   "inbox.row.task.due": "Vence el {date}",
   "inbox.row.task.no_date": "Sin fecha: hacelo, descartalo o pasalo a una oficina",
