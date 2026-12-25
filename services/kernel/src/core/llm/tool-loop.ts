@@ -1,6 +1,7 @@
 import type { ChatLlmProvider } from "./chat-adapters.js";
 import type { ChatCompletionOptions, ChatMessage, ContentBlock } from "./chat-types.js";
 import { MARKER_NOTE, type PiiVault, type PiiVaultStats } from "../pii-vault.js";
+import { log } from "../logger.js";
 
 /** Tool definition in the shape LLM APIs accept (Anthropic/OpenAI). */
 export interface LlmLoopTool {
@@ -796,6 +797,7 @@ export async function runToolLoop(config: LlmLoopConfig): Promise<LlmLoopResult>
 
   let synthesized = "";
   if (stuckInToolUse) {
+    let synthesisError = "";
     try {
       const spent = budgetWrapUp
         ? `You have used almost all of your token budget (${totalTokens}/${maxTokens}).`
@@ -806,6 +808,9 @@ export async function runToolLoop(config: LlmLoopConfig): Promise<LlmLoopResult>
         system: synthesisSystem,
         tools: undefined,
         caller: caller ? `${caller}/synthesis` : "synthesis",
+        // Same output room as every other turn: at the adapter's lower default
+        // a reasoning model can spend it all thinking and answer nothing.
+        ...(budgets.maxOutputTokens ? { max_tokens: budgets.maxOutputTokens } : {}),
       });
       totalTokens += synthesis.tokens_used;
       if (synthesis.content) {
@@ -813,12 +818,15 @@ export async function runToolLoop(config: LlmLoopConfig): Promise<LlmLoopResult>
         finalContent = (finalContent ? finalContent + "\n" : "") + synthesis.content;
         hooks?.onFinal?.({ content: reveal(synthesis.content), tokens: synthesis.tokens_used });
       }
-    } catch {
-      // Synthesis pass is best-effort — fall through to the legacy stub.
+    } catch (err) {
+      // Synthesis pass is best-effort — fall through to the legacy stub, but
+      // keep the reason: a failed call is not an empty answer.
+      synthesisError = (err instanceof Error ? err.message : String(err)) || "unknown error";
+      log.warn(`Final answer call failed: ${synthesisError}`);
       if (hitMaxIterations) finalContent += "\n[Reached maximum iterations]";
     }
     if (budgetWrapUp && !finalContent.trim()) {
-      abortReason = `Token budget would be exceeded by the next turn (${totalTokens}/${maxTokens}) and the final answer came back empty`;
+      abortReason = `Token budget would be exceeded by the next turn (${totalTokens}/${maxTokens}) and the final answer ${synthesisError ? `call failed: ${synthesisError}` : "came back empty"}`;
     }
   } else if (hitMaxIterations) {
     finalContent += "\n[Reached maximum iterations]";
