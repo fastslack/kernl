@@ -42,22 +42,32 @@ docker compose up -d
 
 Dashboard: **http://localhost:3086**
 
-## Using with Claude Desktop
+## Connect Claude
 
-Add to your Claude Desktop MCP config (`.mcp.json` or settings):
+With Kernl running, its MCP endpoint is `http://localhost:3086/mcp`. It needs
+your token. `bun run dev` keeps it in
+`services/kernel/data/.kernel-auth-token`. For other installs, see
+[how to print it](./API_DOCS.md#authentication).
 
-```json
-{
-  "mcpServers": {
-    "Kernl": {
-      "command": "bun",
-      "args": ["run", "/path/to/Kernl/services/kernel/bin/mcp-server.ts"]
-    }
-  }
-}
+In Claude Code, from the root of the checkout:
+
+```bash
+claude mcp add --transport http --scope user kernl http://localhost:3086/mcp \
+  --header "Authorization: Bearer $(cat services/kernel/data/.kernel-auth-token)"
 ```
 
+`claude mcp list` should then show `kernl` as connected.
+
 Then ask Claude: "Create a task called 'Read GETTING_STARTED.md'" -- it will use the `kernel_tasks_create` tool.
+
+For other clients, follow the guide:
+[Claude Desktop](https://lifekernl.com/docs/claude-desktop),
+[Claude on the web](https://lifekernl.com/docs/claude-web),
+[Cursor](https://lifekernl.com/docs/cursor) or
+[any other](https://lifekernl.com/docs/other-clients).
+
+Do not configure a client to run `bin/mcp-server.ts`. That starts a second
+kernel instead of connecting to the one you are running.
 
 ## First Actions
 
