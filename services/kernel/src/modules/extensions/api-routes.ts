@@ -314,6 +314,7 @@ export function registerExtensionsRoutes(
         success: true,
         from: result.from,
         to: result.to,
+        kept: result.kept,
         item: result.extension,
       };
     },
@@ -385,7 +386,7 @@ export function registerExtensionsRoutes(
             force: body.force === true,
             remoteWatermark: watermark,
           });
-          server.json(res, 200, { success: true, from: result.from, to: result.to, item: result.extension });
+          server.json(res, 200, { success: true, from: result.from, to: result.to, kept: result.kept, item: result.extension });
           return;
         }
         const row = await service.installFromBundle(stagingPath, source, {

@@ -1,3 +1,4 @@
+import { keptFieldNames } from "./kept-notice.js";
 import { z } from "zod";
 import type { ToolDefinition } from "../../core/types.js";
 import type { ExtensionService } from "./service.js";
@@ -65,7 +66,10 @@ export function extensionsTools(service: ExtensionService): ToolDefinition[] {
         const when = r.extension.type === "module"
           ? "The new code runs the next time Kernl starts — restart it now from Settings → About, or POST /api/update/restart."
           : "Active now.";
-        return text(`✅ Updated ${r.extension.slug}: ${r.from} → ${r.to}. ${when}`);
+        const kept = r.kept.length
+          ? `\nKept as the user had them, over new values: ${r.kept.map((k) => `${k.name} (${keptFieldNames(k.fields, "en").join(", ")})`).join("; ")}.`
+          : "";
+        return text(`✅ Updated ${r.extension.slug}: ${r.from} → ${r.to}. ${when}${kept}`);
       },
     }),
     defineTool({

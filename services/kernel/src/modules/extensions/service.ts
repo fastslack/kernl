@@ -6,6 +6,8 @@
  * directory per extension under config.dataPath/extensions/{slug}/).
  */
 
+import type { KeptEdit } from "../agents/shipped-defaults.js";
+import { keptNotice } from "./kept-notice.js";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { cpSync, existsSync } from "node:fs";
 import { basename, join, relative, sep } from "node:path";
@@ -39,6 +41,7 @@ import {
   dispatchInstall,
   dispatchUninstall,
   installComposableExtras,
+  rememberShippedDefaults,
   type InstallerDeps,
 } from "./installer.js";
 import {
@@ -462,7 +465,7 @@ export class ExtensionService {
     bundlePath: string,
     source: ExtensionSource,
     opts?: { force?: boolean; remoteWatermark?: RemoteWatermark | null; reviewSignature?: ReviewSignature | null },
-  ): Promise<{ extension: InstalledExtension; from: string; to: string }> {
+  ): Promise<{ extension: InstalledExtension; from: string; to: string; kept: KeptEdit[] }> {
     const preview = await peekManifest(bundlePath);
 
     const found = this.get(preview.id) ?? this.getBySlug(preview.slug);
@@ -478,7 +481,7 @@ export class ExtensionService {
     source: ExtensionSource,
     preview: ExtensionManifest,
     opts?: { force?: boolean; remoteWatermark?: RemoteWatermark | null; reviewSignature?: ReviewSignature | null },
-  ): Promise<{ extension: InstalledExtension; from: string; to: string }> {
+  ): Promise<{ extension: InstalledExtension; from: string; to: string; kept: KeptEdit[] }> {
     // Re-read under the lock: an update that finished while this one waited
     // for its bundle has already moved the row on.
     const existing = this.get(preview.id) ?? this.getBySlug(preview.slug);
@@ -548,6 +551,12 @@ export class ExtensionService {
         throw new Error(`Refusing to update ${manifest.slug}: ${auth.reason}`);
       }
 
+      // The previous version's own files say what it shipped. A built-in's live
+      // copy was not moved: whatever sat in the data dir was a leftover.
+      const prevDir = inDataDir ? (backupDir ?? heldDir) : existing.install_path;
+      if (prevDir) {
+        await rememberShippedDefaults(this.parseManifest(prevRow), prevDir, this.opts.installerDeps, prevRow.trust);
+      }
       await dispatchInstall(manifest, targetDir, this.opts.installerDeps, auth.trust ?? "unverified");
 
       const now = isoNow();
@@ -584,8 +593,9 @@ export class ExtensionService {
       if (backupDir) await this.discardDir(backupDir);
       if (heldDir) await this.discardDir(heldDir);
 
-      return { extension: updatedRow, from: prevRow.version, to: manifest.version };
+      return { extension: updatedRow, from: prevRow.version, to: manifest.version, kept: this.reportKept(manifest) };
     } catch (err) {
+      this.opts.installerDeps.agentsFacade?.takeKeptEdits?.(preview.id); // nothing to report on a failed update
       await this.deleteDir(targetDir).catch(() => {});
       if (backupDir && restoreTo) {
         const from = backupDir;
@@ -616,6 +626,14 @@ export class ExtensionService {
         );
       throw err;
     }
+  }
+
+  /** Tells the user which of their edits stayed over something new, so they can look at it. */
+  private reportKept(manifest: ExtensionManifest): KeptEdit[] {
+    const { agentsFacade, notify, language } = this.opts.installerDeps;
+    const kept = agentsFacade?.takeKeptEdits?.(manifest.id) ?? [];
+    if (kept.length) notify?.(keptNotice(manifest, kept, language ?? "en"));
+    return kept;
   }
 
   /**
@@ -924,6 +942,7 @@ export class ExtensionService {
     // here must not leave the extension stuck disabled.
     try {
       await installComposableExtras(manifest, row.install_path, this.opts.installerDeps, this.mustGet(id).trust);
+      this.reportKept(manifest);
     } catch (err) {
       log.warn(
         `enable ${row.slug}: office/agents materialization failed: ${err instanceof Error ? err.message : err}`,
