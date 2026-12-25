@@ -24,6 +24,10 @@
   import type { PanelAction, PanelView } from '$lib/panels/types.js';
   import { runAction } from '$lib/panels/client.js';
   import { moveKey, moveOf, actionGlyph, targetOf } from '$lib/panels/reorder.js';
+  import { columnShape, type ColumnShape } from '$lib/panels/columns.js';
+  import { tracks, runTracked, markLeft, isOver, type Track } from '$lib/panels/tracker.js';
+  import TrackSteps from './TrackSteps.svelte';
+  import { fly, fade } from 'svelte/transition';
   import Icon from '$lib/components/ui/Icon.svelte';
   export let view: PanelView;
   export let rows: Array<Record<string, unknown>> = [];
@@ -40,9 +44,13 @@
   $: fields = view.fields ?? Object.keys(rows[0] ?? {}).filter((k) => !k.startsWith('_')).slice(0, 6).map((key) => ({ key, label: humanize(key), sub: undefined as string | undefined }));
   const cell = (v: unknown) => (v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v));
   // A column's kind comes from its first filled value, so every cell of it reads the same way.
+  // A short reference (#227) and a few repeated words (seguridad, chico) are read from the whole column: the first
+  // a narrow muted id, the second chips and quick filters, like a state.
+  $: shapes = Object.fromEntries(fields.map((f) => [f.key, columnShape(rows.map((r) => r[f.key]))])) as Record<string, ColumnShape>;
   $: kinds = Object.fromEntries(fields.map((f) => {
     const sample = rows.find((r) => cell(r[f.key]) !== '');
-    return [f.key, sample ? kindOf(f.key, sample[f.key]) : 'text'];
+    const k = sample ? kindOf(f.key, sample[f.key]) : 'text';
+    return [f.key, shapes[f.key] === 'tag' && k === 'text' ? 'status' : k];
   })) as Record<string, FieldKind>;
   $: statusFields = fields.filter((f) => kinds[f.key] === 'status');
   $: emailField = fields.find((f) => kinds[f.key] === 'email' || /e-?mail/i.test(f.key)) ?? null;
@@ -57,7 +65,36 @@
   const matches = (r: Record<string, unknown>, f: Filter) =>
     !f || ('missing' in f ? cell(r[f.missing]) === '' : cell(r[f.key]) === f.value);
   // ── moving rows in place ──
-  $: rowActions = flowId ? (view.actions ?? []).filter((a) => actions[a]) : [];
+  // Moves (up, first…) fold behind the Reorder button; any other row action that needs only the row's key is a
+  // button of its own on each row, and asks first when it declares `confirm`. Until 12/2026 every row action was
+  // taken for a move, so an office's "Approve" sat under Reorder and ran on one click without its confirmation.
+  $: rowActions = flowId ? (view.actions ?? []).filter((a) => actions[a] && moveOf(actions[a].key)) : [];
+  $: quickActions = flowId
+    ? (view.actions ?? []).filter((a) => actions[a] && !moveOf(actions[a].key)
+        && (actions[a].input?.required ?? []).every((r) => r === 'key') && Object.keys(actions[a].input?.properties ?? {}).every((k) => k === 'key'))
+    : [];
+  let asking = '';
+  let actBusy = '';
+  let actMsg: { ok: boolean; text: string } | null = null;
+  // Where each action run from this list stands (sent, the agent working, out of the list, finished) is followed
+  // to the end and shown on its row; a row that already left the list stays on top, with its state, for a while.
+  async function rowAct(a: string, r: Record<string, unknown>) {
+    const id = `${a}:${String(r.key ?? '')}`;
+    if (actions[a].confirm && asking !== id) { asking = id; return; }
+    asking = '';
+    actBusy = id;
+    actMsg = null;
+    try {
+      const done = await runTracked(flowId, a, String(r.key ?? ''), textOf(actions[a].label, $locale), cell(r[mainKey]) || String(r.key ?? ''), runAction);
+      if (done.stage === 'failed') actMsg = { ok: false, text: `${textOf(actions[a].label, $locale)} ${String(r.key ?? '')} · ${done.result}` };
+    } finally { actBusy = ''; }
+  }
+  $: rowKeys = new Set(rows.map((r) => String(r.key ?? '')));
+  $: if (flowId && quickActions.length) markLeft(flowId, quickActions, [...rowKeys]);
+  $: mine = Object.values($tracks).filter((t) => t.flowId === flowId && quickActions.includes(t.action));
+  $: trackOf = Object.fromEntries(mine.map((t) => [t.key, t])) as Record<string, Track>;
+  /** Acted on and gone from the list: shown on top with their state, newest first. */
+  $: gone = mine.filter((t) => !rowKeys.has(t.key) && t.stage !== 'sending').sort((a, b) => b.at - a.at);
   // The row buttons stay folded: one header button opens them on every row, so the list keeps its width.
   let showMoves = false;
   $: dragAction = flowId && view.action && actions[view.action] ? view.action : '';
@@ -113,15 +150,19 @@
         { id: 'queue', label: nl ? 'In de wachtrij' : en ? 'Queued' : 'En cola', rows: shown.filter((r) => cell(r.agent) === '') },
       ]
     : [{ id: 'all', label: '', rows: shown }];
-  $: cols = tableFields.length + (canDrag ? 1 : 0) + (rowActions.length ? 1 : 0);
+  $: cols = tableFields.length + (canDrag ? 1 : 0) + (rowActions.length || quickActions.length ? 1 : 0);
+  $: actW = (showMoves ? rowActions.length * 30 + 12 : rowActions.length ? 92 : 0) + (quickActions.length ? Math.max(quickActions.length * 96, mine.length ? 190 : 0) : 0);
 
   const open = (r: Record<string, unknown>) => view.detail && dispatch('open', String(r.key ?? ''));
   // The wide column is the row's name: the field with a second line (sub), else the first one that is not a number.
   // 28/10: a leading position number (#) took 26% of an office's queue while the issue's name was cut off.
   $: mainKey = (fields.find((f) => f.sub) ?? fields.find((f) => kinds[f.key] !== 'number') ?? fields[0])?.key;
-  $: width = (key: string, _i: number) =>
-    key === mainKey ? '40%' : kinds[key] === 'number' ? (/^(pos|#|n|nro)$/i.test(key) ? '44px' : '76px')
+  // With no other text column left, the name takes what the fixed ones leave instead of 40% and an empty right side.
+  $: anyAuto = fields.some((f) => f.key !== mainKey && fixedWidth(f.key) === 'auto');
+  $: fixedWidth = (key: string) =>
+    shapes[key] === 'id' ? '64px' : kinds[key] === 'number' ? (/^(pos|#|n|nro)$/i.test(key) ? '44px' : '76px')
       : kinds[key] === 'status' ? '124px' : kinds[key] === 'phone' ? '128px' : 'auto';
+  $: width = (key: string, _i: number) => (key === mainKey ? (anyAuto ? '40%' : 'auto') : fixedWidth(key));
   // A text column narrower than this reads as "he…": the table drops such columns from the right until the rest fit
   // (the row's detail still has them). The width left after the name (40%) and the fixed columns is split among them.
   const MIN_TEXT = 110;
@@ -130,7 +171,7 @@
   $: tableFields = (() => {
     if (!wrapWidth) return fields;
     const fixed = fields.reduce((n, f) => n + (f.key === mainKey ? 0 : fixedPx(f.key)), 0)
-      + (canDrag ? 26 : 0) + (rowActions.length ? (showMoves ? rowActions.length * 30 + 12 : 92) : 0);
+      + (canDrag ? 26 : 0) + actW;
     const autos = fields.filter((f) => f.key !== mainKey && width(f.key, 0) === 'auto');
     let keep = autos.length;
     while (keep > 0 && (wrapWidth * 0.6 - fixed) / keep < MIN_TEXT) keep--;
@@ -168,11 +209,25 @@
 </div>
 
 {#if moveMsg}<div class="pt-movemsg" role="alert">{moveMsg}</div>{/if}
+{#if actMsg}<div class="pt-movemsg" class:ok={actMsg.ok} role="status">{actMsg.text}</div>{/if}
 <div class="pt-wrap" bind:clientWidth={wrapWidth}>
   <table class="pt" class:pt--open={!!view.detail}>
-    <colgroup>{#if canDrag}<col style="width:26px" />{/if}{#each tableFields as f, i (f.key)}<col style="width:{width(f.key, i)}" />{/each}{#if rowActions.length}<col style="width:{showMoves ? rowActions.length * 30 + 12 : 92}px" />{/if}</colgroup>
-    <thead><tr>{#if canDrag}<th aria-label={nl ? 'Slepen' : en ? 'Drag' : 'Arrastrar'}></th>{/if}{#each tableFields as f (f.key)}<th>{textOf(f.label, $locale) || humanize(f.key)}</th>{/each}{#if rowActions.length}<th class="pt-moves-h"><button type="button" class="pt-moves-toggle" class:on={showMoves} aria-expanded={showMoves}
-      on:click={() => (showMoves = !showMoves)}><Icon name="move" size={11} />{showMoves ? (nl ? 'Klaar' : en ? 'Done' : 'Listo') : (nl ? 'Herschikken' : en ? 'Reorder' : 'Ordenar')}</button></th>{/if}</tr></thead>
+    <colgroup>{#if canDrag}<col style="width:26px" />{/if}{#each tableFields as f, i (f.key)}<col style="width:{width(f.key, i)}" />{/each}{#if rowActions.length || quickActions.length}<col style="width:{actW}px" />{/if}</colgroup>
+    <thead><tr>{#if canDrag}<th aria-label={nl ? 'Slepen' : en ? 'Drag' : 'Arrastrar'}></th>{/if}{#each tableFields as f (f.key)}<th>{textOf(f.label, $locale) || humanize(f.key)}</th>{/each}{#if rowActions.length || quickActions.length}<th class="pt-moves-h">{#if rowActions.length}<button type="button" class="pt-moves-toggle" class:on={showMoves} aria-expanded={showMoves}
+      on:click={() => (showMoves = !showMoves)}><Icon name="move" size={11} />{showMoves ? (nl ? 'Klaar' : en ? 'Done' : 'Listo') : (nl ? 'Herschikken' : en ? 'Reorder' : 'Ordenar')}</button>{/if}</th>{/if}</tr></thead>
+    {#if gone.length}
+      <tbody class="pt-grp pt-grp--gone">
+        <tr class="pt-grp-h"><td colspan={cols}><i aria-hidden="true"></i>{nl ? 'Bezig en net klaar' : en ? 'Under way and just done' : 'En curso y recientes'}<b>{gone.length}</b></td></tr>
+        {#each gone as g (g.key)}
+          <tr class="pt-ghost" class:pt-ghost--live={!isOver(g)} tabindex="0" in:fly={{ y: -8, duration: 260 }} out:fade={{ duration: 200 }}
+            on:click={() => view.detail && dispatch('open', g.key)} on:keydown={(e) => e.key === 'Enter' && view.detail && dispatch('open', g.key)}>
+            {#if canDrag}<td></td>{/if}
+            <td colspan={tableFields.length} class="pt-name"><div class="pt-main"><span class="pt-ghost-k">{g.key}</span>{g.name}</div></td>
+            {#if rowActions.length || quickActions.length}<td class="pt-moves"><TrackSteps t={g} compact /></td>{/if}
+          </tr>
+        {/each}
+      </tbody>
+    {/if}
     {#each groups as grp (grp.id)}
     <tbody class="pt-grp pt-grp--{grp.id}">
       {#if grp.label}
@@ -183,6 +238,8 @@
           class:pt-dragging={dragKey === String(r.key ?? '')} class:pt-over={overKey === String(r.key ?? '') && dragKey !== overKey}
           class:pt-busy={busyKey === String(r.key ?? '')}
           class:pt-worked={showAgent && cell(r.agent) !== ''}
+          class:pt-tracked={!!trackOf[String(r.key ?? '')] && !isOver(trackOf[String(r.key ?? '')])}
+          out:fade={{ duration: 220 }}
           draggable={canDrag}
           on:dragstart={(e) => { dragKey = String(r.key ?? ''); e.dataTransfer?.setData('text/plain', dragKey); }}
           on:dragover|preventDefault={() => { if (dragKey) overKey = String(r.key ?? ''); }}
@@ -192,10 +249,10 @@
           {#if canDrag}<td class="pt-grip" title={nl ? 'Sleep om te herschikken' : en ? 'Drag to reorder' : 'Arrastrá para reordenar'} aria-hidden="true">⠿</td>{/if}
           {#each tableFields as f, fi (f.key)}
             {@const text = cell(r[f.key])}
-            {@const kind = text ? kindOf(f.key, r[f.key]) : kinds[f.key]}
+            {@const kind = !text ? kinds[f.key] : shapes[f.key] === 'tag' ? kinds[f.key] : kindOf(f.key, r[f.key])}
             {@const href = text ? hrefOf(kind, text) : null}
             {@const sub = f.sub ? cell(r[f.sub]) : ''}
-            <td title={sub ? `${text}\n${sub}` : text} class:pt-first={fi === 0}>
+            <td title={sub ? `${text}\n${sub}` : text} class:pt-first={fi === 0 && shapes[f.key] !== 'id'} class:pt-name={f.key === mainKey} class:pt-id={shapes[f.key] === 'id'}>
               <div class="pt-main">
                 {#if !text && kind === 'email'}
                   <span class="pt-chip" style="--tone:{RED}">{nl ? 'geen e-mail' : en ? 'no email' : 'sin email'}</span>
@@ -218,8 +275,20 @@
               {/if}
             </td>
           {/each}
-          {#if rowActions.length}
+          {#if rowActions.length || quickActions.length}
             <td class="pt-moves">
+              {#if trackOf[String(r.key ?? '')] && trackOf[String(r.key ?? '')].stage !== 'failed'}
+                <TrackSteps t={trackOf[String(r.key ?? '')]} compact />
+              {:else}
+              {#each quickActions as a (a)}
+                {@const id = `${a}:${String(r.key ?? '')}`}
+                <button type="button" class="pt-act" class:ask={asking === id} disabled={!!actBusy}
+                  title={textOf(actions[a].label, $locale)} aria-label={`${textOf(actions[a].label, $locale)} ${String(r.key ?? '')}`}
+                  on:click|stopPropagation={() => rowAct(a, r)} on:keydown|stopPropagation>
+                  {#if actBusy === id}…{:else if asking === id}{nl ? 'Zeker?' : en ? 'Sure?' : '¿Seguro?'}{:else}<Icon name="check" size={12} />{textOf(actions[a].label, $locale)}{/if}
+                </button>
+              {/each}
+              {/if}
               {#if showMoves}
               {#each rowActions as a (a)}
                 <button type="button" class="pt-move" title={textOf(actions[a].label, $locale)} aria-label={`${textOf(actions[a].label, $locale)} ${String(r.key ?? '')}`}
@@ -297,7 +366,40 @@
   .pt-sub { margin-top: 1px; font: 600 10.5px 'Manrope', sans-serif; color: var(--text-3); }
   .pt-sub--alert { color: #fb7185; }
   .pt td.pt-first .pt-main { color: var(--text-1); font-weight: 700; }
+  /* The row's name reads first; its second line (who proposed it, where it waits) quietly under it. */
+  .pt td.pt-name { padding-top: 7px; padding-bottom: 7px; }
+  .pt td.pt-name .pt-main { color: var(--text-1); font: 600 13px/1.35 'Manrope', sans-serif; }
+  .pt td.pt-name .pt-sub { margin-top: 2px; font: 500 11px/1.35 'Manrope', sans-serif; }
+  .pt td.pt-id .pt-main { font: 700 11.5px ui-monospace, 'SF Mono', monospace; color: var(--text-3); font-variant-numeric: tabular-nums; }
+  .pt tbody tr:hover td.pt-id .pt-main { color: #22D3EE; }
+  /* A row action of its own (Approve): quiet until the row is pointed at, then in reach; asks first when it must. */
+  .pt-act {
+    display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; margin-left: 4px; border-radius: 7px; cursor: pointer;
+    font: 700 11px 'Manrope', sans-serif; white-space: nowrap; color: #6ee7b7;
+    background: color-mix(in srgb, #34D399 8%, transparent); border: 1px solid color-mix(in srgb, #34D399 28%, transparent);
+    opacity: .55; transition: opacity .15s, background .15s, border-color .15s;
+  }
+  .pt tbody tr:hover .pt-act, .pt tbody tr:focus-within .pt-act, .pt-act.ask { opacity: 1; }
+  .pt-act:hover:not(:disabled) { background: color-mix(in srgb, #34D399 20%, transparent); border-color: #34D399; }
+  .pt-act.ask { color: #FCD34D; background: color-mix(in srgb, #FBBF24 16%, transparent); border-color: #FBBF24; }
+  .pt-act:focus-visible { outline: 2px solid #34D399; outline-offset: 2px; opacity: 1; }
+  .pt-act:disabled { cursor: wait; }
+  @media (hover: none) { .pt-act { opacity: 1; } }
   .pt tbody tr { transition: background .15s, box-shadow .15s; }
+  /* A row whose action is under way: a light that runs along its left edge until it is over. */
+  .pt tbody tr.pt-tracked td:first-child { position: relative; }
+  .pt tbody tr.pt-tracked td:first-child::before {
+    content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
+    background: linear-gradient(180deg, transparent, #A78BFA, #22D3EE, transparent); background-size: 100% 200%; animation: pt-run 1.4s linear infinite;
+  }
+  .pt tbody tr.pt-tracked { background: color-mix(in srgb, #A78BFA 6%, transparent); }
+  @keyframes pt-run { from { background-position: 0 100%; } to { background-position: 0 -100%; } }
+  .pt-ghost { cursor: pointer; }
+  .pt-ghost td { color: var(--text-2); }
+  .pt-ghost:not(.pt-ghost--live) td .pt-main { opacity: .75; }
+  .pt-ghost-k { margin-right: 8px; font: 500 11.5px var(--font-mono, monospace); color: var(--text-3, var(--text-2)); }
+  .pt-grp--gone .pt-grp-h td { color: #C4B5FD; background: color-mix(in srgb, #A78BFA 8%, var(--surface-2)); }
+  .pt-grp--gone .pt-grp-h td i { background: #A78BFA; box-shadow: 0 0 8px #A78BFA; }
   .pt--open tbody tr { cursor: pointer; }
   .pt tbody tr:hover, .pt tbody tr:focus-visible {
     background: linear-gradient(90deg, color-mix(in srgb, #22D3EE 10%, transparent), transparent 70%); outline: none;
@@ -351,11 +453,13 @@
     font: 700 9.5px 'Manrope', sans-serif; color: #a7f3d0; background: color-mix(in srgb, #34D399 14%, transparent); border: 1px solid color-mix(in srgb, #34D399 40%, transparent); }
   .pt tbody tr.pt-worked { background: linear-gradient(90deg, color-mix(in srgb, #34D399 9%, transparent), transparent 60%); box-shadow: inset 3px 0 0 #34D399; }
   @keyframes pt-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
+  .pt-movemsg.ok { color: #a7f3d0; background: rgba(52,211,153,.12); border-color: rgba(52,211,153,.35); }
   .pt-movemsg { margin-top: 8px; padding: 6px 10px; border-radius: 8px; font: 600 11.5px 'Manrope', sans-serif; color: #fecdd3; background: rgba(244,63,94,.12); border: 1px solid rgba(244,63,94,.35); }
   .pt-empty { text-align: center; padding: 28px 10px !important; color: var(--text-3) !important; }
   .pt-empty :global(svg) { display: block; margin: 0 auto 6px; color: #A78BFA; }
   @media (prefers-reduced-motion: reduce) {
-    .pt tbody tr, .pt-q { transition: none; }
+    .pt tbody tr, .pt-q, .pt-act { transition: none; }
+    .pt tbody tr.pt-tracked td:first-child::before { animation: none; }
     .pt-grp--now .pt-grp-h td i, .pt-agent i { animation: none; }
   }
 </style>

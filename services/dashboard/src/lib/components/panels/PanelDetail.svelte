@@ -21,10 +21,14 @@
   import { textOf } from '$lib/panels/template.js';
   import { pollSource, runAction } from '$lib/panels/client.js';
   import { jsonHtml } from '$lib/json-view.js';
+  import { richText, codeSpans } from '$lib/panels/richtext.js';
   import { humanize, kindOf, hrefOf, tone, hueOf, isLive, RED, type FieldKind } from '$lib/panels/look.js';
   import type { PanelAction, PanelSpec, PanelView } from '$lib/panels/types.js';
   import Icon from '$lib/components/ui/Icon.svelte';
   import PanelForm from './PanelForm.svelte';
+  import TrackSteps from './TrackSteps.svelte';
+  import { tracks, runTracked, markGone, trackId } from '$lib/panels/tracker.js';
+  import { get } from 'svelte/store';
   export let flowId: string;
   export let view: PanelView;
   export let spec: PanelSpec;
@@ -44,7 +48,11 @@
   function poll() {
     stop?.();
     error = '';
-    stop = pollSource(flowId, source, { select, ...(rowKey ? { key: rowKey } : {}) }, (d) => { row = (d as Record<string, unknown>) ?? null; }, (m) => (error = m));
+    stop = pollSource(flowId, source, { select, ...(rowKey ? { key: rowKey } : {}) }, (d) => {
+      // A record acted on from here that is gone from its list keeps showing as it was, with where its action stands.
+      if (!d && row && rowKey && get(tracks)[trackId(flowId, rowKey)]) { markGone(flowId, rowKey); return; }
+      row = (d as Record<string, unknown>) ?? null;
+    }, (m) => (error = m));
   }
   $: if (`${flowId}|${rowKey}` !== polled) { polled = `${flowId}|${rowKey}`; row = null; openAction = null; confirming = ''; poll(); }
   let gone = false;
@@ -82,7 +90,9 @@
   $: title = rowKey
     ? all.find((f) => /^(title|name|nombre|titulo|título)$/i.test(f.key)) ?? all.find((f) => (f.kind === 'text' || f.kind === 'long') && f.text !== rowKey) ?? null
     : null;
-  $: rest = all.filter((f) => f !== title && !(f.key === 'key' && f.text === rowKey));
+  // Who proposed or asked for it reads as the record's byline, under its name, not as one more card.
+  $: byline = rowKey ? all.find((f) => f !== title && (f.kind === 'text' || f.kind === 'long') && BYLINE.test(f.key) && f.text.length <= 280) ?? null : null;
+  $: rest = all.filter((f) => f !== title && f !== byline && !(f.key === 'key' && f.text === rowKey));
   $: chips = rest.filter((f) => f.kind === 'status');
   $: flags = rest.filter((f) => f.kind === 'flag');
   $: links = rest.filter((f) => f.kind === 'url');
@@ -93,8 +103,12 @@
   $: longsAll = rest.filter((f) => f.kind === 'long');
   $: longs = longsAll.filter((f) => !longsAll.some((o) => o !== f && o.text.length > f.text.length && o.text.startsWith(f.text.replace(/…$/, ''))));
   $: alerts = longs.filter((f) => alertTone(f.key));
-  $: notes = longs.filter((f) => !alertTone(f.key));
+  $: notes = brief(longs.filter((f) => !alertTone(f.key)));
   $: plain = rest.filter((f) => f.kind === 'text');
+  // A short word or two (seguridad, mediano) is a property of the record: a chip in the head, beside its actions,
+  // not a row of a side column that left most of the panel empty.
+  $: meta = rowKey ? plain.filter((f) => f.text.length <= 28 && !code(f.text) && !siblings.includes(f.text) && f.text.split(/\s+/).length <= 3) : [];
+  $: facts = plain.filter((f) => !meta.includes(f));
   $: tags = rest.filter((f) => f.kind === 'tags');
   $: lists = rest.filter((f) => f.kind === 'list');
   $: histories = rest.filter((f) => f.kind === 'history');
@@ -108,6 +122,35 @@
   // The stage already reads in the stepper: its chip is not repeated in the head.
   $: headChips = stageField && stageAt >= 0 ? chips.filter((f) => f !== stageField) : chips;
 
+  const BYLINE = /propos|propuso|author|autor|owner|request|pedid|^by$|_by$|reporter|creado_por|created_by/i;
+  /** A long text's colour says what it is: the problem, the evidence for it, what would be done. */
+  const noteHue = (key: string) =>
+    /problem|issue|why|por_?que|riesgo|risk|pain|dolor/i.test(key) ? '#FB7185'
+      : /evidenc|proof|prueba|source|fuente|log|trace/i.test(key) ? '#22D3EE'
+      : /plan|fix|solu|propuesta|hari|haría|next|steps|pasos|change|cambio/i.test(key) ? '#34D399'
+      : hueOf(key);
+  /** A text full of code (paths, calls) or simply long gets the whole width; two short ones sit side by side. */
+  const wide = (f: Field) => codeSpans(f.text) >= 3 || f.text.length > 900;
+  /** In reading order, but a short text waiting for a partner takes the next short one up beside it, so the numbers
+   *  follow what you see; one left with no partner takes the whole row (and two columns of text) instead of half of it. */
+  function brief(list: Field[]): Field[] {
+    const out: Field[] = [];
+    const left = [...list];
+    lone = new Set();
+    while (left.length) {
+      const f = left.shift()!;
+      out.push(f);
+      if (wide(f)) continue;
+      const j = left.findIndex((o) => !wide(o));
+      if (j >= 0) out.push(...left.splice(j, 1));
+      else lone.add(f.key);
+    }
+    return out;
+  }
+  let lone = new Set<string>();
+  /** Prose across the whole row reads in two columns past a few lines, not in one line as long as the panel. */
+  const flows = (f: Field) => f.text.length > 380 && codeSpans(f.text) < 3;
+  const longNote = (t: string) => t.split('\n').length > 18 || t.length > 1600;
   const alertTone = (key: string): string | null =>
     /error|fail|fallo/i.test(key) ? RED : /question|pregunta|feedback|blocked|bloque/i.test(key) ? '#FBBF24' : null;
   const chipText = (f: Field) => (f.text.toLowerCase() === f.key.toLowerCase() ? f.label : f.text);
@@ -187,15 +230,24 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => (toast = null), ok ? 3500 : 8000);
   }
+  // What became of the action run on this record (sent, the agent working, out of the list, finished): shown under
+  // the actions until it is over, and the same action cannot be sent twice meanwhile.
+  $: track = rowKey ? $tracks[trackId(flowId, rowKey)] ?? null : null;
+  $: trackedAct = track && track.stage !== 'failed' ? track.action : '';
   async function act(x: Act) {
-    if (x.disabled || busy) return;
+    if (x.disabled || busy || x.id === trackedAct) return;
     if (!x.quick) { openAction = openAction === x.id ? null : x.id; return; }
     if (x.a.confirm && confirming !== x.id) { confirming = x.id; return; }
     confirming = '';
     busy = x.id;
     try {
-      const r = await runAction(flowId, x.id, { key: rowKey });
-      say(r.ok !== false, `${textOf(x.a.label, $locale)} · ${r.result || (nl ? 'klaar' : en ? 'done' : 'listo')}`);
+      if (rowKey) {
+        const done = await runTracked(flowId, x.id, rowKey, textOf(x.a.label, $locale), title?.text ?? rowKey, runAction);
+        if (done.stage === 'failed') say(false, `${textOf(x.a.label, $locale)} · ${done.result}`);
+      } else {
+        const r = await runAction(flowId, x.id, { key: rowKey });
+        say(r.ok !== false, `${textOf(x.a.label, $locale)} · ${r.result || (nl ? 'klaar' : en ? 'done' : 'listo')}`);
+      }
     } catch (e) {
       say(false, e instanceof Error ? e.message : String(e));
     } finally {
@@ -280,10 +332,20 @@
       </div>
     {/if}
 
-    {#if title}<h3 class="pd-title" title={title.text}>{title.text}</h3>{/if}
+    {#if title}<h3 class="pd-title" class:rec={!!rowKey} title={title.text}>{title.text}</h3>{/if}
+    {#if byline}
+      <p class="pd-by"><span class="pd-by-k">{byline.label}</span><span class="pd-by-v">{@html richText(byline.text).replace(/^<p>|<\/p>$/g, '')}</span></p>
+    {/if}
 
-    {#if (stageField && stageAt >= 0) || acts.length}
+    {#if (stageField && stageAt >= 0) || acts.length || meta.length}
       <div class="pd-ctl">
+        {#if meta.length}
+          <dl class="pd-meta">
+            {#each meta as f (f.key)}
+              <div style="--tone:{tone(f.text)}"><dt>{f.label}</dt><dd><i aria-hidden="true"></i>{f.text}</dd></div>
+            {/each}
+          </dl>
+        {/if}
         {#if stageField && stageAt >= 0}
           {@const order = view.order ?? []}
           <!-- The compact stepper opens its full, labelled view on click (or Enter/Space). -->
@@ -338,7 +400,7 @@
                 {#each g as x (x.id)}
                   {@const label = textOf(x.a.label, $locale)}
                   <button type="button" class="pd-act" class:icon={GROUP[x.verb] === 0 && confirming !== x.id} class:on={openAction === x.id} class:ask={confirming === x.id} class:busy={busy === x.id}
-                    disabled={x.disabled || (!!busy && busy !== x.id)} style="--hue:{actHue(x)}" on:click={() => act(x)}
+                    disabled={x.disabled || (!!busy && busy !== x.id) || x.id === trackedAct} style="--hue:{actHue(x)}" on:click={() => act(x)}
                     aria-label={label} aria-keyshortcuts={x.hotkey ? String(x.hotkey) : undefined}
                     title={x.disabled ? `${label} · ${nl ? 'nu niet van toepassing' : en ? 'does nothing on this one now' : 'no aplica ahora'}` : x.hotkey ? `${label} (${x.hotkey})` : label}>
                     <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d={GLYPH[x.verb] ?? 'M12 3l2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z'} /></svg>
@@ -353,6 +415,7 @@
       </div>
     {/if}
 
+    {#if track}<TrackSteps t={track} />{/if}
     {#if toast}
       <p class="pd-toast" class:ok={toast.ok} role="status"><Icon name={toast.ok ? 'check' : 'alert'} size={13} />{toast.text}</p>
     {/if}
@@ -365,7 +428,7 @@
 
   {#if error}<p class="pd-err" role="alert">{error}</p>{/if}
   {#if !row && !error}<div class="pd-skel" aria-hidden="true"><span></span><span></span><span></span></div>{/if}
-  <div class="pd-grid" class:solo={!numbers.length && !plain.length && !tags.length && !contact.length}>
+  <div class="pd-grid" class:solo={!numbers.length && !facts.length && !tags.length && !contact.length}>
     <div class="pd-main">
       {#each alerts as f (f.key)}
         {@const folded = long(f.text) && !unfolded.has(f.key)}
@@ -420,14 +483,26 @@
         </section>
       {/each}
 
-      {#each notes as f (f.key)}
-        {@const folded = long(f.text) && !unfolded.has(f.key)}
-        <section class="pd-card pd-note" style="--hue:{hueOf(f.key)}">
-          <h4 class="pd-h">{f.label}</h4>
-          <p class:folded>{f.text}</p>
-          {#if long(f.text)}<button type="button" class="pd-more" on:click={() => toggleFold(f.key)}>{folded ? (nl ? 'Alles tonen' : en ? 'Show all' : 'Ver todo') : (nl ? 'Minder tonen' : en ? 'Show less' : 'Ver menos')}</button>{/if}
-        </section>
-      {/each}
+      {#if notes.length}
+        <!-- The record's long texts, read like a short brief: numbered, named in a serif, coloured by what they are.
+             Short ones pair up; one full of code takes the whole row, and the next short one fills the gap. -->
+        <div class="pd-notes">
+          {#each notes as f, i (f.key)}
+            {@const folded = longNote(f.text) && !unfolded.has(f.key)}
+            <section class="pd-note" class:wide={wide(f) || lone.has(f.key)} class:flow={!wide(f) && lone.has(f.key) && flows(f)} style="--hue:{noteHue(f.key)}">
+              <header class="pd-nh">
+                <span class="pd-ni" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
+                <h4 class="pd-nt">{f.label}</h4>
+                <button type="button" class="pd-ncp" on:click={() => copy(f.text, f.key)} aria-label={nl ? `${f.label} kopiëren` : en ? `Copy ${f.label}` : `Copiar ${f.label}`}>
+                  {#if copied === f.key}<Icon name="check" size={12} />{:else}<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3" /></svg>{/if}
+                </button>
+              </header>
+              <div class="pd-rich" class:folded>{@html richText(f.text)}</div>
+              {#if longNote(f.text)}<button type="button" class="pd-more" on:click={() => toggleFold(f.key)}>{folded ? (nl ? 'Alles tonen' : en ? 'Show all' : 'Ver todo') : (nl ? 'Minder tonen' : en ? 'Show less' : 'Ver menos')}</button>{/if}
+            </section>
+          {/each}
+        </div>
+      {/if}
 
       {#each histories as f (f.key)}
         <section class="pd-card">
@@ -458,7 +533,7 @@
       {/each}
     </div>
 
-    {#if numbers.length || plain.length || tags.length || contact.length}
+    {#if numbers.length || facts.length || tags.length || contact.length}
       <aside class="pd-side">
         {#if numbers.length}
           <div class="pd-kpis">
@@ -483,9 +558,9 @@
           </div>
         {/if}
 
-        {#if plain.length}
+        {#if facts.length}
           <dl class="pd-facts">
-            {#each plain as f (f.key)}
+            {#each facts as f (f.key)}
               <div class="pd-fact" style="--hue:{hueOf(f.key)}">
                 <dt>{#if /alta|created|fecha|date|proximo|next|when|wait|espera|age|antig/i.test(f.key)}<Icon name="clock" size={11} />{/if}{f.label}</dt>
                 <dd>
@@ -559,6 +634,25 @@
     margin: 0; font: 800 15.5px/1.3 var(--font-display, 'Manrope'), sans-serif; color: var(--text-1); overflow-wrap: anywhere;
     display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
   }
+  /* An opened record's name is the headline: the display face, large and tight, balanced over its lines. */
+  .pd-title.rec { margin-top: 2px; font: 700 clamp(17px, 2.1cqi, 21px)/1.22 var(--font-display, 'Geist'), sans-serif; letter-spacing: -.022em; text-wrap: balance; }
+  /* Who proposed it: a byline in the serif's italic, the label as small caps. */
+  .pd-by { margin: -1px 0 0; display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; min-width: 0; }
+  .pd-by-k { flex: none; font: 700 9.5px var(--font-body, 'Manrope'), sans-serif; text-transform: uppercase; letter-spacing: .16em; color: var(--text-3, var(--text-2)); }
+  .pd-by-v { min-width: 0; font: italic 400 15px/1.3 var(--font-serif, Georgia), serif; color: color-mix(in srgb, var(--text-1) 82%, #FBBF24); }
+  .pd-by-v :global(code) { font: 500 11.5px var(--font-mono, monospace); font-style: normal; padding: 1px 5px; border-radius: 5px; background: var(--surface-2); color: var(--text-2); }
+  /* A record's short properties, in the head beside its actions: the name small and spaced, the value in its colour. */
+  .pd-meta { margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+  .pd-meta div {
+    display: inline-flex; align-items: stretch; height: 30px; border-radius: 9px; overflow: hidden;
+    border: 1px solid color-mix(in srgb, var(--tone) 40%, var(--border)); background: color-mix(in srgb, var(--tone) 8%, var(--surface-1));
+  }
+  .pd-meta dt {
+    display: flex; align-items: center; padding: 0 9px; font: 700 9px var(--font-body, 'Manrope'), sans-serif; text-transform: uppercase; letter-spacing: .14em;
+    color: var(--text-3, var(--text-2)); background: color-mix(in srgb, var(--surface-1) 70%, #000); border-right: 1px solid color-mix(in srgb, var(--tone) 28%, var(--border));
+  }
+  .pd-meta dd { margin: 0; display: flex; align-items: center; gap: 7px; padding: 0 11px; font: 700 13px var(--font-display, 'Geist'), sans-serif; letter-spacing: -.005em; color: color-mix(in srgb, var(--tone) 62%, white); text-transform: capitalize; }
+  .pd-meta dd i { width: 7px; height: 7px; border-radius: 50%; background: var(--tone); box-shadow: 0 0 8px var(--tone); }
   .pd-chips, .pd-links { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .pd-chip {
     display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 9px; border-radius: 999px; white-space: nowrap;
@@ -665,8 +759,46 @@
   .pd-alert pre { margin: 0; font: 500 12px/1.55 ui-monospace, 'JetBrains Mono', monospace; color: var(--text-1); white-space: pre-wrap; overflow-wrap: anywhere; }
   .folded { max-height: 6.4em; overflow: hidden; -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
 
-  .pd-note { background: linear-gradient(160deg, color-mix(in srgb, var(--hue) 9%, var(--surface-1)), var(--surface-1) 60%); border-color: color-mix(in srgb, var(--hue) 26%, var(--border)); }
-  .pd-note p { margin: 0; font: 500 13px/1.6 'Manrope', sans-serif; color: var(--text-1); white-space: pre-wrap; }
+  /* ---- the long texts, as a brief: a grid that uses the whole width; short ones in pairs, a wide one across */
+  .pd-notes { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  @container (min-width: 760px) { .pd-notes { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pd-note.wide { grid-column: 1 / -1; } }
+  .pd-note {
+    position: relative; display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 14px 18px 14px 20px; border-radius: 14px;
+    background: linear-gradient(165deg, color-mix(in srgb, var(--hue) 8%, var(--surface-1)), var(--surface-1) 55%);
+    border: 1px solid color-mix(in srgb, var(--hue) 22%, var(--border));
+  }
+  .pd-note::before { content: ''; position: absolute; left: 0; top: 16px; bottom: 16px; width: 3px; border-radius: 0 3px 3px 0; background: linear-gradient(var(--hue), color-mix(in srgb, var(--hue) 20%, transparent)); }
+  .pd-nh { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+  .pd-ni { flex: none; font: 600 11px var(--font-mono, monospace); letter-spacing: .04em; color: var(--hue); opacity: .85; font-variant-numeric: tabular-nums; }
+  .pd-nt { margin: 0; flex: 1; min-width: 0; font: 400 19px/1.1 var(--font-serif, Georgia), serif; letter-spacing: -.005em; color: var(--text-1); }
+  .pd-ncp {
+    flex: none; align-self: center; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 7px; cursor: pointer;
+    color: var(--text-3, var(--text-2)); background: transparent; border: 1px solid transparent; opacity: 0; transition: opacity .15s, color .15s, border-color .15s;
+  }
+  .pd-note:hover .pd-ncp, .pd-ncp:focus-visible { opacity: 1; }
+  .pd-ncp:hover { color: var(--hue); border-color: color-mix(in srgb, var(--hue) 40%, var(--border)); }
+  .pd-ncp:focus-visible { outline: 2px solid var(--hue); outline-offset: 1px; }
+  /* Body text: the reading face, a comfortable measure; code in the mono, tinted by the section. */
+  .pd-rich { font: 400 14px/1.68 var(--font-body, 'Manrope'), sans-serif; color: color-mix(in srgb, var(--text-1) 92%, transparent); max-width: 92ch; overflow-wrap: anywhere; }
+  .pd-rich :global(p) { margin: 0 0 .6em; }
+  .pd-rich :global(p:last-child), .pd-rich :global(ul:last-child), .pd-rich :global(ol:last-child) { margin-bottom: 0; }
+  .pd-rich :global(strong) { font-weight: 700; color: var(--text-1); }
+  .pd-rich :global(em) { font-family: var(--font-serif, Georgia), serif; font-size: 1.12em; font-style: italic; }
+  .pd-rich :global(ul), .pd-rich :global(ol) { margin: .1em 0 .6em; padding-left: 1.25em; display: flex; flex-direction: column; gap: .35em; }
+  .pd-rich :global(li) { padding-left: .2em; }
+  .pd-rich :global(ul li::marker) { color: var(--hue); content: '▸  '; font-size: .8em; }
+  .pd-rich :global(ol li::marker) { color: var(--hue); font: 600 .82em var(--font-mono, monospace); }
+  .pd-rich :global(code) {
+    font: 500 .84em/1.5 var(--font-mono, monospace); padding: .08em .42em; border-radius: 5px; white-space: break-spaces;
+    color: color-mix(in srgb, var(--hue) 55%, white); background: color-mix(in srgb, var(--hue) 11%, var(--surface-2));
+    border: 1px solid color-mix(in srgb, var(--hue) 22%, transparent);
+  }
+  .pd-rich.folded { max-height: 15em; }
+  .pd-note.wide .pd-rich { max-width: none; }
+  @container (min-width: 760px) {
+    .pd-note.flow .pd-rich { columns: 2 30ch; column-gap: 34px; column-rule: 1px solid color-mix(in srgb, var(--hue) 16%, var(--border)); }
+    .pd-note.flow .pd-rich :global(li) { break-inside: avoid-column; }
+  }
   .pd-json { font-size: 12px; overflow-x: auto; }
 
   /* ---- a list of records (parts) */
@@ -830,7 +962,7 @@
   @keyframes pd-glow { 50% { box-shadow: 0 0 0 9px color-mix(in srgb, var(--tone) 12%, transparent), 0 0 26px var(--tone); } }
 
   @media (prefers-reduced-motion: reduce) {
-    .pd-back, .pd-btnlink, .pd-act, .pd-steps i, .pd-cp, button.pd-li { transition: none; }
+    .pd-back, .pd-btnlink, .pd-act, .pd-steps i, .pd-cp, button.pd-li, .pd-ncp { transition: none; }
     .pd-back:hover, .pd-steps li:hover i { transform: none; }
     .pd-skel span, .pd-chip--flag.live i, .pd-li-dot.live, .pd-act.busy svg, .pd-toast, .pd-zoom, .pd-zoom-card, .pd-zoom-steps li.now i { animation: none; }
     .pd-stage, .pd-stage-zoom { transition: none; }
