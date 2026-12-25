@@ -44,6 +44,8 @@ const en = {
   "inbox.row.answer.owed_short": "Your turn",
   "inbox.row.answer.options_short": "{n} options",
   "inbox.row.answer.free_short": "Free answer",
+  "inbox.priority.urgent": "Urgent",
+  "inbox.priority.high": "High",
   "inbox.row.task.who": "To-do",
   "inbox.row.task.due": "Due {date}",
   "inbox.row.task.no_date": "No date: do it, discard it or hand it to an office",

@@ -30,8 +30,10 @@ export interface InboxSources {
 }
 
 /**
- * 0 owed questions (the operator said «lo veo yo») · 1 failed sends · 2 overdue reminders · 3 open questions ·
- * 4 drafts · 5 dated work (reminders in the next 24 h, tasks with a due date), soonest first · 6 the rest.
+ * 0 owed questions (the operator said «lo veo yo») · 1 failed sends · 2 overdue reminders and overdue tasks (the
+ * most pressing priority first) · 3 open questions · 4 drafts · 5 dated work (reminders in the next 24 h, tasks with
+ * a due date), soonest first · 6 the rest. Until 12/2026 an overdue task ranked with the ones not yet due, so a list
+ * of security fixes long past their date sat under every question and draft.
  */
 export function buildInbox(src: InboxSources, now = Date.now()): InboxItem[] {
   const out: InboxItem[] = [];
@@ -48,8 +50,9 @@ export function buildInbox(src: InboxSources, now = Date.now()): InboxItem[] {
   for (const t of src.tasks ?? []) {
     if (t.status !== 'todo') continue;
     const due = t.due_date ? Date.parse(t.due_date) : NaN;
+    const overdue = !Number.isNaN(due) && due < now;
     out.push({ key: `task:${t.id}`, kind: 'task', id: t.id, title: t.title, sub: '', at: Number.isNaN(due) ? t.created_at : t.due_date,
-      urgent: !Number.isNaN(due) && due < now, rank: Number.isNaN(due) ? 6 : 5, raw: t });
+      urgent: overdue, rank: overdue ? 2 : Number.isNaN(due) ? 6 : 5, raw: t });
   }
   const seen = new Set<string>();
   for (const [list, overdue] of [[src.reminders?.overdue, true], [src.reminders?.upcoming24h, false]] as const) {
@@ -60,8 +63,13 @@ export function buildInbox(src: InboxSources, now = Date.now()): InboxItem[] {
         urgent: overdue, rank: overdue ? 2 : 5, raw: r });
     }
   }
-  return out.sort((a, b) => a.rank - b.rank || Date.parse(a.at) - Date.parse(b.at));
+  return out.sort(byUrgency);
 }
+
+const PRIORITY: Record<string, number> = { urgent: 0, high: 1, medium: 2, low: 3 };
+/** Rank, then a task's priority, then the time. */
+const byUrgency = (a: InboxItem, b: InboxItem) =>
+  a.rank - b.rank || (PRIORITY[a.raw?.priority] ?? 2) - (PRIORITY[b.raw?.priority] ?? 2) || Date.parse(a.at) - Date.parse(b.at);
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
 export function countByKind(items: InboxItem[]): Record<InboxKind, number> {
@@ -88,7 +96,7 @@ export const arrivedAt = (i: InboxItem): number => {
 };
 
 export function sortInbox(items: InboxItem[], by: InboxSort): InboxItem[] {
-  if (by === 'urgent') return [...items].sort((a, b) => a.rank - b.rank || Date.parse(a.at) - Date.parse(b.at));
+  if (by === 'urgent') return [...items].sort(byUrgency);
   const dir = by === 'new' ? -1 : 1;
   return [...items].sort((a, b) => dir * (arrivedAt(a) - arrivedAt(b)));
 }

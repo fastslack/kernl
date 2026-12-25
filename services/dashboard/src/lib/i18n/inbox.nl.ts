@@ -47,6 +47,8 @@ const nl: Record<InboxKey, string> = {
   "inbox.row.answer.owed_short": "Jouw beurt",
   "inbox.row.answer.options_short": "{n} opties",
   "inbox.row.answer.free_short": "Vrij antwoord",
+  "inbox.priority.urgent": "Dringend",
+  "inbox.priority.high": "Hoog",
   "inbox.row.task.who": "Taak",
   "inbox.row.task.due": "Verloopt op {date}",
   "inbox.row.task.no_date": "Geen datum: doe het, gooi het weg of draag het over aan een kantoor",

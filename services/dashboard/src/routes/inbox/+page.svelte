@@ -760,7 +760,10 @@
                   {#if r.k === 'answer'}
                     {#if i.raw.status === 'owed'}<span class="tag owed" title={r.line}>{$t('inbox.row.answer.owed_short')}</span>
                     {:else}<span class="tag" title={r.line}>{Array.isArray(i.raw.options) && i.raw.options.length ? $t('inbox.row.answer.options_short', { n: i.raw.options.length }) : $t('inbox.row.answer.free_short')}</span>{/if}
-                  {:else if r.line}<span class="line {r.tone ? `tn-${r.tone}` : ''}" title={r.line}>{r.line}</span>{/if}
+                  {:else}
+                    {#if r.k === 'task' && (i.raw.priority === 'urgent' || i.raw.priority === 'high')}<span class="tag prio prio-{i.raw.priority}">{$t(`inbox.priority.${i.raw.priority}`)}</span>{/if}
+                    {#if r.line}<span class="line {r.tone ? `tn-${r.tone}` : ''}" class:late={r.k === 'task' && i.urgent} title={r.line}>{r.line}</span>{/if}
+                  {/if}
                   {#if r.k === 'approve' || r.k === 'failed' || r.k === 'answer'}{#if r.agentId}<button class="who go" title={$t('inbox.open.agent')} on:click={() => open.agent(r.agentId)}>{r.who}</button>{:else}<span class="who">{r.who}</span>{/if}{/if}
                   {#if r.to}<button class="to go" title={$t('inbox.open.office')} on:click={() => open.office(r.toId)}>→ {r.to}</button>{/if}
                   {#each r.meta as m}{#if m.project}<button class="go" title={$t('inbox.open.project')} on:click={() => open.project(m.project)}>{m.t}</button>{:else if m.office}<button class="go" title={$t('inbox.open.office')} on:click={() => open.office(m.office ?? '')}>{m.t}</button>{:else}<span>{m.t}</span>{/if}{/each}
@@ -935,6 +938,9 @@
     flex: none; padding: 1px 7px; border-radius: 6px; font: 700 10.5px var(--font-body, 'Manrope'), sans-serif;
     color: color-mix(in srgb, var(--kc) 70%, white); background: color-mix(in srgb, var(--kc) 13%, transparent); border: 1px solid color-mix(in srgb, var(--kc) 30%, transparent);
   }
+  .meta .tag.prio-urgent { color: #fecdd3; background: color-mix(in srgb, #F43F5E 20%, transparent); border-color: color-mix(in srgb, #F43F5E 55%, transparent); }
+  .meta .tag.prio-high { color: #fed7aa; background: color-mix(in srgb, #FB923C 16%, transparent); border-color: color-mix(in srgb, #FB923C 45%, transparent); }
+  .meta .line.late { color: #fda4af; }
   .meta .tag.owed { color: #fed7aa; background: color-mix(in srgb, #FB923C 20%, transparent); border-color: color-mix(in srgb, #FB923C 55%, transparent); text-transform: uppercase; letter-spacing: .06em; font-size: 9.5px; }
   .line { flex: 0 1 auto; min-width: 90px; color: color-mix(in srgb, var(--oc) 55%, var(--text-2)); overflow: hidden; text-overflow: ellipsis; }
   .meta { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 11px; color: var(--text-3); white-space: nowrap; overflow: hidden; }
