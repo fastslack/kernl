@@ -210,18 +210,37 @@ Real data. Real actions. On your machine — not in someone else's cloud.
 
 ## 🔌 MCP integration
 
-Kernl speaks MCP over **stdio** and **Streamable HTTP** at the same time, so every client reaches the same tools.
+Kernl serves its tools over MCP at `http://localhost:3086/mcp` (Streamable HTTP). Every client needs that URL
+and a token, sent as `Authorization: Bearer <token>`. Print the token with `kernl token` on Linux; the
+[API reference](./docs/API_DOCS.md#authentication) has the command for macOS, Windows, Docker and source installs.
+
+<details open>
+<summary><b>Claude Code</b></summary>
+
+```sh
+# Linux
+claude mcp add --transport http --scope user kernl http://localhost:3086/mcp \
+  --header "Authorization: Bearer $(kernl token)"
+
+# macOS
+claude mcp add --transport http --scope user kernl http://localhost:3086/mcp \
+  --header "Authorization: Bearer $(/Applications/Kernl.app/Contents/MacOS/kernl token)"
+```
+</details>
 
 <details>
-<summary><b>Claude Desktop / Cursor (stdio)</b></summary>
+<summary><b>Claude Desktop</b></summary>
+
+Its config file only starts local programs, so the [`mcp-remote`](https://www.npmjs.com/package/mcp-remote)
+bridge (Node 20 or newer) sits in between. In `claude_desktop_config.json`:
 
 ```json
 {
   "mcpServers": {
     "kernl": {
-      "command": "bun",
-      "args": ["run", "bin/mcp-server.ts"],
-      "cwd": "/absolute/path/to/kernl/services/kernel"
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "http://localhost:3086/mcp", "--header", "Authorization:${KERNL_AUTH}"],
+      "env": { "KERNL_AUTH": "Bearer <token>" }
     }
   }
 }
@@ -229,10 +248,23 @@ Kernl speaks MCP over **stdio** and **Streamable HTTP** at the same time, so eve
 </details>
 
 <details>
-<summary><b>Any HTTP client</b></summary>
+<summary><b>Claude on the web and on your phone</b></summary>
 
-The MCP HTTP transport is at `http://localhost:3086/mcp` by default (the official Streamable HTTP spec).
+These connect from Anthropic's cloud, not from your device, so `localhost` does not work: Kernl needs a public
+HTTPS address on port 443. The [step-by-step guide](https://lifekernl.com/docs/claude-web) publishes only `/mcp`
+and uses a limited user's token instead of the kernel token.
 </details>
+
+<details>
+<summary><b>Cursor and any other client</b></summary>
+
+Add a Streamable HTTP server with the URL and the header above. See the guides for
+[Cursor](https://lifekernl.com/docs/cursor) and [other clients](https://lifekernl.com/docs/other-clients).
+</details>
+
+The kernel token gives full access. To connect a client with less, create a
+[user with its own token](./docs/MULTI_USER.md). Do not point a client at `bin/mcp-server.ts`: that starts a
+second kernel instead of connecting to the one you are running.
 
 <details>
 <summary><b>Compact tool list (small context windows)</b></summary>

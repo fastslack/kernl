@@ -51,6 +51,10 @@ and you can create your own:
 For someone outside your household or team, **By project** is the narrowest
 choice.
 
+MCP needs a reach of **Everything**. A user limited by project or by office gets
+`403 Forbidden` on `/mcp` and works from the dashboard instead. To limit an MCP
+client, limit its role: it only sees the tools that role allows.
+
 ## Before you share
 
 - **Data is shared, not separated per person.** Two users with `notes:read` and
