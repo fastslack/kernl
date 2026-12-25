@@ -89,6 +89,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   turn is skipped after 90 seconds, a long meeting closes with what was said,
   and MCP clients hear progress while they wait. One attendee without a
   working model no longer ends the meeting for everyone.
+- An agent that runs low on its token budget gets the same room for its final
+  answer as for any other turn, so a model that reasons first no longer ends
+  with nothing. When that last call fails, the run says why.
 
 ## [0.6.1] - 2026-12-16
 

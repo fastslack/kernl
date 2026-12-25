@@ -235,4 +235,51 @@ describe("llm-loop token budget", () => {
     expect(r.finalContent).toContain("THE ANSWER");
     expect(r.totalTokens).toBe(90);
   });
+
+  /** Two tool turns, then the final-answer call, which `final` answers. */
+  async function runToWrapUp(final: () => Partial<ChatCompletionResult>) {
+    const seenMaxTokens: Array<number | undefined> = [];
+    let turn = 0;
+    const r = await runToolLoop({
+      provider: {
+        name: "fake",
+        available: () => true,
+        async chatCompletion(_msgs: ChatMessage[], opts?: { max_tokens?: number }) {
+          seenMaxTokens.push(opts?.max_tokens);
+          turn++;
+          const next = turn <= 2
+            ? { tool_calls: [{ type: "tool_use" as const, id: `t${turn}`, name: "noop", input: { turn } }] }
+            : final();
+          return { content: "", model: "fake", tokens_used: 30, ...next } as ChatCompletionResult;
+        },
+      },
+      systemText: "BASE",
+      messages: [{ role: "user", content: "hi" }],
+      tools: [{ name: "noop", description: "noop", input_schema: {} }],
+      executeTool: async () => ({ text: "ok", isError: false }),
+      budgets: { maxIterations: 20, maxTokens: 100, maxErrors: 5, timeoutMs: 60_000, maxOutputTokens: 16_384 },
+    });
+    return { r, seenMaxTokens };
+  }
+
+  // Without it the adapter's 4096 default applied, and a reasoning model
+  // could spend all of it thinking.
+  it("gives the final answer the same output limit as the other turns", async () => {
+    const { r, seenMaxTokens } = await runToWrapUp(() => ({ content: "THE ANSWER" }));
+    expect(seenMaxTokens).toEqual([16_384, 16_384, 16_384]);
+    expect(r.status).toBe("completed");
+  });
+
+  it("says why when the final answer call fails", async () => {
+    const { r } = await runToWrapUp(() => { throw new Error("upstream 503"); });
+    expect(r.status).toBe("aborted");
+    expect(r.abortReason).toContain("the final answer call failed: upstream 503");
+    expect(r.abortReason).not.toContain("came back empty");
+  });
+
+  it("still reports an answer that really came back empty", async () => {
+    const { r } = await runToWrapUp(() => ({ content: "" }));
+    expect(r.status).toBe("aborted");
+    expect(r.abortReason).toContain("the final answer came back empty");
+  });
 });
