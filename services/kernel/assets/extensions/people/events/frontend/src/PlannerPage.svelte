@@ -298,7 +298,14 @@
     return {};
   }
 
-  $: selectedEvents = visibleEvents(cal?.days?.[selectedDay] ?? [], importantOnly);
+  // The item a list row was opened for: picked in the sheet, and added to the day when the calendar does not carry it
+  // there (an overdue task from before the loaded range, an item the «important only» filter hides).
+  let focusEv: any = null;
+  $: selectedEvents = withFocus(visibleEvents(cal?.days?.[selectedDay] ?? [], importantOnly), focusEv);
+  function withFocus(list: any[], f: any): any[] {
+    if (!f || list.some((e) => e.id === f.id)) return list;
+    return [{ time: null, extra: null, color: TL_COLORS[f.type] ?? null, ...f }, ...list];
+  }
 
   // ── The lists under the calendar ──────────────────────────────────────
   // «Hoy y vencido» is the agenda brain's plan (what to do today, overdue first); «Próximos 7 días» and
@@ -364,8 +371,28 @@
     return out.sort((a, b) => a.date.localeCompare(b.date));
   }
 
-  function openDayModal(date: string) {
-    // Open for any in-range day so items can be added even to empty days.
+  // The day sheet explains each item from its full record. Tasks have no single-read call, so the list is read once
+  // per opening and kept; reminders and events have their own detail reads.
+  let taskIndex: Promise<Map<string, any>> | null = null;
+  async function loadDetail(ev: any): Promise<Record<string, any> | null> {
+    if (ev.type === 'task') {
+      taskIndex ??= ctx.rpc('tasks.list', {}, () => ctx.fetchJson('/api/tasks/all'))
+        .then((r: any) => new Map((r?.tasks ?? []).map((x: any) => [x.id, x])))
+        .catch(() => { taskIndex = null; return new Map(); });
+      return (await taskIndex).get(ev.id) ?? null;
+    }
+    if (ev.type === 'reminder') return (await ctx.fetchJson(`/api/reminders/detail?id=${encodeURIComponent(ev.id)}`))?.reminder ?? null;
+    if (ev.type === 'event') {
+      const r: any = await ctx.rpc('events.detail', { id: ev.id });
+      return r?.event ? { ...r.event, summary: r.event.summary ?? r.summary } : null;
+    }
+    return null;
+  }
+
+  function openDayModal(date: string, ev: any = null) {
+    // Open for any in-range day so items can be added even to empty days. With `ev`, that item opens picked.
+    taskIndex = null;
+    focusEv = ev?.id ? { id: ev.id, type: ev.type ?? 'task', title: ev.title, time: ev.time ?? null, color: ev.color ?? undefined, extra: ev.extra ?? null } : null;
     selectedDay = date;
     modalOpen = true;
   }
@@ -523,7 +550,7 @@
           {#each Array(5) as _, i}<li class="pl-skel-li" aria-hidden="true"><span class="pl-skel-line" style="--i:{i}; width:{88 - (i % 3) * 16}%"></span></li>{/each}
         {/if}
         {#each plan?.items ?? [] as it}
-          <li><button on:click={() => openDayModal(dayOffset(Math.max(0, it.daysUntilDue ?? 0)))}>
+          <li><button on:click={() => openDayModal(it.daysUntilDue == null ? todayStr : dayOffset(it.daysUntilDue), it)}>
             <span class="pl-li-ic" style="color:{TL_COLORS[it.type ?? 'task']}">{@html ICON[it.type ?? 'task']}</span>
             <span class="pl-li-txt"><span class="pl-li-t">{it.title}</span><small class:late={(it.daysUntilDue ?? 0) < 0}>{why(it.why)}</small></span>
           </button></li>
@@ -535,7 +562,7 @@
     <Card title={$t('week.title')} count={upcoming.length}>
       <ul class="pl-ul">
         {#each upcoming as u}
-          <li><button on:click={() => openDayModal(u.date)}>
+          <li><button on:click={() => openDayModal(u.date, u.ev)}>
             <span class="pl-li-day">{dayLabel(u.date)}</span>
             <span class="pl-li-ic" style="color:{u.ev.color ?? TL_COLORS[u.ev.type]}">{@html ICON[u.ev.type]}</span>
             <span class="pl-li-txt"><span class="pl-li-t">{u.ev.title}</span>{#if u.ev.time && !String(u.ev.time).startsWith('00:00')}<small>{String(u.ev.time).slice(0, 5)}</small>{/if}</span>
@@ -548,7 +575,7 @@
     <Card title={$t('important.title')} count={importantList.length}>
       <ul class="pl-ul">
         {#each importantList as u}
-          <li><button on:click={() => openDayModal(u.date)}>
+          <li><button on:click={() => openDayModal(u.date, u.ev)}>
             <span class="pl-li-day" class:late={u.date < todayStr}>{dayLabel(u.date)}</span>
             <span class="pl-star">★</span>
             <span class="pl-li-txt"><span class="pl-li-t">{u.ev.title}</span></span>
@@ -567,12 +594,14 @@
   events={selectedEvents}
   {busy}
   locale={$uiLocale}
-  onClose={() => modalOpen = false}
+  focusId={focusEv?.id ?? ''}
+  onClose={() => { modalOpen = false; focusEv = null; }}
   onCreate={createOnDay}
   onComplete={completeChip}
   onReschedule={rescheduleChip}
   onRename={renameChip}
   onDelete={deleteChip}
+  {loadDetail}
 />
 
 <style>
