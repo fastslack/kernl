@@ -24,6 +24,8 @@ export interface Task {
   source: string; // "mail" | "agent_question" | "" (by hand or by a tool)
   source_ref: string; // the row it stands for in its source ("" = none)
   review: TaskReview;
+  // ── v5 ──
+  source_meta: string; // JSON: what the source knew when it made the task (the mail's sender, text, summary…)
   created_at: string;
   updated_at: string;
 }
