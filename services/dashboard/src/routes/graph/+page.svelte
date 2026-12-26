@@ -5,7 +5,7 @@
    * neighbours. Reads /api/graph/* (kernel graph-query module).
    */
   import { onMount, onDestroy, tick } from 'svelte';
-  import ViewHeader from '$shared/components/ViewHeader.svelte';
+  import { PageShell } from '$shared/components/page/index';
   import { apiFetchRaw } from '$lib/api.js';
   import { t } from '$lib/i18n/index.js';
 
@@ -152,18 +152,18 @@
   $: shownLabels = [...new Set(nodes.map(mainLabel))];
 </script>
 
-<ViewHeader title={$t('graph.title')} sub={$t('graph.sub')} />
+<PageShell title={$t('graph.title')} sub={$t('graph.sub')}>
 
 <div class="explorer">
   <aside class="side">
     <form class="search" on:submit|preventDefault={search}>
       <input type="search" placeholder={$t('graph.search.placeholder')} bind:value={query} aria-label={$t('graph.search.aria')} />
-      <button type="submit" disabled={loading}>{$t('graph.search.button')}</button>
+      <button class="ol-btn" type="submit" disabled={loading}>{$t('graph.search.button')}</button>
     </form>
 
     {#if results.length}
-      <div class="block">
-        <div class="block-title">{$t('graph.results')} <button class="link" on:click={() => (results = [])}>{$t('graph.clear')}</button></div>
+      <div class="ol-card block">
+        <div class="ol-card block-title">{$t('graph.results')} <button class="link" on:click={() => (results = [])}>{$t('graph.clear')}</button></div>
         <ul class="list">
           {#each results as r (r.id)}
             <li><button class="row" on:click={() => expand(r, true)}>
@@ -175,8 +175,8 @@
       </div>
     {/if}
 
-    <div class="block">
-      <div class="block-title">{$t('graph.labels')}</div>
+    <div class="ol-card block">
+      <div class="ol-card block-title">{$t('graph.labels')}</div>
       <ul class="list">
         {#each labels as l (l.label)}
           <li><button class="row" on:click={() => showLabel(l.label)}>
@@ -189,7 +189,7 @@
       </ul>
     </div>
 
-    <div class="block controls">
+    <div class="ol-card block controls">
       <label>{$t('graph.depth')}
         <select bind:value={depth}><option value={1}>{$t('graph.depth.1')}</option><option value={2}>{$t('graph.depth.2')}</option></select>
       </label>
@@ -222,25 +222,28 @@
           {/each}
         </dl>
         <div class="detail-actions">
-          <button on:click={() => selected && expand(selected)}>{$t('graph.expand')}</button>
-          <button on:click={() => selected && expand(selected, true)}>{$t('graph.focus')}</button>
+          <button class="ol-btn ghost" on:click={() => selected && expand(selected)}>{$t('graph.expand')}</button>
+          <button class="ol-btn ghost" on:click={() => selected && expand(selected, true)}>{$t('graph.focus')}</button>
         </div>
       </div>
     {/if}
   </div>
 </div>
+</PageShell>
 
 <style>
   .explorer { display: grid; grid-template-columns: min(260px,35%) minmax(0,1fr); gap:10px; flex:1; min-height:0; }
   .side { display: flex; flex-direction: column; gap: 12px; overflow: auto; }
   .search { display: flex; gap: 6px; }
-  .search input { flex: 1; min-width: 0; background: var(--surface-2); border: 1px solid var(--border); color: var(--text-1); border-radius: 8px; padding: 7px 10px; }
-  button { background: var(--surface-3); color: var(--text-1); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; cursor: pointer; font: inherit; }
-  button:hover { border-color: var(--border-h); }
+  .search input { flex: 1; min-width: 0; height: 34px; background: var(--surface-1); border: 1px solid var(--border-h); color: var(--text-1); border-radius: 10px; padding: 0 11px; font: inherit; font-size: 13px; }
+  .search input:focus { outline: none; border-color: var(--gold); }
+  button:not(.ol-btn) { background: var(--surface-2); color: var(--text-1); border: 1px solid var(--border-h); border-radius: 9px; padding: 6px 10px; cursor: pointer; font: inherit; }
+  button:not(.ol-btn):hover { border-color: color-mix(in srgb, var(--gold) 50%, var(--border-h)); }
   button:disabled { opacity: 0.5; cursor: default; }
-  .link { background: none; border: none; color: var(--text-3); padding: 0; text-decoration: underline; }
-  .block { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 10px; }
-  .block-title { display: flex; justify-content: space-between; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-3); margin-bottom: 6px; }
+  .link { background: none; border: none; color: #93c5fd; padding: 0; text-decoration: underline; font-size: 12px; }
+  .block { padding: 10px 12px; gap: 6px; }
+  .block-title { justify-content: space-between; }
+  .block-title .link { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 600; }
   .list { list-style: none; margin: 0; padding: 0; max-height: 40vh; overflow: auto; }
   .row { width: 100%; display: flex; align-items: center; gap: 8px; background: none; border: none; padding: 5px 4px; text-align: left; border-radius: 6px; }
   .row:hover { background: var(--surface-2); }
@@ -250,14 +253,14 @@
   .muted { color: var(--text-3); font-size: 12px; }
   .controls { display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: var(--text-2); }
   .controls select { margin-left: 6px; background: var(--surface-2); color: var(--text-1); border: 1px solid var(--border); border-radius: 6px; }
-  .stage { position: relative; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--bg); }
+  .stage { position: relative; border: 1px solid var(--border); border-radius: 14px; overflow: hidden; background: var(--bg); }
   .canvas { position: absolute; inset: 0; }
   .toast { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); background: var(--surface-2); border: 1px solid var(--border); padding: 6px 12px; border-radius: 8px; font-size: 13px; }
   .toast.err { border-color: var(--red); color: var(--red); }
   .help { position: absolute; right: 10px; bottom: 10px; font-size: 11px; color: var(--text-3); }
   .legend { position: absolute; left: 10px; bottom: 10px; display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; color: var(--text-2); background: rgba(16, 17, 19, 0.8); padding: 6px 10px; border-radius: 8px; max-width: 60%; }
   .legend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
-  .detail { position: absolute; top: 10px; right: 10px; width: 320px; max-height: calc(100% - 20px); overflow: auto; background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
+  .detail { position: absolute; top: 10px; right: 10px; width: 320px; max-height: calc(100% - 20px); overflow: auto; background: var(--surface-1); border: 1px solid color-mix(in srgb, #22D3EE 18%, var(--border)); border-radius: 14px; padding: 12px 14px; box-shadow: 0 18px 40px -24px #000; }
   .detail-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
   dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 10px; margin: 0; font-size: 12px; }
   dt { color: var(--text-3); }
