@@ -10,7 +10,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import archiver from "archiver";
+import { ZipArchive } from "archiver";
 import { KernelHttpServer } from "../src/core/http-server.js";
 import type { KernelConfig } from "../src/core/config.js";
 import { runMigrations } from "../src/core/db/migrations.js";
@@ -110,7 +110,7 @@ function makePdf(text: string, pages = 1): Buffer {
 /** A minimal .docx: content types, package rels and one paragraph. */
 function makeDocx(text: string): Promise<Buffer> {
   return new Promise((resolve, reject) => {
-    const zip = archiver("zip");
+    const zip = new ZipArchive();
     const chunks: Buffer[] = [];
     zip.on("data", (c: Buffer) => chunks.push(c));
     zip.on("end", () => resolve(Buffer.concat(chunks)));

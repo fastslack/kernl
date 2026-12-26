@@ -1,5 +1,5 @@
 import { sveltekit } from '@sveltejs/kit/vite';
-import { defineConfig } from 'vite';
+import { defaultClientConditions, defaultServerConditions, defineConfig, type Plugin } from 'vite';
 
 // Targets for the dev-server proxy. Defaults assume vite running on the host
 // (developer laptop). When running inside Docker (the `dashboard-dev`
@@ -9,8 +9,31 @@ import { defineConfig } from 'vite';
 const API_TARGET = process.env.VITE_PROXY_API ?? 'http://localhost:3086';
 const KERNEL_TARGET = process.env.VITE_PROXY_MTW ?? 'ws://localhost:7741';
 
+/**
+ * The dev server asks for each component's styles with `?inline` to put them in
+ * the first page. vite-plugin-svelte 3 drops that query when it resolves them,
+ * and since Vite 6 the styles then come back empty and every page answers 500.
+ * Goes away with Svelte 5 and its plugin.
+ */
+function keepInlineSvelteStyles(): Plugin {
+	let root = '';
+	return {
+		name: 'kernl:keep-inline-svelte-styles',
+		apply: 'serve',
+		enforce: 'pre',
+		configResolved(config) {
+			root = config.root;
+		},
+		resolveId(id) {
+			if (!/[?&]inline\b/.test(id) || !id.includes('svelte&type=style')) return;
+			if (id.startsWith('/@fs/')) return id.slice('/@fs'.length);
+			return id.startsWith(root) ? id : root + id;
+		}
+	};
+}
+
 export default defineConfig({
-	plugins: [sveltekit()],
+	plugins: [keepInlineSvelteStyles(), sveltekit()],
 	server: {
 		// Loopback, like the nginx dashboard the compose file publishes on
 		// `127.0.0.1:3086` ("loopback only; the API behind it requires a token").
@@ -36,11 +59,16 @@ export default defineConfig({
 		}
 	},
 	resolve: {
+		// vite-plugin-svelte 3 (Svelte 4) sets its own conditions, and since Vite 6
+		// those replace the defaults instead of adding to them. Without 'browser',
+		// Svelte resolves to its server build and the app dies on load.
+		conditions: ['svelte', ...defaultClientConditions],
 		// $shared lives outside this package (services/kernel/assets/extensions/_shared),
 		// where there is no node_modules: its bare imports resolve from here.
 		dedupe: ['svelte', 'dompurify']
 	},
 	ssr: {
+		resolve: { conditions: ['svelte', ...defaultServerConditions] },
 		noExternal: ['three']
 	},
 	optimizeDeps: {

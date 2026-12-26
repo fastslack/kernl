@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Database } from "bun:sqlite";
-import archiver from "archiver";
+import { ZipArchive } from "archiver";
 import { createWriteStream } from "node:fs";
 import type { SqliteDb } from "../src/core/db/sqlite.js";
 import type { KernelConfig } from "../src/core/config.js";
@@ -36,7 +36,7 @@ async function makeZip(
 ): Promise<void> {
   await new Promise<void>((resolve, reject) => {
     const out = createWriteStream(outPath);
-    const archive = archiver("zip");
+    const archive = new ZipArchive();
     out.on("close", () => resolve());
     archive.on("error", reject);
     archive.pipe(out);
