@@ -161,9 +161,11 @@
     }
     return fallback;
   }
-  $: groupLabel = (g: { id: string; label: string }) => labelFor(`nav.group.${g.id}`, g.label);
-  $: viewLabel = (v: { id: string; label: string }) =>
-    labelFor(`nav.view.${v.id}`, SUB_TAB_LABELS[v.id] ?? v.label);
+  // `$t` is read inside labelFor, where Svelte does not see it: name it here, or
+  // the menu stays in English when the language arrives after the first paint.
+  $: groupLabel = ($t, (g: { id: string; label: string }) => labelFor(`nav.group.${g.id}`, g.label));
+  $: viewLabel = ($t, (v: { id: string; label: string }) =>
+    labelFor(`nav.view.${v.id}`, SUB_TAB_LABELS[v.id] ?? v.label));
 
 
   // ── Header tab rail ─────────────────────────────────────────────

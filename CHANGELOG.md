@@ -77,6 +77,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Nine more pages have the look of the offices**: Memory, Friends, House,
+  System, Local Files, RSS Sources, API Repository, Graph and the old catalog.
 - **One «Send to» form everywhere.** Approving a request for a change, handing a
   draft to another project and passing on a task used three different pickers.
   They are now the same form: project, its offices, a repository or by hand, and
@@ -107,6 +109,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The menu's group and tab names no longer stay in English when the chosen
+  language finishes loading after the page is drawn.
 - **The event broker holds up under load** (mtwRequest 0.7.0, bundled). AI calls
   that go through it run side by side instead of one at a time. One client that
   asks for too much no longer freezes the rest, and clients that died or
