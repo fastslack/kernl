@@ -6,7 +6,7 @@
 import { writable } from 'svelte/store';
 
 export interface ExtOfficeTabInfo {
-	slug: string; id: string; icon: string; title: string | Record<string, string>;
+	slug: string; extensionId?: string; id: string; icon: string; title: string | Record<string, string>;
 	entry: string; version: string; export: string; kinds: string[];
 }
 
@@ -26,7 +26,13 @@ export const officeTabKey = (t: { slug: string; id: string }) => `ext:${t.slug}:
 const titleIn = (title: ExtOfficeTabInfo['title'], locale: string) =>
 	typeof title === 'string' ? title : title[locale] ?? title.en ?? Object.values(title)[0] ?? '';
 
-/** The tabs an office of `kind` shows, in manifest order, with their label in `locale`. */
-export function tabsForKind(list: ExtOfficeTabInfo[], kind: string, locale: string): Array<ExtOfficeTabInfo & { key: string; label: string }> {
-	return list.filter((t) => t.kinds.includes(kind)).map((t) => ({ ...t, key: officeTabKey(t), label: titleIn(t.title, locale) }));
+/** The kind a tab names to mean "the offices my extension created". */
+export const OWN_OFFICE = 'own-office';
+
+/**
+ * The tabs an office shows, in manifest order, with their label in `locale`: those naming its kind, and those of the
+ * extension that created it (`owner`, its source_extension_id) that ask for their own offices.
+ */
+export function tabsForKind(list: ExtOfficeTabInfo[], kind: string, locale: string, owner = ''): Array<ExtOfficeTabInfo & { key: string; label: string }> {
+	return list.filter((t) => t.kinds.includes(kind) || (!!owner && t.extensionId === owner && t.kinds.includes(OWN_OFFICE))).map((t) => ({ ...t, key: officeTabKey(t), label: titleIn(t.title, locale) }));
 }

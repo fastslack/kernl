@@ -19,3 +19,15 @@ describe("extension office tabs", () => {
 		expect(officeTabKey({ slug: "acme", id: "work" })).toBe("ext:acme:work");
 	});
 });
+
+describe('tabs of the extension that created the office', () => {
+	const own = { slug: 'career', extensionId: 'com.kernl.career', id: 'work', icon: 'grid', title: 'Work', entry: 'frontend/entry.js', version: '1', export: 'mountOfficeTab', kinds: ['own-office'] };
+	it('shows on its own office only, whatever the kind', () => {
+		expect(tabsForKind([own], 'general', 'en', 'com.kernl.career').map((t) => t.key)).toEqual(['ext:career:work']);
+		expect(tabsForKind([own], 'general', 'en', 'com.kernl.sales')).toEqual([]);
+		expect(tabsForKind([own], 'general', 'en', '')).toEqual([]);
+	});
+	it('a tab without an extension id never matches by owner', () => {
+		expect(tabsForKind([{ ...own, extensionId: undefined }], 'general', 'en', '')).toEqual([]);
+	});
+});

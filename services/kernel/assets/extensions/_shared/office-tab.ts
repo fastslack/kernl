@@ -7,6 +7,9 @@
  *   "frontend": { "officeTabs": [{ "id": "work", "icon": "branch", "title": { "en": "Work", "es": "Trabajo" },
  *                                  "entry": "frontend/entry.js", "export": "mountOfficeTab", "kinds": ["devops"] }] }
  *
+ * The kind `own-office` stands for the offices this extension created, whatever their kind: most are "general", and a
+ * tab keyed on that would show on all of them. An older kernel simply never matches it.
+ *
  * When the operator opens that tab, the dashboard imports `/ext-assets/<slug>/<entry>?v=<version>` and calls the
  * export with a target element, the office and the same `ctx` an extension page gets. It mounts again when another
  * office is opened, and calls `destroy` when the tab closes. The tab draws inside the modal: no page header, and the
