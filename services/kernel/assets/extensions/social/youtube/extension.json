@@ -3,7 +3,7 @@
   "id": "com.kernl.youtube",
   "slug": "youtube",
   "name": "YouTube",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "type": "module",
   "description": "YouTube account management + video metadata + resumable uploads via Data API v3 (OAuth2).",
   "author": "Kernl",
@@ -26,7 +26,7 @@
     "entry": "backend/entry.js",
     "packages": {
       "uuid": "11.1.1",
-      "zod": "3.25.76"
+      "zod": "4.6.7"
     }
   }
 }

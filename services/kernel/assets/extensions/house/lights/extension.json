@@ -3,7 +3,7 @@
   "id": "com.kernl.lights",
   "slug": "lights",
   "name": "Lights",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "type": "module",
   "description": "WLED/Tasmota light control with zones, scenes, schedules.",
   "author": "Kernl",
@@ -25,7 +25,7 @@
     "entry": "backend/entry.js",
     "packages": {
       "uuid": "11.1.1",
-      "zod": "3.25.76"
+      "zod": "4.6.7"
     }
   }
 }

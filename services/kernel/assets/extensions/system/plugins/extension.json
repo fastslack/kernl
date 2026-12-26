@@ -3,7 +3,7 @@
   "id": "com.kernl.plugins",
   "slug": "plugins",
   "name": "Plugins (legacy)",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "type": "module",
   "description": "Legacy plugin registry, kept for backward compatibility — superseded by extensions.",
   "author": "Kernl",
@@ -23,7 +23,7 @@
     "packages": {
       "uuid": "11.1.1",
       "yauzl": "3.3.0",
-      "zod": "3.25.76"
+      "zod": "4.6.7"
     }
   }
 }

@@ -3,7 +3,7 @@
   "id": "com.kernl.gitea-channel",
   "slug": "gitea-channel",
   "name": "Gitea Channel Backend",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "sdk": 1,
   "type": "module",
   "description": "Backend for the Gitea channel: connection storage (host + PAT) and the RepoProvider implementation consumed by triage and any other module that needs Gitea access.",
@@ -30,7 +30,7 @@
     "entry": "backend/entry.js",
     "packages": {
       "uuid": "11.1.1",
-      "zod": "3.25.76"
+      "zod": "4.6.7"
     }
   }
 }
