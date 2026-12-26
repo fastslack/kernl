@@ -258,7 +258,10 @@ describe("email:triage driver", () => {
     const out = await driver.run();
 
     expect(writes.length).toBe(1);
-    expect(writes[0].src).toEqual({ source_table: "communications", source_id: "c1", thread_key: "conv-1", subject: "Propuesta", from: "ana@x.com" });
+    expect(writes[0].src).toMatchObject({ source_table: "communications", source_id: "c1", thread_key: "conv-1", subject: "Propuesta", from: "ana@x.com" });
+    // The suggestion keeps what is needed to decide on it: the mail's text and the triage's summary.
+    expect(typeof writes[0].src.text).toBe("string");
+    expect(writes[0].src).toHaveProperty("summary");
     expect(writes[0].items).toEqual([item]);
     expect(letters.length).toBe(1);
     expect(letters[0].source_table).toBe("communications");

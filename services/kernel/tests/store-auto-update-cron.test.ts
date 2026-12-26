@@ -24,6 +24,7 @@ import { extensionsMigrations } from "../src/modules/extensions/migrations.js";
 import { ExtensionService } from "../src/modules/extensions/service.js";
 import { packBundle, makeTempDir } from "../src/modules/extensions/bundle.js";
 import type { InstallerDeps } from "../src/modules/extensions/installer.js";
+import { storeAutoUpdate } from "../src/modules/marketplace/store-update.js";
 import { createBuiltinHandlers, type BuiltinHandlerContext } from "../src/modules/agents/builtin-handlers.js";
 
 const baseManifest = {
@@ -140,7 +141,7 @@ describe("store:auto-update builtin handler", () => {
       },
     } as unknown as BuiltinHandlerContext;
 
-    const handlers = createBuiltinHandlers(ctx);
+    const handlers = createBuiltinHandlers({ ...ctx, storeUpdate: storeAutoUpdate });
     const result = await handlers.get("store:auto-update")!();
 
     expect(result).toBe("auto-update disabled");
@@ -170,7 +171,7 @@ describe("store:auto-update builtin handler", () => {
       },
     } as unknown as BuiltinHandlerContext;
 
-    const handlers = createBuiltinHandlers(ctx);
+    const handlers = createBuiltinHandlers({ ...ctx, storeUpdate: storeAutoUpdate });
     const result = await handlers.get("store:auto-update")!();
 
     expect(result).toContain("checked 1");

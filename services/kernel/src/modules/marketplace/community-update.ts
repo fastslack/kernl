@@ -13,12 +13,12 @@
 import { isNewer } from "../../core/semver.js";
 import type { ExtensionService } from "../extensions/service.js";
 import type { InstalledExtension } from "../extensions/types.js";
-import type { CommunityProvider } from "../marketplace/catalog/community-provider.js";
+import type { CommunityProvider } from "./catalog/community-provider.js";
 import {
   installCommunityItem,
   installedPermissions,
   newPermissions,
-} from "../marketplace/catalog/community-install.js";
+} from "./catalog/community-install.js";
 
 export interface CommunityUpdateReport {
   updated: Array<{ slug: string; from: string; to: string; ok: boolean; error?: string }>;

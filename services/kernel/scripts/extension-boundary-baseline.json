@@ -38,21 +38,5 @@
       "src/modules/agents/office-home.ts",
       "src/modules/agents/workspace-constants.ts"
     ]
-  },
-  "home/life": {
-    "source": [
-      "src/modules/dashboard/life-queries.js"
-    ],
-    "bundle": [
-      "src/modules/dashboard/life-queries.ts"
-    ]
-  },
-  "leisure/cinema": {
-    "source": [
-      "src/core/compute-backend.js"
-    ],
-    "bundle": [
-      "src/core/compute-backend.ts"
-    ]
   }
 }

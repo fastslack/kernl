@@ -14,7 +14,7 @@ export interface EventsLike {
   update(id: string, patch: { start_at?: string; end_at?: string; status?: string; title?: string }): unknown;
 }
 export interface TasksLike {
-  create(input: { title: string; description?: string; due_date?: string; tags?: string; source?: string; source_ref?: string; review?: "" | "suggested" }): { id: string };
+  create(input: { title: string; description?: string; due_date?: string; tags?: string; source?: string; source_ref?: string; review?: "" | "suggested"; source_meta?: Record<string, unknown> }): { id: string };
   update(id: string, patch: { due_date?: string; title?: string }): unknown;
 }
 export interface RemindersLike {
@@ -28,9 +28,19 @@ export interface AgendaSource {
   thread_key: string;
   subject: string;
   from: string;
+  // What the suggestion shows so it can be decided without opening the inbox (the mail may be gone by then).
+  from_name?: string;
+  to?: string;
+  date?: string;
+  text?: string;
+  summary?: string;
+  urgency?: string;
 }
 
 export interface AgendaWriteResult { created: number; updated: number; skipped: number; lines: string[] }
+
+/** The mail text a suggestion keeps: enough to decide on it, not a copy of the inbox. */
+const MAIL_TEXT_CAP = 6000;
 
 const PREFIX_RE = /^((re|fw|fwd|rv|reenv)\s*:\s*)+/i;
 
@@ -190,7 +200,12 @@ export class AgendaWriter {
       if (!this.deps.tasks) return null;
       // A suggestion, not a task: the operator takes it (or not) in Tasks' panel. A mail never adds work by itself.
       return this.deps.tasks.create({ title: item.title, description: origin, due_date: item.start_at.slice(0, 10), tags: "mail",
-        source: "mail", review: "suggested" }).id;
+        source: "mail", source_ref: src.source_id, review: "suggested",
+        source_meta: {
+          mail_table: src.source_table, mail_id: src.source_id, from: src.from, from_name: src.from_name ?? "", to: src.to ?? "",
+          date: src.date ?? "", subject: src.subject, evidence: item.evidence, summary: src.summary ?? "", urgency: src.urgency ?? "",
+          text: (src.text ?? "").slice(0, MAIL_TEXT_CAP), confidence: item.confidence ?? "",
+        } }).id;
     }
     if (!this.deps.reminders) return null;
     const at = item.all_day ? `${item.start_at.slice(0, 10)}T09:00` : item.start_at;

@@ -75,6 +75,11 @@ export function loadTransformers(): Promise<typeof import("@huggingface/transfor
 }
 
 /** Resolved binary for ffmpeg, ffprobe or whisper-cli. */
+// Older SDK 1 hosts can transcribe without a hardware hint.
+export function observeComputeBackend(stderr: string): string | null {
+  return getHost().observeComputeBackend?.(stderr) ?? null;
+}
+
 export function mediaToolBin(tool: MediaTool): string {
   return getHost().mediaToolBin(tool);
 }

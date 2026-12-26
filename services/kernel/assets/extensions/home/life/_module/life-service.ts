@@ -1,5 +1,5 @@
 import { log, type SqliteDb, type KernelConfig, type SystemRegistry, localDate } from "@kernl/extension-sdk";
-import { queryDailySummary, queryHabits, queryWaterIntake, queryMoodLog } from "../../../../../src/modules/dashboard/life-queries.js";
+import { queryDailySummary, queryHabits, queryWaterIntake, queryMoodLog } from "./life-queries.js";
 
 // ── Module-level caches ───────────────────────
 // DateTimeFormat instances are expensive to construct — reuse across calls

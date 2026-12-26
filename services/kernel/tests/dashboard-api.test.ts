@@ -12,7 +12,7 @@ import {
   queryHabits,
   queryWaterIntake,
   queryMoodLog,
-} from "../src/modules/dashboard/life-queries.js";
+} from "../assets/extensions/home/life/_module/life-queries.js";
 import {
   computeMoonPhase,
   computeWorldClocks,

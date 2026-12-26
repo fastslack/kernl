@@ -262,13 +262,13 @@ export async function initCoreModules(args: {
 
   // ── Chat + Agents ──────────────────────────────────
   const chatModule = createChatModule();
-  registry.register(chatModule);
+  registry.register(chatModule, ["config", "attachments"]);
   const agentsModule = createAgentsModule();
-  registry.register(agentsModule);
+  registry.register(agentsModule, ["config", "attachments"]);
   // Projects: products/businesses offices work for. After agents — its
   // tables reference flows and it registers the project gate on agents.
   const projectsModule = createProjectsModule();
-  registry.register(projectsModule);
+  registry.register(projectsModule, ["agents"]);
   // Office panels: declared views and actions of an office, shown in the 3D world.
   const panelsModule = createPanelsModule();
   registry.register(panelsModule);

@@ -182,3 +182,35 @@ describe("ModuleRegistry", () => {
     expect(shutdownOrder).toEqual(["ok"]);
   });
 });
+
+describe("startup ordering", () => {
+  it("waits for predecessors while allowing unrelated work in the same batch", async () => {
+    const registry = new ModuleRegistry();
+    const trace: string[] = [];
+    const add = (name: string, after: string[] = []) => registry.register({
+      ...createMockModule(name, 0),
+      async initialize() {
+        if (name === "attachments") await Promise.resolve();
+        trace.push(name);
+      },
+    }, after);
+    add("attachments");
+    add("agents", ["attachments"]);
+    add("projects", ["agents"]);
+    add("independent");
+    await registry.initializeAll({} as ModuleContext);
+    expect(trace).toEqual(["independent", "attachments", "agents", "projects"]);
+  });
+
+  it("validates registration order and tolerates optional integrations being disabled or failing", async () => {
+    const registry = new ModuleRegistry();
+    expect(() => registry.register(createMockModule("child", 0), ["missing"])).toThrow("missing");
+    registry.setDisabledModules(["disabled"]);
+    registry.register(createMockModule("disabled", 0));
+    registry.register({ ...createMockModule("broken", 0), async initialize() { throw Error("failed"); } });
+    registry.register(createMockModule("child", 0), ["disabled", "broken"]);
+    const result = await registry.initializeAll({} as ModuleContext);
+    expect(result.succeeded).toEqual(["child"]);
+    expect(result.failed.map(f => f.name)).toEqual(["broken"]);
+  });
+});
