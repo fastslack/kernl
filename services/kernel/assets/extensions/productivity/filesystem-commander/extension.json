@@ -3,7 +3,7 @@
   "id": "com.kernl.filesystem-commander",
   "slug": "filesystem-commander",
   "name": "Filesystem Commander",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "type": "module",
   "description": "Dual-pane file manager with preview, editor, archives, and SFTP/S3/WebDAV remotes.",
   "long_description": "A Midnight Commander-inspired file manager for the kernel dashboard. Ships with a local provider; remotes (SFTP, S3, WebDAV) and archives (zip/tar) add in later versions. Exposes MCP tools (kernel_fs_*) so agents can navigate and mutate the filesystem with the same abstraction the UI uses.",
@@ -32,7 +32,7 @@
       "@aws-sdk/lib-storage": "3.1109.0",
       "ssh2-sftp-client": "11.0.0",
       "uuid": "11.1.1",
-      "webdav": "5.10.0",
+      "webdav": "5.12.1",
       "yauzl": "3.4.0",
       "zod": "3.25.76"
     }

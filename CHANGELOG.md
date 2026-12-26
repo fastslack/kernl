@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **Dependencies with known holes are updated**, in the kernel, the dashboard
+  and the extensions that install their own: the MCP SDK, hono, axios, undici,
+  ws, nodemailer (8 to 10), sharp and DOMPurify among them. `link-preview-js`,
+  which nothing used, is gone. An MCP request over HTTP can now be 4 MB at
+  most. `tar` 7 stays: only the install script of the local embeddings uses
+  it, and the version without it drops Intel Macs.
 - **Kernl no longer announces itself until you trust a friend.** Up to 0.6.1
   every install published a card on public Nostr relays at each start, with the
   machine's name and local network addresses readable by anyone. Now nothing is

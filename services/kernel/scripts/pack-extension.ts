@@ -111,7 +111,7 @@ async function main() {
       "better-sqlite3", "neo4j-driver", "@modelcontextprotocol/sdk",
       "@huggingface/transformers", "@anthropic-ai/claude-agent-sdk",
       "@anthropic-ai/sdk", "openai", "ccxt", "cron-parser", "jimp", "ws",
-      "nodemailer", "imapflow", "zod", "uuid", "link-preview-js", "grammy",
+      "nodemailer", "imapflow", "zod", "uuid", "grammy",
       "discord.js", "@slack/bolt", "elevenlabs", "dotenv",
       "@matware/mtw-request-ts-client", "@msgpack/msgpack",
     ];

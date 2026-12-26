@@ -111,7 +111,6 @@ bun build "$ENTRY" \
   --external "imapflow" \
   --external "zod" \
   --external "uuid" \
-  --external "link-preview-js" \
   --external "grammy" \
   --external "discord.js" \
   --external "@slack/bolt" \
