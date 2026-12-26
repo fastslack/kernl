@@ -116,6 +116,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and clients that check it refused every answer from those tools. Kernl now
   announces only real output formats.
 - A Nostr relay that could not be reached was counted as having accepted a post.
+- A draft you reject in Approvals goes back to the agent that proposed it:
+  it gets a letter with the draft and your note, and starts on it right away.
+  Before, your note was only kept as a lesson, and nothing happened until
+  something else ran the agent.
 - A meeting no longer hangs or takes its caller's answer with it: a silent
   turn is skipped after 90 seconds, a long meeting closes with what was said,
   and MCP clients hear progress while they wait. One attendee without a

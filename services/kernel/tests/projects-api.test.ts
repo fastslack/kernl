@@ -27,7 +27,8 @@ runMigrations(db, "crm", crmMigrations);
 const events = new EventBus();
 const root = mkdtempSync(join(tmpdir(), "api-"));
 const projects = new ProjectsService(db, events, { encryptionKey: "a".repeat(64), projectsRoot: root });
-const outbox = new OutboxService(db, events, projects, () => {});
+const told: string[] = [];
+const outbox = new OutboxService(db, events, projects, (item) => { told.push(item.id); });
 const connector = new ConnectorService(db, events, projects);
 const agents = new AgentService(db, events);
 const sent: unknown[] = [];
@@ -100,6 +101,16 @@ describe("projects REST", () => {
     expect(ok.status).toBe(200);
     const bad = await fetch(`${base}/api/projects/webhook/acme`, { method: "POST", body: raw, headers: { "X-Kernl-Signature": "sha256=00" } });
     expect(bad.status).toBe(401);
+  });
+
+  it("a rejection goes back to the agent, unless the caller says it is only taking the draft out", async () => {
+    const pid = projects.get("acme")!.id;
+    const draft = () => outbox.propose({ project_id: pid, flow_id: "F", agent_id: "A", run_id: "R", channel: "fake", account_ref: "fake:1", payload: { text: "x" } }).id;
+    const [verdict, withdrawn] = [draft(), draft()];
+    expect((await call(`/api/outbox/${verdict}/reject`, { method: "POST", body: JSON.stringify({ note: "no" }) })).status).toBe(200);
+    expect((await call(`/api/outbox/${withdrawn}/reject`, { method: "POST", body: JSON.stringify({ note: "ya decidida", notify_agent: false }) })).status).toBe(200);
+    expect(outbox.get(withdrawn)!.status).toBe("rejected");
+    expect(told).toEqual([verdict]);
   });
 
   it("lists, edits, rejects and approves drafts", async () => {

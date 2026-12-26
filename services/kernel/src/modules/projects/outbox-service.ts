@@ -223,10 +223,11 @@ export class OutboxService {
   }
 
   /**
-   * A draft the operator turns down, or a failed send they drop. Only a draft's note teaches the agent: a failed
+   * A draft the operator turns down, or a failed send they drop. Only a draft goes back to its agent: a failed
    * item was approved, so what went wrong was the channel (a token, a scope), not what the agent wrote.
+   * `notify: false` is for code that takes out a draft already settled elsewhere: no verdict, so no letter or learning.
    */
-  reject(id: string, note: string): OutboxItem {
+  reject(id: string, note: string, opts: { notify?: boolean } = {}): OutboxItem {
     const was = this.mustGet(id).status;
     const now = isoNow();
     const res = this.db.prepare(
@@ -234,8 +235,9 @@ export class OutboxService {
     ).run(note.trim(), now, now, id);
     if (Number(res.changes) === 0) throw new Error("Only a draft or a failed item can be rejected");
     const it = this.mustGet(id);
-    if (was === "draft" && note.trim()) this.onReject(it, note.trim());
+    // Extensions settle their own record first: the letter may wake the agent at once, and it reads that record.
     this.changed(it);
+    if (was === "draft" && opts.notify !== false) this.onReject(it, note.trim());
     return it;
   }
 
