@@ -95,6 +95,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The event broker holds up under load** (mtwRequest 0.7.0, bundled). AI calls
+  that go through it run side by side instead of one at a time. One client that
+  asks for too much no longer freezes the rest, and clients that died or
+  stopped reading are dropped. Its link to the kernel comes back by itself:
+  when the broker started first, as it did in the desktop app, the link stayed
+  down until a restart. A message over 10 MB now closes its connection.
 - **A question you took on keeps all its options.** Choosing one that leaves the
   work to you hid the others of that kind, so the list started at 3 and there
   was no way to change your mind. Every option now stays, with yours marked, and

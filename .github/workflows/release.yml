@@ -665,7 +665,7 @@ jobs:
           # The bundled pair is best-effort, exactly like whisper/ffmpeg/every
           # other platform in stage-payload.sh section 2d: a release cut
           # before mtwRequest has published win-x64 assets for $MTW_BIN_TAG
-          # (or the v0.6.1 default) still produces a working Kernl package,
+          # (or the v0.7.0 default) still produces a working Kernl package,
           # just without a bundled WhatsApp link. So this check only turns
           # strict once the binaries actually made it into the install dir —
           # if they didn't, it warns and moves on instead of failing the
