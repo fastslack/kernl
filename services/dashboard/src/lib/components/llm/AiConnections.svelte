@@ -1,6 +1,7 @@
 <script lang="ts">
   import { createEventDispatcher, onDestroy, onMount, tick } from 'svelte';
   import { t, locale } from '$lib/i18n/index.js';
+  import { confirm } from '$shared/feedback';
   import ProviderGrid from './ProviderGrid.svelte';
   import ProviderConnect from './ProviderConnect.svelte';
   import ClaudeSignIn from './ClaudeSignIn.svelte';
@@ -369,7 +370,7 @@
   }
 
   async function removeModel(index: number): Promise<void> {
-    if (chain.length === 1 && !window.confirm($t('llm.confirm_auto'))) return;
+    if (chain.length === 1 && !(await confirm({ title: $t('llm.confirm_auto') }))) return;
     removingModel = index;
     chainError = '';
     try {
