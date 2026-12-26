@@ -18,8 +18,9 @@
  */
 
 import { resolve, isAbsolute, dirname, basename } from "node:path";
-import { existsSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
 import { build } from "vite";
 import { svelte, vitePreprocess } from "@sveltejs/vite-plugin-svelte";
 
@@ -91,6 +92,8 @@ const resolveSvelteFromDashboard = {
     const bare = !source.startsWith(".") && !source.startsWith("/") &&
       !source.startsWith("$") && !source.startsWith("\0");
     if (bare) {
+      // Keep sanitizer resolution stable across Bun and Node export conditions.
+      if (source === "dompurify") return createRequire(import.meta.url).resolve(source);
       try {
         const url = import.meta.resolve(source);
         if (url.startsWith("file:")) return fileURLToPath(url);
@@ -107,6 +110,7 @@ const bundles = [{ entry, out: "entry.js" }];
 const worldEntry = resolve(extDir, "frontend/src/world.ts");
 if (existsSync(worldEntry)) bundles.push({ entry: worldEntry, out: "world.js" });
 
+const inputs = new Set();
 for (const b of bundles) await build({
   configFile: false,
   // Root is the extension dir (frontend/'s parent) so outDir sits INSIDE
@@ -114,6 +118,15 @@ for (const b of bundles) await build({
   root: extDir,
   logLevel: "warn",
   plugins: [
+    {
+      name: "extension-inputs",
+      buildEnd() {
+        for (const id of this.getWatchFiles()) {
+          const path = id.split("?")[0];
+          if (isAbsolute(path) && existsSync(path)) inputs.add(path);
+        }
+      },
+    },
     resolveSharedAlias,
     resolveSvelteFromDashboard,
     svelte({
@@ -139,3 +152,7 @@ for (const b of bundles) await build({
 });
 
 for (const b of bundles) console.log(`[build-ext-frontend] built ${resolve(extDir, "frontend", b.out)}`);
+
+if (process.env.KERNL_BUILD_INPUTS) {
+  writeFileSync(process.env.KERNL_BUILD_INPUTS, JSON.stringify({ inputs: Object.fromEntries([...inputs].map(p => [p, true])) }));
+}
