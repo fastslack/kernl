@@ -674,7 +674,7 @@ jobs:
           $bundled = (Test-Path (Join-Path $dir "bin\mtw-server\mtw-server.exe")) -and
                      (Test-Path (Join-Path $dir "bin\whatsapp-bridge\whatsapp-bridge.exe"))
           if (-not $bundled) {
-            $tagLabel = $(if ($env:MTW_BIN_TAG) { $env:MTW_BIN_TAG } else { 'v0.6.1' })
+            $tagLabel = $(if ($env:MTW_BIN_TAG) { $env:MTW_BIN_TAG } else { 'v0.7.0' })
             Write-Host "::warning::mtw-server/whatsapp-bridge not bundled (no mtwRequest release assets for $tagLabel) — WhatsApp smoke skipped"
           } else {
             if (-not (Test-Path (Join-Path $dir "bin\mtw.binary.toml"))) {
