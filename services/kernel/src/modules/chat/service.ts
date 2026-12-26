@@ -7,6 +7,7 @@ import type { KernelConfig, KernelLanguage } from "../../core/config.js";
 import { byLang } from "../../sdk/lang.js";
 import type { ToolDefinition, ToolResult } from "../../core/types.js";
 import { newId, isoNow } from "../../core/helpers.js";
+import { ftsWords } from "../../core/fts-query.js";
 import { log } from "../../core/logger.js";
 import { assetsRoot } from "../../core/assets-root.js";
 import {
@@ -617,11 +618,13 @@ export class ChatService {
   }
 
   searchMessages(query: string, limit: number = 20): Message[] {
+    const match = ftsWords(query);
+    if (!match) return [];
     const ftsResults = this.db
       .prepare(
         "SELECT message_id FROM chat_messages_fts WHERE chat_messages_fts MATCH ? ORDER BY rank LIMIT ?",
       )
-      .all(query, limit) as Array<{ message_id: string }>;
+      .all(match, limit) as Array<{ message_id: string }>;
 
     if (ftsResults.length === 0) return [];
 

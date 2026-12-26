@@ -171,7 +171,7 @@ export function chatTools(service: ChatService): ToolDefinition[] {
       schema: z.object({
         query: z
           .string()
-          .describe("Search query (FTS5 syntax supported)"),
+          .describe("Words to look for; a message must contain all of them"),
         limit: z
           .number()
           .optional()
