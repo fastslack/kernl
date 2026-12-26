@@ -22,7 +22,8 @@
       "@kernl/extension-sdk/html": ["./src/sdk/html.ts"],
       "@kernl/extension-sdk/pdf": ["./src/sdk/pdf.ts"],
       "@kernl/extension-sdk/nostr": ["./src/sdk/nostr.ts"],
-      "@kernl/extension-sdk/social": ["./src/sdk/social.ts"]
+      "@kernl/extension-sdk/social": ["./src/sdk/social.ts"],
+      "$shared/*": ["./assets/extensions/_shared/*"]
     }
   },
   "include": ["src/**/*", "bin/**/*", "tests/**/*", "packages/*/src/**/*"],
