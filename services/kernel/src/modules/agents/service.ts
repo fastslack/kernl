@@ -1871,7 +1871,7 @@ export class AgentService {
     return this.listRuns({ agent_id: agentId, status: "running", limit: 1 }).length > 0;
   }
 
-  /** The operator chose a task option: the question stays open ('owed') until "Listo". */
+  /** The operator chose a task option, or changed to another: the question stays open ('owed') until "Listo". */
   markOwed(
     id: string,
     input: { selected_index: number; selected_option: string; note?: string; source?: { via: string; actor?: string } },
@@ -1881,9 +1881,9 @@ export class AgentService {
       .prepare(
         `UPDATE agent_questions SET status='owed', selected_option=?, selected_index=?, answered_note=?, owed_at=?, answered_by='human',
                 answered_via=?, answered_actor=?
-         WHERE id=? AND status='pending'`,
+         WHERE id=? AND (status='pending' OR (status='owed' AND selected_index<>?))`,
       )
-      .run(input.selected_option, input.selected_index, input.note ?? "", isoNow(), input.source?.via ?? "", input.source?.actor ?? "", id);
+      .run(input.selected_option, input.selected_index, input.note ?? "", isoNow(), input.source?.via ?? "", input.source?.actor ?? "", id, input.selected_index);
     if (r.changes === 0) return null;
     this.events.emit("data.changed", { module: "agents", action: "question_owed" });
     this.events.emit("agent:question_owed", { question_id: id });

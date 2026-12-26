@@ -49,8 +49,8 @@
   let expanded = false;
   $: collapsed = age === 'stale' && !expanded;
   $: owed = q.status === 'owed';
-  // Owed: the choice is made; the options left are the real ones, not the "task" one.
-  $: shown = q.options.map((o, i) => ({ o, i })).filter(({ o }) => !owed || !o.task);
+  // Owed: every option stays in sight, the chosen one marked; picking another changes the choice. -1 = "I'll handle it".
+  $: chosenIdx = owed ? q.selected_index ?? -1 : -1;
   // The asker already offers the take button as one of its options: it is not drawn a second time.
   $: hasTakeOption = q.options.some((o) => isTakeLabel(o.label));
   $: guardEscalated = !!q.chief_note?.startsWith('escalada: la respuesta dejaba trabajo al operador');
@@ -219,7 +219,8 @@
   {:else}
   <div class="bq-question">{q.question}</div>
   {#if owed}
-    <div class="bq-chose">{$t('office.chief.you_chose', { opt: q.selected_option ?? '' })}</div>
+    {#if chosenIdx < 0}<div class="bq-chose">{$t('office.chief.you_chose', { opt: q.selected_option ?? '' })}</div>{/if}
+    <div class="bq-owed-help">{$t('office.chief.owed_help')}</div>
   {/if}
   {#if guardEscalated}
     <div class="bq-chief-note">
@@ -240,14 +241,16 @@
     </a>
   {/if}
   <div class="bq-options">
-    {#each shown as { o: opt, i } (i)}
+    {#each q.options as opt, i (i)}
       {@const optUrl = urlForOption(q, opt)}
       <button class="ol-btn bq-option" class:ghost={i !== mainIdx} class:bq-option-link={!!optUrl} class:bq-option-pick={pick === i}
+              class:bq-option-chosen={chosenIdx === i} aria-pressed={owed ? chosenIdx === i : undefined}
               on:click={() => sent(!opt.task && isTakeLabel(opt.label) ? onTake(q) : onAnswer(q, i, opt))}
-              disabled={busy}
+              disabled={busy || chosenIdx === i}
               title={pick === i && opinion?.reasoning ? opinion.reasoning : optUrl ? `Opens ${optUrl}` : opt.label}>
         <span class="bq-option-idx">{i + 1}</span>
         <span class="bq-option-lbl">{opt.label}</span>
+        {#if chosenIdx === i}<span class="bq-chosen-tag">✓ {$t('office.chief.chosen_tag')}</span>{/if}
         {#if pick === i}<span class="bq-pick-tag">{opinion?.extends_option ? '+' : ''}{$t('office.chief.q_opinion_pick')}</span>{/if}
         {#if optUrl}<span class="bq-option-linkico" aria-hidden="true">↗</span>{/if}
       </button>
@@ -405,8 +408,8 @@
   .bq-direct-link{ align-self:flex-start; max-width:100%; overflow:hidden; text-overflow:ellipsis; text-decoration:none; }
   .bq-direct-link:hover{ border-color:#3dd6c8; }
 
-  /* Options: the AI's pick gold, the rest ghost; labels wrap. */
-  .bq-options{ display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap:5px; }
+  /* Options: the AI's pick gold, the rest ghost; labels wrap. Two to a row at most. */
+  .bq-options{ display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, max(240px, 34%)), 1fr)); gap:5px; }
   .bq-option{ height:auto; min-height:34px; padding:6px 10px; white-space:normal; text-align:left; font-size:11.5px; line-height:1.35; }
   .bq-option-idx{
     flex-shrink:0; width:20px; height:20px; border-radius:6px; display:inline-flex; align-items:center; justify-content:center;
@@ -420,6 +423,9 @@
   .bq-option-link:hover:not(:disabled) .bq-option-linkico{ transform:translate(2px,-2px); }
   .bq-option-pick{ box-shadow:0 0 0 2px #a78bfa, 0 8px 20px -12px #a78bfa; }
   .bq-pick-tag{ flex-shrink:0; font:800 8.5px var(--font-body); letter-spacing:.05em; color:#1a1430; background:#a78bfa; padding:2px 6px; border-radius:999px; text-transform:uppercase; }
+  .bq-option-chosen, .bq-option-chosen:disabled{ opacity:1; cursor:default; color:var(--text-1); border-color:#7ee0a1; background:rgba(126,224,161,.12); }
+  .bq-chosen-tag{ flex-shrink:0; font:800 9px var(--font-body); letter-spacing:.05em; color:#7ee0a1; text-transform:uppercase; }
+  .bq-owed-help{ font:500 12px/1.45 var(--font-body); color:var(--text-2); }
   .bq-take{ border-style:dashed; color:var(--gold); }
   .bq-done-row{ grid-column:1 / -1; display:flex; gap:5px; }
   .bq-done{ flex-shrink:0; width:auto; color:#7ee0a1; border-color:color-mix(in srgb, #7ee0a1 45%, var(--border-h)); }

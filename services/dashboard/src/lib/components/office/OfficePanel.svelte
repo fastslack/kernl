@@ -929,7 +929,7 @@
 		{#if tab === 'today'}
 		<section class="op-today">
 			<OfficeToday flowId={office.id} color={office.color} {agents} questions={officeQuestions} {agentNames}
-				onChanged={loadOfficeQuestions} {extInbox} onAct={actOnItem} onOpen={openItem} {todayViews} onOpenWork={openWorkView} onOpenTeam={() => selectTab('team')} />
+				onChanged={loadOfficeQuestions} {extInbox} onAct={actOnItem} onOpen={openItem} {todayViews} onOpenWork={openWorkView} />
 		</section>
 		{/if}
 

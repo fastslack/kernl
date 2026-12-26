@@ -82,11 +82,10 @@ export function chosen(q: AgentQuestion, lang: KernelLanguage): string {
   return q.selected_index === -1 && q.selected_option === STRINGS.es.take ? strings(lang).take : (q.selected_option ?? "");
 }
 
-/** Options the operator can pick now: in 'owed' only the final (non-task) ones. */
+/** Options the operator can pick now: in 'owed' every one but the one they took on. */
 export function openOptions(q: AgentQuestion): Array<{ index: number; label: string }> {
-  return q.options.map((o, index) => ({ index, label: o.label, task: !!o.task }))
-    .filter((o) => q.status !== "owed" || !o.task)
-    .map(({ index, label }) => ({ index, label }));
+  return q.options.map((o, index) => ({ index, label: o.label }))
+    .filter((o) => q.status !== "owed" || o.index !== q.selected_index);
 }
 
 export function buttonsFor(q: AgentQuestion, lang: KernelLanguage = "es"): OperatorButton[][] {

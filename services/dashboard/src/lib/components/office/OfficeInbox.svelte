@@ -119,7 +119,7 @@
 
 <style>
 	.oi-none { margin-top: 6px; }
-	.oi { display: grid; grid-template-columns: minmax(170px, min(300px, 42%)) minmax(0, 1fr); gap: 10px; height: 100%; min-height: 0; }
+	.oi { display: grid; grid-template-columns: minmax(170px, min(420px, 38%)) minmax(0, 1fr); gap: 10px; height: 100%; min-height: 0; }
 	.oi-list { overflow: auto; min-height: 0; display: flex; flex-direction: column; gap: 4px; padding-right: 2px; overscroll-behavior: contain; }
 	.oi-row { --c: #22D3EE; display: grid; gap: 3px; text-align: left; padding: 7px 9px; border-radius: 10px; font: inherit; color: inherit; cursor: pointer;
 		background: color-mix(in srgb, var(--c) 6%, var(--surface-1, #111)); border: 1px solid color-mix(in srgb, var(--c) 18%, var(--border, #222));

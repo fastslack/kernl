@@ -80,6 +80,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A question you took on keeps all its options.** Choosing one that leaves the
+  work to you hid the others of that kind, so the list started at 3 and there
+  was no way to change your mind. Every option now stays, with yours marked, and
+  picking another changes the choice, in the dashboard and in Telegram.
+
+- **An office's Today tab gives its width to what waits on you.** The "Working
+  now" and "Team" cards beside it are gone; the team has its own tab.
+
 - **Updating an extension no longer undoes your changes to its agents.** Up to
   0.6.1, updating one, or switching it off and on, reset the instructions,
   tools, model, limits, rank, office and schedules of the agents it brought,

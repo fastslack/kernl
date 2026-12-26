@@ -66,6 +66,8 @@ export interface PendingQuestion {
   chief_note?: string;
   answered_by?: '' | 'chief' | 'human';
   selected_option?: string;
+  /** Position of the chosen option; -1 when it was not one of them. */
+  selected_index?: number;
   answered_at?: string | null;
   /** The read-only investigator's second opinion, kept on the question. */
   opinion_status?: '' | 'running' | 'ready' | 'failed';

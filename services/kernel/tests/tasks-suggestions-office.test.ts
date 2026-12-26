@@ -98,6 +98,19 @@ describe("tasks: suggestions, the calendar and what an office leaves the operato
       expect(service.getById(t.id)!.status).toBe("done");
     });
 
+    it("changing to another option updates the task's choice and keeps what was written on it", () => {
+      const link = new OfficeTaskLink(db as any, service, bus() as any);
+      owe("q1");
+      const t = link.owed("q1")!;
+      service.update(t.id, { description: `${t.description}\n\nmy note` });
+      db.run("UPDATE agent_questions SET selected_option = 'Only $1 of it' WHERE id = 'q1'");
+      link.owed("q1");
+      const after = service.getById(t.id)!.description;
+      expect(after).toContain("→ Only $1 of it");
+      expect(after).not.toContain("→ I do it");
+      expect(after).toContain("my note");
+    });
+
     it("finished in Tasks, the office hears it; dropped in the office, the task goes", () => {
       const events = bus();
       const link = new OfficeTaskLink(db as any, service, events as any);

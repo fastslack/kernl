@@ -38,11 +38,18 @@ export class OfficeTaskLink {
         WHERE q.status = 'owed' AND ${where}`, args);
   }
 
-  /** The task for an owed question, made once. */
+  /** The task for an owed question, made once. Changing to another option updates its "→" line and nothing else. */
   owed(questionId: string): Task | null {
     const existing = this.service.findBySource(QUESTION_SOURCE, questionId);
-    if (existing) return existing;
     const [q] = this.owedRows("q.id = ?", [questionId]);
+    if (existing) {
+      const chosen = q?.selected_option.trim();
+      const description = chosen ? existing.description.replace(/^→ .*$/m, () => `→ ${chosen}`) : existing.description;
+      if (description === existing.description) return existing;
+      const updated = this.service.update(existing.id, { description });
+      this.events?.emit("data.changed", { module: "tasks", action: "office_task" });
+      return updated ?? existing;
+    }
     if (!q) return null;
     const task = this.service.create({
       title: taskTitle(q.question) || q.subject_key || questionId,

@@ -343,6 +343,7 @@ export function resolveHumanChoice(
   };
   const owe = (selected_index: number, selected_option: string): ChoiceResult => {
     if (!service.markOwed(id, { selected_index, selected_option, source })) return { ok: false, reason: "not_open" };
+    if (q.status === "owed") service.markOwedLettersRead(id); // the letter naming the option they left
     service.postLetterAboutQuestion(id, q.question,
       `**Question:** ${q.question}\n\n**Answer:** ${selected_option} — a cargo del operador. ` +
       `No actúes todavía: seguí esperando. Cuando termine vas a recibir la respuesta final (o DESCARTADA).`);
@@ -352,7 +353,8 @@ export function resolveHumanChoice(
     case "option": {
       const opt = q.options[choice.index];
       if (!opt) return { ok: false, reason: "bad_choice" };
-      if (opt.task) return q.status === "pending" ? owe(choice.index, opt.label) : { ok: false, reason: "bad_choice" };
+      // Already on the operator: another task option changes what they are doing; the same one again says nothing.
+      if (opt.task) return q.status === "owed" && q.selected_index === choice.index ? { ok: false, reason: "bad_choice" } : owe(choice.index, opt.label);
       return final(choice.index, opt.label);
     }
     case "task":
