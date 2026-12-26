@@ -387,6 +387,19 @@ describe("ChatService", () => {
       expect(results[0].content).toContain("quantum");
     });
 
+    it("searchMessages reads operators and punctuation as plain words", () => {
+      const ep = service.createEpisode({});
+      db.prepare(
+        `INSERT INTO chat_messages (id, episode_id, role, content, token_count, context_used, extraction_data, created_at)
+         VALUES ('m2', ?, 'user', 'reset the wi-fi "guest" password', 5, '{}', '{}', datetime('now'))`,
+      ).run(ep.id);
+      db.prepare("INSERT INTO chat_messages_fts (message_id, content) VALUES ('m2', 'reset the wi-fi \"guest\" password')").run();
+
+      expect(service.searchMessages('wi-fi "guest')).toHaveLength(1);
+      expect(service.searchMessages("content:password")).toHaveLength(0);
+      expect(service.searchMessages('"*(')).toHaveLength(0);
+    });
+
     it("searchMessages returns empty for no match", () => {
       expect(service.searchMessages("nonexistent")).toHaveLength(0);
     });

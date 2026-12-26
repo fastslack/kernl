@@ -46,7 +46,7 @@ const EXTERNALS = [
   "@matware/mtw-request-ts-client", "@msgpack/msgpack",
   // filesystem-commander deps
   "ssh2-sftp-client", "@aws-sdk/client-s3", "@aws-sdk/lib-storage",
-  "webdav", "yauzl", "archiver", "tar-stream", "file-type",
+  "webdav", "yauzl", "tar-stream",
 ];
 
 /**

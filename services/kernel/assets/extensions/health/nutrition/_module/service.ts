@@ -61,17 +61,13 @@ export class NutritionService {
   searchFoods(query: string, limit = 20): NutritionFood[] {
     // Joined back on rowid: reading `food_id` out of an external-content index
     // reads nutrition_foods.food_id, which does not exist, so the old
-    // `SELECT food_id FROM nutrition_foods_fts` threw on every search. A query
-    // FTS cannot parse (quotes, a bare "-") falls through to the LIKE search.
-    let foods: NutritionFood[] = [];
-    try {
-      foods = this.db.prepare(`
-        SELECT f.* FROM nutrition_foods_fts fts JOIN nutrition_foods f ON f.rowid = fts.rowid
-        WHERE nutrition_foods_fts MATCH ? LIMIT ?
-      `).all(query + "*", limit) as NutritionFood[];
-    } catch {
-      foods = [];
-    }
+    // `SELECT food_id FROM nutrition_foods_fts` threw on every search. Words are
+    // quoted so FTS5 reads them literally; the last one matches as a prefix.
+    const words = query.match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+    const foods = words.length === 0 ? [] : this.db.prepare(`
+      SELECT f.* FROM nutrition_foods_fts fts JOIN nutrition_foods f ON f.rowid = fts.rowid
+      WHERE nutrition_foods_fts MATCH ? LIMIT ?
+    `).all(words.map((w) => `"${w}"`).join(" ") + "*", limit) as NutritionFood[];
     if (foods.length > 0) return foods;
 
     return this.db.prepare(

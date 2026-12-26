@@ -1,4 +1,5 @@
 import type { SqliteDb } from "../../core/db/sqlite.js";
+import { ftsWords } from "../../core/fts-query.js";
 import { log } from "../../core/logger.js";
 import { embeddingsForChat } from "../../core/embeddings/manager.js";
 import {
@@ -183,9 +184,9 @@ export class ContextEngine {
         .filter((w) => w.length > 3)
         .slice(0, 5);
 
-      if (words.length === 0) return this.emptyContext("fts_fallback");
+      const query = ftsWords(words.join(" "), "OR");
+      if (!query) return this.emptyContext("fts_fallback");
 
-      const query = words.join(" OR ");
       const ftsResults = this.db
         .prepare(
           "SELECT message_id FROM chat_messages_fts WHERE chat_messages_fts MATCH ? ORDER BY rank LIMIT 10",
