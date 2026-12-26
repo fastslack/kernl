@@ -33,7 +33,7 @@ COPY scripts/ scripts/
 # nowhere near the actual binary inside node_modules. The symlink below
 # also covers the case where some bundled call still uses the wrong path.
 RUN bun build bin/mcp-server.ts --outdir dist --target bun \
-    --external link-preview-js --external jimp \
+    --external jimp \
     --external @whiskeysockets/baileys --external ws --external qrcode-terminal \
     --external ccxt \
     --external onnxruntime-node --external @huggingface/transformers \

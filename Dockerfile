@@ -57,7 +57,7 @@ COPY --from=dashboard-build /build/kernel/assets/ assets/
 COPY services/kernel/scripts/ scripts/
 
 RUN bun build bin/mcp-server.ts --outdir dist --target bun \
-    --external link-preview-js --external jimp \
+    --external jimp \
  && bun run scripts/build-extensions.ts
 
 # Copy static files that the legacy server fallback needs

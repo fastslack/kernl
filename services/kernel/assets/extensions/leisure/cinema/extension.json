@@ -3,7 +3,7 @@
   "id": "com.kernl.cinema",
   "slug": "cinema",
   "name": "Cinema",
-  "version": "1.39.1",
+  "version": "1.39.2",
   "type": "module",
   "description": "archive.org movie catalog with semantic search and Nostr discovery.",
   "author": "Kernl",
@@ -25,8 +25,8 @@
     "entry": "backend/entry.js",
     "packages": {
       "@anthropic-ai/claude-agent-sdk": "0.2.114",
-      "@modelcontextprotocol/sdk": "1.26.0",
-      "uuid": "11.1.0",
+      "@modelcontextprotocol/sdk": "1.32.3",
+      "uuid": "11.1.1",
       "zod": "3.25.76"
     }
   },
