@@ -26,6 +26,7 @@ export interface ModuleInitResult {
 
 export class ModuleRegistry {
   private modules: KernelModule[] = [];
+  private readonly after = new WeakMap<KernelModule, readonly string[]>();
   private initializedModules = new Set<string>();
   private disabledModules = new Set<string>();
   private dashboardRegistry: DashboardRegistry | null = null;
@@ -71,11 +72,19 @@ export class ModuleRegistry {
     }
   }
 
-  register(mod: KernelModule): void {
+  /** Wait for earlier optional integrations to settle, even if disabled or failed.
+   * Requiring an earlier registration also preserves reverse shutdown order. */
+  register(mod: KernelModule, after: readonly string[] = []): void {
     if (this.extensionOverrides.has(mod.name)) {
       log.debug(`ModuleRegistry: skipping bundled "${mod.name}" — overridden by extension`);
       return;
     }
+    for (const name of after) {
+      if (!this.extensionOverrides.has(name) && !this.modules.some(m => m.name === name)) {
+        throw new Error(`Register ${name} before ${mod.name}`);
+      }
+    }
+    this.after.set(mod, after);
     this.modules.push(mod);
   }
 
@@ -103,9 +112,15 @@ export class ModuleRegistry {
       durationMs: 0,
     };
 
-    // Process modules in parallel batches
-    for (let i = 0; i < this.modules.length; i += concurrency) {
-      const batch = this.modules.slice(i, i + concurrency);
+    if (!Number.isInteger(concurrency) || concurrency < 1) throw new RangeError("Invalid module concurrency");
+    const pending = new Set(this.modules);
+    while (pending.size) {
+      const names = new Set(Array.from(pending, m => m.name));
+      const batch = Array.from(pending)
+        .filter(m => !this.after.get(m)?.some(name => names.has(name)))
+        .slice(0, concurrency);
+      if (!batch.length) throw new Error("Circular module initialization order");
+      for (const mod of batch) pending.delete(mod);
       const batchResults = await Promise.allSettled(
         batch.map(async (mod) => {
           if (this.disabledModules.has(mod.name)) {

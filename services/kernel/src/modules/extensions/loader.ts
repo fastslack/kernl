@@ -20,7 +20,7 @@ import type { ExtensionService } from "./service.js";
 import type { InstalledExtension } from "./types.js";
 import type { ExtensionManifest } from "./schema.js";
 import { sdkIncompatibility } from "./sdk-compat.js";
-import { registerExtensionFlowKinds } from "../agents/types.js";
+import { registerExtensionFlowKinds } from "../../core/flow-kinds.js";
 
 interface LoadResult {
   loaded: string[];

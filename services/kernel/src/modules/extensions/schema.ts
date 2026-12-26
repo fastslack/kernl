@@ -194,7 +194,10 @@ const frontendSchema = z.object({
     /** One of the extension's own RPC actions (`<slug>.…`); answers { count, rows, empty?, more_href? }. */
     rpc: z.string().regex(/^[\w.:-]{1,128}$/),
   })).max(2).optional(),
-  /** Tabs in the office modal for offices of `kinds` (see assets/extensions/_shared/office-tab.ts). */
+  /**
+   * Tabs in the office modal for offices of `kinds` (see assets/extensions/_shared/office-tab.ts). The kind
+   * "own-office" means the offices this extension created, whatever their kind.
+   */
   officeTabs: z.array(z.object({
     id: z.string().regex(/^[\w-]{1,40}$/),
     icon: z.enum(["grid", "branch", "check", "server", "play", "eye", "shield", "spark", "activity", "inbox"]).optional(),

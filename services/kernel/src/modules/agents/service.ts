@@ -1200,6 +1200,30 @@ export class AgentService {
     return new Set(rows.map((r) => r.flow_id));
   }
 
+  /**
+   * A kernel notice to one agent, signed by the headquarters, that wakes it like any letter. `id` names what it is
+   * about, so the same notice is never delivered twice. False when it was already delivered or the agent is gone.
+   */
+  postFromHeadquarters(input: { id: string; to_agent_id: string; subject: string; body: string; project_id: string | null }): boolean {
+    const to = this.getAgent(input.to_agent_id);
+    if (!to) return false;
+    const flowId = to.flow_id ?? "";
+    const subject = input.subject.slice(0, 300);
+    const r = this.db
+      .prepare(
+        `INSERT OR IGNORE INTO agent_office_inbox
+          (id, flow_id, from_agent_id, to_agent_id, subject, body, status, related_run_id, created_at, read_at, project_id)
+         VALUES (?, ?, '__top_agent__', ?, ?, ?, 'unread', '', ?, NULL, ?)`,
+      )
+      .run(input.id, flowId, to.id, subject, input.body, isoNow(), input.project_id);
+    if (Number(r.changes) === 0) return false;
+    this.events.emit("data.changed", { module: "agents", action: "inbox_posted" });
+    this.events.emit("agent:inbox:posted", {
+      message_id: input.id, flow_id: flowId, from_agent_id: "__top_agent__", to_agent_id: to.id, subject, project_id: input.project_id,
+    });
+    return true;
+  }
+
   postToColleague(input: {
     from_agent_id: string;
     to_agent_id: string;

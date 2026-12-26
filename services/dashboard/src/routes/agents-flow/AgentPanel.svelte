@@ -14,7 +14,8 @@
   import { wsConnected, type AgentFlowEvent } from '$lib/stores.js';
   import { runDetailToLiveEvents, runDetailToHistorySteps, pickLiveRun } from '$lib/live-poll.js';
   import { rpcOrCall } from '$lib/ws.js';
-  import { agentSkinId, agentType, CHIEF_SKIN, type SkinDefinition } from './office3d/index.js';
+  import { agentSkinId, agentType, CHIEF_SKIN } from './office3d/types.js';
+  import type { SkinDefinition } from './office3d/index.js';
   import CopyTextBtn from '$lib/components/CopyTextBtn.svelte';
   import WorkspaceTab from './WorkspaceTab.svelte';
   import ChatTab from './ChatTab.svelte';

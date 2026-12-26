@@ -66,6 +66,7 @@ export interface KernlHost {
   recordLlmCall?(record: LlmCallRecord, opts?: { silent?: boolean }): void;
   getRequestContext(): KernelRequestContext;
   loadTransformers(): Promise<typeof import("@huggingface/transformers")>;
+  observeComputeBackend?(stderr: string): string | null;
   mediaToolBin(tool: MediaTool): string;
   probeMediaTool(tool: MediaTool, opts?: { fresh?: boolean }): Promise<MediaToolStatus>;
   mediaToolError(tool: MediaTool, cause?: unknown): Error;

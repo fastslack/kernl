@@ -244,6 +244,76 @@ export function officeSummary(
   };
 }
 
+export interface OfficeReport {
+  id: string;
+  agent_id: string;
+  agent_name: string;
+  status: "completed" | "failed";
+  at: string;
+  project_id: string | null;
+  project_name: string | null;
+  /** The agent's closing report; for a failed run with none, its error. */
+  text: string;
+  truncated: boolean;
+}
+
+export interface OfficeReports {
+  reports: OfficeReport[];
+  /** Agents of the office that have at least one report, to filter by. */
+  agents: Array<{ id: string; name: string; count: number }>;
+  /** Pass back as `before` for the older page; null when there is none. */
+  next: string | null;
+}
+
+const REPORT_CAP = 20_000;
+/** A finished run that left something to read. */
+const HAS_REPORT = "r.status IN ('completed','failed') AND (TRIM(COALESCE(r.result, '')) <> '' OR TRIM(COALESCE(r.error, '')) <> '')";
+
+/** What the office's agents wrote at the end of each run, newest first. Null for an unknown office. */
+export function officeReports(
+  db: Database, flowId: string,
+  opts: { projectId?: string; agentId?: string; before?: string; limit?: number } = {},
+): OfficeReports | null {
+  if (!db.prepare("SELECT 1 FROM agent_flows WHERE id = ?").get(flowId)) return null;
+  const limit = Math.min(Math.max(Math.trunc(opts.limit ?? 20) || 20, 1), 100);
+  const where = ["a.flow_id = ?", HAS_REPORT];
+  const params: unknown[] = [flowId];
+  if (opts.projectId) { where.push("r.project_id = ?"); params.push(opts.projectId); }
+
+  const agents = all<{ id: string; name: string; count: number }>(
+    db, `SELECT a.id, a.name, COUNT(*) AS count FROM agent_runs r JOIN agents a ON a.id = r.agent_id WHERE ${where.join(" AND ")} GROUP BY a.id ORDER BY a.name`, ...params,
+  );
+
+  if (opts.agentId) { where.push("a.id = ?"); params.push(opts.agentId); }
+  // The cursor carries the id too: runs started in the same millisecond must not be skipped.
+  const [beforeAt, beforeId] = (opts.before ?? "").split("|");
+  if (beforeAt && beforeId) { where.push("(r.created_at, r.id) < (?, ?)"); params.push(beforeAt, beforeId); }
+
+  const rows = all<{ id: string; agent_id: string; agent_name: string; status: "completed" | "failed"; created_at: string; at: string; project_id: string | null; result: string | null; error: string | null }>(
+    db,
+    `SELECT r.id, r.agent_id, a.name AS agent_name, r.status, r.created_at, COALESCE(r.completed_at, r.created_at) AS at, r.project_id, r.result, r.error
+       FROM agent_runs r JOIN agents a ON a.id = r.agent_id
+      WHERE ${where.join(" AND ")} ORDER BY r.created_at DESC, r.id DESC LIMIT ?`,
+    ...params, limit + 1,
+  );
+  const page = rows.slice(0, limit);
+  const names = new Map(all<{ id: string; name: string }>(db, "SELECT id, name FROM projects").map((p) => [p.id, p.name]));
+  const last = page[page.length - 1];
+
+  return {
+    reports: page.map((r) => {
+      const text = (r.result?.trim() || r.error?.trim() || "");
+      return {
+        id: r.id, agent_id: r.agent_id, agent_name: r.agent_name, status: r.status, at: r.at,
+        project_id: r.project_id || null, project_name: (r.project_id && names.get(r.project_id)) || null,
+        text: text.slice(0, REPORT_CAP), truncated: text.length > REPORT_CAP,
+      };
+    }),
+    agents,
+    next: rows.length > limit && last ? `${last.created_at}|${last.id}` : null,
+  };
+}
+
 /** Every office at a glance, for the directory: state, what waits, who runs. */
 export function officesOverview(db: Database, deps: OfficeSummaryDeps, opts: { language?: string; now?: number } = {}) {
   const flows = all<{ id: string }>(db, "SELECT id FROM agent_flows WHERE COALESCE(active, 1) = 1 ORDER BY name");

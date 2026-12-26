@@ -117,7 +117,11 @@
     </div>
     {#if status.lastResort}<p class="emb-line emb-warn">{$t('llm.emb.last_resort')}</p>{/if}
     {#if status.reembed?.lastError}
-      <p class="emb-line emb-warn">{$t('llm.emb.reembed_error', { error: status.reembed.lastError })}</p>
+      {@const limit = status.reembed.lastError.match(/maximum input length is (\d+) tokens/i)?.[1]}
+      <details class="emb-line emb-warn">
+        <summary>{$t('llm.emb.reembed_error', { error: limit ? $t('llm.live.limit', { n: limit }) : $t('llm.live.technical') })}</summary>
+        {status.reembed.lastError}
+      </details>
     {:else if pending > 0}
       <p class="emb-line emb-muted">{$t('llm.emb.reembed', { n: pending })}</p>
     {/if}
@@ -127,6 +131,8 @@
 {/if}
 
 <style>
+  summary { cursor: pointer; }
+  details { overflow-wrap: anywhere; }
   .emb { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); padding: 10px 14px; display: flex; flex-direction: column; gap: 4px; }
   .emb-main { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 14px; color: var(--text-1); }
   .emb-k { color: var(--text-3); font-size: 13px; }

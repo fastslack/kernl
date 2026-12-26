@@ -14,15 +14,18 @@
   import { goto } from '$app/navigation';
   import { liveStepSummary } from '$lib/live-steps.js';
   import type WorldSidePanelsT from '../agents-flow/WorldSidePanels.svelte';
-  import { t, dateLocale, type Translate } from '$lib/i18n/index.js';
+  import { t, dateLocale, locale, type Translate } from '$lib/i18n/index.js';
   import { confirm as confirmDialog } from '$shared/feedback';
   import Skeleton from '$shared/components/Skeleton.svelte';
-  import HandoffForm from '$lib/outbox/HandoffForm.svelte';
+  import SendTo from '$shared/send-to/SendTo.svelte';
+  import { officeTargets, startValue } from '$shared/send-to/targets.js';
   import { officeFlows, issueOffice, type OfficeFlow } from '$lib/outbox/destinations.js';
   import TrackSteps from '$lib/outbox/TrackSteps.svelte';
   import { STEPS, issueOf, trackOf, type EngineTicket } from '$lib/outbox/track.js';
   import { holderOfLetter, holderOfTickets, intakeOf, knownRuns, leadOf, type AgentRow, type RunRow } from '$lib/outbox/holder.js';
   import type { Follow, Opener, SentTo } from '$lib/outbox/open.js';
+  import WhereTags from '$lib/inbox/Where.svelte';
+  import { whereOfDraft, whereOfQuestion, whereOfTask, type Where } from '$lib/inbox/where.js';
   import { rpcOrCall } from '$lib/ws.js';
   import DraftDetail from '$lib/outbox/DraftDetail.svelte';
   import OfficeQuestions from '$lib/components/office/OfficeQuestions.svelte';
@@ -320,12 +323,9 @@
 
   /** The kind a row counts under: a failed send is its own. */
   const kindOf = (i: InboxItem): Kind => (i.kind === 'approve' && i.raw.status === 'failed' ? 'failed' : i.kind);
-  const projectOf = (i: InboxItem): string => (i.kind === 'approve' ? i.raw.project_id ?? '' : i.kind === 'answer' ? i.raw.project?.id ?? i.raw.project_id ?? '' : '');
+  const projectOf = (i: InboxItem): string => (i.kind === 'approve' ? i.raw.project_id ?? '' : i.kind === 'answer' ? i.raw.project?.id ?? i.raw.project_id ?? '' : i.kind === 'task' ? whereOfTask(i.raw, projects).project?.id ?? '' : '');
 
   const repoOf = (i: InboxItem): string => (i.kind === 'approve' && typeof i.raw.payload?.repo === 'string' ? i.raw.payload.repo : '');
-
-  /** A word under a row; one that names an office or a project opens it. */
-  type Meta = { t: string; office?: string; project?: string };
 
   /** A row: its mark, who asks, what, and what saying yes does. */
   function rowOf(i: InboxItem, tr: Translate) {
@@ -333,13 +333,13 @@
     const k = kindOf(i);
     if (i.kind === 'approve') {
       const g = glance(r as OutboxItem, agentNames[r.agent_id] ?? '', tr);
-      const office = issueOffice(r as OutboxItem, flows, projects);
+      const where = whereOfDraft(r as OutboxItem, projects, flows);
       const issue = r.status === 'sent' ? issueOf(r.sent_ref) : null;
       const tk = issue ? trackOf(r.sent_ref, r.sent_at, tickets, tr) : null;
       const line = issue ? `${issue.label}${tk ? ` · ${tk.now}` : ''}`
-        : office && r.preview?.choice?.value === 'issue' ? '' : g.intent;
-      return { k, hue: projectHue(projects, r.project_id), mark: initials(g.who), who: g.who, agentId: r.agent_id ?? '', title: g.title, line, to: office && r.preview?.choice?.value === 'issue' && !issue ? office.name : '', toId: office?.id ?? '', tone: tk?.tone ?? '',
-        meta: [typeof r.payload?.repo === 'string' ? r.payload.repo : '', { t: projectName(r.project_id), project: r.project_id }, r.status === 'sent' && r.sent_at ? tr('inbox.row.sent_ago', { ago: ago(r.sent_at, tr) }) : ''],
+        : where.office?.role === 'to' ? '' : g.intent; // where it goes is on its own line
+      return { k, hue: projectHue(projects, r.project_id), mark: initials(g.who), who: g.who, agentId: r.agent_id ?? '', title: g.title, line, where, tone: tk?.tone ?? '',
+        meta: [r.status === 'sent' && r.sent_at ? tr('inbox.row.sent_ago', { ago: ago(r.sent_at, tr) }) : ''],
         lock: r.payload?.confidential === true || r.payload?.confidential === 'true', ch: g.ch };
     }
     if (i.kind === 'answer') {
@@ -347,15 +347,15 @@
       const n = Array.isArray(r.options) ? r.options.length : 0;
       return { k, hue: HUE.answer, mark: initials(who), who, agentId: r.from_agent_id ?? '', title: i.title,
         line: r.status === 'owed' ? tr('inbox.row.answer.owed') : n ? tr('inbox.row.answer.options', { n }) : tr('inbox.row.answer.free'),
-        meta: [{ t: flowName(r.flow_id), office: r.flow_id }, { t: r.project?.name ?? '', project: r.project?.id }], lock: false, ch: null };
+        where: whereOfQuestion(r, projects, flows), meta: [], lock: false, ch: null };
     }
     if (i.kind === 'task') {
       return { k, hue: HUE.task, mark: '✓', who: tr('inbox.row.task.who'), title: i.title,
         line: r.due_date ? tr(i.urgent ? 'inbox.row.overdue' : 'inbox.row.task.due', { date: fmt(r.due_date) }) : tr('inbox.row.task.no_date'),
-        meta: [r.tags], lock: false, ch: null };
+        where: whereOfTask(r, projects), meta: [r.tags], lock: false, ch: null };
     }
     return { k, hue: HUE.reminder, mark: '◔', who: tr('inbox.row.reminder.who'), title: i.title, line: tr(i.urgent ? 'inbox.row.overdue' : 'inbox.row.reminder.rings', { date: fmt(r.trigger_at) }),
-      meta: [], lock: false, ch: null };
+      where: null as Where | null, meta: [], lock: false, ch: null };
   }
 
   /** When it left the queue: the settled views read from the latest decision. */
@@ -370,7 +370,7 @@
   $: base = view === 'open' ? openItems : settledItems;
   // A row's meta never repeats who asks (an office named like its agent).
   // (tickets, flows and projects are read inside rowOf: named here so the rows follow them.)
-  $: rows = ((..._deps: unknown[]) => new Map(base.map((i) => { const r = rowOf(i, $t); return [i.key, { tone: '', to: '', toId: '', agentId: '', ...r, meta: (r.meta as Array<string | Meta>).map((m): Meta => (typeof m === 'string' ? { t: m } : m)).filter((m) => m.t && m.t !== r.who) }]; })))(tickets, flows, projects, agentNames, $t);
+  $: rows = ((..._deps: unknown[]) => new Map(base.map((i) => { const r = rowOf(i, $t); return [i.key, { tone: '', agentId: '', ...r, meta: (r.meta as string[]).filter((m) => typeof m === 'string' && m && m !== r.who) }]; })))(tickets, flows, projects, agentNames, $t);
   $: scoped = base.filter((i) => {
     const r = rows.get(i.key);
     const text = `${r?.title ?? ''} ${r?.who ?? ''} ${r?.line ?? ''} ${i.kind === 'approve' ? String(i.raw.payload?.body ?? i.raw.payload?.text ?? '') : ''}`;
@@ -452,6 +452,10 @@
     const items = pickedItems.filter(x => action === 'reject' || !isRehearsal(x));
     const body = JSON.stringify(action === 'approve' ? {} : { note: batchNote.trim() });
     const result = await decideBatch(items, async it => {
+      // The list says where each one goes: what the draft does not have saved yet is saved first.
+      const c = it.preview?.choice;
+      const to = c && startValue(c, it.payload);
+      if (action === 'approve' && it.status === 'draft' && c && to !== c.value) await call(`/api/outbox/${it.id}`, { method: 'PUT', body: JSON.stringify({ payload: { ...it.payload, [c.field]: to } }) });
       const res = await call(`/api/outbox/${it.id}/${action}`, { method: 'POST', body });
       if (!res?.item?.status) throw Error($t('ux.unconfirmed'));
       return res.item.status !== 'failed';
@@ -478,7 +482,7 @@
 
   // ── Tasks and reminders ───────────────────────────────
   const handoffRequests = new Map<string, string>();
-  function openHandoff() { handing = true; handNote = ''; handProject = ''; }
+  function openHandoff() { handing = true; handNote = ''; handFlow = ''; handProject = selected ? projectOf(selected) : ''; }
   const handoffTask = () => {
     const i = selected;
     if (!i || i.kind !== 'task' || !handFlow || pendingUpdate) return;
@@ -646,6 +650,7 @@
             {@const issue = issueOf(item.ref)}
             {@const shown = expanded === item.id}
             {@const tk = follow?.track}
+            {@const from = src.outbox.find((o) => o.id === item.id)}
             <li class="trk" class:shown data-id={item.id}>
               <div class="trk-r">
                 <button type="button" class="trk-t" aria-expanded={shown} on:click={() => toggleShipment(item.id)} title={item.title}>
@@ -653,6 +658,7 @@
                   <span class="bar b-{tk?.tone ?? 'closed'}" aria-hidden="true">{#each STEPS as _, n}<i class:f={!!tk && (n <= tk.step || tk.tone === 'done')}></i>{/each}</span>
                   <span class="txt">{item.title}</span>
                 </button>
+                <span class="trk-w">{#if from}<WhereTags where={{ ...whereOfDraft(from, projects, flows), office: null }} {open} hue={projectHue(projects, from.project_id)} />{/if}</span>
                 <span class="trk-s tn-{tk?.tone ?? 'closed'}">
                   {#if tk}<b>{tk.now}</b>{#if tk.parts}<small>{tk.parts}</small>{/if}{#if tk.since}<small>{ago(tk.since, $t)}</small>{/if}
                   {:else}<b>{item.office ? $t('inbox.sent.to', { office: item.office }) : ''}</b><small>{ago(item.at, $t)}</small>{/if}
@@ -755,6 +761,7 @@
               <button class="body" on:click={(e) => onRowClick(e, i)}>
                 <b class="t">{#if i.kind === 'approve' && isRehearsal(i.raw)}<span class="ensayo">{$t('inbox.rehearsal')}</span>{/if}{r.title}</b>
               </button>
+                {#if r.where}<WhereTags where={r.where} {open} hue={r.k === 'task' || r.k === 'answer' ? projectHue(projects, r.where.project?.id) : r.hue} />{/if}
                 <small class="meta">
                   {#if r.k === 'failed'}<span class="kind">{$t('inbox.kind.failed')}</span>{/if}
                   {#if r.k === 'answer'}
@@ -764,9 +771,8 @@
                     {#if r.k === 'task' && (i.raw.priority === 'urgent' || i.raw.priority === 'high')}<span class="tag prio prio-{i.raw.priority}">{$t(`inbox.priority.${i.raw.priority}`)}</span>{/if}
                     {#if r.line}<span class="line {r.tone ? `tn-${r.tone}` : ''}" class:late={r.k === 'task' && i.urgent} title={r.line}>{r.line}</span>{/if}
                   {/if}
-                  {#if r.k === 'approve' || r.k === 'failed' || r.k === 'answer'}{#if r.agentId}<button class="who go" title={$t('inbox.open.agent')} on:click={() => open.agent(r.agentId)}>{r.who}</button>{:else}<span class="who">{r.who}</span>{/if}{/if}
-                  {#if r.to}<button class="to go" title={$t('inbox.open.office')} on:click={() => open.office(r.toId)}>→ {r.to}</button>{/if}
-                  {#each r.meta as m}{#if m.project}<button class="go" title={$t('inbox.open.project')} on:click={() => open.project(m.project)}>{m.t}</button>{:else if m.office}<button class="go" title={$t('inbox.open.office')} on:click={() => open.office(m.office ?? '')}>{m.t}</button>{:else}<span>{m.t}</span>{/if}{/each}
+                  {#if r.k === 'approve' || r.k === 'failed' || r.k === 'answer'}{#if r.agentId}<button class="who go" title={$t('inbox.open.agent')} on:click={() => open.agent(r.agentId)}>{$t('inbox.row.asks', { who: r.who })}</button>{:else}<span class="who">{$t('inbox.row.asks', { who: r.who })}</span>{/if}{/if}
+                  {#each r.meta as m}<span>{m}</span>{/each}
                   {#if r.lock}<span class="lock" title={$t('inbox.confidential')} aria-label={$t('inbox.confidential')}><svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg></span>{/if}
                 </small>
               </div>
@@ -800,14 +806,15 @@
             <div class="ol-mhead">
               <span class="ol-mark lg" aria-hidden="true">{row?.mark}</span>
               <div class="ol-ttl">
-                <p class="ol-eyebrow">{$t(`inbox.kind.${kindOf(i)}`)}{#each row?.meta ?? [] as m}{' · '}{#if m.project}<button class="lk" title={$t('inbox.open.project')} on:click={() => open.project(m.project)}>{m.t}</button>{:else if m.office}<button class="lk" title={$t('inbox.open.office')} on:click={() => open.office(m.office ?? '')}>{m.t}</button>{:else}{m.t}{/if}{/each}</p>
+                <p class="ol-eyebrow">{$t(`inbox.kind.${kindOf(i)}`)}{#each row?.meta ?? [] as m}{' · '}{m}{/each}</p>
                 <h2 class="otitle">{i.title}</h2>
               </div>
             </div>
+            {#if row?.where}<div class="owhere"><WhereTags big where={row.where} {open} hue={projectHue(projects, row.where.project?.id)} /></div>{/if}
             <p class="ointent"><b>{i.kind === 'task' ? $t('inbox.detail.task') : $t('inbox.row.reminder.who')}</b> {row?.line}</p>
             {#if i.kind === 'task'}
               {#if handing}
-                <HandoffForm {projects} {flows} allowNone bind:project={handProject} bind:flow={handFlow} bind:note={handNote} {busy} onSubmit={handoffTask} onCancel={() => (handing = false)} />
+                <SendTo {projects} allowNone bind:project={handProject} targets={officeTargets(flows, projects, handProject)} bind:target={handFlow} bind:note={handNote} {busy} locale={$locale} onSend={handoffTask} onCancel={() => (handing = false)} />
               {:else}
                 <div class="acts">
                   <button class="ol-btn danger sm" disabled={busy} on:click={() => taskDrop(i)}>{$t('inbox.discard')}</button>
@@ -827,6 +834,7 @@
           {/if}
           <div class="obody">
             {#if i.kind === 'answer'}
+              {#if row?.where}<div class="owhere"><WhereTags big where={row.where} {open} hue={projectHue(projects, row.where.project?.id)} /></div>{/if}
               <OfficeQuestions questions={[r]} open={src.questions} solo {agentNames} onChanged={() => { next(); void load(); }} />
             {:else if i.kind === 'task'}
               <pre>{r.description || $t('inbox.task.no_description')}</pre>
@@ -889,7 +897,7 @@
   .bx-row.picked .mk { background: linear-gradient(180deg, #4ADE80, #14B8A6); border-color: #4ADE80; color: #04140C; }
   .bx-row.picked .mk .ini { opacity: 0; }
   .bx-row.picked .mk .tick { opacity: 1; transform: scale(1); color: #04140C; }
-  .cell { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .cell { min-width: 0; display: flex; flex-direction: column; gap: 5px; }
   /* The whole row picks the item; the names under it sit above that and open their own panel. */
   .body::after { content: ''; position: absolute; inset: 0; }
   .mk { z-index: 1; }
@@ -942,11 +950,11 @@
   .meta .tag.prio-high { color: #fed7aa; background: color-mix(in srgb, #FB923C 16%, transparent); border-color: color-mix(in srgb, #FB923C 45%, transparent); }
   .meta .line.late { color: #fda4af; }
   .meta .tag.owed { color: #fed7aa; background: color-mix(in srgb, #FB923C 20%, transparent); border-color: color-mix(in srgb, #FB923C 55%, transparent); text-transform: uppercase; letter-spacing: .06em; font-size: 9.5px; }
+  .owhere { margin: 8px 0; }
   .line { flex: 0 1 auto; min-width: 90px; color: color-mix(in srgb, var(--oc) 55%, var(--text-2)); overflow: hidden; text-overflow: ellipsis; }
   .meta { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 11px; color: var(--text-3); white-space: nowrap; overflow: hidden; }
   .meta .who { color: var(--text-2); font-weight: 700; }
   .meta .kind { padding: 0 6px; border-radius: 5px; font-size: 9.5px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: color-mix(in srgb, var(--kc) 75%, white); background: color-mix(in srgb, var(--kc) 16%, transparent); }
-  .meta .to { color: color-mix(in srgb, var(--oc) 60%, white); }
   .lock { display: inline-grid; color: #FBBF24; }
   .ensayo { display: inline-block; margin-right: 5px; padding: 0 6px; border-radius: 999px; border: 1px solid #a78bfa; color: #c4b5fd; font-size: 10px; font-weight: 700; vertical-align: 1px; }
 
@@ -975,7 +983,7 @@
   .track-l.tall { max-height: 36vh; }
   .trk { border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent); }
   .trk.shown { background: color-mix(in srgb, var(--surface-2) 55%, transparent); }
-  .trk-r { display: grid; grid-template-columns: minmax(0, 1fr) 230px 150px 150px 24px; align-items: center; gap: 12px; height: 34px; padding: 0 8px 0 12px; font-size: 12px; }
+  .trk-r { display: grid; grid-template-columns: minmax(0, 1fr) auto 230px 150px 150px 24px; align-items: center; gap: 12px; min-height: 36px; padding: 0 8px 0 12px; font-size: 12px; }
   .trk-r:hover { background: color-mix(in srgb, var(--surface-2) 70%, transparent); }
   .trk-t { display: flex; align-items: center; gap: 8px; min-width: 0; height: 100%; padding: 0; border: 0; background: none; color: var(--text-1); font: inherit; text-align: left; cursor: pointer; }
   .txt, .trk-s, .trk-i, .holder { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1052,7 +1060,7 @@
     .list { max-height: 50vh; }
     .trk-r { grid-template-columns: minmax(0, 1fr) auto 24px; height: auto; gap: 2px 10px; padding: 6px 8px 6px 12px; }
     .trk-t { grid-column: 1 / 3; grid-row: 1; min-height: 26px; } .sent-x { grid-column: 3; grid-row: 1; }
-    .trk-s { grid-column: 1; grid-row: 2; padding-left: 18px; } .trk-a { grid-column: 2 / 4; grid-row: 2; } .trk-i { grid-column: 1; grid-row: 3; padding-left: 18px; }
+    .trk-s { grid-column: 1; grid-row: 2; padding-left: 18px; } .trk-a { grid-column: 2 / 4; grid-row: 2; } .trk-i { grid-column: 1; grid-row: 3; padding-left: 18px; } .trk-w { grid-column: 1 / 4; grid-row: 4; padding-left: 18px; }
   }
   @media (prefers-reduced-motion: reduce) { .bx-row, .mk, .mk .tick, .bulk { transition: none; animation: none; } }
   .mobile-only { display: none; }

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'bun:test';
 import {
   statusLabel, fmtSince, fmtCountdown, fmtElapsed, oldestInFlight, inFlightTotal, chainPollMs,
-  modelMatches, callsForLink, usageForLink, utcDay, fmtTokens, fmtCost, type ChainLink,
+  retiredModel, modelMatches, callsForLink, usageForLink, utcDay, fmtTokens, fmtCost, type ChainLink,
 } from './llm-chain.js';
 
 describe('statusLabel', () => {
@@ -129,4 +129,17 @@ describe('details of a link', () => {
     expect(fmtCost(0.0123)).toBe('$0.012');
     expect(fmtCost(4.567)).toBe('$4.57');
   });
+});
+
+it('separates retirement from access errors and unrelated provider notices', () => {
+  const link: ChainLink = { slug: 'openai', provider: 'openai', model: 'gpt-5-nano', status: 'degraded', failures: 0 };
+  expect(retiredModel({ ...link, reason: "404: The model gpt-5-nano has been deprecated." })).toBe(true);
+  expect(retiredModel({ ...link, reason: 'model_not_found' })).toBe(false);
+  expect(retiredModel({ ...link, reason: 'This endpoint is deprecated' })).toBe(false);
+});
+
+it('counts dated GPT snapshots without merging sibling variants', () => {
+  expect(modelMatches('gpt-5-nano', 'gpt-5-nano-2025-08-07')).toBe(true);
+  expect(modelMatches('gpt-5', 'gpt-5-nano-2025-08-07')).toBe(false);
+  expect(modelMatches('gpt-5-nano', 'gpt-5-nano-preview')).toBe(false);
 });

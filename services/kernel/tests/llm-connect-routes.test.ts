@@ -85,6 +85,15 @@ describe("connect routes", () => {
     expect(called).toBe(false);
   });
 
+  it("settings can connect, detect and rotate credentials without modifying model priority", async () => {
+    chain = [{ provider: "groq", model: "first" }];
+    await post("/api/llm-providers/nvidia/connect", { apiKey: "nvapi-k", connectionOnly: true, model: "original" });
+    await post("/api/llm-providers/nvidia/connect", { apiKey: "nvapi-new", connectionOnly: true, model: "other" });
+    await post("/api/llm-providers/claude-code/detect", { connectionOnly: true });
+    expect(store.nvidia).toMatchObject({ apiKey: "nvapi-new", defaultModel: "original" });
+    expect(chain).toEqual([{ provider: "groq", model: "first" }]);
+  });
+
   it("connect saves, starts, appends to the chain and reloads", async () => {
     chain = [{ provider: "claude-code", model: "" }];
     const r = await (await post("/api/llm-providers/nvidia/connect", { apiKey: "nvapi-k" })).json() as any;

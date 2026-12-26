@@ -116,4 +116,10 @@ export const tasksMigrations: Migration[] = [
       UPDATE tasks SET source = 'mail' WHERE tags = 'mail' AND source = '';
     `,
   },
+  {
+    // What a suggestion needs to be decided on its own: the mail it came from (who, when, the text, the summary),
+    // kept on the task because the mail itself may be gone from the inbox by the time someone looks.
+    version: 5,
+    sql: `ALTER TABLE tasks ADD COLUMN source_meta TEXT NOT NULL DEFAULT '{}';`,
+  },
 ];

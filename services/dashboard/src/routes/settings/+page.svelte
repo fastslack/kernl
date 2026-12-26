@@ -444,6 +444,7 @@
   $: richCards = {
     ai: [
       { id: 'providers', title: $t('llm.connections') },
+      { id: 'models', title: $t('llm.models_tab') },
       { id: 'usage', title: $t('llm.usage.tab') },
     ],
     mail: [
@@ -513,8 +514,9 @@
   let appliedCardParam = '';
   $: {
     const wanted = $page.url.searchParams.get('card') ?? '';
-    if (wanted && wanted !== appliedCardParam && cardTabs.some((t) => t.id === wanted)) {
-      appliedCardParam = wanted;
+    const request = JSON.stringify([wanted, $page.url.searchParams.get('repair'), $page.url.searchParams.get('model')]);
+    if (wanted && request !== appliedCardParam && cardTabs.some((t) => t.id === wanted)) {
+      appliedCardParam = request;
       activeCard = wanted;
     }
   }
@@ -690,7 +692,7 @@
       {/if}
 
       <!-- ═══ Content ═══ -->
-      <div class="st-content" class:fill={activeSection === 'ai' && activeCard === 'usage'}>
+      <div class="st-content" class:fill={activeSection === 'ai' && ['usage','providers','models'].includes(activeCard)}>
         {#if $page.url.searchParams.get('welcome') === '1'}
           <SetupChecklist />
         {/if}
@@ -754,8 +756,13 @@
         {/if}
 
         <!-- ═══ AI ═══ -->
-        {#if activeSection === 'ai' && activeCard === 'providers'}
+        {#if activeSection === 'ai' && (activeCard === 'providers' || activeCard === 'models')}
           <AiConnections
+            repairProvider={$page.url.searchParams.get('repair') ?? ''}
+            repairModel={$page.url.searchParams.get('model') ?? ''}
+            modelsOnly={activeCard === 'models'}
+            on:models={() => (activeCard = 'models')}
+            on:connections={() => (activeCard = 'providers')}
             initialConnect={$page.url.searchParams.get('connect') ?? ''}
             on:advanced={() => revealCard('ai-advanced')}
           />

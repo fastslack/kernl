@@ -40,6 +40,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Settings > AI has a tab for models**, and a model its provider retired is
+  marked, with a notice and the way to replace it.
+- **A project's brief can be filled from its website**, for you to review
+  before you save it.
+- **Tasks say where they came from**, and a suggestion opens in a drawer where
+  you accept it or send it to an office.
+- **An office shows its reports** in a tab of its own, and an extension can add
+  tabs to it.
+- An action can be kept for the owner: called from the dashboard, never by an
+  agent.
 - **Import an office from a file**, from the new office dialog. It shows what
   each agent is told to do and which tools it asks for. The office is created
   switched off and without schedules; tools that run commands, change the
@@ -67,6 +77,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **One «Send to» form everywhere.** Approving a request for a change, handing a
+  draft to another project and passing on a task used three different pickers.
+  They are now the same form: project, its offices, a repository or by hand, and
+  a note. It starts on the chosen project's own office: the development one for a
+  change, its main office for anything else. Without a project, you pick.
+  Extension pages use the same form (`$shared/send-to`).
+- **The Inbox says what each item is for.** Every row, its detail and the
+  requests you follow name the project, the repository and the office it goes
+  to, or say there is no project. Passing on a task starts on its own project.
 - **New people in the 3D world.** Every agent, the receptionist, the courier
   and the building crew now have sculpted bodies with real joints: they type
   with their forearms on the desk, sit with their feet on the floor, walk,
@@ -124,6 +143,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and clients that check it refused every answer from those tools. Kernl now
   announces only real output formats.
 - A Nostr relay that could not be reached was counted as having accepted a post.
+- A draft you reject in Approvals goes back to the agent that proposed it:
+  it gets a letter with the draft and your note, and starts on it right away.
+  Before, your note was only kept as a lesson, and nothing happened until
+  something else ran the agent.
 - A meeting no longer hangs or takes its caller's answer with it: a silent
   turn is skipped after 90 seconds, a long meeting closes with what was said,
   and MCP clients hear progress while they wait. One attendee without a

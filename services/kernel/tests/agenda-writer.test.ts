@@ -54,6 +54,9 @@ describe("AgendaWriter", () => {
       { kind: "expiry", title: "Vence factura luz", start_at: "2030-10-10", all_day: true, confidence: "high", evidence: "vence 10/10" },
     ]);
     expect(db.query("SELECT due_date, source, review FROM tasks").get()).toEqual({ due_date: "2030-10-05", source: "mail", review: "suggested" });
+    // The suggestion keeps its mail, so it can be decided on even once the inbox has let the mail go.
+    const meta = JSON.parse((db.query("SELECT source_meta FROM tasks").get() as any).source_meta);
+    expect(meta).toMatchObject({ mail_id: src.source_id, mail_table: src.source_table, subject: src.subject, evidence: "antes del 5" });
     expect(db.query("SELECT COUNT(*) n FROM reminders").get()).toEqual({ n: 1 });
   });
 

@@ -1,5 +1,6 @@
 import { type SqliteDb, type GraphDriver, unwindInBatches, newId, isoNow, localDate } from "@kernl/extension-sdk";
 import type { Task, Tag, TaskProject, TaskReview } from "./types.js";
+import { taskDetail, type TaskDetail } from "./origin.js";
 
 export class TaskService {
   constructor(
@@ -57,6 +58,7 @@ export class TaskService {
     source?: string;
     source_ref?: string;
     review?: TaskReview;
+    source_meta?: Record<string, unknown>;
   }): Task {
     const now = isoNow();
     const task: Task = {
@@ -83,6 +85,7 @@ export class TaskService {
       source: input.source ?? "",
       source_ref: input.source_ref ?? "",
       review: input.review ?? "",
+      source_meta: JSON.stringify(input.source_meta ?? {}),
       created_at: now,
       updated_at: now,
     };
@@ -92,8 +95,8 @@ export class TaskService {
         `INSERT INTO tasks (id, title, description, status, priority, context, due_date,
          started_at, completed_at, target_date, estimated_minutes, progress, tags,
          project_id, parent_task_id, sort_order, recurrence, recurrence_parent_id,
-         reminder_id, deleted_at, source, source_ref, review, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         reminder_id, deleted_at, source, source_ref, review, source_meta, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         task.id, task.title, task.description, task.status, task.priority,
@@ -101,7 +104,7 @@ export class TaskService {
         task.target_date, task.estimated_minutes, task.progress, task.tags,
         task.project_id, task.parent_task_id, task.sort_order, task.recurrence,
         task.recurrence_parent_id, task.reminder_id, task.deleted_at,
-        task.source, task.source_ref, task.review,
+        task.source, task.source_ref, task.review, task.source_meta,
         task.created_at, task.updated_at,
       );
 
@@ -172,6 +175,12 @@ export class TaskService {
   findBySource(source: string, ref: string): Task | undefined {
     return this.db.prepare("SELECT * FROM tasks WHERE source = ? AND source_ref = ? AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 1")
       .get(source, ref) as Task | undefined;
+  }
+
+  /** A task with where it came from, told whole (the detail panel). */
+  detail(id: string): TaskDetail | undefined {
+    const task = this.getById(id);
+    return task && !task.deleted_at ? taskDetail(this.db, task) : undefined;
   }
 
   getById(id: string): Task | undefined {

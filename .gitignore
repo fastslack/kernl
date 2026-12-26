@@ -150,3 +150,5 @@ docs/superpowers/
 
 # tests/public-sdk-contract.test.ts works here so installed backends resolve the kernel's node_modules
 services/kernel/.tmp-sdk-contract-*/
+
+/services/kernel/.extension-cache/

@@ -43,6 +43,7 @@ export interface CatalogProvider {
 export interface ChainLink { provider: string; model: string }
 
 export interface CatalogResponse {
+  retirements?: Array<ChainLink & import('./llm-chain.js').Retirement>;
   providers: CatalogProvider[];
   chain: ChainLink[];
   claudeCodeTransition: "cli" | "legacy-token" | "none";
@@ -171,8 +172,9 @@ const providerUrl = (slug: string, tail: string) => `/api/llm-providers/${encode
 
 export const fetchCatalog = () => call<CatalogResponse>("/api/llm/catalog");
 export const testProvider = (slug: string, input: ConnectInput = {}) => call<ProbeResult>(providerUrl(slug, "test"), send("POST", input));
-export const connectProvider = (slug: string, input: ConnectInput = {}) => call<ProbeResult>(providerUrl(slug, "connect"), send("POST", input));
-export const detectProvider = (slug: string) => call<DetectResult>(providerUrl(slug, "detect"), send("POST", {}));
+export const connectProvider = (slug: string, input: ConnectInput = {}, connectionOnly = false) => call<ProbeResult>(providerUrl(slug, "connect"), send("POST", connectionOnly ? { ...input, connectionOnly } : input));
+// Account sign-ins outside setup must also respect a custom model order.
+export const detectProvider = (slug: string, connectionOnly = true) => call<DetectResult>(providerUrl(slug, "detect"), send("POST", connectionOnly ? { connectionOnly } : {}));
 export const disconnectProvider = (slug: string) => call<{ chain: ChainLink[] }>(providerUrl(slug, "connection"), { method: "DELETE" });
 export interface ClaudeLoginStatus {
   state: "idle" | "waiting" | "done" | "failed";
@@ -235,11 +237,13 @@ export const saveChain = (links: ChainLink[]) => call<{ chain: ChainLink[] }>("/
  * known not to call tools are left out (Claude Code's SDK runs its own).
  */
 export async function fetchLiveModels(slug: string): Promise<string[]> {
-  const body = await call<{ models?: unknown[] }>(providerUrl(slug, "models"));
+  const body = await call<{ models?: unknown[]; error?: string; retirements?: Array<{ id: string }> }>(providerUrl(slug, "models"));
+  if (body.error) throw new Error(body.error);
+  const retiring = new Set(body.retirements?.map(n => n.id));
   const raw = (body.models ?? []).filter(
     (m) => slug === "claude-code" || (m as { traits?: { tools?: unknown } })?.traits?.tools !== false,
   );
-  return modelIds(raw as never);
+  return modelIds(raw as never).filter(id => !retiring.has(id));
 }
 
 /** Builds the request body from the connect form: only the fields the

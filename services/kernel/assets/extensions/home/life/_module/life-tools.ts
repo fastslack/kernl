@@ -23,7 +23,7 @@ import {
   queryWaterIntake,
   queryMoodLog,
   queryDailySummary,
-} from "../../../../../src/modules/dashboard/life-queries.js";
+} from "./life-queries.js";
 import type { LifeService } from "./life-service.js";
 
 const WEATHER_CODES: Record<number, string> = {

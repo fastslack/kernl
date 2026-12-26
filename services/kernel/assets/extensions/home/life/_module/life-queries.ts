@@ -1,5 +1,4 @@
-import type { SqliteDb } from "../../core/db/sqlite.js";
-import { localDate, daysFromNow, dayStart } from "../../sdk/clock.js";
+import { type SqliteDb, localDate, addDays, dayStart } from "@kernl/extension-sdk";
 
 export interface DailySummary {
   tasksDone: number;
@@ -27,7 +26,7 @@ export interface MoodEntry {
 
 export function queryDailySummary(db: SqliteDb): DailySummary {
   const today = localDate();
-  const tomorrow = daysFromNow(1);
+  const tomorrow = addDays(localDate(), 1);
 
   const tasksDone = (
     db.prepare(

@@ -1,4 +1,5 @@
-import { getClaudeModelLimit, claudeModelMatches } from "../../sdk/claude-limits.js";
+import { retirement } from "./model-retirements.js";
+import { eligibleClaudeAccounts, getClaudeModelLimit, claudeModelMatches } from "../../sdk/claude-limits.js";
 import type { getHealth } from "./provider-health.js";
 import type { BlockedModel } from "./model-blocklist.js";
 import { canonicalSlug } from "./provider-catalog.js";
@@ -15,7 +16,9 @@ export function describeChainLink(
 ) {
   // Limited only once every connected account is: while one still has quota
   // the subscription rotates to it, so the link is not out.
-  const limit = /^(claude_code|claude-code)$/.test(link.slug) ? getClaudeModelLimit(link.model, Date.now()) : null;
+  const claude = canonicalSlug(link.slug) === "claude-code";
+  const now = Date.now();
+  const limit = claude ? getClaudeModelLimit(link.model, now) : null;
   let status: LinkStatus = isPrimary ? "active" : "standby";
   let reason: string | undefined;
   if (!link.available) {
@@ -39,10 +42,12 @@ export function describeChainLink(
     reason = `${health?.failures} recent failure(s)${health?.lastFailureKind ? ` (${health.lastFailureKind})` : ""}`;
   }
   return {
+    ...(claude ? { eligibleAccountIds: link.available ? eligibleClaudeAccounts(link.model, now) : [] } : {}),
     slug: link.slug, provider: link.provider, model: link.model, status, reason,
     latencyMs: health?.ewmaMs,
     blockedForMs: limit ? Math.max(0, limit.blockedUntil - Date.now()) : health?.blockedFor,
     resetsAt: limit?.resetsAt,
+    retirement: retirement(canonicalSlug(link.slug), link.model, now),
     lastSuccessAt: health?.lastSuccessAt,
     failures: health?.failures ?? 0,
   };

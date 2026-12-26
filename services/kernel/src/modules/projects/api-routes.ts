@@ -8,9 +8,11 @@ import type { ConnectorService } from "./connector-service.js";
 import { ACCOUNT_PROVIDERS, type AccountProvider, type ProjectAccountsService } from "./accounts.js";
 import { log } from "../../core/logger.js";
 import type { OfficeBoardRegistry } from "./office-board.js";
-import { officeSummary, officesOverview } from "./office-summary.js";
+import { officeReports, officeSummary, officesOverview } from "./office-summary.js";
 import { googleConsentUrl, googleOptions } from "./google-link.js";
 import { ProjectBriefSchema, SLUG_RE } from "./brief.js";
+import { briefFromSite, type SiteBriefDeps } from "./site-brief.js";
+import { normalizeWebsite } from "./projects-service.js";
 import { PROJECT_LINK_KINDS, type OutboxStatus, type ProjectLinkKind, type ProjectStatus } from "./types.js";
 
 export interface ProjectsRouteDeps {
@@ -28,6 +30,8 @@ export interface ProjectsRouteDeps {
   postToOffice?: (flowId: string, letter: { agent_id: string; subject: string; body: string; project_id: string | null }) => { ok: boolean; error?: string };
   /** The deploy environment of the project that owns a repo (deployEnvForRepo): throws when it can't be given. */
   deployEnv?: (repo: string, origin: string | undefined) => { project: string; env: Record<string, string> };
+  /** Reads a website into a brief; absent = the form's «fill in from the website» is refused. */
+  siteBrief?: SiteBriefDeps;
 }
 
 const WEBHOOK_MAX_BYTES = 1024 * 1024;
@@ -36,7 +40,10 @@ const CreateBody = z.object({
   slug: z.string().regex(SLUG_RE, "slug: lowercase letters, digits and dashes"),
   name: z.string().min(1),
   brief: ProjectBriefSchema,
+  /** The product's address, linked to the project as its website. */
+  website: z.string().trim().max(2000).optional(),
 });
+const ReadSiteBody = z.object({ url: z.string().trim().min(1).max(2000), lang: z.string().max(10).optional() });
 const UpdateBody = z.object({
   name: z.string().min(1).optional(),
   status: z.enum(["active", "paused", "archived"]).optional(),
@@ -52,7 +59,7 @@ const ScopeBody = z.object({ serves_any: z.boolean() });
 const OfficeBody = z.object({ active: z.boolean().optional(), settings: z.record(z.unknown()).optional() });
 const EditBody = z.object({ payload: z.record(z.unknown()) });
 const ApproveBody = z.object({ scheduled_for: z.string().nullable().optional() });
-const RejectBody = z.object({ note: z.string().trim().min(1, "a reason is required to reject a draft") });
+const RejectBody = z.object({ note: z.string().trim().min(1, "a reason is required to reject a draft"), notify_agent: z.boolean().optional() });
 const HandoffBody = z.object({ flow_id: z.string().min(1), note: z.string().max(2000).optional(), project_id: z.string().min(1).optional() });
 
 function parse<T>(schema: z.ZodType<T>, body: unknown): T {
@@ -109,10 +116,21 @@ export function registerProjectsRoutes(server: KernelHttpServer, deps: ProjectsR
   }));
 
   server.route("POST", "/api/projects", ({ body }) => {
-    const b = parse(CreateBody, body);
+    const { website, ...b } = parse(CreateBody, body);
     try {
-      return { project: projects.create(b) };
+      // Checked before creating, so a bad address does not leave a project behind.
+      const site = website ? normalizeWebsite(website) : "";
+      const project = projects.create(b);
+      if (site) projects.link(project.id, "website", site);
+      return { project };
     } catch (err) { return asHttp(err); }
+  });
+
+  // A brief drafted from the product's own website, for the user to review in the form. Stores nothing.
+  server.route("POST", "/api/projects/read-site", async ({ body }) => {
+    const b = parse(ReadSiteBody, body);
+    if (!deps.siteBrief) throw new HttpError(503, "No AI connected");
+    return await briefFromSite(b.url, b.lang ?? deps.language?.() ?? "en", deps.siteBrief);
   });
 
   server.route("GET", "/api/projects/:id", ({ params }) => {
@@ -261,6 +279,18 @@ export function registerProjectsRoutes(server: KernelHttpServer, deps: ProjectsR
       if (!summary) throw new HttpError(404, `Office not found: ${params.flowId}`);
       return { summary, projects: projects.officeProjects(params.flowId) };
     });
+
+    server.route("GET", "/api/offices/:flowId/reports", ({ params, query }) => {
+      const ref = query.get("project_id");
+      const reports = officeReports(db, params.flowId, {
+        projectId: ref ? mustProject(ref).id : undefined,
+        agentId: query.get("agent_id") ?? undefined,
+        before: query.get("before") ?? undefined,
+        limit: Number(query.get("limit")) || undefined,
+      });
+      if (!reports) throw new HttpError(404, `Office not found: ${params.flowId}`);
+      return reports;
+    });
   }
 
   // Shared office: works for whichever project the caller brings.
@@ -317,7 +347,7 @@ export function registerProjectsRoutes(server: KernelHttpServer, deps: ProjectsR
 
   server.route("POST", "/api/outbox/:id/reject", ({ params, body }) => {
     const b = parse(RejectBody, body);
-    try { return { item: outbox.reject(params.id, b.note) }; } catch (err) { return asHttp(err); }
+    try { return { item: outbox.reject(params.id, b.note, { notify: b.notify_agent }) }; } catch (err) { return asHttp(err); }
   });
 
   // Pass a draft or a failed send to an office: its lead gets a letter with the item, the error and the note.

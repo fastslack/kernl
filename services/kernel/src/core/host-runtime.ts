@@ -19,6 +19,7 @@ import { principalCan } from "./principal.js";
 import { parsePermission } from "./permissions.js";
 import { currentScope, refAllowed } from "./scope.js";
 import { loadTransformers } from "./transformers-cache.js";
+import { recordObservedBackends } from "./compute-backend.js";
 import { mediaToolBin, probeMediaTool, mediaToolError } from "./media-tools.js";
 import { PeeringService } from "./peering/service.js";
 import { verifyRequest } from "./peering/auth.js";
@@ -53,6 +54,7 @@ const kernelHost: KernlHost = Object.freeze({
   getRequestContext,
   loadTransformers,
   mediaToolBin,
+  observeComputeBackend: (stderr: string) => recordObservedBackends(stderr)?.backend ?? null,
   probeMediaTool,
   mediaToolError,
   peering: () => PeeringService.current,

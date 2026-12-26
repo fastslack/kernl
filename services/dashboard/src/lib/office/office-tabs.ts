@@ -1,8 +1,8 @@
 /**
- * The office modal's tabs: Today, Work (the office's own panel views), the tabs extensions add, Team and Settings.
+ * The office modal's tabs: Today, Reports, Work (the office's own panel views), the tabs extensions add, Team and Settings.
  * Older links name tabs that were folded into these; they still land somewhere sensible.
  */
-export type CoreTab = 'today' | 'work' | 'team' | 'settings';
+export type CoreTab = 'today' | 'reports' | 'work' | 'team' | 'settings';
 export type OfficeTabId = CoreTab | `ext:${string}`;
 
 export interface TabItem {
@@ -14,7 +14,7 @@ export interface TabItem {
 	warn?: boolean;
 }
 
-const CORE: readonly string[] = ['today', 'work', 'team', 'settings'];
+const CORE: readonly string[] = ['today', 'reports', 'work', 'team', 'settings'];
 const LEGACY: Record<string, CoreTab> = {
 	panels: 'work',
 	questions: 'today',
@@ -42,10 +42,11 @@ export interface TabListInput {
 	hostBroken: boolean;
 }
 
-/** The tabs in order: today, work (only when the office declares work views), extension tabs, team, settings. */
+/** The tabs in order: today, reports, work (only when the office declares work views), extension tabs, team, settings. */
 export function officeTabList(o: TabListInput, tr: (key: string) => string): TabItem[] {
 	return [
 		{ id: 'today', icon: 'grid', label: tr('office.panel.tab_today'), count: o.inboxCount || undefined, warn: o.inboxCount > 0, live: o.working > 0 },
+		{ id: 'reports', icon: 'folder', label: tr('office.panel.tab_reports') },
 		...(o.hasWork ? [{ id: 'work', icon: 'activity', label: o.workLabel } as TabItem] : []),
 		...o.ext.map((e) => ({ id: e.key as OfficeTabId, icon: e.icon, label: e.label })),
 		{ id: 'team', icon: 'users', label: tr('office.panel.tab_team'), count: o.agents, live: o.working > 0 },

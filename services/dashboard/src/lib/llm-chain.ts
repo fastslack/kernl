@@ -2,7 +2,10 @@
 // header's LIVE pill renders for it. Pure so the wording is testable without
 // mounting the shell.
 
+export interface Retirement { date: string; replacement?: string; retired: boolean; days: number }
+
 export interface ChainLink {
+	retirement?: Retirement;
 	slug: string; provider: string; model: string;
 	status: 'active' | 'standby' | 'no-key' | 'quota' | 'rate-limit' | 'auth' | 'degraded';
 	reason?: string;
@@ -15,6 +18,8 @@ export interface ChainLink {
 	logSlug?: string;
 	/** Calls running on this link right now, oldest first. */
 	inFlight?: InFlightCall[];
+	/** In routing order, specific to this Claude Code model. */
+	eligibleAccountIds?: string[];
 }
 
 export interface InFlightCall { caller?: string; startedAt: number }
@@ -99,7 +104,16 @@ export function chainPollMs(open: boolean, running: number): number {
  */
 export function modelMatches(linkModel: string, model: string): boolean {
 	if (!linkModel || model === linkModel) return true;
+	// A GPT alias may be logged as its dated snapshot. Keep sibling variants separate.
+	if (linkModel.startsWith('gpt-') && model?.startsWith(linkModel)
+		&& /^-\d{4}-\d{2}-\d{2}$/.test(model.slice(linkModel.length))) return true;
 	return /^(sonnet|opus|haiku|fable)$/.test(linkModel) && (model ?? '').startsWith(`claude-${linkModel}-`);
+}
+
+/** A missing model or missing permission alone does not establish retirement. */
+export function retiredModel(link: ChainLink): boolean {
+	if (link.retirement) return link.retirement.retired;
+	return link.status === 'degraded' && /\bmodel\b[^\n]{0,160}\b(?:has been|is) (?:deprecated|retired)\b/i.test(link.reason ?? '');
 }
 
 /** The link's latest `n` calls, newest first. */

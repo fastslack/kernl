@@ -75,6 +75,48 @@ describe("tasks: suggestions, the calendar and what an office leaves the operato
     old.close();
   });
 
+  describe("the detail panel: a suggestion told whole", () => {
+    it("shows what the mail reader kept: sender, text, summary — and the other suggestions of that sender", () => {
+      const meta = { mail_table: "communications", mail_id: "c1", from: "Acme Billing <billing@example.com>", from_name: "Acme Billing",
+        to: "me@example.org", date: "2030-01-02T10:00:00Z", subject: "New fees", evidence: "from 11 January", summary: "Fees change in January.",
+        urgency: "medium", text: "Dear customer,\nfees change from 11 January." };
+      const s = service.create({ title: "Review the new fees", source: "mail", source_ref: "c1", review: "suggested", source_meta: meta,
+        description: "De: billing@example.com — «New fees»\n\"from 11 January\"" });
+      const sib = service.create({ title: "Pay before the change", source: "mail", review: "suggested",
+        description: "De: billing@example.com — «Reminder»\n\"pay now\"" });
+      service.create({ title: "Someone else", source: "mail", review: "suggested", description: "De: other@example.com — «Hi»\n\"x\"" });
+
+      const d = taskOperations(service, bus() as any)["tasks.detail"]({ id: s.id }) as any;
+      expect(d.task.id).toBe(s.id);
+      expect(d.origin).toMatchObject({ kind: "mail", from: "billing@example.com", from_name: "Acme Billing", subject: "New fees",
+        summary: "Fees change in January.", evidence: "from 11 January", in_inbox: false });
+      expect(d.origin.text).toContain("fees change");
+      expect(d.related.map((r: any) => r.id)).toEqual([sib.id]);
+    });
+
+    it("an older suggestion is rebuilt from its origin line and the mail still in the inbox", () => {
+      db.run("CREATE TABLE mail_agenda_links (local_table TEXT, local_id TEXT, source_table TEXT, source_id TEXT)");
+      db.run(`CREATE TABLE google_emails (id TEXT, gmail_id TEXT, from_email TEXT, from_name TEXT, to_emails TEXT, subject TEXT, date TEXT,
+        body_text TEXT, snippet TEXT, body_html TEXT, ai_summary TEXT, urgency TEXT, has_attachments INTEGER)`);
+      const s = service.create({ title: "Book a call", source: "mail", review: "suggested",
+        description: "De: office@example.com — «Last day»\n\"until 15:30 today\"" });
+      db.prepare("INSERT INTO mail_agenda_links VALUES ('tasks', ?, 'google_emails', 'g1')").run(s.id);
+      db.prepare(`INSERT INTO google_emails VALUES ('x', 'g1', 'office@example.com', 'The Office', 'me@example.org', 'Last day',
+        '2030-01-01T09:00:00Z', 'You can book until 15:30.', '', '<p>You can book</p>', 'Last day to book.', 'high', 1)`).run();
+
+      const d = service.detail(s.id)!;
+      expect(d.origin).toMatchObject({ kind: "mail", from: "office@example.com", from_name: "The Office", subject: "Last day",
+        evidence: "until 15:30 today", text: "You can book until 15:30.", html: "<p>You can book</p>", summary: "Last day to book.",
+        attachments: true, in_inbox: true });
+    });
+
+    it("without its mail it still shows what the description says, and a missing task is a 404", () => {
+      const s = service.create({ title: "Old", source: "mail", review: "suggested", description: "De: a@example.com — «S»\n\"e\"" });
+      expect(service.detail(s.id)!.origin).toMatchObject({ from: "a@example.com", subject: "S", evidence: "e", text: "", in_inbox: false });
+      expect(() => taskOperations(service, bus() as any)["tasks.detail"]({ id: "nope" })).toThrow();
+    });
+  });
+
   describe("an office's owed question", () => {
     beforeEach(() => {
       db.run("CREATE TABLE agents (id TEXT PRIMARY KEY, name TEXT)");

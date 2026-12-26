@@ -14,15 +14,11 @@ import {
   renameWithRetry,
   mediaToolBin,
   mediaToolError,
+  observeComputeBackend,
   probeMediaTool,
   loadTransformers,
   getProviderConfig,
 } from "@kernl/extension-sdk";
-import {
-  parseBackendLog,
-  pickBackend,
-  recordObservedBackends,
-} from "../../../../../src/core/compute-backend.js";
 import type { SubCue } from "./subtitles.js";
 import { parseSubs, dropRepeatRuns } from "./subtitles.js";
 
@@ -573,10 +569,9 @@ async function transcribeWhisperCpp(url: string, opts: TranscribeOpts): Promise<
         // lines arrive early and can be split across reads. Only resolve once
         // — after that `backendHint` is set and this is a cheap string test.
         if (!backendHint) {
-          const seen = parseBackendLog(stderr);
-          if (seen.backends.length > 0) {
-            backendHint = pickBackend(seen.backends);
-            recordObservedBackends(stderr);
+          const observed = observeComputeBackend(stderr);
+          if (observed) {
+            backendHint = observed;
             log.info(`whisper.cpp running on ${backendHint}`);
             emit?.({
               subPhase: "transcribe",

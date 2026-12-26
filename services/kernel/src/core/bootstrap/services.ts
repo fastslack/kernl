@@ -39,6 +39,7 @@ import type { NostrIdentity } from "../nostr/nostr-identity.js";
 // NOTE: setupEventListeners() moved out of core — now lives in the
 // `events-reminders-integration` extension which self-installs via the loader.
 import { seedBundledChannels, migrateEnvToChannelConfig } from "../../modules/marketplace/seeders.js";
+import { storeAutoUpdate } from "../../modules/marketplace/store-update.js";
 import { createBuiltinHandlers, KERNEL_AGENT_DEFS, type BuiltinHandler } from "../../modules/agents/builtin-handlers.js";
 import { RETIRED_CHECK_HANDLERS } from "../../modules/agents/builtin-checks.js";
 import { seedAgentRanks } from "../../modules/agents/ranks-seeder.js";
@@ -328,6 +329,7 @@ export async function wireServices(args: {
     // that used to live in this bag now ships inside its extension's own
     // AgentDrivers (each driver closes over its module's services).
     const builtinHandlers = createBuiltinHandlers({
+      storeUpdate: storeAutoUpdate,
       db: sqlite,
       notifier,
       config,

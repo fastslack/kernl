@@ -21,7 +21,7 @@
   import ForgeAccess from '$lib/components/projects/ForgeAccess.svelte';
   import PendingApprovals from '$lib/components/projects/PendingApprovals.svelte';
   import { goto } from '$app/navigation';
-  import { t } from '$lib/i18n';
+  import { t, locale } from '$lib/i18n';
 
   type Status = 'active' | 'paused' | 'archived';
   interface Brief {
@@ -162,6 +162,15 @@
   let createFields: BriefFields;
   let nameTouched = false;
   let createError = '';
+  // Fill in from the website
+  let newWebsite = '';
+  let reading = false;
+  let readError: { text: string; ai: boolean } | null = null;
+  let readPages = 0;
+  /** What the last reading wrote: a field still holding it can be rewritten, one the user edited is kept. */
+  let readName = '';
+  let readBrief: BriefDraft = emptyBrief();
+  let readTurn = 0;
 
   let linkKind = 'email';
   let linkRef = '';
@@ -267,8 +276,57 @@
     newName = newSlug = createError = '';
     slugTouched = editingSlug = nameTouched = false;
     newBrief = emptyBrief();
+    newWebsite = readName = '';
+    readBrief = emptyBrief();
+    readError = null;
+    readPages = 0;
+    reading = false;
+    readTurn++;
     await tick();
-    document.getElementById('new-name')?.focus();
+    document.getElementById('new-website')?.focus();
+  }
+
+  async function readSite() {
+    const url = newWebsite.trim();
+    if (!url || reading) return;
+    const turn = ++readTurn;
+    reading = true;
+    readError = null;
+    readPages = 0;
+    try {
+      const r = await apiFetchRaw('/api/projects/read-site', { method: 'POST', body: JSON.stringify({ url, lang: $locale }) });
+      if (turn !== readTurn) return;
+      if (!r.ok) {
+        const known: Record<number, string> = { 400: 'address', 502: 'unreachable', 422: 'empty', 503: 'ai' };
+        const key = known[r.status];
+        readError = { text: key ? $t(`projects.site.err.${key}`) : (await readApiError(r)) ?? `HTTP ${r.status}`, ai: r.status === 503 };
+        return;
+      }
+      const got = (await r.json()) as { url: string; name: string; brief: BriefDraft; pages: string[] };
+      if (turn !== readTurn) return;
+      newWebsite = got.url;
+      const mine = (now: string | string[], was: string | string[]) => now.length === 0 || JSON.stringify(now) === JSON.stringify(was);
+      if (got.name && mine(newName.trim(), readName)) newName = got.name;
+      const next: Record<string, string | string[]> = { ...newBrief };
+      for (const [k, v] of Object.entries(got.brief) as Array<[keyof BriefDraft, string | string[]]>) {
+        if (mine(newBrief[k], readBrief[k])) next[k] = v;
+      }
+      newBrief = next as unknown as BriefDraft;
+      readName = got.name;
+      readBrief = got.brief;
+      readPages = got.pages.length;
+      createFields?.showExtras();
+    } catch (e) {
+      if (turn === readTurn) readError = { text: e instanceof Error ? e.message : String(e), ai: false };
+    } finally {
+      if (turn === readTurn) reading = false;
+    }
+  }
+
+  /** A pasted address is read right away. */
+  async function onSitePaste() {
+    await tick();
+    if (/^(https?:\/\/)?[^\s/]+\.[^\s]{2,}$/i.test(newWebsite.trim())) void readSite();
   }
 
   async function create() {
@@ -281,7 +339,7 @@
     try {
       const r = await call('/api/projects', {
         method: 'POST',
-        body: JSON.stringify({ slug: newSlug, name: newName.trim(), brief: fromDraft(newBrief) }),
+        body: JSON.stringify({ slug: newSlug, name: newName.trim(), brief: fromDraft(newBrief), website: newWebsite.trim() || undefined }),
       });
       mode = 'view';
       selectedId = r.project.id;
@@ -295,6 +353,7 @@
   }
 
   function cancelCreate() {
+    readTurn++;
     mode = 'view';
     if (projects.length && !detail) void select(projects[0].id);
   }
@@ -517,6 +576,23 @@
           <h2>{$t('projects.create.title')}</h2>
           <p class="lead">{$t('projects.create.lead')}</p>
         </header>
+
+        <div class="site-read">
+          <label for="new-website">{$t('projects.site.label')}</label>
+          <div class="site-row">
+            <input id="new-website" type="url" inputmode="url" bind:value={newWebsite} autocomplete="off" spellcheck="false"
+              placeholder={$t('projects.kind.website.hint')} aria-invalid={!!readError} aria-describedby="new-website-state"
+              on:paste={() => setTimeout(onSitePaste)}
+              on:keydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void readSite(); } }} />
+            <button type="button" class="btn primary" disabled={reading || !newWebsite.trim()} on:click={readSite}>{$t(reading ? 'projects.site.reading' : 'projects.site.read')}</button>
+          </div>
+          <div id="new-website-state" aria-live="polite">
+            {#if reading}<p class="help busy">{$t('projects.site.reading_help')}</p>
+            {:else if readError}<p class="err">{readError.text}{#if readError.ai} <a href="/settings?section=ai&card=providers">{$t('projects.site.err.ai_link')}</a>{/if}</p>
+            {:else if readPages}<p class="help read-ok">✓ {$t(readPages === 1 ? 'projects.site.done.one' : 'projects.site.done.other', { n: readPages })}</p>
+            {:else}<p class="help">{$t('projects.site.help')}</p>{/if}
+          </div>
+        </div>
 
         <div class="field">
           <label for="new-name">{$t('projects.create.name.label')} <span class="req" aria-hidden="true">*</span></label>
@@ -808,6 +884,14 @@
   .muted { color: var(--text-3); font-size: 13.5px; } .small { font-size: 12.5px; margin: 4px 0 0; } .pad { padding: 10px 6px; }
   .create { display: flex; flex-direction: column; gap: 18px; max-width: 760px; }
   .create header { display: flex; flex-direction: column; gap: 6px; }
+  .site-read { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--pj-sky) 40%, var(--border)); background: linear-gradient(120deg, color-mix(in srgb, var(--pj-sky) 14%, transparent), color-mix(in srgb, var(--pj-life) 7%, transparent)); }
+  .site-row { display: flex; flex-wrap: wrap; gap: 8px; }
+  .site-row input { flex: 1 1 220px; min-width: 0; }
+  .site-read .read-ok { color: var(--pj-life); }
+  .site-read .err a { margin-left: 4px; color: inherit; font-weight: 700; }
+  .busy { animation: site-busy 1.4s ease-in-out infinite; }
+  @keyframes site-busy { 50% { opacity: 0.45; } }
+  @media (prefers-reduced-motion: reduce) { .busy { animation: none; } }
   .lead { margin: 0; color: var(--text-2); font-size: 14px; line-height: 1.55; }
   .slug-edit { display: flex; align-items: center; gap: 10px; }
   .slug-edit label { font-size: 12.5px; font-weight: 500; color: var(--text-2); }

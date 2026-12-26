@@ -49,10 +49,10 @@ describe('outbox review', () => {
 
 import { get } from 'svelte/store';
 import { requesterOf, cleanTitle, intentOf, valueCounts } from './review.js';
-import { t as translate, locale } from '../i18n/index.js';
+import { t as translate, loadLocale } from '../i18n/index.js';
 
 // The texts asserted below are the Spanish ones.
-locale.set('es');
+await loadLocale('es');
 const tr = get(translate);
 
 describe('a draft at a glance', () => {

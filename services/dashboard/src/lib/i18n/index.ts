@@ -1,55 +1,21 @@
 import { writable, derived } from "svelte/store";
 import en, { type I18nKey } from "./en.js";
-import es from "./es.js";
-import nl from "./nl.js";
 import llmEn, { type LlmConnectKey } from "./llm-connect.en.js";
-import llmEs from "./llm-connect.es.js";
-import llmNl from "./llm-connect.nl.js";
 import mailSyncEn, { type MailSyncKey } from "./mail-sync.en.js";
-import mailSyncEs from "./mail-sync.es.js";
-import mailSyncNl from "./mail-sync.nl.js";
 import storageEn, { type StorageKey } from "./storage.en.js";
-import storageEs from "./storage.es.js";
-import storageNl from "./storage.nl.js";
 import attachEn, { type AttachmentsKey } from "./attachments.en.js";
-import attachEs from "./attachments.es.js";
-import attachNl from "./attachments.nl.js";
 import graphEn, { type GraphKey } from "./graph.en.js";
-import graphEs from "./graph.es.js";
-import graphNl from "./graph.nl.js";
 import tmEn, { type TimeMachineKey } from "./time-machine.en.js";
-import tmEs from "./time-machine.es.js";
-import tmNl from "./time-machine.nl.js";
 import workingEn, { type WorkingHudKey } from "./working-hud.en.js";
-import workingEs from "./working-hud.es.js";
-import workingNl from "./working-hud.nl.js";
 import accessEn, { type AccessKey } from "./access.en.js";
-import accessEs from "./access.es.js";
-import accessNl from "./access.nl.js";
 import inboxEn, { type InboxKey } from "./inbox.en.js";
-import inboxEs from "./inbox.es.js";
-import inboxNl from "./inbox.nl.js";
 import opanelEn, { type OpanelKey } from "./opanel.en.js";
-import opanelEs from "./opanel.es.js";
-import opanelNl from "./opanel.nl.js";
 import homeEn, { type HomeKey } from "./home.en.js";
-import homeEs from "./home.es.js";
-import homeNl from "./home.nl.js";
 import notificationsEn, { type NotificationsKey } from "./notifications.en.js";
-import notificationsEs from "./notifications.es.js";
-import notificationsNl from "./notifications.nl.js";
 import architectureEn, { type ArchitectureKey } from "./architecture.en.js";
-import architectureEs from "./architecture.es.js";
-import architectureNl from "./architecture.nl.js";
 import commanderEn, { type CommanderKey } from "./commander.en.js";
-import commanderEs from "./commander.es.js";
-import commanderNl from "./commander.nl.js";
 import mailAccEn, { type MailAccountsKey } from "./mail-accounts.en.js";
-import mailAccEs from "./mail-accounts.es.js";
-import mailAccNl from "./mail-accounts.nl.js";
 import projectsEn, { type ProjectsKey } from "./projects.en.js";
-import projectsEs from "./projects.es.js";
-import projectsNl from "./projects.nl.js";
 
 export type Locale = "en" | "es" | "nl" | "de" | "fr" | "pt" | "ja" | "zh";
 
@@ -72,8 +38,6 @@ export type Translate = <K extends string>(key: KeyArg<K>, params?: Record<strin
 // does not collide; they are merged here once.
 const translations: Record<string, Record<string, string>> = {
   en: { ...en, ...llmEn, ...mailSyncEn, ...storageEn, ...attachEn, ...graphEn, ...tmEn, ...workingEn, ...accessEn, ...inboxEn, ...opanelEn, ...mailAccEn, ...projectsEn, ...homeEn, ...notificationsEn, ...architectureEn, ...commanderEn },
-  es: { ...es, ...llmEs, ...mailSyncEs, ...storageEs, ...attachEs, ...graphEs, ...tmEs, ...workingEs, ...accessEs, ...inboxEs, ...opanelEs, ...mailAccEs, ...projectsEs, ...homeEs, ...notificationsEs, ...architectureEs, ...commanderEs },
-  nl: { ...nl, ...llmNl, ...mailSyncNl, ...storageNl, ...attachNl, ...graphNl, ...tmNl, ...workingNl, ...accessNl, ...inboxNl, ...opanelNl, ...mailAccNl, ...projectsNl, ...homeNl, ...notificationsNl, ...architectureNl, ...commanderNl },
 };
 
 /** Active locale. Defaults to "en" — same default as the backend
@@ -89,20 +53,24 @@ export function bcp47(loc: string): string {
 /** The active locale as a BCP 47 tag, for `toLocaleDateString($dateLocale, …)`. */
 export const dateLocale = derived(locale, ($locale) => bcp47($locale));
 
-/** Load a locale dynamically. */
+// Keep English available synchronously for startup and failed chunk loads.
+const loaders: Partial<Record<Locale, () => Promise<{ default: Record<string, string> }>>> = {
+  es: () => import("./bundle-es.js"),
+  nl: () => import("./bundle-nl.js"),
+};
+let localeRequest = 0;
+
 export async function loadLocale(loc: Locale): Promise<void> {
-  if (translations[loc]) {
-    locale.set(loc);
-    return;
+  const request = ++localeRequest;
+  const load = loaders[loc];
+  if (!translations[loc] && load) {
+    try {
+      translations[loc] = (await load()).default;
+    } catch {
+      console.warn(`Could not load locale "${loc}", falling back to English`);
+    }
   }
-  try {
-    const mod = await import(`./${loc}.js`);
-    translations[loc] = mod.default;
-    locale.set(loc);
-  } catch {
-    console.warn(`Locale "${loc}" not found, falling back to English`);
-    locale.set("en");
-  }
+  if (request === localeRequest) locale.set(translations[loc] ? loc : "en");
 }
 
 /** Translate. Fallback chain: active locale → en → raw key. */

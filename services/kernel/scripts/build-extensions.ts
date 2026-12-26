@@ -10,14 +10,13 @@
  * now. An extension that needs a different entry can still ship its own
  * `_wrapper/entry.ts`, and it wins.
  *
- * Idempotent + incremental-ish: always rebuilds, no dependency tracking.
- * Cheap (<1s per extension) so don't over-engineer.
+ * Set KERNL_REBUILD_ALL=1 to bypass the per-bundle cache.
  */
 
 import { readdirSync, existsSync, statSync, readFileSync, writeFileSync, cpSync } from "node:fs";
 import { delimiter, resolve } from "node:path";
 import { mkdirSync, rmSync } from "node:fs";
-import { execFileSync } from "node:child_process";
+import { bundleCache } from "./lib/extension-cache.js";
 import { createHash } from "node:crypto";
 import { SDK_MAJOR } from "../src/sdk/host.js";
 import { checkExtensionBoundary } from "./check-extension-boundary.js";
@@ -111,28 +110,22 @@ function collectFrontendDirs(root: string, depthRemaining = 3): string[] {
   return out;
 }
 
-/** Newest mtime (ms) of any file under `dir`, recursively. 0 when empty/missing. */
-function newestMtime(dir: string): number {
-  let newest = 0;
-  let entries: string[] = [];
-  try { entries = readdirSync(dir); } catch { return 0; }
-  for (const name of entries) {
-    const p = resolve(dir, name);
-    try {
-      const st = statSync(p);
-      if (st.isDirectory()) newest = Math.max(newest, newestMtime(p));
-      else newest = Math.max(newest, st.mtimeMs);
-    } catch { /* ignore */ }
-  }
-  return newest;
+async function buildMany(dirs: string[], build: (dir: string) => Promise<void>) {
+  const queue = dirs.values();
+  const jobs = Math.min(8, Math.max(1, Math.floor(Number(process.env.KERNL_BUILD_JOBS) || 2)));
+  await Promise.all(Array.from({ length: jobs }, async () => {
+    for (const dir of queue) await build(dir);
+  }));
 }
 
-/**
- * Build frontend page bundles (`frontend/src/index.ts` → `frontend/entry.js`)
- * by shelling out to the dashboard's vite-based builder. Skips (with a warn)
- * when services/dashboard/node_modules is missing; skips incrementally when
- * entry.js is newer than every file under frontend/src/.
- */
+async function compile(args: string[], cwd: string, inputs?: string) {
+  const proc = Bun.spawn(["bun", ...args], {
+    cwd, stdout: "ignore", stderr: "inherit",
+    env: { ...process.env, KERNL_BUILD_INPUTS: inputs },
+  });
+  if (await proc.exited !== 0) throw new Error("bundle compilation failed");
+}
+
 /**
  * A frontend bundle that changed must ship a new version.
  *
@@ -219,7 +212,7 @@ function checkFrontendVersions(frontendDirs: string[]): number {
   return offenders.length;
 }
 
-function buildFrontends(): void {
+async function buildFrontends() {
   const frontendDirs = collectFrontendDirs(EXT_DIR);
   if (frontendDirs.length === 0) return;
 
@@ -250,38 +243,22 @@ function buildFrontends(): void {
 
   let built = 0;
   let fresh = 0;
-  for (const extDir of frontendDirs) {
+  await buildMany(frontendDirs, async extDir => {
     const slug = extDir.slice(EXT_DIR.length + 1);
     const outfile = resolve(extDir, "frontend/entry.js");
-    if (existsSync(outfile)) {
-      // `_shared/` counts as source. Almost every page imports from it —
-      // KernlPlayer, the Panel/Badge components, sanitize, i18n — so a change
-      // there changes the bundle just as surely as editing the page itself.
-      //
-      // Comparing against frontend/src alone declared an extension whose own
-      // files had not moved "fresh", and never rebuilt it. When the shared
-      // player changed, tv and torrents kept shipping the previous one — and
-      // nothing noticed, because the version guard below hashes whatever is on
-      // disk: an artefact that was never regenerated still matches its own
-      // recorded hash and reports no drift. Measured across 29 bundles, the
-      // two that had not rebuilt were exactly the two whose own sources were
-      // untouched while `_shared/media/KernlPlayer.svelte` moved.
-      const srcMtime = Math.max(
-        newestMtime(resolve(extDir, "frontend/src")),
-        newestMtime(resolve(EXT_DIR, "_shared")),
-      );
-      if (statSync(outfile).mtimeMs >= srcMtime) { fresh++; continue; }
-    }
+    const cache = bundleCache(ROOT, extDir, "frontend", dashboardDir);
+    if (cache.fresh()) { fresh++; return; }
     try {
-      execFileSync("bun", [builder, extDir], { stdio: ["ignore", "inherit", "inherit"], cwd: dashboardDir });
+      await compile([builder, extDir], dashboardDir, cache.meta);
+      cache.save();
       const size = statSync(outfile).size;
       console.log(`[build-extensions] frontend ${slug} → ${Math.round(size / 1024)} KB`);
       built++;
     } catch (err) {
       console.error(`[build-extensions] frontend ${slug} FAILED:`, err instanceof Error ? err.message : err);
       process.exitCode = 1;
-    }
-  }
+    } finally { rmSync(cache.meta, { force: true }); }
+  });
   console.log(`[build-extensions] frontend built=${built} fresh=${fresh}`);
 
   // Checked for every extension, not only the ones rebuilt this run: a bundle
@@ -403,7 +380,7 @@ function backendEntry(extDir: string, slug: string): string | null {
   return entry;
 }
 
-function main(): void {
+async function main() {
   if (!existsSync(EXT_DIR)) {
     console.log("[build-extensions] No assets/extensions/ dir — skipping");
     return;
@@ -413,13 +390,9 @@ function main(): void {
 
   let built = 0;
   let skipped = 0;
-  for (const extDir of extensionDirs) {
+  let fresh = 0;
+  await buildMany(extensionDirs, async extDir => {
     const slug = extDir.slice(EXT_DIR.length + 1); // may be "<cat>/<name>" or "<name>"
-    const wrapper = backendEntry(extDir, slug);
-    if (!wrapper) {
-      skipped++;
-      continue;
-    }
 
     // The kernel refuses a backend that does not declare the SDK it speaks.
     // Failing here, before bun runs, beats shipping a bundle that loads as
@@ -431,8 +404,11 @@ function main(): void {
           `— backends must declare "sdk": ${SDK_MAJOR}`,
       );
       process.exitCode = 1;
-      continue;
+      return;
     }
+    const wrapper = backendEntry(extDir, slug);
+    if (!wrapper) { skipped++; return; }
+    const cache = bundleCache(ROOT, extDir, "backend");
     const outfile = resolve(extDir, "backend/entry.js");
 
     const args = [
@@ -443,12 +419,15 @@ function main(): void {
       ...EXTERNALS.flatMap((e) => ["--external", e]),
     ];
     try {
-      execFileSync("bun", args, { stdio: ["ignore", "pipe", "pipe"] });
+      if (cache.fresh()) { fresh++; return; }
+      await compile([...args, "--metafile=" + cache.meta], process.cwd());
       // Data assets (e.g. api-registry's seed/apis.json) are resolved via
       // __dirname at runtime, which points at backend/ once bundled — copy
       // them next to the bundle so the built extension stays self-contained.
       const seedDir = resolve(extDir, "_module/seed");
+      rmSync(resolve(extDir, "backend/seed"), { recursive: true, force: true });
       if (existsSync(seedDir)) cpSync(seedDir, resolve(extDir, "backend/seed"), { recursive: true });
+      cache.save();
       const size = statSync(outfile).size;
       console.log(`[build-extensions] ${slug} → ${Math.round(size / 1024)} KB`);
       built++;
@@ -456,13 +435,14 @@ function main(): void {
       console.error(`[build-extensions] ${slug} FAILED:`, err instanceof Error ? err.message : err);
       process.exitCode = 1;
     } finally {
+      rmSync(cache.meta, { force: true });
       if (wrapper.endsWith(GENERATED_ENTRY)) rmSync(wrapper, { force: true });
     }
-  }
-  console.log(`[build-extensions] built=${built} skipped=${skipped}`);
+  });
+  console.log(`[build-extensions] built=${built} skipped=${skipped} fresh=${fresh}`);
 
   // Frontend page bundles (D2 — frontend/src/index.ts → frontend/entry.js).
-  buildFrontends();
+  await buildFrontends();
 
   // Must run after the backends are built: it reads the emitted entry.js.
   recordBackendPackages();
@@ -492,4 +472,4 @@ function main(): void {
   writeFileSync(resolve(EXT_DIR, ".last-build"), new Date().toISOString(), "utf-8");
 }
 
-main();
+await main();

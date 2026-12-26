@@ -57,6 +57,7 @@ import { dispatchPlanPeerCall } from "../peer-proxy.js";
 import { useProjects } from "../host-runtime.js";
 import { setOfficeSchedulesChangedHook } from "../../modules/agents/extension-facade.js";
 import { projectsHostFor } from "../../modules/projects/sdk-host.js";
+import { onDraftRejected } from "../../modules/projects/rejection-letter.js";
 import { projectOfRepo } from "../../modules/projects/accounts.js";
 import { configureAudit as configurePromptSanitizerAudit } from "../prompt-sanitizer.js";
 import { applyPerformanceIndexes } from "../db/performance-indexes.js";
@@ -262,13 +263,13 @@ export async function initCoreModules(args: {
 
   // ── Chat + Agents ──────────────────────────────────
   const chatModule = createChatModule();
-  registry.register(chatModule);
+  registry.register(chatModule, ["config", "attachments"]);
   const agentsModule = createAgentsModule();
-  registry.register(agentsModule);
+  registry.register(agentsModule, ["config", "attachments"]);
   // Projects: products/businesses offices work for. After agents — its
   // tables reference flows and it registers the project gate on agents.
   const projectsModule = createProjectsModule();
-  registry.register(projectsModule);
+  registry.register(projectsModule, ["agents"]);
   // Office panels: declared views and actions of an office, shown in the 3D world.
   const panelsModule = createPanelsModule();
   registry.register(panelsModule);
@@ -358,13 +359,11 @@ export async function initCoreModules(args: {
       listFlows: () => (agentsModule.getService()?.listFlows() ?? []).filter((f) => f.active === 1),
       postToOffice: (flowId, letter) => agentsModule.getService()?.postToOffice(flowId, letter) ?? { ok: false, error: "Offices are not available" },
     });
-    // A rejected draft's note becomes a learning for that project.
+    // A rejected draft goes back to the agent that proposed it: a learning for that project, and a letter that wakes it.
     ctx.events.on("outbox:rejected", (p) => {
-      const e = p as { agent_id: string; project_id: string | null; note: string };
-      if (!e.agent_id) return;
-      agentsModule.getService()?.addLearning({
-        agent_id: e.agent_id, type: "avoid", content: `Rejected draft: ${e.note}`, confidence: 0.7, project_id: e.project_id ?? undefined, source: "outbox",
-      });
+      const agents = agentsModule.getService();
+      const outbox = projectsModule.getOutbox();
+      if (agents && outbox) onDraftRejected({ agents, outbox }, p);
     });
     // A bundle reinstall replaces an office agent's schedules → re-clone.
     setOfficeSchedulesChangedHook((flowId) => projectsService.syncOfficeSchedules(flowId));

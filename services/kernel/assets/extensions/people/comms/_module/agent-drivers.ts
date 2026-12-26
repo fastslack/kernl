@@ -366,6 +366,12 @@ export function commsAgentDrivers(deps: CommsDriverDeps): AgentDriver[] {
               thread_key: row.thread_key,
               subject: row.subject,
               from: row.from_email,
+              from_name: row.from_name,
+              to: row.to_emails,
+              date: row.date,
+              text: row.body_text || row.snippet,
+              summary: r.summary,
+              urgency: r.urgency,
             }, r.agenda_items);
             agendaBySource.set(r.gmail_id, written);
             agendaCreated += written.created;

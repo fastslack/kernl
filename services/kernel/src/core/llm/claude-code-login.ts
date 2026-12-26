@@ -33,6 +33,7 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { claudeAuthEnv, stripAnsi } from "./claude-code-auth.js";
+import { restoreClaudeSession } from "../../sdk/claude-limits.js";
 import { primaryClaudeAccountId } from "../../sdk/claude-accounts.js";
 
 export type ClaudeLoginState = "idle" | "waiting" | "done" | "failed";
@@ -178,6 +179,7 @@ export function createClaudeLogin(deps: ClaudeLoginDeps) {
       return status;
     }
 
+    const targetId = accountId ?? primaryClaudeAccountId();
     const env: NodeJS.ProcessEnv = { ...process.env, ...claudeAuthEnv({ accountId }) };
     // claudeAuthEnv leaves the token out for another account, but the spread
     // above would still hand the process-level one to the sign-in child.
@@ -207,6 +209,7 @@ export function createClaudeLogin(deps: ClaudeLoginDeps) {
     proc.on("exit", (code) => {
       if (child !== proc) return;
       if (code === 0) {
+        restoreClaudeSession(targetId);
         try { deps.onSignedIn?.(); } catch { /* the session is there either way */ }
         let dup: ClaudeLoginStatus["duplicateOf"];
         try { dup = (accountId && deps.duplicateOf?.(accountId)) || undefined; } catch { /* the warning is optional */ }

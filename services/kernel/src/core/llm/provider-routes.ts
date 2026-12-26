@@ -1,3 +1,4 @@
+import { retirement } from "./model-retirements.js";
 import { buildChainView } from "./chain-status.js";
 import { listInFlight } from "../../sdk/llm-inflight.js";
 /**
@@ -175,6 +176,10 @@ export function registerLlmProviderRoutes(
             : "other",
         }));
       return {
+        retirements: chat.flatMap(({ id }) => {
+          const notice = retirement(slug, id);
+          return notice ? [{ id, ...notice }] : [];
+        }),
         models: chat.map((m): { id: string; traits: ModelTraits; loaded?: boolean } =>
           loaded.size > 0 ? { id: m.id, traits: m.traits, loaded: loaded.has(m.id) } : { id: m.id, traits: m.traits },
         ),

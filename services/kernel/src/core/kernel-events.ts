@@ -426,7 +426,7 @@ export interface OutboxChangedPayload {
   status: string;
 }
 
-/** The user rejected a draft with a note — becomes a project learning. */
+/** The user rejected a draft — the note (may be empty) becomes a project learning, and the agent gets a letter. */
 export interface OutboxRejectedPayload {
   item_id: string;
   agent_id: string;

@@ -673,6 +673,27 @@ describe("ChatClaudeCodeProvider across several accounts", () => {
     }, { model, sessionId }).then((run) => ({ run, texts }));
   };
 
+  it("LIVE follows the same rotation per model without consuming a turn or changing priorities", async () => {
+    const { buildChainView } = await import("../src/core/llm/chain-status.js");
+    const link = (model: string) => ({ slug: "claude-code", provider: "anthropic", model, available: true });
+    const view = () => buildChainView({ primary: link("sonnet"), fallbacks: [link("opus")] }, {}, [], []);
+    limits.rememberClaudeLimit("claude-sonnet-5-5", { kind: "rate_limit", detail: "model limit" }, Date.now(), "maguirre");
+    limits.rememberClaudeAccountDown("doctor");
+    expect(view().primary.eligibleAccountIds).toEqual(["dev"]);
+    expect(view().primary.status).toBe("active");
+    expect(view().fallbacks[0].eligibleAccountIds).toEqual(["maguirre", "dev"]);
+    expect(limits.pickClaudeRoute("sonnet")?.accountId).toBe(view().primary.eligibleAccountIds?.[0]);
+    limits.restoreClaudeSession("doctor");
+    expect(view().primary.eligibleAccountIds).toEqual(["doctor", "dev"]);
+    expect(limits.pickClaudeRoute("opus")?.accountId).toBe("maguirre");
+    expect(tried()).toEqual([]);
+    limits.rememberClaudeAccountDown("doctor");
+    limits.rememberClaudeAccountDown("dev");
+    expect(view().primary.eligibleAccountIds).toEqual([]);
+    expect(view().primary.status).toBe("rate-limit");
+    expect(view().fallbacks[0].eligibleAccountIds).toEqual(["maguirre"]);
+  });
+
   it("answers a Fable turn on the account that still has quota", async () => {
     limitOn("maguirre", FABLE);
     limitOn("doctor", FABLE);

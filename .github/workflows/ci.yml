@@ -2,6 +2,25 @@ name: CI
 on: [push, pull_request]
 
 jobs:
+  dashboard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: services/dashboard
+    steps:
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.5 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: bun install --frozen-lockfile
+      # The tests resolve $lib through the tsconfig that sync writes.
+      - run: bunx svelte-kit sync
+      - run: bun test src/lib
+      - run: bun run build
+      - run: bun run check:size
+
   test:
     runs-on: ubuntu-latest
     # The suite takes ~1-2 min. A hang (bun 1.4.2 coverage, 02/11-08/11) used to sit for GitHub's 6 h default and

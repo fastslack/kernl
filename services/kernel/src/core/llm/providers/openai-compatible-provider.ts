@@ -1,3 +1,4 @@
+import { recordShutdown } from "../model-retirements.js";
 /**
  * Registry provider for every OpenAI-compatible entry in the catalog.
  *
@@ -109,6 +110,9 @@ class CatalogOpenAiProvider implements LlmProvider {
     const body = (await r.json()) as { data?: Array<{ id?: string }> } | Array<{ id?: string }>;
     // Most return { data: [...] }; Together answers a bare array.
     const list = Array.isArray(body) ? body : (body.data ?? []);
+    for (const m of list) {
+      if (m.id && "shutdown_date" in m) recordShutdown(this.slug, m.id.replace(/^models\//, ""), m.shutdown_date);
+    }
     // Gemini's compatible endpoint returns "models/<id>" but only accepts "<id>".
     return list
       .map((m) => (m.id ?? "").replace(/^models\//, ""))

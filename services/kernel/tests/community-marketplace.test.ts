@@ -24,7 +24,7 @@ import type { InstallerDeps } from "../src/modules/extensions/installer.js";
 import { CatalogRegistry } from "../src/modules/marketplace/catalog/registry.js";
 import { CommunityProvider, communityItemId } from "../src/modules/marketplace/catalog/community-provider.js";
 import { PermissionConsentRequired } from "../src/modules/marketplace/catalog/community-install.js";
-import { runCommunityUpdates } from "../src/modules/store/community-update.js";
+import { runCommunityUpdates } from "../src/modules/marketplace/community-update.js";
 import { checkRevocations, loadCachedRevocations } from "../src/modules/store/revocation.js";
 import type { RevokedEntry } from "../src/modules/store/community.js";
 
