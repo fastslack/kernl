@@ -74,6 +74,11 @@ describe("validation issues", () => {
     expect(validationIssues([{ a: 1 }])).toBeNull();
   });
 
+  it("does not repeat the types a zod 4 message already names", () => {
+    const zod4 = [{ expected: "string", code: "invalid_type", path: ["body"], message: "Invalid input: expected string, received undefined" }];
+    expect(issuesText(zod4)).toBe("body: Invalid input: expected string, received undefined");
+  });
+
   it("splits a prose prefix from a JSON tail", () => {
     const s = "MCP error -32602: Invalid arguments: " + JSON.stringify(zod);
     const r = splitTrailingJson(s)!;
