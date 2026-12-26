@@ -150,8 +150,8 @@
   //
   // Groups and views live in separate key spaces on purpose: the id sets
   // overlap (`work` is a group AND a view inside it).
-  function labelFor(key: string, fallback: string | Record<string, string>): string {
-    const out = $t(key);
+  function labelFor(tr: typeof $t, key: string, fallback: string | Record<string, string>): string {
+    const out = tr(key);
     if (out !== key) return out;
     // A module may still hand a { locale: text } map; never print "[object Object]".
     if (fallback && typeof fallback === 'object') {
@@ -161,11 +161,11 @@
     }
     return fallback;
   }
-  // `$t` is read inside labelFor, where Svelte does not see it: name it here, or
-  // the menu stays in English when the language arrives after the first paint.
-  $: groupLabel = ($t, (g: { id: string; label: string }) => labelFor(`nav.group.${g.id}`, g.label));
-  $: viewLabel = ($t, (v: { id: string; label: string }) =>
-    labelFor(`nav.view.${v.id}`, SUB_TAB_LABELS[v.id] ?? v.label));
+  // The translator is passed in so Svelte sees the dependency: otherwise the
+  // menu stays in English when the language arrives after the first paint.
+  $: groupLabel = (g: { id: string; label: string }) => labelFor($t, `nav.group.${g.id}`, g.label);
+  $: viewLabel = (v: { id: string; label: string }) =>
+    labelFor($t, `nav.view.${v.id}`, SUB_TAB_LABELS[v.id] ?? v.label);
 
 
   // ── Header tab rail ─────────────────────────────────────────────
