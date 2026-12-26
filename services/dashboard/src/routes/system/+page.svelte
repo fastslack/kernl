@@ -8,10 +8,7 @@
   import { page } from '$app/stores';
   import { goto } from '$app/navigation';
   import { systemAgenda, aiConfig } from '$lib/stores.js';
-  import ViewHeader from '$shared/components/ViewHeader.svelte';
-  import Panel from '$shared/components/Panel.svelte';
-  import KpiCard from '$shared/components/KpiCard.svelte';
-  import OverviewCard from '$shared/components/OverviewCard.svelte';
+  import { PageShell, StatTile, Card, Btn, PALETTE } from '$shared/components/page/index';
   import BarChart from '$shared/components/BarChart.svelte';
   import Empty from '$shared/components/Empty.svelte';
   import AutomationsPanel from '$lib/components/system/AutomationsPanel.svelte';
@@ -48,224 +45,165 @@
         .sort((a, b) => b.value - a.value)
     : [];
 
-  const ICONS = {
-    processes: 'M5 12h14M5 12a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v4a2 2 0 01-2 2M5 12a2 2 0 00-2 2v4a2 2 0 002 2h14a2 2 0 002-2v-4a2 2 0 00-2-2m-2-4h.01M17 16h.01',
-    providers: 'M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z'
-  };
 
-  function dotColor(status: string) {
-    if (status === 'running') return 'var(--green)';
-    if (status === 'idle') return 'var(--text-3)';
-    if (status === 'error') return 'var(--red)';
-    return 'var(--text-3)';
+  // A state's color for the `ol-st` dot: running glows, errors are red, the rest stays slate.
+  function stateColor(status: string): string {
+    if (status === 'running') return PALETTE.emerald;
+    if (status === 'error') return PALETTE.rose;
+    return PALETTE.slate;
   }
-
-  function statusColor(status: string): string {
-    return status === 'running' ? 'var(--teal)' : 'var(--text-3)';
-  }
+  const TAB_LABELS = { processes: 'ui.processes', automation: 'ui.automation', storage: 'storage.tab' } as const;
 </script>
 
-<ViewHeader title={$t('ui.system')} sub="{procs.length} {$t('ui.registeredCount')}" />
-
-<div class="card-tabs" role="tablist">
-  <button
-    type="button"
-    role="tab"
-    class="card-tab"
-    class:active={activeTab === 'processes'}
-    aria-selected={activeTab === 'processes'}
-    on:click={() => gotoTab('processes')}
-  >{$t('ui.processes')}</button>
-  <button
-    type="button"
-    role="tab"
-    class="card-tab"
-    class:active={activeTab === 'automation'}
-    aria-selected={activeTab === 'automation'}
-    on:click={() => gotoTab('automation')}
-  >{$t('ui.automation')}</button>
-  <button
-    type="button"
-    role="tab"
-    class="card-tab"
-    class:active={activeTab === 'storage'}
-    aria-selected={activeTab === 'storage'}
-    on:click={() => gotoTab('storage')}
-  >{$t('storage.tab')}</button>
-</div>
-<div class="dashboard-body">
-
-{#if activeTab === 'automation'}
-  <AutomationsPanel />
-{:else if activeTab === 'storage'}
-  <StoragePanel />
-{:else if !sd || !sd.available}
-  <Panel cls="anim"><Empty message={$t('ui.noRegistry')} /></Panel>
-{:else}
-  <div class="kpi-row anim">
-    <KpiCard label={$t('ui.processes')} value={st.total ?? 0} sub={$t('ui.registered')} accent="--teal" color="var(--teal)" />
-    <KpiCard label={$t('ui.running')} value={st.running ?? 0} sub={$t('ui.activeLower')} accent="--green" color="var(--green)" />
-    <KpiCard label={$t('ui.listeners')} value={st.byType?.['event-listener'] ?? 0} sub={$t('ui.events')} accent="--blue" color="var(--blue)" />
-    <KpiCard label={$t('ui.caches')} value={st.byType?.['cache'] ?? 0} sub={$t('ui.entries')} accent="--gold" color="var(--gold)" />
-    {#if sd.uptimeFormatted}
-      <KpiCard label={$t('ui.uptime')} value={sd.uptimeFormatted} sub="" accent="--purple" color="var(--purple)" />
-    {/if}
-    {#if ai?.providers}
-      <KpiCard label={$t('ui.providers')} value={configuredProviders} sub={$t('ui.configured')} accent="--purple" color="var(--purple)" />
-    {/if}
-  </div>
-
-  <div class="overview-grid anim d1">
-    <OverviewCard title={$t('ui.processList')} icon={ICONS.processes} iconColor="var(--teal)">
-      {#if procs.length > 0}
-        <ul class="card-list">
-          {#each procs.slice(0, 5) as p}
-            <li>
-              <span class="card-list-title">{p.name}</span>
-              <span class="card-list-status" style="color: {statusColor(p.status)}">{p.status}</span>
-            </li>
-          {/each}
-        </ul>
-      {:else}
-        <Empty message={$t('ui.noProcesses')} />
+<PageShell title={$t('ui.system')} sub="{procs.length} {$t('ui.registeredCount')}" flow>
+  <svelte:fragment slot="tiles">
+    {#if activeTab === 'processes' && sd?.available}
+      <StatTile color={PALETTE.cyan} value={st.total ?? 0} label={`${$t('ui.processes')} · ${$t('ui.registered')}`} />
+      <StatTile color={PALETTE.emerald} value={st.running ?? 0} label={`${$t('ui.running')} · ${$t('ui.activeLower')}`} live={(st.running ?? 0) > 0} />
+      <StatTile color={PALETTE.sky} value={st.byType?.['event-listener'] ?? 0} label={`${$t('ui.listeners')} · ${$t('ui.events')}`} />
+      <StatTile color={PALETTE.gold} value={st.byType?.['cache'] ?? 0} label={`${$t('ui.caches')} · ${$t('ui.entries')}`} />
+      {#if sd.uptimeFormatted}
+        <StatTile color={PALETTE.violet} value={sd.uptimeFormatted} label={$t('ui.uptime')} />
       {/if}
-    </OverviewCard>
-
-    <OverviewCard title={$t('ui.providers')} icon={ICONS.providers} iconColor="var(--purple)" navigate={goto} actions={[{ label: $t('ui.configure'), href: '/settings?section=ai' }]}>
       {#if ai?.providers}
-        <ul class="card-list">
-          {#each Object.entries(providers) as [name, prov]}
-            <li>
-              <span class="card-list-title">{name.charAt(0).toUpperCase() + name.slice(1)}</span>
-              <span class="card-list-status" style="color: {prov?.configured ? 'var(--teal)' : 'var(--red)'}">
-                {$t(prov?.configured ? 'ui.configuredOne' : 'ui.notSet')}
-              </span>
+        <StatTile color={PALETTE.pink} value={configuredProviders} label={`${$t('ui.providers')} · ${$t('ui.configured')}`} />
+      {/if}
+    {/if}
+  </svelte:fragment>
+  <svelte:fragment slot="actions">
+    <div class="ol-seg" role="tablist">
+      {#each TABS as id}
+        <button type="button" role="tab" class:on={activeTab === id} aria-selected={activeTab === id}
+          on:click={() => gotoTab(id)}>{$t(TAB_LABELS[id])}</button>
+      {/each}
+    </div>
+  </svelte:fragment>
+
+  <div class="sys-body">
+  {#if activeTab === 'automation'}
+    <AutomationsPanel />
+  {:else if activeTab === 'storage'}
+    <StoragePanel />
+  {:else if !sd || !sd.available}
+    <Card scroll={false}><Empty message={$t('ui.noRegistry')} /></Card>
+  {:else}
+    <div class="ol-cards">
+      <Card title={$t('ui.processList')} color={PALETTE.cyan} count={procs.length} scroll={false}>
+        {#if procs.length > 0}
+          <ul class="ol-list">
+            {#each procs.slice(0, 5) as p}
+              <li class="ol-row" style="--oc: {stateColor(p.status)}">
+                <span class="ol-row-txt"><b>{p.name}</b></span>
+                <span class="ol-st" class:live={p.status === 'running'} style="--sc: {stateColor(p.status)}"><i></i>{p.status}</span>
+              </li>
+            {/each}
+          </ul>
+        {:else}
+          <Empty message={$t('ui.noProcesses')} />
+        {/if}
+      </Card>
+
+      <Card title={$t('ui.providers')} color={PALETTE.violet} scroll={false}>
+        <svelte:fragment slot="head">
+          <span class="head-act"><Btn small href="/settings?section=ai">{$t('ui.configure')}</Btn></span>
+        </svelte:fragment>
+        {#if ai?.providers}
+          <ul class="ol-list">
+            {#each Object.entries(providers) as [name, prov]}
+              <li class="ol-row" style="--oc: {prov?.configured ? PALETTE.emerald : PALETTE.rose}">
+                <span class="ol-row-txt"><b>{name.charAt(0).toUpperCase() + name.slice(1)}</b></span>
+                <span class="ol-st" style="--sc: {prov?.configured ? PALETTE.emerald : PALETTE.rose}"><i></i>{$t(prov?.configured ? 'ui.configuredOne' : 'ui.notSet')}</span>
+              </li>
+            {/each}
+          </ul>
+        {:else}
+          <Empty message={$t('ui.noProviders')} />
+        {/if}
+      </Card>
+    </div>
+
+    {#if intervals.length}
+      <Card title={$t('ui.intervals')} color={PALETTE.cyan} count={intervals.length} scroll={false}>
+        <table class="ol-table">
+          <thead><tr><th>{$t('ui.name')}</th><th>{$t('ui.module')}</th><th>{$t('ui.interval')}</th><th>{$t('ui.lastRun')}</th><th>{$t('ui.nextRun')}</th><th class="num">{$t('ui.runs')}</th><th>{$t('ui.status')}</th></tr></thead>
+          <tbody>
+            {#each intervals as p}
+              <tr>
+                <td>{p.name ?? ''}</td>
+                <td><span class="ol-chip soft">{p.module ?? ''}</span></td>
+                <td>{fmtMs(p.intervalMs)}</td>
+                <td class="dim">{p.lastRunAt ? fmtTimeShort(p.lastRunAt) : '—'}</td>
+                <td class="dim">{p.nextRunAt ? fmtTimeShort(p.nextRunAt) : '—'}</td>
+                <td class="num">{p.runCount ?? 0}</td>
+                <td><span class="ol-st" class:live={p.status === 'running'} style="--sc: {stateColor(p.status)}"><i></i>{p.status ?? ''}</span></td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </Card>
+    {/if}
+
+    {#if listeners.length}
+      <Card title={$t('ui.listenersTitle')} color={PALETTE.sky} count={listeners.length} scroll={false}>
+        <table class="ol-table">
+          <thead><tr><th>{$t('ui.event')}</th><th>{$t('ui.module')}</th><th>{$t('ui.description')}</th><th class="num">{$t('ui.fires')}</th><th>{$t('ui.status')}</th></tr></thead>
+          <tbody>
+            {#each listeners as p}
+              <tr>
+                <td><code>{p.event ?? '—'}</code></td>
+                <td><span class="ol-chip soft">{p.module ?? ''}</span></td>
+                <td class="dim">{p.description ?? ''}</td>
+                <td class="num">{p.runCount ?? 0}</td>
+                <td><span class="ol-st" class:live={p.status === 'running'} style="--sc: {stateColor(p.status)}"><i></i>{p.status ?? ''}</span></td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </Card>
+    {/if}
+
+    {#if caches.length}
+      <Card title={$t('ui.caches')} color={PALETTE.gold} count={caches.length} scroll={false}>
+        <table class="ol-table">
+          <thead><tr><th>{$t('ui.name')}</th><th>TTL</th><th>{$t('ui.lastRefresh')}</th><th>{$t('ui.expires')}</th><th class="num">{$t('ui.hits')}</th></tr></thead>
+          <tbody>
+            {#each caches as p}
+              <tr>
+                <td>{p.name ?? ''}</td>
+                <td>{fmtMs(p.ttlMs)}</td>
+                <td class="dim">{p.lastRunAt ? fmtTimeShort(p.lastRunAt) : '—'}</td>
+                <td class="dim">{p.nextRunAt ? fmtTimeShort(p.nextRunAt) : '—'}</td>
+                <td class="num">{p.runCount ?? 0}</td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </Card>
+    {/if}
+
+    {#if watchers.length}
+      <Card title={$t('ui.watchers')} color={PALETTE.violet} count={watchers.length} scroll={false}>
+        <ul class="ol-list">
+          {#each watchers as p}
+            <li class="ol-row" style="--oc: {PALETTE.violet}">
+              <span class="ol-st" class:live={p.status === 'running'} style="--sc: {stateColor(p.status)}"><i></i></span>
+              <span class="ol-row-txt"><b>{p.name ?? ''}</b><small>{p.description ?? ''}</small></span>
             </li>
           {/each}
         </ul>
-      {:else}
-        <Empty message={$t('ui.noProviders')} />
-      {/if}
-    </OverviewCard>
+      </Card>
+    {/if}
+
+    {#if moduleEntries.length}
+      <Card title={$t('ui.byModule')} color={PALETTE.slate} scroll={false}>
+        <BarChart entries={moduleEntries} />
+      </Card>
+    {/if}
+  {/if}
   </div>
+</PageShell>
 
-  {#if intervals.length}
-    <Panel title={$t('ui.intervals')} dotColor="var(--teal)" cls="anim d2 full-width">
-      <table class="sys-table">
-        <tr>
-          <th>{$t('ui.name')}</th><th>{$t('ui.module')}</th><th>{$t('ui.interval')}</th><th>{$t('ui.lastRun')}</th><th>{$t('ui.nextRun')}</th><th>{$t('ui.runs')}</th><th>{$t('ui.status')}</th>
-        </tr>
-        {#each intervals as p}
-          <tr>
-            <td>{p.name ?? ''}</td>
-            <td><span class="badge">{p.module ?? ''}</span></td>
-            <td>{fmtMs(p.intervalMs)}</td>
-            <td>{p.lastRunAt ? fmtTimeShort(p.lastRunAt) : '—'}</td>
-            <td>{p.nextRunAt ? fmtTimeShort(p.nextRunAt) : '—'}</td>
-            <td>{p.runCount ?? 0}</td>
-            <td><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:{dotColor(p.status)};margin-right:4px"></span>{p.status ?? ''}</td>
-          </tr>
-        {/each}
-      </table>
-    </Panel>
-  {/if}
-
-  {#if listeners.length}
-    <Panel title={$t('ui.listenersTitle')} dotColor="var(--blue)" cls="anim d3 full-width">
-      <table class="sys-table">
-        <tr><th>{$t('ui.event')}</th><th>{$t('ui.module')}</th><th>{$t('ui.description')}</th><th>{$t('ui.fires')}</th><th>{$t('ui.status')}</th></tr>
-        {#each listeners as p}
-          <tr>
-            <td><code>{p.event ?? '—'}</code></td>
-            <td><span class="badge">{p.module ?? ''}</span></td>
-            <td>{p.description ?? ''}</td>
-            <td>{p.runCount ?? 0}</td>
-            <td><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:{dotColor(p.status)};margin-right:4px"></span>{p.status ?? ''}</td>
-          </tr>
-        {/each}
-      </table>
-    </Panel>
-  {/if}
-
-  {#if caches.length}
-    <Panel title={$t('ui.caches')} dotColor="var(--gold)" cls="anim d4 full-width">
-      <table class="sys-table">
-        <tr><th>{$t('ui.name')}</th><th>TTL</th><th>{$t('ui.lastRefresh')}</th><th>{$t('ui.expires')}</th><th>{$t('ui.hits')}</th></tr>
-        {#each caches as p}
-          <tr>
-            <td>{p.name ?? ''}</td>
-            <td>{fmtMs(p.ttlMs)}</td>
-            <td>{p.lastRunAt ? fmtTimeShort(p.lastRunAt) : '—'}</td>
-            <td>{p.nextRunAt ? fmtTimeShort(p.nextRunAt) : '—'}</td>
-            <td>{p.runCount ?? 0}</td>
-          </tr>
-        {/each}
-      </table>
-    </Panel>
-  {/if}
-
-  {#if watchers.length}
-    <Panel title={$t('ui.watchers')} dotColor="var(--purple)" cls="anim d5 full-width">
-      <ul class="items">
-        {#each watchers as p}
-          <li>
-            <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:{dotColor(p.status)};margin-right:6px"></span>
-            {p.name ?? ''} — {p.description ?? ''}
-          </li>
-        {/each}
-      </ul>
-    </Panel>
-  {/if}
-
-  {#if moduleEntries.length}
-    <Panel title={$t('ui.byModule')} dotColor="var(--text-2)" cls="anim d6 full-width">
-      <BarChart entries={moduleEntries} />
-    </Panel>
-  {/if}
-{/if}
-
-
-</div>
 <style>
-  /* Card tabs: una sección, una pantalla. Mismo lenguaje visual que el strip
-     de Settings (`.card-tab` en settings/+page.svelte). */
-  .card-tabs {
-    display: flex; flex-wrap: wrap; gap: 6px;
-    margin: 0 0 16px;
-  }
-  .card-tab {
-    padding: 7px 14px; border-radius: 8px; cursor: pointer;
-    background: rgba(120, 130, 160, .05);
-    border: 1px solid rgba(120, 130, 160, .16);
-    color: var(--text-2);
-    font: 600 12px var(--font-sans, inherit);
-    text-transform: uppercase; letter-spacing: .6px;
-    transition: background .15s, border-color .15s, color .15s;
-  }
-  .card-tab:hover { background: rgba(120, 130, 160, .12); color: var(--text-1); }
-  .card-tab.active {
-    background: rgba(120, 130, 160, .18);
-    border-color: rgba(120, 130, 160, .5);
-    color: var(--text-1);
-  }
-  .card-tab:focus-visible { outline: 2px solid #4ade80; outline-offset: 2px; }
-
-  /* Heredado de /sysoverview, que se fusionó acá. */
-  .overview-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-    gap: 16px;
-    margin-bottom: 16px;
-  }
-  .card-list { list-style: none; margin: 0; padding: 0; }
-  .card-list li {
-    display: flex; justify-content: space-between; align-items: center;
-    padding: 8px 0; border-bottom: 1px solid var(--border);
-  }
-  .card-list li:last-child { border-bottom: none; }
-  .card-list-title {
-    font-size: 12px; color: var(--text-1); flex: 1;
-    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-right: 8px;
-  }
-  .card-list-status { font-size: 10px; font-weight: 600; }
+  .sys-body { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .head-act { margin-left: auto; }
 </style>

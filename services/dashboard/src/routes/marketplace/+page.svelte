@@ -5,8 +5,7 @@
   import { marketplace, activeTheme } from '$lib/stores.js';
   import { rpcOrCall } from '$lib/ws.js';
   import { toast, describeError } from '$shared/feedback';
-  import ViewHeader from '$shared/components/ViewHeader.svelte';
-  import Panel from '$shared/components/Panel.svelte';
+  import { PageShell, StatTile, Card, Btn, PALETTE } from '$shared/components/page/index';
   import Badge from '$shared/components/Badge.svelte';
   import Empty from '$shared/components/Empty.svelte';
   import {
@@ -184,43 +183,40 @@
   };
 </script>
 
-<ViewHeader title={$t('ux.legacy')} sub="" />
-<div class="dashboard-body">
-<div class="legacy-banner anim">
-  <button class="legacy-cta" on:click={() => goto('/extensions')}>{$t('ux.install')} →</button>
-</div>
+<PageShell title={$t('ux.legacy')} flow>
+  <svelte:fragment slot="tiles">
+    {#if mp}
+      <StatTile color={PALETTE.sky} value={stats.total} label="Total" />
+      <StatTile color={PALETTE.emerald} value={stats.installed} label={$t('ux.installed')} />
+      <StatTile color={PALETTE.cyan} value={stats.active} label={$t('ux.active')} />
+      {#each Object.entries(stats.byType ?? {}) as [type, count], i}
+        <StatTile color={[PALETTE.violet, PALETTE.pink, PALETTE.gold, PALETTE.orange, PALETTE.lime][i % 5]} value={Number(count)} label={TABS.some(tab => tab.id === type) ? $t(`ux.${type}`) : type} />
+      {/each}
+    {/if}
+  </svelte:fragment>
+  <svelte:fragment slot="actions">
+    <Btn variant="primary" on:click={() => goto('/extensions')}>{$t('ux.install')} →</Btn>
+  </svelte:fragment>
+<div class="mp-body">
 
 {#if !mp}
-  <Panel cls="anim"><Empty message={$t('live.loading')} /></Panel>
+  <Card scroll={false}><Empty message={$t('live.loading')} /></Card>
 {:else}
-  <!-- Stats bar -->
-  <div class="mp-stats">
-    <div class="mp-stat"><span class="mp-stat-val">{stats.total}</span><span class="mp-stat-lbl">Total</span></div>
-    <div class="mp-stat"><span class="mp-stat-val">{stats.installed}</span><span class="mp-stat-lbl">{$t('ux.installed')}</span></div>
-    <div class="mp-stat"><span class="mp-stat-val">{stats.active}</span><span class="mp-stat-lbl">{$t('ux.active')}</span></div>
-    {#each Object.entries(stats.byType ?? {}) as [type, count]}
-      <div class="mp-stat"><span class="mp-stat-val">{count}</span><span class="mp-stat-lbl">{TABS.some(tab => tab.id === type) ? $t(`ux.${type}`) : type}</span></div>
-    {/each}
-  </div>
-
-  <!-- Tabs -->
-  <div class="mp-tabs">
-    {#each TABS as tab}
-      <button
-        class="mp-tab"
-        class:active={activeTab === tab.id}
-        on:click={() => { activeTab = tab.id; cancelPreview(); }}
-      >
-        <span>{tab.icon}</span>
-        <span>{$t(`ux.${tab.id}`)}</span>
-        <span class="mp-tab-count">{typeCounts[tab.id] ?? 0}</span>
-      </button>
-    {/each}
-  </div>
-
-  <!-- Search -->
-  <div class="search-input-row" style="margin-bottom:16px">
-    <input class="search-input" bind:value={search} placeholder={$t('ux.find')} aria-label={$t('ux.find')} />
+  <!-- Tabs + search -->
+  <div class="ol-tools">
+    <div class="ol-seg" role="tablist">
+      {#each TABS as tab}
+        <button type="button" role="tab" class:on={activeTab === tab.id} aria-selected={activeTab === tab.id}
+          on:click={() => { activeTab = tab.id; cancelPreview(); }}>
+          <span>{tab.icon}</span>
+          <span>{$t(`ux.${tab.id}`)}</span>
+          <em>{typeCounts[tab.id] ?? 0}</em>
+        </button>
+      {/each}
+    </div>
+    <label class="ol-search"><span aria-hidden="true">⌕</span>
+      <input bind:value={search} placeholder={$t('ux.find')} aria-label={$t('ux.find')} />
+    </label>
   </div>
 
   <!-- Theme Picker (when themes tab) -->
@@ -272,7 +268,7 @@
 
   <!-- Items -->
   {#if totalFiltered === 0}
-    <Panel cls="anim"><Empty message="No items found" /></Panel>
+    <Card scroll={false}><Empty message="No items found" /></Card>
   {:else}
 
     <!-- ═══ INSTALLED SECTION ═══ -->
@@ -434,88 +430,10 @@
 
 
 </div>
+</PageShell>
 <style>
   /* ── Legacy banner ──────────────────────── */
-  .legacy-banner {
-    display: flex; align-items: center; gap: 12px;
-    background: color-mix(in srgb, var(--amber) 10%, transparent);
-    border: 1px solid color-mix(in srgb, var(--amber) 40%, transparent);
-    border-radius: 8px; padding: 12px 16px; margin-bottom: 16px;
-    font-size: 13px; color: var(--text-1);
-  }
-  .legacy-cta {
-    background: var(--gold); color: var(--bg); border: none;
-    border-radius: 6px; padding: 6px 12px; font-weight: 600;
-    cursor: pointer; white-space: normal;
-  }
-  .legacy-cta:hover { opacity: .9; }
-
-  /* ── Stats bar ──────────────────────────── */
-  .mp-stats {
-    display: flex;
-    gap: 12px;
-    margin-bottom: 16px;
-    flex-wrap: wrap;
-  }
-  .mp-stat {
-    background: var(--surface-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    padding: 8px 16px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 2px;
-  }
-  .mp-stat-val {
-    font-size: 18px;
-    font-weight: 700;
-    color: var(--gold);
-  }
-  .mp-stat-lbl {
-    font-size: 10px;
-    color: var(--text-3);
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-  }
-
-  /* ── Tabs ────────────────────────────────── */
-  .mp-tabs {
-    flex-wrap: wrap;
-    display: flex;
-    gap: 4px;
-    margin-bottom: 16px;
-    overflow-x: auto;
-    padding-bottom: 4px;
-  }
-  .mp-tab {
-    background: var(--surface-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    padding: 6px 12px;
-    font-size: 12px;
-    color: var(--text-2);
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    white-space: nowrap;
-    transition: all 0.15s;
-  }
-  .mp-tab:hover { border-color: var(--border-h); color: var(--text-1); }
-  .mp-tab.active {
-    background: var(--surface-3);
-    border-color: var(--gold);
-    color: var(--gold);
-  }
-  .mp-tab-count {
-    background: var(--surface-1);
-    padding: 1px 6px;
-    border-radius: 8px;
-    font-size: 10px;
-    color: var(--text-3);
-  }
-  .mp-tab.active .mp-tab-count { color: var(--gold); }
+  .mp-body { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 
   /* ── Section headers ─────────────────────── */
   .mp-section {

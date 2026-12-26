@@ -1,10 +1,7 @@
 <script lang="ts">
   import { t } from '$lib/i18n';
   import { onMount } from 'svelte';
-  import ViewHeader from '$shared/components/ViewHeader.svelte';
-  import Panel from '$shared/components/Panel.svelte';
-  import KpiCard from '$shared/components/KpiCard.svelte';
-  import Badge from '$shared/components/Badge.svelte';
+  import { PageShell, StatTile, Card, Chip, PALETTE } from '$shared/components/page/index';
   import Empty from '$shared/components/Empty.svelte';
   import Skeleton from '$shared/components/Skeleton.svelte';
   import ErrorState from '$shared/components/ErrorState.svelte';
@@ -85,9 +82,9 @@
 
   // Confidence → color hint
   function confidenceColor(c: number): string {
-    if (c >= 0.8) return 'var(--green, #10b981)';
-    if (c >= 0.5) return 'var(--gold, #f59e0b)';
-    return 'var(--text-2, #94a3b8)';
+    if (c >= 0.8) return PALETTE.emerald;
+    if (c >= 0.5) return PALETTE.gold;
+    return PALETTE.slate;
   }
 
   // Category → emoji hint (purely cosmetic — fallback to dot if unknown)
@@ -101,196 +98,83 @@
   function iconFor(cat: string): string {
     return CATEGORY_ICON[cat] ?? '•';
   }
+  const TILE_COLORS = [PALETTE.cyan, PALETTE.violet, PALETTE.pink];
 </script>
 
-<ViewHeader
+<PageShell
   title={$t('ui.memory')}
   sub={$t('ui.memorySummary', { n: summary.total, count: summary.categories.length })}
-/>
-<div class="dashboard-body">
-
-{#if error}
-  <ErrorState {error} title={$t('ui.memoryError')} on:retry={load} />
-{:else if loading && facts.length === 0}
-  <Skeleton variant="rows" rows={6} />
-{:else if summary.total === 0}
-  <Empty message={$t('ui.noMemory')} />
-{:else}
-  <div class="kpi-row anim">
-    <KpiCard label={$t('ui.facts')} value={summary.total} accent="--blue" />
-    {#each summary.categories.slice(0, 3) as c}
-      <KpiCard label={c.category} value={c.count} accent="--teal" />
-    {/each}
-  </div>
-
-  <!-- Category filter chips -->
-  <div class="chips anim d1">
-    <button
-      class="chip"
-      class:active={activeCategory === null}
-      on:click={() => selectCategory(null)}
-    >{$t('ui.all')}</button>
-    {#each summary.categories as c}
-      <button
-        class="chip"
-        class:active={activeCategory === c.category}
-        on:click={() => selectCategory(c.category)}
-      >
-        {iconFor(c.category)} {c.category} <span class="chip-count">{c.count}</span>
-      </button>
-    {/each}
-  </div>
-
-  <!-- Search -->
-  <div class="search-row anim d1">
-    <input
-      class="search"
-      type="search"
-      placeholder={$t('ui.filterFacts')}
-      bind:value={searchQuery}
-    />
-    {#if searchQuery}
-      <span class="search-count">{filtered.length} match{filtered.length === 1 ? '' : 'es'}</span>
+  flow
+>
+  <svelte:fragment slot="tiles">
+    {#if !error && summary.total > 0}
+      <StatTile color={PALETTE.sky} value={summary.total} label={$t('ui.facts')} />
+      {#each summary.categories.slice(0, 3) as c, i}
+        <StatTile color={TILE_COLORS[i]} value={c.count} label={c.category} />
+      {/each}
     {/if}
-  </div>
+  </svelte:fragment>
 
-  {#if filtered.length === 0}
-    <Empty message={searchQuery ? `No facts match "${searchQuery}"` : 'No facts in this category'} />
+  <div class="mem-body">
+  {#if error}
+    <ErrorState {error} title={$t('ui.memoryError')} on:retry={load} />
+  {:else if loading && facts.length === 0}
+    <Skeleton variant="rows" rows={6} />
+  {:else if summary.total === 0}
+    <Card scroll={false}><Empty message={$t('ui.noMemory')} /></Card>
   {:else}
-    {#each groupedByCategory as group, idx}
-      <Panel
-        title={`${iconFor(group.category)} ${group.category}`}
-        dotColor="var(--blue, #3b82f6)"
-        cls={`anim d${Math.min(idx + 2, 4)}`}
-      >
-        {#each group.items as fact}
-          <div class="fact-row">
-            <div class="fact-bullet" style="background:{confidenceColor(fact.confidence)}"></div>
-            <div class="fact-body">
-              <div class="fact-text">{fact.fact}</div>
-              <div class="fact-meta">
-                <Badge
-                  text={`${Math.round(fact.confidence * 100)}%`}
-                  variant={fact.confidence >= 0.8 ? 'green' : fact.confidence >= 0.5 ? 'gold' : 'overdue'}
-                />
-                <span class="fact-time">{timeAgo(fact.created_at)}</span>
-                <span class="fact-episode" title={fact.episode_id}>
-                  ep:{fact.episode_id.slice(0, 8)}
-                </span>
-              </div>
-            </div>
-          </div>
+    <div class="ol-tools">
+      <label class="ol-search"><span aria-hidden="true">⌕</span>
+        <input type="search" placeholder={$t('ui.filterFacts')} bind:value={searchQuery} />
+      </label>
+      {#if searchQuery}
+        <span class="ol-count">{filtered.length} match{filtered.length === 1 ? '' : 'es'}</span>
+      {/if}
+      <div class="mem-chips">
+        <Chip label={$t('ui.all')} color={PALETTE.sky} on={activeCategory === null} on:click={() => selectCategory(null)} />
+        {#each summary.categories as c}
+          <Chip label="{iconFor(c.category)} {c.category}" count={c.count} color={PALETTE.sky}
+            on={activeCategory === c.category} on:click={() => selectCategory(c.category)} />
         {/each}
-      </Panel>
-    {/each}
+      </div>
+    </div>
+
+    {#if filtered.length === 0}
+      <Card scroll={false}><Empty message={searchQuery ? `No facts match "${searchQuery}"` : 'No facts in this category'} /></Card>
+    {:else}
+      {#each groupedByCategory as group}
+        <Card title={`${iconFor(group.category)} ${group.category}`} count={group.items.length} color={PALETTE.sky} scroll={false}>
+          <ul class="ol-list">
+            {#each group.items as fact}
+              <li class="ol-row fact" style="--oc: {confidenceColor(fact.confidence)}">
+                <span class="ol-st" style="--sc: {confidenceColor(fact.confidence)}"><i></i></span>
+                <span class="fact-body">
+                  <span class="fact-text">{fact.fact}</span>
+                  <span class="fact-meta">
+                    <span class="ol-chip" style="--c: {confidenceColor(fact.confidence)}">{Math.round(fact.confidence * 100)}%</span>
+                    <span class="fact-time">{timeAgo(fact.created_at)}</span>
+                    <code title={fact.episode_id}>ep:{fact.episode_id.slice(0, 8)}</code>
+                  </span>
+                </span>
+              </li>
+            {/each}
+          </ul>
+        </Card>
+      {/each}
+    {/if}
   {/if}
-{/if}
+  </div>
+</PageShell>
 
-
-</div>
 <style>
-
-  .chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin: 16px 0 12px;
-  }
-
-  .chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 6px 12px;
-    background: var(--surface-1, #1e293b);
-    color: var(--text-1, #e2e8f0);
-    border: 1px solid var(--border, #334155);
-    border-radius: 999px;
-    font-size: 12px;
-    cursor: pointer;
-    transition: all 120ms ease;
-  }
-  .chip:hover {
-    border-color: var(--blue, #3b82f6);
-  }
-  .chip.active {
-    background: var(--blue, #3b82f6);
-    color: white;
-    border-color: var(--blue, #3b82f6);
-  }
-  .chip-count {
-    background: rgba(0, 0, 0, 0.2);
-    padding: 1px 6px;
-    border-radius: 999px;
-    font-size: 10px;
-    font-weight: 600;
-  }
-
-  .search-row {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    margin: 0 0 16px;
-  }
-  .search {
-    flex: 1;
-    padding: 8px 12px;
-    background: var(--surface-1, #1e293b);
-    color: var(--text-1, #e2e8f0);
-    border: 1px solid var(--border, #334155);
-    border-radius: 6px;
-    font-size: 13px;
-  }
-  .search:focus {
-    outline: none;
-    border-color: var(--blue, #3b82f6);
-  }
-  .search-count {
-    color: var(--text-2, #94a3b8);
-    font-size: 12px;
-  }
-
-  .fact-row {
-    display: flex;
-    align-items: flex-start;
-    gap: 12px;
-    padding: 10px 0;
-    border-bottom: 1px solid var(--border-subtle, #1f2937);
-  }
-  .fact-row:last-child {
-    border-bottom: none;
-  }
-  .fact-bullet {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    margin-top: 6px;
-    flex-shrink: 0;
-  }
-  .fact-body {
-    flex: 1;
-  }
-  .fact-text {
-    color: var(--text-1, #e2e8f0);
-    font-size: 13px;
-    line-height: 1.5;
-  }
-  .fact-meta {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    margin-top: 4px;
-    font-size: 11px;
-    color: var(--text-2, #94a3b8);
-  }
-  .fact-time {
-    font-variant-numeric: tabular-nums;
-  }
-  .fact-episode {
-    font-family: ui-monospace, monospace;
-    background: var(--surface-2, #0f172a);
-    padding: 1px 6px;
-    border-radius: 3px;
-    font-size: 10px;
-  }
+  .mem-body { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .mem-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .fact { align-items: flex-start; }
+  .fact .ol-st { margin-top: 7px; }
+  .fact-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+  /* Facts are read, not scanned: the large system-font body text of reading surfaces. */
+  .fact-text { font: 400 15.5px/1.5 system-ui, -apple-system, sans-serif; color: var(--text-1); }
+  .fact-meta { display: flex; align-items: center; gap: 10px; font-size: 11px; color: var(--text-3); }
+  .fact-time { font-variant-numeric: tabular-nums; }
+  .fact-meta code { font-size: 10.5px; padding: 1px 6px; border-radius: 4px; background: var(--surface-1); }
 </style>
