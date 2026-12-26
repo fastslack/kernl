@@ -14,8 +14,8 @@
 
 import { assertScope, filterForScope } from "../scope.js";
 import { formatRequirement, requirementForRpcAction } from "../permissions.js";
-import { SUPER_ADMIN, principalCan, resolveUserId, type Principal } from "../principal.js";
-import { runWithContext } from "../request-context.js";
+import { SUPER_ADMIN, isSuperAdmin, principalCan, resolveUserId, type Principal } from "../principal.js";
+import { getPrincipal, getRequestContext, runWithContext } from "../request-context.js";
 import { isHttpError } from "../../sdk/http-error.js";
 import type { MtwConnection, MtwMessage } from "@matware/mtw-request-ts-client";
 import { createMessage, jsonPayload, emptyPayload } from "@matware/mtw-request-ts-client";
@@ -26,9 +26,25 @@ import type { EventBus } from "../event-bus.js";
 export interface RpcAction {
   /** Action name, e.g. "tasks.create", "contacts.list" */
   name: string;
-  /** Handler function — receives args, returns result */
-  handler: (args: Record<string, unknown>) => Promise<unknown>;
+  /**
+   * Handler function — receives args, returns result. `ctx` says who is
+   * calling: the principal (null when unknown) and whether an agent made the
+   * call. Optional second argument, so existing handlers are unaffected.
+   */
+  handler: (
+    args: Record<string, unknown>,
+    ctx?: { principal: Principal | null; viaAgent: boolean },
+  ) => Promise<unknown>;
+  /**
+   * Refuse the action unless the owner calls it directly, from the dashboard:
+   * never from an agent context and never for a non-owner user. For actions
+   * an agent must not be able to trigger on its own, such as a production deploy.
+   */
+  humanOnly?: boolean;
 }
+
+/** Message for a humanOnly action called by an agent or a non-owner. */
+const HUMAN_ONLY_ERROR = "Forbidden: humanOnly action — only the owner, from the dashboard";
 
 interface RpcHandlerOptions {
   /** WS connection to the mtwRequest broker. Optional: when the Rust bridge is
@@ -174,6 +190,14 @@ export class MtwRpcHandler {
       return;
     }
 
+    // Agent-ness comes from the context this message runs in; the WS path
+    // starts one below with no agent, so it is false here, but checked alike.
+    const viaAgent = !!getRequestContext().callerAgentId;
+    if (handler.humanOnly && (viaAgent || !isSuperAdmin(caller))) {
+      this.sendError(msg, HUMAN_ONLY_ERROR, "FORBIDDEN", requestId);
+      return;
+    }
+
     try {
       const rpcT0 = Date.now();
       // Args arrive from external browser/mtwRequest clients — strip
@@ -190,7 +214,7 @@ export class MtwRpcHandler {
         { callerAgentId: "", callerRunId: "", callerDepth: 0, principal: caller },
         async () => {
           assertScope(clean, need.level, need.module);
-          return filterForScope(await handler.handler(clean));
+          return filterForScope(await handler.handler(clean, { principal: caller, viaAgent }));
         },
       );
       const rpcMs = Date.now() - rpcT0;
@@ -265,6 +289,12 @@ export class MtwRpcHandler {
     const clean = stripInternalArgs(args) as Record<string, unknown>;
     const need = requirementForRpcAction(action);
     assertScope(clean, need.level, need.module);
-    return filterForScope(await handler.handler(clean));
+    // The HTTP boundary sets the principal; absent means a local transport.
+    const caller = getPrincipal() ?? SUPER_ADMIN;
+    const viaAgent = !!getRequestContext().callerAgentId;
+    if (handler.humanOnly && (viaAgent || !isSuperAdmin(caller))) {
+      throw new Error(HUMAN_ONLY_ERROR);
+    }
+    return filterForScope(await handler.handler(clean, { principal: caller, viaAgent }));
   }
 }
