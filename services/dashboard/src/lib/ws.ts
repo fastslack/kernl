@@ -117,7 +117,8 @@ if (import.meta.hot) {
 	});
 }
 let mtwConnected = false;
-let subscribedChannels = new Set<string>();
+const subscribedChannels = new Set<string>();
+const channelRequests = new Map<string, Promise<void>>();
 
 /**
  * A user's session on the live socket (wsConnectAsUser). The broker holds a
@@ -184,13 +185,25 @@ function mtwSubscribe(channel: string) {
 /** HTTP fallback for a single channel: fetch the kernel's snapshot and apply
  *  it to the matching store using the same channel→store mapping the WS path
  *  uses. Silent on failure — the page keeps its empty state. */
-async function hydrateChannelHttp(channel: string): Promise<void> {
+function hydrateChannelHttp(channel: string): Promise<void> {
+	const pending = channelRequests.get(channel);
+	if (pending) return pending;
+	const request: Promise<void> = fetchChannel(channel, (): boolean => channelRequests.get(channel) === request)
+		.finally(() => {
+			if (channelRequests.get(channel) === request) channelRequests.delete(channel);
+		});
+	channelRequests.set(channel, request);
+	return request;
+}
+
+async function fetchChannel(channel: string, current: () => boolean): Promise<void> {
 	// Events and RPC replies have no HTTP snapshot. The office reads agents.graph separately.
 	if (channel === 'agents.flow' || channel === CHANGES_CHANNEL || channel === 'rpc') return;
 	try {
 		const r = await fetch(`/api/channel/${encodeURIComponent(channel)}`);
 		if (!r.ok) return;
 		const msgData = await r.json();
+		if (!current()) return;
 		const key = dynamicChannelMap[channel] || channel;
 		if (key === 'data') updateIfChanged(data, 'data', msgData);
 		else if (key in storeMap) updateIfChanged(storeMap[key], key, msgData);
@@ -371,6 +384,7 @@ export function wsSubscribeChannels(channels: string[]) {
 
 /** Unsubscribe from page-specific channels. Call on page destroy. */
 export function wsUnsubscribeChannels(channels: string[]) {
+	for (const ch of channels) channelRequests.delete(ch);
 	if (userMode) {
 		// Page channels never reached the broker in a user's session.
 		for (const ch of channels) if (ch !== CHANGES_CHANNEL) subscribedChannels.delete(ch);
@@ -564,6 +578,7 @@ function wakeOnReturn(onMessage?: () => void) {
 }
 
 export function wsDisconnect() {
+	channelRequests.clear();
 	// An intentional close must not start fallback polling or reopen a stale session.
 	stopWakeListening?.();
 	if (retryTimer) clearTimeout(retryTimer);

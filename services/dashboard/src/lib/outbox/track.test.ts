@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'bun:test';
 import { get } from 'svelte/store';
 import { issueOf, trackOf, type EngineTicket } from './track.js';
-import { t as translate, locale } from '../i18n/index.js';
+import { t as translate, loadLocale } from '../i18n/index.js';
 
 // The texts asserted below are the Spanish ones.
-locale.set('es');
+await loadLocale('es');
 const tr = get(translate);
 
 const url = 'https://gitlab.com/acme/web/-/work_items/12';

@@ -2,10 +2,10 @@ import { describe, it, expect } from 'bun:test';
 import { destinationsOf, defaultDest, primaryLabel, officeChoices, officeFor, isConfidential, optionReady, officeRoute, issueOption, issueOffice, withNote } from './destinations.js';
 import type { OutboxItem } from './view.js';
 import { get } from 'svelte/store';
-import { t as translate, locale } from '../i18n/index.js';
+import { t as translate, loadLocale } from '../i18n/index.js';
 
 // The texts asserted below are the Spanish ones.
-locale.set('es');
+await loadLocale('es');
 const tr = get(translate);
 
 const item = (over: Partial<OutboxItem> = {}): OutboxItem => ({

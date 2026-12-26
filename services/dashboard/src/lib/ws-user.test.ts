@@ -76,3 +76,28 @@ describe("a user's live socket", () => {
 		expect(await p).toEqual({ agents: [] });
 	});
 });
+
+it('coalesces pending snapshots and discards a reply after logout', async () => {
+	const ws = await import('./ws.js');
+	const { ensureStore } = await import('./stores.js');
+	const { get } = await import('svelte/store');
+	const snapshot = ensureStore('test-pending');
+	const before = get(snapshot);
+	const original = globalThis.fetch;
+	let release!: (r: Response) => void;
+	let calls = 0;
+	globalThis.fetch = (async () => {
+		calls++;
+		return new Promise<Response>(resolve => { release = resolve; });
+	}) as unknown as typeof fetch;
+	try {
+		ws.wsSubscribeChannels(['test-pending', 'test-pending']);
+		expect(calls).toBe(1);
+		ws.wsDisconnect();
+		release(Response.json({ stale: true }));
+		await tick();
+		expect(get(snapshot)).toEqual(before);
+	} finally {
+		globalThis.fetch = original;
+	}
+});

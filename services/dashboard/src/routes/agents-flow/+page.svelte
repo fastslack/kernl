@@ -9,7 +9,7 @@
   import { runAgent } from '$lib/api.js';
   import { rpcOrCall } from '$lib/ws.js';
   import MessageStream from './MessageStream.svelte';
-  import AgentWorld3D from './AgentWorld3D.svelte';
+  import type AgentWorld3D from './AgentWorld3D.svelte';
   import { loadScrollMode } from './office3d/trackpad.js';
   import { LOOK, saveLook, type Look } from './office3d/look.js';
   import TimeMachine from './TimeMachine.svelte';
@@ -346,6 +346,19 @@
   type ToastState = { message: string; kind: 'success' | 'error' | 'info'; actionLabel: string; leadId: string };
   const NO_TOAST: ToastState = { message: '', kind: 'success', actionLabel: '', leadId: '' };
 
+  let worldClass: typeof AgentWorld3D | null = null;
+  let worldImport: Promise<void> | null = null;
+  let worldFailed = false;
+
+  function loadWorld() {
+    worldFailed = false;
+    return worldImport ??= import('./AgentWorld3D.svelte')
+      .then(m => { worldClass = m.default; })
+      .catch(() => { worldImport = null; worldFailed = true; });
+  }
+
+  $: if (!directoryView && !worldClass && !worldFailed) void loadWorld();
+
   let world: AgentWorld3D | null = null;
   let scrollMode = loadScrollMode();
   /** The world is painted once, when it loads, so another look needs a fresh page. */
@@ -614,9 +627,9 @@
   }
 
   async function enterWorld(action?: () => void) {
-    await showWorld();
+    await Promise.all([showWorld(), loadWorld()]);
     await tick();
-    action?.();
+    if (world && !directoryView) action?.();
   }
 
   /** The office environment ships with the DevOps extension license (pro:devops), not a 404 probe. */
@@ -920,7 +933,12 @@
       <div class="world3d-wrapper">
         {#if !directoryView}
         <div class="world-layer">
-        <AgentWorld3D
+        {#if worldFailed}
+          <button class="ol-btn" on:click={loadWorld}>{$t('action.retry')}</button>
+        {:else if !worldClass}
+          <div role="status">{$t('live.loading')}</div>
+        {:else}
+        <svelte:component this={worldClass}
           bind:this={world}
           bind:scrollMode
           {embed}
@@ -953,6 +971,7 @@
           on:humanmeeting={(e) => (humanMeeting = e.detail)}
           on:liveopen={() => { void showWorld(); activityOpen = false; panelOfficeId = null; }}
         />
+        {/if}
         </div>
         {/if}
         {#if tmOpen && !directoryView}

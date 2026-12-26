@@ -197,27 +197,26 @@
   // ── Auto-subscribe to page-specific WebSocket channels ──
   let activePageChannels: string[] = [];
 
-  function subscribePageChannels() {
-    const path = $page.url.pathname;
+  function subscribePageChannels(path: string, pages: typeof $extPagesStore, reconnect = false) {
     const needed = [...getChannelsForPage(path)];
     // Extension page bundles declare their channels in the manifest
     // (`frontend.pages[].channels`) — merge them for the active view.
     const seg = path.split('/')[1] || '';
-    const extPage = get(extPagesStore).find((p) => p.view === seg);
+    const extPage = pages.find((p) => p.view === seg);
     for (const ch of extPage?.channels ?? []) {
       if (!needed.includes(ch)) needed.push(ch);
     }
     const toUnsub = activePageChannels.filter(ch => !needed.includes(ch));
     if (toUnsub.length > 0) wsUnsubscribeChannels(toUnsub);
-    wsSubscribeChannels(needed);
+    wsSubscribeChannels(reconnect ? needed : needed.filter(ch => !activePageChannels.includes(ch)));
     activePageChannels = needed;
   }
 
   // Re-subscribe page channels on every navigation
-  $: if ($page.url.pathname) subscribePageChannels();
+  $: if ($page.url.pathname) subscribePageChannels($page.url.pathname, $extPagesStore);
 
   // Re-subscribe page channels when WS (re)connects
-  const unsubscribeChannels = onWsConnected(subscribePageChannels);
+  const unsubscribeChannels = onWsConnected(() => subscribePageChannels($page.url.pathname, $extPagesStore, true));
   let unsubscribeInitial: (() => void) | undefined;
   // Settings → General → Menu: which groups show at the top of the sidebar and
   // in what order (DASHBOARD_NAV_LAYOUT). Tools is hidden unless turned on
