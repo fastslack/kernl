@@ -572,7 +572,7 @@ else
     # --legacy-peer-deps: this tree exists only to have files copied out of
     #   it, never to run. Staging the extensions' packages alongside the
     #   kernel's puts unrelated libraries in one synthetic package.json, and
-    #   npm refuses on their peer ranges (zod, via the Anthropic and MCP SDKs).
+    #   npm may refuse on their peer ranges.
     #   Peer resolution is meaningless here — the host tree already resolved
     #   these versions and they are what ships.
     npm install --os="$NPM_PLATFORM" --cpu="$NPM_ARCH" \

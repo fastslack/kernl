@@ -81,7 +81,7 @@ export default function createModule() {
 - **Arguments** are validated with your zod schema before `run` sees them.
   Bad arguments and thrown errors come back to the model as an error result it
   can read, not as a crash.
-- **`zod`** is provided by the kernel. Everything else you import is bundled
+- **`zod`** is provided by the kernel (zod 4). Everything else you import is bundled
   into your backend by `pack`.
 
 See the [`@kernl/sdk` README](../../services/kernel/packages/sdk/README.md) for

@@ -240,7 +240,7 @@ const ToolDescribeInput = z.object({
 const ToolDescribeOutput = z.object({
   name: z.string(),
   description: z.string(),
-  inputSchema: z.unknown(),
+  inputSchema: z.unknown().optional(),
   outputSchema: z.unknown().optional(),
   tags: z.array(z.string()),
 });
@@ -307,7 +307,8 @@ const CodeRunInput = z.object({
 });
 
 const CodeRunOutput = z.object({
-  result: z.unknown(),
+  // Absent when the script returned nothing: `undefined` does not survive JSON.
+  result: z.unknown().optional(),
   logs: z.array(z.string()),
   durationMs: z.number().int(),
 });

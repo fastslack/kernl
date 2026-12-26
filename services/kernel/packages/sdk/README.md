@@ -10,7 +10,10 @@ Everything here keeps its shape for as long as `SDK_MAJOR` (1) stays the same.
 The package does not depend on the kernel: `log` reaches the running kernel
 through the host it installs at boot, and the rest is plain code that
 `kernl-ext pack` bundles into your backend. `zod` is provided by the kernel at
-runtime.
+runtime: zod 4 in every Kernl after 0.6.1. Schemas written with zod 3 keep
+working, with two differences to know: an object must carry a bare
+`z.unknown()` or `z.any()` key unless it is `.optional()`, and `.default(v)`
+returns `v` as is, without running it through the inner schema.
 
 ## A module
 
