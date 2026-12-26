@@ -38,6 +38,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Settings > AI has a tab for models**, and a model its provider retired is
+  marked, with a notice and the way to replace it.
+- **A project's brief can be filled from its website**, for you to review
+  before you save it.
+- **Tasks say where they came from**, and a suggestion opens in a drawer where
+  you accept it or send it to an office.
+- **An office shows its reports** in a tab of its own, and an extension can add
+  tabs to it.
+- An action can be kept for the owner: called from the dashboard, never by an
+  agent.
 - **Import an office from a file**, from the new office dialog. It shows what
   each agent is told to do and which tools it asks for. The office is created
   switched off and without schedules; tools that run commands, change the
