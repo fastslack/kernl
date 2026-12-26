@@ -52,7 +52,7 @@
 		// Open the link inside the click: popup blockers reject it after an await.
 		const target = urlForOption(q, opt);
 		if (target) window.open(target, '_blank', 'noopener,noreferrer');
-		void send(q, { kind: 'option', index: idx });
+		return send(q, { kind: 'option', index: idx });
 	}
 	const free = (q: PendingQuestion, text: string) => send(q, { kind: 'free', text });
 	const take = (q: PendingQuestion) => send(q, { kind: 'task' });

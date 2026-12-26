@@ -321,10 +321,19 @@ describe("resolveHumanChoice", () => {
     expect(goals[0]).toContain("aprobado en GitLab");
   });
 
-  it("a task option is not a final answer from owed", () => {
-    const { id } = ask();
+  it("from owed, another task option changes the choice; the same one again is refused", () => {
+    const { w, id } = ask();
     resolveHumanChoice(service, executor, events, id, { kind: "task" });
+    expect(resolveHumanChoice(service, executor, events, id, { kind: "option", index: 1 })).toEqual({ ok: true, status: "owed" });
+    expect(service.getQuestion(id)).toMatchObject({ status: "owed", selected_index: 1, selected_option: "Lo reviso yo" });
+    // One "keep waiting" letter, naming the new choice; the agent is not resumed.
+    const letters = pendingAnswers(service, w.id);
+    expect(letters).toHaveLength(1);
+    expect(letters[0].body).toContain("Lo reviso yo");
+    expect(goals).toEqual([]);
     expect(resolveHumanChoice(service, executor, events, id, { kind: "option", index: 1 })).toEqual({ ok: false, reason: "bad_choice" });
+    expect(resolveHumanChoice(service, executor, events, id, { kind: "done" })).toEqual({ ok: true, status: "answered" });
+    expect(goals[0]).toContain("Listo: Lo reviso yo");
   });
 
   it("dismiss from owed → DESCARTADA letter", () => {

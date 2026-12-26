@@ -72,9 +72,17 @@ describe("OperatorComms", () => {
     expect(await comms.handleCallback(`oq:${id}:task`)).toBe("Te toca — elegiste: Lo veo yo\n¿Aprobar web!5?");
     await comms.owed(id);
     const data = tg.sent[1].buttons!.flat().map((b) => b.data);
-    expect(data).toEqual([`oq:${id}:0`, `oq:${id}:2`, `oq:${id}:3`, `oq:${id}:done`, `oq:${id}:dismiss`]);
+    expect(data).toEqual([`oq:${id}:0`, `oq:${id}:1`, `oq:${id}:2`, `oq:${id}:3`, `oq:${id}:done`, `oq:${id}:dismiss`]);
     expect(await comms.handleCallback(`oq:${id}:done`)).toBe("✓ Resuelta: Listo: Lo veo yo\n¿Aprobar web!5?");
     expect(service.getQuestion(id)!.status).toBe("answered");
+  });
+
+  it("a task option leaves the others on the owed message, all but the one chosen", async () => {
+    const id = ask(); await comms.ask(id);
+    await comms.handleCallback(`oq:${id}:1`);
+    await comms.owed(id);
+    const data = tg.sent[1].buttons!.flat().map((b) => b.data);
+    expect(data).toEqual([`oq:${id}:0`, `oq:${id}:2`, `oq:${id}:3`, `oq:${id}:done`, `oq:${id}:dismiss`]);
   });
 
   it("text channels answer with Q<code> <n>; unknown codes are not ours", async () => {

@@ -16,9 +16,10 @@ describe('opinionChoice', () => {
 		expect(opinionChoice({ status: 'pending', options }, opinion(9))).toEqual({ kind: 'free', text: 'the plan' });
 	});
 
-	it('on a question the operator already took on, a "leave it to me" pick goes as the answer, not refused', () => {
-		expect(opinionChoice({ status: 'owed', options }, opinion(1))).toEqual({ kind: 'free', text: 'the plan' });
-		// The options still open on it go as themselves.
-		expect(opinionChoice({ status: 'owed', options }, opinion(3))).toEqual({ kind: 'option', index: 3 });
+	it('on a question already taken on, only the option already chosen goes as the answer', () => {
+		const q = { status: 'owed', selected_index: 1, options };
+		expect(opinionChoice(q, opinion(1))).toEqual({ kind: 'free', text: 'the plan' });
+		expect(opinionChoice(q, opinion(0))).toEqual({ kind: 'option', index: 0 });
+		expect(opinionChoice(q, opinion(3))).toEqual({ kind: 'option', index: 3 });
 	});
 });
