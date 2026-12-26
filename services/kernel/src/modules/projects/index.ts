@@ -2,6 +2,7 @@ import { resolve } from "node:path";
 import type { DashboardDescriptor, ExtensibleModule, ModuleContext, ToolDefinition } from "../../core/types.js";
 import { runMigrations } from "../../core/db/migrations.js";
 import { log } from "../../core/logger.js";
+import { llm } from "../../core/llm/client.js";
 import { projectsMigrations } from "./migrations.js";
 import { ProjectsService } from "./projects-service.js";
 import { OutboxService } from "./outbox-service.js";
@@ -138,6 +139,10 @@ export function createProjectsModule(): ProjectsModule {
           language: () => ctx.config.language ?? "en",
           connector: cn,
           accounts: ac,
+          siteBrief: {
+            complete: async (system, user) =>
+              (await llm().chat({ system, user, json: true, temperature: 0.2, maxTokens: 4_000, caller: "projects:read-site" })).text,
+          },
           deployEnv: (repo, origin) => deployEnvForRepo(ctx.sqlite, ac, repo, origin),
           flowName: (id) => lookups.flowName?.(id) ?? id,
           listFlows: () => lookups.listFlows?.() ?? [],

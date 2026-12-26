@@ -71,6 +71,9 @@
 		return !first;
 	}
 
+	/** Unfold the optional section (it was just filled in from outside). */
+	export function showExtras() { extras = true; }
+
 	function useTemplate(field: 'value_prop' | 'audience') {
 		if (brief[field].trim()) return;
 		brief[field] = field === 'value_prop'

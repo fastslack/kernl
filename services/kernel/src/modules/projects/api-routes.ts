@@ -11,6 +11,8 @@ import type { OfficeBoardRegistry } from "./office-board.js";
 import { officeSummary, officesOverview } from "./office-summary.js";
 import { googleConsentUrl, googleOptions } from "./google-link.js";
 import { ProjectBriefSchema, SLUG_RE } from "./brief.js";
+import { briefFromSite, type SiteBriefDeps } from "./site-brief.js";
+import { normalizeWebsite } from "./projects-service.js";
 import { PROJECT_LINK_KINDS, type OutboxStatus, type ProjectLinkKind, type ProjectStatus } from "./types.js";
 
 export interface ProjectsRouteDeps {
@@ -28,6 +30,8 @@ export interface ProjectsRouteDeps {
   postToOffice?: (flowId: string, letter: { agent_id: string; subject: string; body: string; project_id: string | null }) => { ok: boolean; error?: string };
   /** The deploy environment of the project that owns a repo (deployEnvForRepo): throws when it can't be given. */
   deployEnv?: (repo: string, origin: string | undefined) => { project: string; env: Record<string, string> };
+  /** Reads a website into a brief; absent = the form's «fill in from the website» is refused. */
+  siteBrief?: SiteBriefDeps;
 }
 
 const WEBHOOK_MAX_BYTES = 1024 * 1024;
@@ -36,7 +40,10 @@ const CreateBody = z.object({
   slug: z.string().regex(SLUG_RE, "slug: lowercase letters, digits and dashes"),
   name: z.string().min(1),
   brief: ProjectBriefSchema,
+  /** The product's address, linked to the project as its website. */
+  website: z.string().trim().max(2000).optional(),
 });
+const ReadSiteBody = z.object({ url: z.string().trim().min(1).max(2000), lang: z.string().max(10).optional() });
 const UpdateBody = z.object({
   name: z.string().min(1).optional(),
   status: z.enum(["active", "paused", "archived"]).optional(),
@@ -109,10 +116,21 @@ export function registerProjectsRoutes(server: KernelHttpServer, deps: ProjectsR
   }));
 
   server.route("POST", "/api/projects", ({ body }) => {
-    const b = parse(CreateBody, body);
+    const { website, ...b } = parse(CreateBody, body);
     try {
-      return { project: projects.create(b) };
+      // Checked before creating, so a bad address does not leave a project behind.
+      const site = website ? normalizeWebsite(website) : "";
+      const project = projects.create(b);
+      if (site) projects.link(project.id, "website", site);
+      return { project };
     } catch (err) { return asHttp(err); }
+  });
+
+  // A brief drafted from the product's own website, for the user to review in the form. Stores nothing.
+  server.route("POST", "/api/projects/read-site", async ({ body }) => {
+    const b = parse(ReadSiteBody, body);
+    if (!deps.siteBrief) throw new HttpError(503, "No AI connected");
+    return await briefFromSite(b.url, b.lang ?? deps.language?.() ?? "en", deps.siteBrief);
   });
 
   server.route("GET", "/api/projects/:id", ({ params }) => {
