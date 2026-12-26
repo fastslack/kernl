@@ -5,6 +5,7 @@
  * machine the dashboard polls.
  */
 import { describe, it, expect } from "bun:test";
+import { rememberClaudeAccountDown, isClaudeAccountDown, restoreClaudeSession } from "../src/sdk/claude-limits.js";
 import { EventEmitter } from "node:events";
 import type { ChildProcess } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -302,4 +303,23 @@ describe("createClaudeLogin", () => {
       expect(await login.deliver("code=C0de&state=abc123")).toEqual({ ok: false, error: "unreachable" });
     });
   });
+});
+
+it("only a successful login releases the selected account immediately", () => {
+  const { login, spawned } = setup();
+  const id = "1234abcd", other = "abcd1234";
+  rememberClaudeAccountDown(id);
+  rememberClaudeAccountDown(other);
+  try {
+    login.start({ accountId: id });
+    spawned[0].proc.emit("exit", 1);
+    expect(isClaudeAccountDown(id)).toBe(true);
+    login.start({ accountId: id });
+    spawned[1].proc.emit("exit", 0);
+    expect(isClaudeAccountDown(id)).toBe(false);
+    expect(isClaudeAccountDown(other)).toBe(true);
+  } finally {
+    restoreClaudeSession(id);
+    restoreClaudeSession(other);
+  }
 });

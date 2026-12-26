@@ -39,6 +39,7 @@
   let deliverError = '';
   let tabBlocked = false;
   let done = false;
+  let revision = 0;
   const pasteId = `cs-paste-${Math.random().toString(36).slice(2, 8)}`;
   let resolved = browserLogin !== null && pasteLogin !== null;
 
@@ -60,17 +61,24 @@
   });
 
   async function signIn(): Promise<void> {
+    const mine = ++revision;
     onStart();
     done = false; pasted = ''; deliverError = ''; tabBlocked = false;
     // Docker: the tab has to be opened inside the click, or the browser blocks
     // it as a popup; it is pointed at the approval page once the kernel has it.
     const tab = pasteLogin ? window.open('about:blank', '_blank') : null;
     try {
-      login = await startClaudeLogin(accountId);
+      const started = await startClaudeLogin(accountId);
+      if (mine !== revision) { tab?.close(); return; }
+      login = started;
       if (pasteLogin) {
         for (let i = 0; i < 20 && login.state === 'waiting' && !login.authorizeUrl; i++) {
           await new Promise((r) => setTimeout(r, 300));
-          login = await claudeLoginStatus();
+          if (mine !== revision) { tab?.close(); return; }
+          const next = await claudeLoginStatus();
+          if (mine !== revision) { tab?.close(); return; }
+          if (next.accountId !== accountId) { tab?.close(); login = { state: 'failed', error: 'exit' }; return; }
+          login = next;
         }
         if (tab && login.authorizeUrl) {
           tab.opener = null;
@@ -88,25 +96,37 @@
   }
 
   async function deliverPaste(): Promise<void> {
+    const mine = ++revision;
+    if (loginTimer) clearTimeout(loginTimer);
     delivering = true; deliverError = '';
     try {
       const r = await deliverClaudeLogin(pasted);
+      if (mine !== revision) return;
       if (r.deliverError) deliverError = r.deliverError;
       else login = r;
     } catch {
       deliverError = 'unreachable';
     }
     delivering = false;
+    if (mine === revision) pollLogin();
   }
 
   function pollLogin(): void {
     if (loginTimer) clearTimeout(loginTimer);
     loginTimer = null;
+    if ((login.state === 'waiting' || login.state === 'done') && login.accountId !== accountId) {
+      login = { state: 'failed', error: 'exit' };
+      return;
+    }
     if (login.state === 'done') { const finished = login; login = { state: 'idle' }; void finish(finished); return; }
     if (login.state !== 'waiting') return;
+    const mine = revision;
     loginTimer = setTimeout(async () => {
-      try { login = await claudeLoginStatus(); } catch { /* keep waiting; the next poll retries */ }
-      pollLogin();
+      try {
+        const next = await claudeLoginStatus();
+        if (mine === revision) login = next;
+      } catch { /* retry on the next poll */ }
+      if (mine === revision) pollLogin();
     }, 1500);
   }
 
@@ -116,12 +136,15 @@
   }
 
   async function cancelSignIn(): Promise<void> {
+    revision++;
+    delivering = false;
     if (loginTimer) clearTimeout(loginTimer);
     loginTimer = null;
     try { login = await cancelClaudeLogin(); } catch { login = { state: 'idle' }; }
   }
 
   onDestroy(() => {
+    revision++;
     if (loginTimer) clearTimeout(loginTimer);
     // Closing the panel mid-flow must not leave the CLI waiting for ten minutes.
     if (login.state === 'waiting') void cancelClaudeLogin().catch(() => {});

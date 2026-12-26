@@ -1,17 +1,15 @@
 <script lang="ts">
   import { onMount, onDestroy } from 'svelte';
-  import { flip } from 'svelte/animate';
   import { wsConnected } from '$lib/stores.js';
   import { t } from '$lib/i18n';
-  import { rpcPost, put } from '$lib/api';
-  import { modelFamily, reorderSteps } from '$lib/claude-accounts.js';
+  import { rpcPost } from '$lib/api';
+  import { modelFamily } from '$lib/claude-accounts.js';
   import {
     fmtSince, fmtCountdown, fmtElapsed, oldestInFlight, inFlightTotal, chainPollMs,
-    callsForLink, usageForLink, utcDay, fmtTokens, fmtCost,
+    retiredModel, callsForLink, usageForLink, utcDay, fmtTokens, fmtCost,
     type ChainData, type ChainLink, type LlmCall, type UsageRow, type LinkUsage,
   } from '$lib/llm-chain.js';
   import { modelColor, scoreBand, shortModel } from '$lib/components/bench/model.js';
-  import { modelsStatus, modelsRefreshing, modelsError, modelsSupported, loadModelsStatus, refreshModels, fmtModelsAt } from '$lib/llm-models-refresh.js';
   import ProviderUsage from '$lib/components/llm/ProviderUsage.svelte';
   import { meteredAt } from '$lib/provider-usage.js';
 
@@ -104,10 +102,7 @@
     down: boolean; limits: KernelLimit[];
   };
   let accounts: AccRow[] = [];
-  /** Every account id in the kernel's rotation order, the disconnected ones (hidden here) included. */
-  let accOrder: string[] = [];
   let accLoading = false;
-  let accSaving = false;
   let accErr = '';
   let accReadAt = 0;
   const ACC_EVERY = 60_000;
@@ -124,81 +119,24 @@
     });
   }
   async function loadAccounts(force = false) {
-    if (accLoading || accSaving || (!force && Date.now() - accReadAt < ACC_EVERY)) return;
+    if (accLoading || (!force && Date.now() - accReadAt < ACC_EVERY)) return;
     accLoading = true;
     try {
       const [list, usage] = await Promise.all([
         getJson<{ accounts: ListedAccount[] }>(ACC_URL),
         getJson<{ accounts: Array<{ id: string; usage: { plan: string | null; windows: UsageWin[]; at: string; error?: string } }> }>(`/api/llm/claude-code/usage${force ? '?refresh=1' : ''}`),
       ]);
-      if (accSaving) return; // a drag landed meanwhile: its own answer is newer
-      accOrder = list.accounts.map((a) => a.id);
+      accErr = '';
       accounts = rowsOf(list.accounts, accounts, new Map(usage.accounts.map((u) => [u.id, u.usage])));
       accReadAt = Date.now();
-    } catch { /* an older kernel without the usage route: no accounts block */ }
-    finally { accLoading = false; }
-  }
-
-  // ── Reordering: drag a row (or Alt+↑/↓ on its handle). The order is the rotation: calls go to the first one free. ──
-  let dragId: string | null = null;
-  let dropAt: { id: string; after: boolean } | null = null;
-  async function moveAccount(id: string, target: string, after: boolean) {
-    const { order, steps } = reorderSteps(accOrder, id, target, after);
-    if (!steps.length || accSaving) return;
-    const before = { accounts, accOrder };
-    // Show it at once; the kernel only swaps neighbours, so one PUT per place.
-    accOrder = order;
-    accounts = [...accounts].sort((x, y) => order.indexOf(x.id) - order.indexOf(y.id));
-    accSaving = true; accErr = '';
-    try {
-      let res: { accounts: ListedAccount[] } | null = null;
-      for (const move of steps) res = (await put(`${ACC_URL}/${encodeURIComponent(id)}`, { move })) as { accounts: ListedAccount[] };
-      if (res) { accOrder = res.accounts.map((a) => a.id); accounts = rowsOf(res.accounts, accounts); }
     } catch (err) {
-      ({ accounts, accOrder } = before);
       accErr = err instanceof Error ? err.message : String(err);
-      accSaving = false;
-      accReadAt = 0; void loadAccounts(); // a move may have gone through before the failure: read what the kernel kept
-      return;
     }
-    accSaving = false;
-  }
-  function onDragStart(ev: DragEvent, id: string) {
-    dragId = id;
-    if (ev.dataTransfer) { ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', id); }
-  }
-  function onDragOver(ev: DragEvent, id: string) {
-    if (!dragId) return;
-    ev.preventDefault();
-    if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move';
-    const box = (ev.currentTarget as HTMLElement).getBoundingClientRect();
-    const after = ev.clientY > box.top + box.height / 2;
-    if (dropAt?.id !== id || dropAt.after !== after) dropAt = { id, after };
-  }
-  function onDrop(ev: DragEvent) {
-    ev.preventDefault();
-    if (dragId && dropAt) void moveAccount(dragId, dropAt.id, dropAt.after);
-    dragId = null; dropAt = null;
-  }
-  function onDragEnd() { dragId = null; dropAt = null; }
-  /** Leaving the list (not just crossing from one row to the next) clears the drop line. */
-  function onDragLeave(ev: DragEvent) {
-    if (!(ev.currentTarget as HTMLElement).contains(ev.relatedTarget as Node | null)) dropAt = null;
-  }
-  function onGripKey(ev: KeyboardEvent, i: number) {
-    if (!ev.altKey || (ev.key !== 'ArrowUp' && ev.key !== 'ArrowDown')) return;
-    ev.preventDefault();
-    const up = ev.key === 'ArrowUp';
-    const other = accounts[up ? i - 1 : i + 1];
-    if (other) void moveAccount(accounts[i].id, other.id, !up);
+    finally { accLoading = false; }
   }
 
   // ── What each row shows ──
   const liveLimits = (a: AccRow) => a.limits.filter((l) => Date.parse(l.until) > Date.now());
-  /** Stopped for every call: a usage window says so, the kernel saw the session die, or it holds a whole-account limit. */
-  const isBlocked = (a: AccRow) => a.down || a.windows.some((w) => w.blocking) || liveLimits(a).some((l) => l.model === '*');
-  /** The account calls go to now: the first one in order that nothing is stopping. */
-  $: inUse = accounts.find((a) => !isBlocked(a))?.id ?? null;
   /** The columns: the 5-hour window, the week, then each per-model week any account has, in that order. */
   $: accCols = (() => {
     const models: string[] = [];
@@ -219,23 +157,19 @@
     const sameDay = d.toDateString() === new Date().toDateString();
     return d.toLocaleString(undefined, sameDay ? { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' } : { weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   }
-  const blockedUntil = (a: AccRow) => [
-    ...a.windows.filter((w) => w.blocking && w.resetsAt).map((w) => w.resetsAt as string),
-    ...liveLimits(a).filter((l) => l.model === '*').map((l) => l.until),
-  ].sort().pop() ?? null;
-  /** One short line — the dot's color already says stopped / free, so a stopped row says when it comes back — and the full sentence for the tooltip. */
-  function accState(a: AccRow, use: string | null, tr: (k: string, v?: Record<string, string>) => string): { tone: string; text: string; full: string } {
-    if (a.down) return { tone: 'bad', text: tr('live.acc.down'), full: tr('live.acc.down') };
-    if (isBlocked(a)) {
-      const u = blockedUntil(a);
-      return u ? { tone: 'bad', text: tr('live.acc.resets', { t: when(u) }), full: `${tr('live.acc.blocked')} · ${tr('live.acc.resets', { t: when(u) })}` }
-        : { tone: 'bad', text: tr('live.acc.blocked'), full: tr('live.acc.blocked') };
-    }
-    const ml = liveLimits(a).filter((l) => l.model !== '*').sort((x, y) => x.until.localeCompare(y.until))[0];
-    const base = a.id === use ? tr('live.acc.inUse') : tr('live.acc.free');
-    if (!ml) return { tone: a.id === use ? 'on' : 'idle', text: base, full: base };
-    const lim = tr('live.acc.modelLimited', { m: modelFamily(ml.model), t: when(ml.until) });
-    return { tone: a.id === use ? 'on' : 'warn', text: a.id === use ? `${base} · ${lim}` : lim, full: `${base} · ${lim}` };
+  // The kernel knows the rotation and its model-specific exceptions. Usage
+  // percentages can lag behind and never determine the next account here.
+  function accState(a: AccRow, link: ChainLink, tr: (k: string, v?: Record<string, string>) => string) {
+    const ids = link.eligibleAccountIds;
+    const state = (tone: string, text: string) => ({ tone, text, full: text });
+    if (a.down) return state('bad', tr('live.acc.down'));
+    if (ids?.[0] === a.id) return state('on', tr('llm.next_account'));
+    if (ids?.includes(a.id)) return state('idle', tr('live.acc.free'));
+    const limit = liveLimits(a).filter((l) => l.model === '*' || l.model === link.model ||
+      l.model.startsWith('claude-' + link.model + '-')).sort((x, y) => y.until.localeCompare(x.until))[0];
+    if (limit) return state('warn', tr('live.acc.resets', { t: when(limit.until) }));
+    if (ids || a.windows.some((w) => w.blocking)) return state('bad', tr('live.acc.blocked'));
+    return state('idle', '—');
   }
 
   function toggleRow(link: ChainLink, i: number) {
@@ -248,6 +182,7 @@
   // while the popover is open on something running.
   let pollTimer: ReturnType<typeof setTimeout> | undefined;
   let polling = false;
+  let pendingRefresh = false;
   let destroyed = false;
   async function poll(quiet = true) {
     if (polling) return;
@@ -260,23 +195,32 @@
       if (liveOpen && link) await loadDetail(link, openIdx as number);
     } finally {
       polling = false;
-      if (!destroyed) pollTimer = setTimeout(() => poll(), chainPollMs(liveOpen, running));
+      if (!destroyed) pollTimer = setTimeout(() => poll(), pendingRefresh ? 0 : chainPollMs(liveOpen, running));
+      pendingRefresh = false;
     }
   }
 
   function toggleLive() {
     liveOpen = !liveOpen;
-    if (liveOpen) { now = Date.now(); poll(false); loadScores(); void loadModelsStatus(); }
+    if (liveOpen) { now = Date.now(); poll(false); loadScores(); }
     else { openIdx = null; detail = null; }
   }
-  /** ↻: the chain, the scores, the accounts' usage and every provider's model list. */
-  function refresh() { poll(false); loadScores(); void loadAccounts(true); void refreshModels(); for (const u of Object.values(usageTables)) void u?.load(); }
-  /** Models per connected provider, as the last listing found them. */
-  $: modelRows = ($modelsStatus?.providers.length
-    ? $modelsStatus.providers
-    : Object.entries($modelsStatus?.catalog ?? {}).map(([slug, c]) => ({ slug, count: c.available, ok: true } as { slug: string; count: number; ok: boolean; error?: string; source?: string })));
-
-  onMount(() => { poll(false); });
+  function refresh() {
+    void poll(false);
+    void loadScores();
+    if (links.some(isClaudeCode)) void loadAccounts(true);
+    for (const u of Object.values(usageTables)) void u?.load();
+  }
+  function orderChanged() {
+    accReadAt = 0;
+    if (polling) pendingRefresh = true;
+    else void poll();
+  }
+  onMount(() => {
+    void poll(false);
+    window.addEventListener('kernl:llm-order', orderChanged);
+    return () => window.removeEventListener('kernl:llm-order', orderChanged);
+  });
   onDestroy(() => { destroyed = true; clearTimeout(pollTimer); clearInterval(clock); });
 
   // Svelte action — closes the popover when the user clicks anywhere
@@ -292,10 +236,10 @@
   function onKey(ev: KeyboardEvent) { if (liveOpen && ev.key === 'Escape') close(); }
 
   $: links = chainData ? [chainData.primary, ...chainData.fallbacks] : [];
-  $: limitedLinks = links.filter((link) => !['active', 'standby'].includes(link.status));
+  $: limitedLinks = links.filter((link) => link.retirement || !['active', 'standby'].includes(link.status));
   $: running = inFlightTotal(links);
   // A chain that changed shape under an open row closes it rather than show another link's data.
-  $: if (openIdx !== null && detail && links[openIdx] && linkKey(links[openIdx], openIdx) !== detail.key) { openIdx = null; detail = null; }
+  $: if (openIdx !== null && detail && (!links[openIdx] || linkKey(links[openIdx], openIdx) !== detail.key)) { openIdx = null; detail = null; }
 
   // The clock only runs while there is a timer on screen to move.
   let clock: ReturnType<typeof setInterval> | undefined;
@@ -310,7 +254,6 @@
   const isClaudeCode = (l: ChainLink) => /^claude[-_]code$/.test(l.logSlug ?? l.slug);
   $: metered = meteredAt(links.map((l) => l.logSlug ?? l.slug));
   const usageTables: Record<string, ProviderUsage | undefined> = {};
-  const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 </script>
 
 <svelte:window on:keydown={onKey} />
@@ -328,7 +271,7 @@
   >
     <span class="ws-dot"></span>
     <span class="ws-label">{$wsConnected ? 'LIVE' : 'POLL'}</span>
-    {#if limitedLinks.length}<span class="lc-alert" title={limitedLinks.map((l) => `${l.model || l.slug}: ${l.reason || l.status}`).join(' · ')}>⚠ {limitedLinks.length}</span>{/if}
+    {#if limitedLinks.length}<span class="lc-alert" title={limitedLinks.map((l) => `${l.model || l.slug}: ${l.retirement?.date ?? l.status}`).join(' · ')}>⚠ {limitedLinks.length}</span>{/if}
     {#if links.length}
       <span class="lc-dots" aria-hidden="true">
         {#each links.slice(0, 4) as l, i (l.slug + i)}<i style="background:{modelColor(l.slug)};color:{modelColor(l.slug)}" class:dim={l.status !== 'active' && l.status !== 'standby'} class:hot={(l.inFlight?.length ?? 0) > 0}></i>{/each}
@@ -342,11 +285,11 @@
         <div>
           <div class="lc-title">{$t('live.title')}</div>
           <div class="lc-sub">
-            {$t('live.sub')}
+            {$t('llm.live_order')}
             {#if running > 0}<span class="lc-sub-run" aria-live="polite"><i></i>{$t('live.running', { n: running })}</span>{/if}
           </div>
         </div>
-        <button type="button" class="lc-refresh" on:click={refresh} title={$t('live.refresh')} aria-label={$t('live.refresh')} disabled={chainLoading || $modelsRefreshing}>
+        <button type="button" class="lc-refresh" on:click={refresh} title={$t('llm.live_reload')} aria-label={$t('llm.live_reload')} disabled={chainLoading || accLoading}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5" /></svg>
         </button>
       </header>
@@ -364,6 +307,9 @@
             {@const busy = (link.inFlight?.length ?? 0) > 0}
             {@const oldest = oldestInFlight(link)}
             {@const isOpen = openIdx === i}
+            {@const retired = retiredModel(link)}
+            {@const notice = link.retirement}
+            {@const nextAccount = accounts.find((a) => a.id === link.eligibleAccountIds?.[0])}
             <li class="lc-row" class:busy class:open={isOpen} style="--c:{c};--tone:{STATUS_TONE[link.status]}">
               <div class="lc-line">
                 <button
@@ -380,11 +326,19 @@
                     <span class="lc-model" title={link.model}>{link.model ? shortModel(link.model) : $t('live.defaultModel')}</span>
                     <span class="lc-meta">
                       <span class="lc-prov">{link.slug}</span>
-                      {#if link.latencyMs !== undefined}<span>{Math.round(link.latencyMs)} ms</span>{/if}
-                      {#if link.lastSuccessAt}<span title={$t('live.lastOk')}>✓ {fmtSince(link.lastSuccessAt, now)}</span>{/if}
+                      {#if notice}
+                        <span class="lc-warn">{$t(notice.retired ? 'llm.live.past' : 'llm.live.until', { date: notice.date })}</span>
+                      {:else if link.latencyMs !== undefined}
+                        <span title={$t('live.d.latency')}>{Math.round(link.latencyMs)} ms</span>
+                      {/if}
                       {#if link.blockedForMs && link.blockedForMs > 0}<span class="lc-warn">{$t('live.retryIn', { t: fmtCountdown(link.blockedForMs) })}</span>{/if}
                     </span>
-                    {#if link.reason && !isOpen}<span class="lc-reason" title={link.reason}>⚠ {link.reason}</span>{/if}
+                    {#if isClaudeCode(link) && accounts.length && link.eligibleAccountIds}
+                      <span class="lc-routing">
+                        {$t('llm.eligible', { ready: link.eligibleAccountIds.length, total: accounts.length })}
+                        {#if nextAccount} · {$t('llm.next', { name: nextAccount.name })}{/if}
+                      </span>
+                    {/if}
                   </span>
                   {#if busy}
                     <span class="lc-run" title={(link.inFlight ?? []).map((f) => f.caller || $t('live.d.noCaller')).join(' · ')}>
@@ -392,92 +346,88 @@
                       {#if oldest}<span class="lc-clock">{fmtElapsed(now - oldest)}</span>{/if}
                     </span>
                   {/if}
-                  <span class="lc-status">{$t(`live.status.${link.status}`)}</span>
+                  <span class="lc-status" class:attention={retired}>{retired ? $t('llm.live.retired') : $t(`live.status.${link.status}`)}</span>
                   <svg class="lc-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
                 </button>
                 {#if sc !== undefined}
                   <a class="lc-score" href="/bench" on:click={close} title={$t('live.benchScore')} style="--band:{scoreBand(sc)}">{Math.round(sc)}</a>
                 {:else}
-                  <span class="lc-score none" title={$t('live.noScore')}>—</span>
+                  <span class="lc-score none" title={$t('live.noScore')}></span>
                 {/if}
               </div>
-              {#if isClaudeCode(link) && accounts.length}
+              {#if isOpen && isClaudeCode(link) && accErr}<div class="acc-wait lc-err" role="alert">{accErr}</div>{/if}
+              {#if isOpen && isClaudeCode(link) && accounts.length}
                 <section class="acc" aria-label={$t('live.acc.title')} style="--n:{accCols.length}">
-                  <div class="acc-grid acc-cap">
-                    <span class="acc-cap-t">{$t('live.acc.order')}</span>
-                    {#each accCols as c (c)}<span class="acc-cap-c">{colLabel(c, $t)}</span>{/each}
+                  <!-- This scroll region must be reachable with the keyboard on small screens. -->
+                  <!-- svelte-ignore a11y-no-noninteractive-tabindex -->
+                  <div class="acc-scroll" tabindex="0" role="region" aria-label={$t('live.acc.sub')}>
+                    <div class="acc-grid acc-cap">
+                      <span class="acc-cap-t">{$t('llm.accounts_order')}</span>
+                      {#each accCols as c (c)}<span class="acc-cap-c">{colLabel(c, $t)}</span>{/each}
+                    </div>
+                    <ol class="acc-list">
+                      {#each accounts as a, n (a.id)}
+                        {@const st = accState(a, link, $t)}
+                        <li class="acc-row acc-grid tone-{st.tone}">
+                          <span class="acc-rank" title={n === 0 ? $t('live.acc.primary') : ''}>{n + 1}</span>
+                          <div class="acc-id" title={[a.email, a.org].filter(Boolean).join(' · ')}>
+                            <div class="acc-name"><span>{a.name}</span>{#if a.plan}<em class="acc-plan">{a.plan}</em>{/if}</div>
+                            <div class="acc-state" title={st.full}><i></i><span>{st.text}</span></div>
+                          </div>
+                          {#each accCols as c (c)}
+                            {@const w = winOf(a, c)}
+                            {#if w}
+                              <div class="acc-m" class:hot={w.blocking} style="--b:{barColor(w)}"
+                                title="{colLabel(c, $t)}: {w.pct}%{w.resetsAt ? ` · ${new Date(w.resetsAt).toLocaleString()}` : ''}">
+                                <div class="acc-m-top"><b>{w.pct}<small>%</small></b><span>{w.resetsAt ? when(w.resetsAt) : $t('live.acc.notRunning')}</span></div>
+                                <span class="acc-track"><i style="width:{Math.min(100, Math.max(w.pct, 1.5))}%"></i></span>
+                              </div>
+                            {:else}
+                              <div class="acc-m none">—</div>
+                            {/if}
+                          {/each}
+                          {#if a.error}<div class="acc-err" title={a.error}>⚠ {a.error}</div>{/if}
+                        </li>
+                      {/each}
+                    </ol>
                   </div>
-                  <ol class="acc-list" class:saving={accSaving} on:dragleave={onDragLeave}>
-                    {#each accounts as a, n (a.id)}
-                      {@const st = accState(a, inUse, $t)}
-                      <li
-                        class="acc-row acc-grid tone-{st.tone}"
-                        class:dragging={dragId === a.id}
-                        class:drop-before={dropAt?.id === a.id && !dropAt.after && dragId !== a.id}
-                        class:drop-after={dropAt?.id === a.id && dropAt.after && dragId !== a.id}
-                        draggable={accounts.length > 1 && !accSaving}
-                        on:dragstart={(e) => onDragStart(e, a.id)}
-                        on:dragover={(e) => onDragOver(e, a.id)}
-                        on:drop={onDrop}
-                        on:dragend={onDragEnd}
-                        animate:flip={{ duration: 180 }}
-                      >
-                        <button type="button" class="acc-grip" disabled={accounts.length < 2 || accSaving}
-                          title={$t('live.acc.dragHint')} aria-label={$t('live.acc.moveAria', { name: a.name })} on:keydown={(e) => onGripKey(e, n)}>
-                          <svg viewBox="0 0 10 16" aria-hidden="true"><circle cx="3" cy="3" r="1.2" /><circle cx="7" cy="3" r="1.2" /><circle cx="3" cy="8" r="1.2" /><circle cx="7" cy="8" r="1.2" /><circle cx="3" cy="13" r="1.2" /><circle cx="7" cy="13" r="1.2" /></svg>
-                        </button>
-                        <span class="acc-rank" title={n === 0 ? $t('live.acc.primary') : ''}>{n + 1}</span>
-                        <div class="acc-id" title={[a.email, a.org].filter(Boolean).join(' · ')}>
-                          <div class="acc-name"><span>{a.name}</span>{#if a.plan}<em class="acc-plan">{a.plan}</em>{/if}</div>
-                          <div class="acc-state" title={st.full}><i></i><span>{st.text}</span></div>
-                        </div>
-                        {#each accCols as c (c)}
-                          {@const w = winOf(a, c)}
-                          {#if w}
-                            <div class="acc-m" class:hot={w.blocking} style="--b:{barColor(w)}"
-                              title="{colLabel(c, $t)}: {w.pct}%{w.resetsAt ? ` · ${new Date(w.resetsAt).toLocaleString()}` : ''}">
-                              <div class="acc-m-top"><b>{w.pct}<small>%</small></b><span>{w.resetsAt ? when(w.resetsAt) : $t('live.acc.notRunning')}</span></div>
-                              <span class="acc-track"><i style="width:{Math.min(100, Math.max(w.pct, 1.5))}%"></i></span>
-                            </div>
-                          {:else}
-                            <div class="acc-m none">—</div>
-                          {/if}
-                        {/each}
-                        {#if a.error}<div class="acc-err" title={a.error}>⚠ {a.error}</div>{/if}
-                      </li>
-                    {/each}
-                  </ol>
                   <div class="acc-foot">
-                    {#if accErr}<span class="acc-ferr" title={accErr}>{$t('live.acc.moveFailed', { err: accErr })}</span>
-                    {:else if accSaving}<span>{$t('live.acc.saving')}</span>
-                    {:else}<span>{accounts.length > 1 ? $t('live.acc.dragHint') : ''}{#if accAt}{accounts.length > 1 ? ' · ' : ''}{$t('live.acc.read', { t: new Date(accAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) })}{/if}</span>{/if}
-                    <a href="/settings?section=ai&card=providers&connect=claude-code" on:click={close}>{$t('live.acc.manage')} →</a>
+                    <span>{#if accAt}{$t('live.acc.read', { t: new Date(accAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) })}{/if}</span>
+                    <a href="/settings?section=ai&card=providers" on:click={close}>{$t('live.acc.manage')} →</a>
                   </div>
                 </section>
-              {:else if isClaudeCode(link) && accLoading}
+              {:else if isOpen && isClaudeCode(link) && accLoading}
                 <div class="acc acc-wait">{$t('live.acc.loading')}</div>
               {/if}
-              {#if metered[i]}<ProviderUsage bind:this={usageTables[metered[i]]} slug={metered[i]} color={c} onLeave={close} />{/if}
               {#if isClaudeCode(link) && link.status === 'auth'}
-                <a class="lc-reconnect" href="/settings?section=ai&card=providers&connect=claude-code" on:click={close}>{$t('agent.failure.reconnect_claude')} →</a>
+                <a class="lc-reconnect" href="/settings?section=ai&card=providers" on:click={close}>{$t('agent.failure.reconnect_claude')} →</a>
               {/if}
               {#if link.resetsAt && !isOpen}<div class="lc-reason lc-pad">{$t('live.resetsAt', { t: new Date(link.resetsAt).toLocaleString() })}</div>{/if}
 
               {#if isOpen}
                 <div class="lc-detail" id="lc-detail-{i}">
-                  <dl class="lc-kv">
-                    <div class="wide"><dt>{$t('live.d.model')}</dt><dd class="mono">{link.model || $t('live.defaultModel')}</dd></div>
-                    <div><dt>{$t('live.d.provider')}</dt><dd>{link.provider}{#if (link.logSlug ?? link.slug) !== link.provider} · {link.logSlug ?? link.slug}{/if}</dd></div>
-                    <div><dt>{$t('live.d.position')}</dt><dd>{i === 0 ? $t('live.primary') : $t('live.fallback', { n: i })}</dd></div>
-                    <div><dt>{$t('live.d.status')}</dt><dd style="color:var(--tone)">{$t(`live.status.${link.status}`)}</dd></div>
-                    <div><dt>{$t('live.d.failures')}</dt><dd class:warn={link.failures > 0}>{link.failures}</dd></div>
-                    <div><dt>{$t('live.d.latency')}</dt><dd>{link.latencyMs !== undefined ? `${Math.round(link.latencyMs)} ms` : '—'}</dd></div>
-                    <div><dt>{$t('live.d.lastOk')}</dt><dd title={link.lastSuccessAt ? new Date(link.lastSuccessAt).toLocaleString() : ''}>{fmtSince(link.lastSuccessAt, now)}</dd></div>
-                    {#if link.blockedForMs && link.blockedForMs > 0}<div><dt>{$t('live.d.retry')}</dt><dd class="warn">{fmtCountdown(link.blockedForMs)}</dd></div>{/if}
-                    {#if link.resetsAt}<div class="wide"><dt>{$t('live.d.resets')}</dt><dd>{new Date(link.resetsAt).toLocaleString()}</dd></div>{/if}
-                    {#if link.reason}<div class="wide"><dt>{$t('live.d.reason')}</dt><dd class="warn">{link.reason}</dd></div>{/if}
-                  </dl>
-
+                  {#if link.model && shortModel(link.model) !== link.model}<div class="lc-id">{link.model}</div>{/if}
+                  {#if notice || link.reason}
+                    <div class="lc-action">
+                      <div>
+                        {#if retired || notice}
+                          {#if notice?.replacement}<strong>{link.model} → {notice.replacement}</strong>
+                          {:else if retired}{$t('llm.live.retired_hint')}
+                          {:else}{$t('llm.live.until', { date: notice?.date ?? '' })}{/if}
+                        {/if}
+                        {#if link.reason}
+                          <details>
+                            <summary>{retired || notice ? $t('llm.live.technical') : $t('live.d.reason')}</summary>
+                            {link.reason}
+                          </details>
+                        {/if}
+                      </div>
+                      {#if notice || retired || link.status === 'degraded'}
+                        <a href={`/settings?section=ai&card=models&repair=${encodeURIComponent(link.logSlug ?? link.slug)}&model=${encodeURIComponent(link.model)}`} on:click={close}>{$t('llm.live.models')} →</a>
+                      {/if}
+                    </div>
+                  {/if}
+                  {#if link.resetsAt}<div class="lc-warn">{$t('live.resetsAt', { t: new Date(link.resetsAt).toLocaleString() })}</div>{/if}
                   {#if busy}
                     <section class="lc-sec">
                       <h4><i class="lc-live-dot"></i>{$t('live.d.inFlight')}</h4>
@@ -495,7 +445,9 @@
                   {:else if detail?.loading}
                     <div class="lc-dload">{$t('live.d.loading')}</div>
                   {:else if detail}
-                    {#if detail.usage}
+                    {#if detail.usage && !detail.usage.calls}
+                      <div class="lc-quiet">{$t('live.d.today')} · 0 {$t('live.d.calls')}</div>
+                    {:else if detail.usage}
                       <section class="lc-sec">
                         <h4>{$t('live.d.today')}</h4>
                         <div class="lc-tiles">
@@ -518,10 +470,10 @@
                               <span class="ok" aria-label={call.ok ? 'ok' : 'error'}>{call.ok ? '✓' : '✕'}</span>
                               <span class="lc-caller" title={`${call.caller || $t('live.d.noCaller')} · ${call.model}`}>{call.caller || $t('live.d.noCaller')}</span>
                               <span class="num">{call.latencyMs >= 1000 ? `${(call.latencyMs / 1000).toFixed(1)}s` : `${call.latencyMs}ms`}</span>
-                              <span class="num tok" title="{call.inputTokens ?? '—'} → {call.outputTokens ?? '—'}">{call.inputTokens !== undefined ? fmtTokens(call.inputTokens) : '—'}→{call.outputTokens !== undefined ? fmtTokens(call.outputTokens) : '—'}</span>
+                              {#if call.ok || call.inputTokens !== undefined}<span class="num tok" title="{call.inputTokens ?? '—'} → {call.outputTokens ?? '—'}">{call.inputTokens !== undefined ? fmtTokens(call.inputTokens) : '—'}→{call.outputTokens !== undefined ? fmtTokens(call.outputTokens) : '—'}</span>{:else}<span></span>{/if}
                               <span class="num ago" title={new Date(call.startedAt).toLocaleString()}>{fmtSince(call.startedAt, now)}</span>
-                              {#if !call.ok && (call.errorKind || call.errorMsg)}
-                                <span class="err" title={call.errorMsg ?? call.errorKind}>{call.errorKind ? `${call.errorKind}: ` : ''}{clip(call.errorMsg ?? '', 90)}</span>
+                              {#if !call.ok && (call.errorKind || call.errorMsg) && !(retired && call.errorKind === 'model' && link.reason && call.errorMsg && link.reason.includes(call.errorMsg))}
+                                <details class="err"><summary>{$t('llm.live.technical')}</summary>{call.errorMsg ?? call.errorKind}</details>
                               {/if}
                             </li>
                           {/each}
@@ -530,48 +482,22 @@
                     </section>
                   {/if}
 
-                  <div class="lc-dfoot">
-                    {#if sc !== undefined}
-                      <a href="/bench" on:click={close}>{$t('live.d.bench')} <b style="color:{scoreBand(sc)}">{Math.round(sc)}</b> →</a>
-                    {:else}
-                      <a href="/bench" on:click={close}>{$t('live.toBench')} →</a>
-                    {/if}
+                  <div class="lc-health">
+                    <strong>{$t('live.d.provider')} · {link.slug}</strong>
+                    {#if link.latencyMs !== undefined}<span>{$t('live.d.latency')} {Math.round(link.latencyMs)} ms</span>{/if}
+                    {#if link.lastSuccessAt}<span title={new Date(link.lastSuccessAt).toLocaleString()}>{$t('live.d.lastOk')} {fmtSince(link.lastSuccessAt, now)}</span>{/if}
+                    {#if link.failures}<span class="lc-warn">{$t('live.d.failures')} {link.failures}</span>{/if}
                   </div>
+                  {#if metered[i]}<ProviderUsage bind:this={usageTables[metered[i]]} slug={metered[i]} color={c} onLeave={close} />{/if}
                 </div>
               {/if}
             </li>
           {/each}
         </ul>
-        {#if $modelsSupported && (modelRows.length || $modelsRefreshing || $modelsError)}
-          <div class="lc-models" aria-live="polite">
-            <div class="lc-models-head">
-              <span class="k">{$t('live.models.title')}</span>
-              <span class="when">
-                {#if $modelsRefreshing}{$t('live.models.reading')}
-                {:else if $modelsStatus?.at}{$t('live.models.read', { t: fmtModelsAt($modelsStatus.at) })}{/if}
-              </span>
-            </div>
-            {#if modelRows.length}
-              <div class="lc-models-list">
-                {#each modelRows as m (m.slug)}
-                  <span class="lc-mchip" class:err={!m.ok} title={m.error ?? (m.source ? $t(`live.models.src.${m.source}`) : '')} style="--c:{modelColor(m.slug)}">
-                    <i></i>{m.slug} <b>{m.ok ? m.count : '⚠'}</b>{#if m.source && m.source !== 'api'}<small>{$t(`live.models.src.${m.source}`)}</small>{/if}
-                  </span>
-                {/each}
-              </div>
-            {/if}
-            {#if $modelsStatus?.added.length}
-              <div class="lc-models-new" title={$modelsStatus.added.map((a) => `${a.slug}/${a.model}`).join('\n')}>
-                {$t('live.models.added', { n: $modelsStatus.added.length })}: {$modelsStatus.added.slice(0, 4).map((a) => a.model).join(', ')}{$modelsStatus.added.length > 4 ? '…' : ''}
-              </div>
-            {/if}
-            {#if $modelsError}<div class="lc-models-new err">{$modelsError}</div>{/if}
-          </div>
-        {/if}
         <footer class="lc-foot">
           <a href="/bench" on:click={close}>{$t('live.toBench')} →</a>
-          <!-- /models is a redirect stub onto the AI section of Settings; link the real destination. -->
-          <a href="/settings?section=ai" on:click={close}>{$t('live.configure')} →</a>
+          <a href="/settings?section=ai&card=providers" on:click={close}>{$t('llm.connections')} →</a>
+          <a href="/settings?section=ai&card=models" on:click={close}>{$t('llm.models_tab')} →</a>
         </footer>
       {/if}
     </div>
@@ -584,12 +510,14 @@
   /* Claude accounts: a compact table in rotation order — one row per subscription, a column per usage window. */
   .acc { margin: 0 8px 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: color-mix(in srgb, var(--surface-2) 55%, transparent); overflow: hidden; }
   .acc-wait { margin: 0 8px 8px 10px; padding: 8px 10px; font-size: 11px; color: var(--text-3); }
-  .acc-grid { display: grid; grid-template-columns: 12px 14px minmax(0, 1fr) repeat(var(--n), 86px); column-gap: 10px; align-items: center; }
-  .acc-cap { padding: 6px 10px 5px; border-bottom: 1px solid var(--border); font-size: 9.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); }
-  .acc-cap-t { grid-column: 1 / 4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lc-routing { white-space: normal; font-size: 11px; color: var(--text-2); line-height: 1.5; overflow-wrap: anywhere; }
+  .acc-scroll { overflow: auto; max-height: min(34dvh, 270px); }
+  .acc-scroll:focus-visible { outline: 2px solid var(--teal); outline-offset: -2px; }
+  .acc-grid { display: grid; min-width: calc(175px + var(--n) * 88px); grid-template-columns: 14px minmax(110px, 1fr) repeat(var(--n), 78px); column-gap: 10px; align-items: center; }
+  .acc-cap { position: sticky; top: 0; z-index: 2; background: var(--surface-2); padding: 6px 10px 5px; border-bottom: 1px solid var(--border); font-size: 9.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); }
+  .acc-cap-t { grid-column: 1 / 3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .acc-cap-c { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .acc-list { list-style: none; margin: 0; padding: 0; }
-  .acc-list.saving { cursor: progress; }
   .acc-row { position: relative; padding: 7px 10px; border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent); background: transparent; transition: background .12s, opacity .12s; }
   .acc-row:first-child { border-top: 0; }
   .acc-row:hover { background: color-mix(in srgb, var(--surface-2) 70%, transparent); }
@@ -597,14 +525,6 @@
   .acc-row.tone-on::before { background: #34D399; }
   .acc-row.tone-bad::before { background: #F43F5E; }
   .acc-row.tone-warn::before { background: #FBBF24; }
-  .acc-row.dragging { opacity: .35; }
-  .acc-row.drop-before { box-shadow: inset 0 2px 0 #22D3EE; }
-  .acc-row.drop-after { box-shadow: inset 0 -2px 0 #22D3EE; }
-  .acc-grip { width: 12px; height: 20px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 3px; background: none; color: var(--text-3); cursor: grab; opacity: .55; }
-  .acc-grip svg { width: 8px; height: 13px; fill: currentColor; }
-  .acc-row:hover .acc-grip:not(:disabled), .acc-grip:focus-visible { opacity: 1; color: var(--text-1); }
-  .acc-grip:disabled { cursor: default; opacity: .2; }
-  .acc-grip:focus-visible { outline: 2px solid #22D3EE; outline-offset: 1px; }
   .acc-rank { font-size: 11px; font-weight: 700; color: var(--text-3); text-align: center; font-variant-numeric: tabular-nums; }
   .acc-row:first-child .acc-rank { color: #FBBF24; }
   .acc-id { min-width: 0; }
@@ -629,10 +549,9 @@
   .acc-track { display: block; height: 3px; border-radius: 2px; background: color-mix(in srgb, var(--text-3) 22%, transparent); overflow: hidden; }
   .acc-track i { display: block; height: 100%; border-radius: 2px; background: var(--b); transition: width .4s ease; }
   .acc-m.hot .acc-track i { background: repeating-linear-gradient(135deg, var(--b) 0 4px, color-mix(in srgb, var(--b) 55%, #000) 4px 8px); }
-  .acc-err { grid-column: 3 / -1; margin-top: 4px; font-size: 10px; color: #FBBF24; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .acc-err { grid-column: 2 / -1; margin-top: 4px; font-size: 10px; color: #FBBF24; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .acc-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 5px 10px 6px; border-top: 1px solid var(--border); font-size: 10px; color: var(--text-3); }
   .acc-foot span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .acc-foot .acc-ferr { color: #FB7185; }
   .acc-foot a { flex: none; font-weight: 600; color: #22D3EE; text-decoration: none; }
   .acc-foot a:hover { text-decoration: underline; }
   @media (prefers-reduced-motion: reduce) { .acc-row, .acc-track i { transition: none; } }
@@ -681,7 +600,7 @@
   @keyframes spin { to { transform: rotate(360deg); } }
   .lc-empty { padding: 18px; text-align: center; font-size: 12px; color: var(--text-3); }
   .lc-err { color: #F43F5E; }
-  .lc-list { list-style: none; margin: 0; padding: 6px; display: flex; flex-direction: column; gap: 4px; overflow-y: auto; min-height: 0; flex: 1 1 auto; }
+  .lc-list { overscroll-behavior: contain; list-style: none; margin: 0; padding: 6px; display: flex; flex-direction: column; gap: 2px; overflow-y: auto; min-height: 0; flex: 1 1 auto; }
 
   .lc-row {
     position: relative; overflow: hidden; border-radius: 9px;
@@ -703,7 +622,7 @@
   .lc-line { display: flex; align-items: center; gap: 6px; padding-right: 8px; }
   .lc-toggle {
     flex: 1; min-width: 0; display: grid; grid-template-columns: 14px 10px minmax(0, 1fr) auto auto 12px; align-items: center; gap: 8px;
-    padding: 8px 4px 8px 10px; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: 10px;
+    padding: 5px 4px 5px 8px; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: 10px;
   }
   .lc-rank { font-size: 11px; font-weight: 800; color: var(--text-3); text-align: center; }
   .lc-row:first-child .lc-rank { color: #FBBF24; }
@@ -729,7 +648,7 @@
   }
   .lc-run b { font-weight: 800; }
   .lc-clock { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--text-1); }
-  .lc-status {
+  .lc-status { grid-column: 5;
     font-size: 9.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; padding: 2px 6px; border-radius: 5px; white-space: nowrap;
     color: var(--tone); background: color-mix(in srgb, var(--tone) 12%, transparent); border: 1px solid color-mix(in srgb, var(--tone) 30%, transparent);
   }
@@ -740,17 +659,17 @@
     background: color-mix(in srgb, var(--band) 14%, transparent); border: 1px solid color-mix(in srgb, var(--band) 35%, transparent); font-variant-numeric: tabular-nums;
   }
   .lc-score:hover { filter: brightness(1.15); }
-  .lc-score.none { color: var(--text-3); background: var(--surface-2); box-shadow: none; font-weight: 500; }
+  .lc-score.none { color: var(--text-3); background: transparent; border: none; box-shadow: none; font-weight: 500; }
 
   .lc-detail { padding: 2px 10px 10px; border-top: 1px dashed color-mix(in srgb, var(--c) 30%, transparent); animation: open .18s ease-out; }
   @keyframes open { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
-  .lc-kv { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin: 8px 0 0; }
-  .lc-kv > div { min-width: 0; padding: 4px 7px; border-radius: 7px; background: color-mix(in srgb, var(--surface-2) 70%, transparent); border: 1px solid var(--border); }
-  .lc-kv > div.wide { grid-column: 1 / -1; }
-  .lc-kv dt { font-size: 9px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--text-3); }
-  .lc-kv dd { margin: 1px 0 0; font-size: 11.5px; font-weight: 600; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-  .lc-kv dd.mono { font-family: var(--font-mono, ui-monospace, monospace); font-size: 11px; }
-  .lc-kv dd.warn, .warn { color: #FBBF24; }
+  .lc-status.attention { color: #fbbf24; border-color: #fbbf2455; background: #fbbf2410; }
+  .lc-action { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; background: #fbbf240b; border-left: 2px solid #fbbf24; padding: 6px 10px; margin-top: 6px; color: var(--text-1); font-size: 12px; overflow-wrap: anywhere; }
+  .lc-action a { font-weight: 700; padding: 6px 8px; border-radius: 6px; background: var(--accent, #22d3ee); color: #08171e; text-decoration: none; }
+  .lc-detail summary { cursor: pointer; color: var(--text-2); font-size: 11px; padding-block: 3px; }
+  .lc-detail details { font-size: 11px; color: var(--text-2); overflow-wrap: anywhere; }
+  .lc-id, .lc-health, .lc-quiet { font-size: 11px; color: var(--text-2); margin-top: 7px; overflow-wrap: anywhere; }
+  .lc-health { padding-top: 6px; border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: 3px 12px; font-variant-numeric: tabular-nums; }
   .lc-sec { margin-top: 8px; }
   .lc-sec h4 { display: flex; align-items: center; gap: 6px; margin: 0 0 4px; font-size: 9.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); }
   .lc-sec h4::before { content: ''; width: 3px; height: 10px; border-radius: 2px; background: linear-gradient(#22D3EE, #A78BFA); }
@@ -761,14 +680,11 @@
   }
   .lc-caller { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
   .lc-tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
-  .tile {
-    display: flex; flex-direction: column; align-items: center; padding: 5px 2px; border-radius: 8px; min-width: 0;
-    background: linear-gradient(160deg, color-mix(in srgb, var(--h) 18%, var(--surface-1)), var(--surface-1) 75%);
-    border: 1px solid color-mix(in srgb, var(--h) 35%, var(--border)); box-shadow: 0 6px 14px -12px var(--h);
-  }
+  .tile { display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 3px 0; }
+  .tile + .tile { border-left: 1px solid var(--border); }
   .tile b { font-size: 13px; font-weight: 800; color: var(--h); font-variant-numeric: tabular-nums; }
   .tile span { font-size: 9px; color: var(--text-3); text-transform: uppercase; letter-spacing: .04em; }
-  .lc-calls { max-height: 190px; overflow-y: auto; }
+
   .lc-calls li {
     display: grid; grid-template-columns: 12px minmax(0, 1fr) auto auto auto; gap: 7px; align-items: center;
     padding: 3px 6px; border-radius: 6px; font-size: 11px; background: color-mix(in srgb, var(--surface-2) 55%, transparent);
@@ -779,31 +695,24 @@
   .lc-calls .num { font-variant-numeric: tabular-nums; color: var(--text-2); white-space: nowrap; }
   .lc-calls .tok { color: var(--text-3); }
   .lc-calls .ago { color: var(--text-3); }
-  .lc-calls .err { grid-column: 2 / -1; font-size: 10.5px; color: #F87171; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lc-calls .err { grid-column: 2 / -1; }
   .lc-dload, .lc-derr { font-size: 11px; color: var(--text-3); padding: 6px 2px; }
   .lc-derr { color: #F43F5E; }
-  .lc-dfoot { display: flex; justify-content: flex-end; margin-top: 8px; }
-  .lc-dfoot a { font-size: 11px; font-weight: 700; color: #22D3EE; text-decoration: none; }
-  .lc-dfoot a:hover { text-decoration: underline; }
-
-  .lc-models { padding: 8px 14px 9px; border-top: 1px solid var(--border); flex: none; display: grid; gap: 6px; }
-  .lc-models-head { display: flex; justify-content: space-between; gap: 10px; font-size: 10.5px; color: var(--text-3); }
-  .lc-models-head .k { font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
-  .lc-models-list { display: flex; flex-wrap: wrap; gap: 5px; }
-  .lc-mchip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); font-size: 11px; color: var(--text-2); }
-  .lc-mchip i { width: 6px; height: 6px; border-radius: 50%; background: var(--c); }
-  .lc-mchip b { color: var(--text-1); font-weight: 700; }
-  .lc-mchip small { font-size: 9.5px; color: var(--text-3); }
-  .lc-mchip.err { border-color: rgba(244, 63, 94, .45); }
-  .lc-mchip.err b { color: #FB7185; }
-  .lc-models-new { font-size: 11px; color: #34D399; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .lc-models-new.err { color: #FB7185; }
-  .lc-foot { display: flex; justify-content: space-between; padding: 9px 14px 11px; border-top: 1px solid var(--border); flex: none; }
+  .lc-foot { display: flex; gap: 8px; flex-wrap: wrap; justify-content: space-between; padding: 9px 14px 11px; border-top: 1px solid var(--border); flex: none; }
   .lc-foot a { font-size: 11.5px; font-weight: 700; color: #22D3EE; text-decoration: none; }
   .lc-foot a:last-child { color: var(--text-2); font-weight: 600; }
   .lc-foot a:hover { text-decoration: underline; }
-  .lc-refresh:focus-visible, .lc-foot a:focus-visible, .lc-score:focus-visible, .lc-toggle:focus-visible, .lc-dfoot a:focus-visible, .lc-reconnect:focus-visible {
+  .lc-refresh:focus-visible, .lc-foot a:focus-visible, .lc-score:focus-visible, .lc-toggle:focus-visible, .lc-reconnect:focus-visible {
     outline: 2px solid #22D3EE; outline-offset: 2px;
+  }
+
+  @media (max-width: 640px) {
+    .lc-pop { position: fixed; top: var(--header-h, 60px); right: 10px; max-width: calc(100vw - 20px); max-height: calc(100dvh - var(--header-h, 60px) - 12px); }
+    .lc-foot { padding: 8px; }
+    .lc-toggle { gap: 4px; padding-left: 4px; }
+    .lc-run { grid-row: 2; grid-column: 3 / -1; justify-self: start; }
+    .lc-meta { gap: 2px 6px; }
+    .lc-status { font-size: 9px; padding: 2px 4px; }
   }
 
   /* No motion: the live state stays readable — solid ring, steady glow, the count and the clock. */

@@ -1,9 +1,4 @@
 <script lang="ts">
-  /**
-   * Settings → AI, on one screen: what Kernl thinks with and its backups,
-   * every connection with a Test button, and the same connect dialog the setup
-   * wizard uses. Reordering and the rest of the options stay out of the way.
-   */
   import { createEventDispatcher, onDestroy, onMount, tick } from 'svelte';
   import { t, locale } from '$lib/i18n/index.js';
   import ProviderGrid from './ProviderGrid.svelte';
@@ -12,9 +7,8 @@
   import EmbeddingsNote from './EmbeddingsNote.svelte';
   import { modelsStatus, modelsRefreshing, modelsError, modelsSupported, loadModelsStatus, refreshModels, fmtModelsAt } from '$lib/llm-models-refresh.js';
   import {
-    addClaudeAccount, addModelLink, chainSummary, connectionRows, disconnectProvider, errorView, fetchCatalog, fetchClaudeAccounts,
+    addClaudeAccount, connectionRows, disconnectProvider, errorView, fetchCatalog, fetchClaudeAccounts,
     fetchLiveModels, moveLink, removeClaudeAccount, removeLinkAt, saveChain, testProvider, timeAgo, updateClaudeAccount,
-    withBackupModels,
     type CatalogResponse, type ChainLink, type ClaudeLoginStatus,
   } from '$lib/llm-connect.js';
   import {
@@ -23,9 +17,13 @@
   } from '$lib/claude-accounts.js';
 
   /** Slug from `?connect=` — opens the dialog on that provider. */
+  export let repairProvider = '';
+  export let repairModel = '';
+  let handledRepair = '';
+  export let modelsOnly = false;
   export let initialConnect = '';
 
-  const dispatch = createEventDispatcher<{ advanced: void }>();
+  const dispatch = createEventDispatcher<{ advanced: void; models: void; connections: void }>();
 
   let catalog: CatalogResponse | null = null;
   let loadError = '';
@@ -37,8 +35,11 @@
   let draftChain: ChainLink[] = [];
   let chainSaving = false;
 
-  // Backup models within one provider: "+ Modelo" on its row adds another of
-  // its models to the chain, right after the ones it already has.
+  let editing = -1;
+  let makePrimary = false;
+  let request = 0;
+  let chainError = '';
+  let sessionError = '';
   let modelDialog: HTMLDialogElement;
   let modelSlug = '';
   let modelOptions: string[] = [];
@@ -46,7 +47,7 @@
   let modelLoading = false;
   let modelError = '';
   let modelSaving = false;
-  let backupBusy = -1;
+  let removingModel = -1;
 
   // Claude Code accounts: extra rows of the list. `accountsSupported` stays false on a kernel without the
   // routes (404), which keeps today's single row and hides "Otra cuenta de Claude Code".
@@ -71,10 +72,11 @@
 
   $: providers = catalog?.providers ?? [];
   $: claudeConnected = isClaudeConnected(providers);
-  $: rows = withBackupModels(withClaudeAccounts(connectionRows(providers, catalog?.chain ?? []), accounts), catalog?.chain ?? []);
+  $: connected = connectionRows(providers, []);
+  $: rows = withClaudeAccounts(connected, accounts);
+  $: chain = catalog?.chain ?? [];
   $: canAddAccount = accountsSupported && claudeConnected;
   $: signInAccount = accounts.find((a) => a.id === signInId) ?? null;
-  $: summary = chainSummary(catalog?.chain ?? [], providers);
   $: dialogProvider = providers.find((p) => p.slug === dialogSlug) ?? null;
 
   // Reactive declarations, so the rows re-render when the language changes.
@@ -112,14 +114,17 @@
   let polling = false;
   async function refreshAccounts(connected: boolean): Promise<void> {
     if (!connected) { accounts = []; accountsSupported = false; accountsError = ''; return; }
-    if (polling) return;
+    if (polling && !signInId) return;
     polling = true;
     const mine = seq;
     try {
       const r = await fetchClaudeAccounts();
-      if (mine === seq) { accounts = r.accounts; accountsSupported = r.supported; }
+      if (mine !== seq) return;
+      accounts = r.accounts;
+      accountsSupported = r.supported;
       accountsError = '';
     } catch (e) {
+      if (mine !== seq) return;
       accountsError = e instanceof Error ? e.message : String(e);
     } finally {
       polling = false;
@@ -135,6 +140,7 @@
     seq++;
     try {
       accounts = (await run()).accounts;
+      window.dispatchEvent(new Event('kernl:llm-order'));
       seq++;
       now = Date.now();
       void load();
@@ -171,15 +177,26 @@
     duplicate = null;
     addError = '';
     dialogSlug = '';
+    sessionError = '';
     signInId = id;
     await tick();
     if (!connectDialog.open) connectDialog.showModal();
   }
 
   async function signedIn(status?: ClaudeLoginStatus): Promise<void> {
+    window.dispatchEvent(new Event('kernl:llm-order'));
+    const target = signInId;
+    if (!target) return;
+    seq++;
     await load();
+    if (target !== signInId) return;
     if (status?.duplicateOf) {
       duplicate = status.duplicateOf;
+      return;
+    }
+    const fresh = accounts.find((a) => a.id === target);
+    if (accountsError || loadError || !fresh?.connected || fresh.down) {
+      sessionError = accountsError || loadError || $t('llm.session_pending');
       return;
     }
     closeConnect();
@@ -233,6 +250,7 @@
   }
 
   async function onConnected(): Promise<void> {
+    window.dispatchEvent(new Event('kernl:llm-order'));
     closeConnect();
     await load();
   }
@@ -246,20 +264,31 @@
 
   async function remove(slug: string): Promise<void> {
     confirmRemove = '';
-    try { await disconnectProvider(slug); } finally { await load(); }
+    try {
+      await disconnectProvider(slug);
+      window.dispatchEvent(new Event('kernl:llm-order'));
+    } finally { await load(); }
   }
 
   function openChain(): void {
+    chainError = '';
     draftChain = (catalog?.chain ?? []).map((l) => ({ ...l }));
     chainDialog.showModal();
+  }
+
+  async function persistOrder(links: ChainLink[]): Promise<void> {
+    await saveChain(links);
+    window.dispatchEvent(new Event('kernl:llm-order'));
   }
 
   async function saveDraftChain(): Promise<void> {
     chainSaving = true;
     try {
-      await saveChain(draftChain);
+      await persistOrder(draftChain);
       chainDialog.close();
       await load();
+    } catch (e) {
+      chainError = e instanceof Error ? e.message : String(e);
     } finally {
       chainSaving = false;
     }
@@ -267,37 +296,69 @@
 
   const nameOf = (slug: string) => providers.find((p) => p.slug === slug)?.name ?? slug;
 
-  /** Models of `slug` the chain does not use yet: its main row's and its backups' are left out. */
-  function unusedModels(slug: string, all: string[]): string[] {
-    const p = providers.find((x) => x.slug === slug);
-    const used = new Set((catalog?.chain ?? []).filter((l) => l.provider === slug).map((l) => l.model || p?.model || ''));
-    return all.filter((m) => !used.has(m));
+  function modelOf(link: ChainLink): string {
+    return link.model || providers.find((p) => p.slug === link.provider)?.model || '—';
   }
 
-  async function openAddModel(slug: string): Promise<void> {
+  $: notices = catalog?.retirements ?? [];
+  $: target = notices.find(n => n.provider === chain[editing]?.provider && n.model === modelOf(chain[editing]));
+  $: if (modelsOnly && repairProvider && repairModel && connected.length && modelDialog) {
+    const key = JSON.stringify([repairProvider, repairModel]);
+    const index = chain.findIndex(l => l.provider === repairProvider && modelOf(l) === repairModel);
+    if (index >= 0 && key !== handledRepair) {
+      handledRepair = key;
+      openModel(index);
+    }
+  }
+
+  async function listModels(slug: string): Promise<void> {
+    const mine = ++request;
     modelSlug = slug;
     modelOptions = [];
     modelPick = '';
     modelError = '';
     modelLoading = true;
-    modelDialog.showModal();
     try {
-      modelOptions = unusedModels(slug, await fetchLiveModels(slug));
-      modelPick = modelOptions[0] ?? '';
+      const live = await fetchLiveModels(slug);
+      if (mine !== request) return;
+      const used = new Set(chain.filter((l, i) => i !== editing && l.provider === slug).map(modelOf));
+      const current = chain[editing]?.provider === slug ? modelOf(chain[editing]) : '';
+      const alert = notices.find(n => n.provider === slug && n.model === current);
+      const repairing = alert || (current && repairModel === current && repairProvider === slug);
+      const choices = repairing ? live.filter(id => id !== current) : [current, ...live];
+      modelOptions = [...new Set(choices)].filter(m => !!m && m !== '—' && !used.has(m)
+        && !notices.some(n => n.retired && n.provider === slug && n.model === m));
+      modelPick = repairing
+        ? modelOptions.find(m => m === alert?.replacement) ?? ''
+        : modelOptions[0] ?? '';
     } catch (e) {
-      modelError = e instanceof Error ? e.message : String(e);
+      if (mine === request) modelError = e instanceof Error ? e.message : String(e);
     } finally {
-      modelLoading = false;
+      if (mine === request) modelLoading = false;
     }
   }
 
-  async function saveAddModel(): Promise<void> {
-    if (!modelPick || modelSaving) return;
+  function openModel(index = -1): void {
+    editing = index;
+    makePrimary = false;
+    const slug = chain[index]?.provider;
+    const selected = connected.find((p) => p.slug === slug) ?? connected[0];
+    if (!selected) return;
+    void listModels(selected.slug);
+    modelDialog.showModal();
+  }
+
+  async function saveModel(): Promise<void> {
+    if (!modelPick || modelSaving || modelLoading) return;
     modelSaving = true;
     modelError = '';
     try {
-      const current = providers.find((p) => p.slug === modelSlug)?.model ?? '';
-      await saveChain(addModelLink(catalog?.chain ?? [], modelSlug, modelPick, current));
+      const links = [...chain];
+      const choice = { provider: modelSlug, model: modelPick };
+      if (editing >= 0) links.splice(editing, 1);
+      if (makePrimary) links.unshift(choice);
+      else links.splice(editing < 0 ? links.length : editing, 0, choice);
+      await persistOrder(links);
       modelDialog.close();
       await load();
     } catch (e) {
@@ -307,9 +368,16 @@
     }
   }
 
-  async function removeBackup(index: number): Promise<void> {
-    backupBusy = index;
-    try { await saveChain(removeLinkAt(catalog?.chain ?? [], index)); } finally { backupBusy = -1; await load(); }
+  async function removeModel(index: number): Promise<void> {
+    if (chain.length === 1 && !window.confirm($t('llm.confirm_auto'))) return;
+    removingModel = index;
+    chainError = '';
+    try {
+      await persistOrder(removeLinkAt(chain, index));
+      await load();
+    } catch (e) {
+      chainError = e instanceof Error ? e.message : String(e);
+    } finally { removingModel = -1; }
   }
 
   /** Connected providers' model counts, from the last listing (manual or the 6-hourly one). */
@@ -322,48 +390,34 @@
     // Before the first await, so a view destroyed meanwhile still clears it.
     timer = setInterval(() => void refreshAccounts(isClaudeConnected(catalog?.providers ?? [])), POLL_MS);
     await load();
-    if (initialConnect && providers.some((p) => p.slug === initialConnect)) void openConnect(initialConnect);
+    if (!modelsOnly && initialConnect && providers.some((p) => p.slug === initialConnect)) void openConnect(initialConnect);
   });
   onDestroy(() => { if (timer) clearInterval(timer); });
 </script>
 
 <svelte:window on:click={onWindowClick} on:keydown={onWindowKey} />
 
-<div class="ai" id="card-providers">
+<div class="ai" id={modelsOnly ? "card-models" : "card-providers"}>
   {#if loadError}
     <p class="ai-error" role="alert">{loadError}</p>
   {:else if !catalog}
     <p class="ai-muted">{$t('settings.loading')}</p>
   {:else}
-    <section class="ai-strip" aria-label={$t('llm.thinks_with')}>
-      <div class="ai-strip-main">
-        <span class="ai-k">{$t('llm.thinks_with')}</span>
-        {#if summary.primary}
-          <strong>{summary.primary.name}</strong><span class="ai-model">{summary.primary.model}</span>
-          <span class="ai-k">→ {$t('llm.fallback_to')}</span>
-          {#if summary.fallbacks.length}
-            {#each summary.fallbacks as f, i (f.slug + i)}<span class="ai-fb">{f.name}{#if f.model} <span class="ai-fb-model">{f.model}</span>{/if}</span>{/each}
-          {:else}<span class="ai-muted">{$t('llm.no_fallback')}</span>{/if}
-        {:else}
-          <span class="ai-muted">{$t('llm.none_yet')}</span>
-        {/if}
-      </div>
-      <div class="ai-strip-actions">
-        {#if (catalog.chain ?? []).length > 1}<button type="button" class="ai-btn ghost" on:click={openChain}>{$t('llm.reorder')}</button>{/if}
-        <button type="button" class="ai-btn ghost" on:click={() => dispatch('advanced')}>{$t('llm.advanced')}</button>
-      </div>
-    </section>
+    {#if modelsOnly}
+      <EmbeddingsNote />
+    {/if}
 
-    <EmbeddingsNote />
-
-    {#if catalog.claudeCodeTransition === 'legacy-token'}
+    {#if !modelsOnly && catalog.claudeCodeTransition === 'legacy-token'}
       <p class="ai-notice" role="note">{$t('llm.cc_transition')}</p>
     {/if}
 
     <section class="ai-list" aria-labelledby="ai-conn-title">
       <header class="ai-list-head">
-        <h2 id="ai-conn-title">{$t('llm.connections')}</h2>
+        <h2 id="ai-conn-title">{$t(modelsOnly ? 'llm.models_tab' : 'llm.connections')}</h2>
         <span class="ai-head-actions">
+          {#if modelsOnly}
+            {#if chain.length > 1}<button type="button" class="ai-btn ghost" disabled={removingModel >= 0} on:click={openChain}>{$t('llm.reorder')}</button>{/if}
+            <button type="button" class="ai-btn ghost" on:click={() => dispatch('advanced')}>{$t('llm.advanced')}</button>
           {#if $modelsSupported}
             <button type="button" class="ai-btn ghost ai-refresh" disabled={$modelsRefreshing} title={$t('llm.models_refresh_hint')}
                     on:click={() => refreshModels()}>
@@ -371,10 +425,15 @@
               {$modelsRefreshing ? $t('llm.models_refreshing') : $t('llm.models_refresh')}
             </button>
           {/if}
-          <button type="button" class="ai-btn primary" on:click={() => openConnect('')}>+ {$t('llm.connect_provider')}</button>
+            <button type="button" class="ai-btn primary" disabled={!connected.length || removingModel >= 0} on:click={() => openModel()}>+ {$t('llm.add_choice')}</button>
+          {:else}
+            <button type="button" class="ai-btn ghost" on:click={() => dispatch('models')}>{$t('llm.models_tab')} →</button>
+            <button type="button" class="ai-btn primary" on:click={() => openConnect('')}>+ {$t('llm.connect_provider')}</button>
+          {/if}
         </span>
       </header>
-      {#if $modelsSupported && (modelRows.length || $modelsError)}
+      <p class="ai-muted explainer">{$t(modelsOnly ? 'llm.priority_hint' : 'llm.access_hint')}</p>
+      {#if modelsOnly && $modelsSupported && (modelRows.length || $modelsError)}
         <div class="ai-models" role="status" aria-live="polite">
           <span class="ai-k">{$t('llm.models_title')}</span>
           {#each modelRows as m (m.slug)}
@@ -393,7 +452,31 @@
         </div>
       {/if}
 
-      {#if rows.length === 0}
+      {#if modelsOnly}
+        {#if chainError && !chainDialog?.open}<p class="ai-error" role="alert">{chainError}</p>{/if}
+        <ol class="ai-rows" aria-label={$t('llm.model_order')}>
+          {#each chain as link, i (link.provider + ':' + i)}
+            {@const notice = notices.find(n => n.provider === link.provider && n.model === modelOf(link))}
+            <li class="ai-item model-row">
+              <span class="ai-n">{i + 1}</span>
+              <span class="ai-chip">{i ? $t('llm.backup_chip', { n: i }) : $t('llm.acc.primary')}</span>
+              <span class="ai-name">{nameOf(link.provider)}</span>
+              <span class="ai-model" title={modelOf(link)}>{modelOf(link)}
+                {#if notice}<small class="retirement">{$t(notice.retired ? 'llm.live.past' : 'llm.live.until', { date: notice.date })}</small>{/if}
+              </span>
+              <span class="ai-row-actions">
+                <button type="button" class="ai-btn" class:ghost={!notice} class:primary={!!notice} disabled={!connected.length || removingModel >= 0} on:click={() => openModel(i)}>{$t(notice ? 'llm.live.models' : 'llm.edit')}</button>
+                <button type="button" class="ai-btn ghost" disabled={removingModel >= 0} on:click={() => removeModel(i)}>{$t('llm.remove')}</button>
+              </span>
+            </li>
+          {:else}
+            <li class="ai-empty">{$t(connected.length ? 'llm.auto_order' : 'llm.connect_first')}</li>
+          {/each}
+        </ol>
+        <div class="ai-row-actions explainer">
+          <button type="button" class="ai-btn ghost" on:click={() => dispatch('connections')}>← {$t('llm.connections')}</button>
+        </div>
+      {:else if rows.length === 0}
         <div class="ai-empty">
           <p>{$t('llm.empty_title')}</p>
           <div class="ai-row-actions">
@@ -408,7 +491,7 @@
             {@const a = l.account}
             {@const last = l.extra ? null : r.lastTest}
             {@const st = a ? accountState(a, now) : null}
-            {@const showState = !!a && (l.extra || (st && st.kind !== 'ok'))}
+            {@const showState = !!a}
             {@const id = a?.id ?? r.slug}
             <li class="ai-item">
               <div class="ai-row">
@@ -431,8 +514,7 @@
                   <span class="ai-name" class:ai-name-acc={!!a}>
                     <span class="ai-name-row">
                       <span class="ai-name-t" title={lineName(l)}>{lineName(l)}</span>
-                      {#if l.multi && !l.extra}<span class="ai-chip" title={$t('llm.acc.primary_hint')}>{$t('llm.acc.primary')}</span>{/if}
-                      {#if l.backup}<span class="ai-chip backup">{$t('llm.backup_chip', { n: l.backup.n })}</span>{/if}
+                      {#if l.multi && !l.extra}<span class="ai-chip" title={$t('llm.acc.primary_hint')}>#1</span>{/if}
                     </span>
                     <!-- Which subscription this row is: the email is what tells two accounts apart. -->
                     {#if a}
@@ -440,14 +522,9 @@
                       {:else}<span class="ai-email none">{$t('llm.acc.no_email')}</span>{/if}
                     {/if}
                   </span>
-                  <span class="ai-modelcol">
-                    {#if !l.extra}<span class="ai-model">{r.model || '—'}</span>
-                    {:else if l.backup}<span class="ai-model" title={l.backup.model}>{l.backup.model}</span>{/if}
-                  </span>
                   <span class="ai-meta" class:ai-state={showState} class:limited={st?.kind === 'limited'} class:down={st?.kind === 'down'}
                         role="status" aria-live="polite">
-                    {#if l.backup}{$t('llm.backup_meta')}
-                    {:else if showState && a}{stateText(a, now)}
+                    {#if showState && a}{stateText(a, now)}
                     {:else if testing[r.slug]}{$t('llm.state.testing')}
                     {:else if last}
                       {$t('llm.tested', { ago: $t(timeAgo(last.at).key, { n: timeAgo(last.at).n }) })}
@@ -455,10 +532,7 @@
                     {:else}{$t('llm.never_tested')}{/if}
                   </span>
                   <span class="ai-row-actions" data-acc-menu>
-                    {#if l.backup}
-                      {@const bi = l.backup.index}
-                      <button type="button" class="ai-btn ghost" disabled={backupBusy === bi} on:click={() => removeBackup(bi)}>{$t('llm.remove')}</button>
-                    {:else if a && confirmAccount === a.id}
+                    {#if a && confirmAccount === a.id}
                       <span class="ai-confirm">{$t('llm.acc.remove_confirm', { name: accName(a, l.index) })}</span>
                       <button type="button" class="ai-btn ghost" on:click={() => (confirmAccount = '')}>{$t('llm.cancel')}</button>
                       <button type="button" class="ai-btn danger" disabled={accBusy}
@@ -468,23 +542,17 @@
                       <button type="button" class="ai-btn ghost" on:click={() => (confirmRemove = '')}>{$t('llm.cancel')}</button>
                       <button type="button" class="ai-btn danger" on:click={() => remove(r.slug)}>{$t('llm.remove')}</button>
                     {:else}
-                      {#if a && !a.connected && (l.extra || l.multi)}
-                        <button type="button" class="ai-btn primary" on:click={() => openSignIn(a.id)}>{$t('llm.acc.connect')}</button>
-                      {/if}
-                      {#if !l.extra}
+                      {#if a}
+                        <button type="button" class="ai-btn" class:primary={a.down || !a.connected} disabled={accBusy} on:click={() => openSignIn(a.id)}>{$t(a.connected ? 'llm.acc.reconnect' : 'llm.acc.connect')}</button>
+                      {:else}
                         <button type="button" class="ai-btn ghost" disabled={testing[r.slug]} on:click={() => test(r.slug)}>{$t('llm.test')}</button>
                         <button type="button" class="ai-btn ghost" on:click={() => openConnect(r.slug)}>{$t('llm.edit')}</button>
-                        {#if r.slug !== 'claude-code'}
-                          <button type="button" class="ai-btn ghost" title={$t('llm.add_model_hint')}
-                                  aria-label={$t('llm.add_model_title', { name: r.name })} on:click={() => openAddModel(r.slug)}>+ {$t('llm.add_model')}</button>
-                        {/if}
                       {/if}
                       {#if a && l.multi}
                         <button type="button" class="ai-more" aria-haspopup="menu" aria-expanded={menuFor === a.id}
                                 aria-label={$t('llm.acc.menu', { name: lineName(l) })} on:click={() => toggleMenu(a.id)}>⋯</button>
                         {#if menuFor === a.id}
                           <ul class="ai-menu" role="menu">
-                            <li role="none"><button type="button" role="menuitem" on:click={() => openSignIn(a.id)}>{$t('llm.acc.reconnect')}</button></li>
                             <li role="none"><button type="button" role="menuitem" on:click={() => startRename(a)}>{$t('llm.acc.rename')}</button></li>
                             <li role="none"><button type="button" role="menuitem" disabled={l.index === 0 || accBusy} on:click={() => act(a.id, () => updateClaudeAccount(a.id, { move: 'up' }))}>{$t('llm.move_up')}</button></li>
                             <li role="none"><button type="button" role="menuitem" disabled={l.index === accounts.length - 1 || accBusy} on:click={() => act(a.id, () => updateClaudeAccount(a.id, { move: 'down' }))}>{$t('llm.move_down')}</button></li>
@@ -520,6 +588,8 @@
     <button type="button" class="ai-btn ghost" on:click={closeConnect}>{$t('llm.close')}</button>
   </header>
   {#if signInId}
+    {#if signInAccount?.identity?.email}<p class="ai-muted">{signInAccount.identity.email}</p>{/if}
+    {#if sessionError}<p class="ai-error" role="alert">{sessionError}</p>{/if}
     {#if duplicate}
       <p class="ai-notice" role="alert">{$t('llm.acc.duplicate', { label: duplicate.label, email: duplicate.email })}</p>
     {/if}
@@ -529,6 +599,7 @@
   {:else if dialogProvider}
     {#key dialogProvider.slug}
       <ProviderConnect
+        connectionOnly
         provider={dialogProvider}
         loginCommand={catalog?.claudeCodeLoginCommand ?? 'claude'}
         browserLogin={catalog?.claudeCodeBrowserLogin ?? false}
@@ -548,12 +619,13 @@
     <h2 id="ai-chain-title">{$t('llm.chain_title')}</h2>
   </header>
   <p class="ai-muted">{$t('llm.chain_hint')}</p>
+  {#if chainError}<p class="ai-error" role="alert">{chainError}</p>{/if}
   <ol class="ai-chain">
     {#each draftChain as link, i (link.provider + i)}
       <li>
         <span class="ai-n">{i + 1}</span>
         <span class="ai-name">{nameOf(link.provider)}</span>
-        <span class="ai-model">{link.model}</span>
+        <span class="ai-model">{modelOf(link)}</span>
         <button type="button" class="ai-btn ghost" aria-label={$t('llm.move_up')} disabled={i === 0} on:click={() => (draftChain = moveLink(draftChain, i, -1))}>↑</button>
         <button type="button" class="ai-btn ghost" aria-label={$t('llm.move_down')} disabled={i === draftChain.length - 1} on:click={() => (draftChain = moveLink(draftChain, i, 1))}>↓</button>
       </li>
@@ -567,48 +639,54 @@
 
 <dialog class="ai-dialog narrow" bind:this={modelDialog} aria-labelledby="ai-model-title">
   <header class="ai-dialog-head">
-    <h2 id="ai-model-title">{$t('llm.add_model_title', { name: nameOf(modelSlug) })}</h2>
+    <h2 id="ai-model-title">{$t(editing < 0 ? 'llm.add_choice' : 'llm.change_model')}</h2>
   </header>
-  <p class="ai-muted">{$t('llm.add_model_hint')}</p>
+  {#if target}
+    <div class="retirement">{target.model} · {$t(target.retired ? 'llm.live.past' : 'llm.live.until', { date: target.date })}</div>
+  {/if}
+  <label class="ai-field">
+    <span class="ai-k">{$t('llm.provider_label')}</span>
+    <select class="ai-input" value={modelSlug} disabled={modelSaving} on:change={(e) => listModels(e.currentTarget.value)}>
+      {#each connected as p (p.slug)}<option value={p.slug}>{p.name}</option>{/each}
+    </select>
+  </label>
   {#if modelLoading}
     <p class="ai-muted">{$t('llm.loading_models')}</p>
   {:else if modelOptions.length}
     <label class="ai-field">
       <span class="ai-k">{$t('llm.model_label')}</span>
       <select class="ai-input" bind:value={modelPick}>
+        {#if !modelPick}<option value="" disabled>{$t('llm.live.choose')}</option>{/if}
         {#each modelOptions as m (m)}<option value={m}>{m}</option>{/each}
       </select>
     </label>
   {:else if !modelError}
     <p class="ai-muted">{$t('llm.no_more_models')}</p>
   {/if}
+  {#if modelSlug === 'claude-code'}<p class="ai-muted choice-note">{$t('llm.rotation')}</p>{/if}
+  {#if editing !== 0 && chain.length}
+    <label class="priority-choice"><input type="checkbox" bind:checked={makePrimary} disabled={modelSaving} /> {$t('llm.make_primary')}</label>
+    {#if editing < 0}<p class="ai-muted">{$t('llm.placement')}</p>{/if}
+  {/if}
   {#if modelError}<p class="ai-error" role="alert">{modelError}</p>{/if}
   <footer class="ai-row-actions end">
     <button type="button" class="ai-btn ghost" on:click={() => modelDialog.close()}>{$t('llm.cancel')}</button>
-    <button type="button" class="ai-btn primary" disabled={!modelPick || modelSaving || modelLoading} on:click={saveAddModel}>{$t('llm.add')}</button>
+    <button type="button" class="ai-btn primary" disabled={!modelPick || modelSaving || modelLoading} on:click={saveModel}>{$t(editing < 0 ? 'llm.add' : 'llm.save')}</button>
   </footer>
 </dialog>
 
 <style>
-  .ai { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
-  .ai-strip {
-    display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 14px;
-    border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2);
-  }
-  .ai-strip-main { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; flex: 1; min-width: 0; font-size: 14px; color: var(--text-1); }
-  .ai-strip-actions { display: flex; gap: 8px; }
+  .ai { flex: 1 1 auto; overflow: auto; display: flex; flex-direction: column; gap: 12px; min-height: 0; }
   .ai-k { font-size: 12px; color: var(--text-2); }
+  .retirement { display: block; font: 500 12px/1.5 var(--font-sans, sans-serif); color: #fbbf24; white-space: normal; }
   .ai-model { font-family: var(--font-mono); font-size: 12px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .ai-fb { padding: 2px 8px; border-radius: 999px; background: var(--surface-3); font-size: 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .ai-fb-model { margin-left: 6px; font-family: var(--font-mono); font-size: 11px; color: var(--text-2); }
-  .ai-chip.backup { color: var(--teal); border-color: color-mix(in srgb, var(--teal) 55%, transparent); background: color-mix(in srgb, var(--teal) 10%, transparent); }
   .ai-field { display: grid; gap: 6px; margin-top: 12px; }
   .ai-muted { margin: 0; font-size: 13px; color: var(--text-2); }
   .ai-error { margin: 0; color: var(--red); }
   .ai-notice { margin: 0; padding: 8px 12px; border-radius: var(--radius-sm); border: 1px solid color-mix(in srgb, var(--orange) 40%, var(--border)); color: var(--orange); font-size: 13px; }
-  .ai-list { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); min-height: 0; display: flex; flex-direction: column; }
-  .ai-list-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid var(--border); }
-  .ai-head-actions { display: inline-flex; gap: 8px; align-items: center; }
+  .ai-list { flex: 1 1 auto; min-block-size: 185px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); display: flex; flex-direction: column; }
+  .ai-list-head { flex-wrap: wrap; gap: 6px; display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+  .ai-head-actions { flex-wrap: wrap; display: inline-flex; gap: 8px; align-items: center; }
   .ai-refresh { display: inline-flex; align-items: center; gap: 6px; }
   .ai-refresh svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .ai-refresh:disabled svg { animation: ai-spin 1s linear infinite; }
@@ -624,16 +702,18 @@
   .ai-models-new { flex-basis: 100%; color: #34D399; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ai-models-new.err { color: #FB7185; }
   .ai-list-head h2 { margin: 0; font-size: 14px; font-weight: 600; color: var(--text-1); }
-  .ai-rows { list-style: none; margin: 0; padding: 0; }
+  .explainer { padding: 8px 14px; border-bottom: 1px solid var(--border); }
+  .model-row { display: grid; grid-template-columns: 22px 100px minmax(110px, 1fr) minmax(0, 2fr) auto; align-items: center; gap: 10px; padding: 10px 14px; }
+  .model-row .ai-chip { justify-self: start; }
+  .ai-rows { overflow: auto; overscroll-behavior: contain; flex: 1; min-height: 86px; list-style: none; margin: 0; padding: 0; }
   .ai-item { border-bottom: 1px solid var(--border); }
   .ai-item:last-child { border-bottom: 0; }
   .ai-row {
-    display: grid; grid-template-columns: 10px 22px minmax(90px, 190px) minmax(120px, 1fr) minmax(140px, 1.2fr) auto;
+    display: grid; grid-template-columns: 10px 22px minmax(120px, 1fr) minmax(140px, 1.2fr) auto;
     align-items: center; gap: 10px; min-height: 44px; padding: 4px 14px;
   }
   .ai-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .ai-name-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .ai-modelcol { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
   .ai-name-acc { flex-direction: column; align-items: flex-start; gap: 1px; }
   .ai-name-row { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
   .ai-email { font-size: 12px; font-weight: 500; color: #22D3EE; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -699,19 +779,31 @@
     /* A modal <dialog> centres itself through `margin: auto`, which the app's
        global reset zeroes — without this it opens pinned to the top-left. */
     margin: auto;
-    width: min(980px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); padding: 16px; overflow: hidden;
+    width: min(980px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); padding: 16px; overflow: auto;
     border: 1px solid var(--border-h); border-radius: var(--radius); background: var(--surface-1); color: var(--text-1);
   }
   .ai-dialog.narrow { width: min(520px, calc(100vw - 32px)); }
   .ai-dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
   .ai-dialog-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+  .choice-note { margin-top: 12px; }
+  .priority-choice { display: flex; align-items: center; gap: 6px; margin: 12px 0 4px; font-size: 13px; cursor: pointer; }
+  .priority-choice input { accent-color: var(--teal); }
+  .ai-field select { width: 100%; }
   .ai-dialog-head h2 { margin: 0; font-size: 16px; }
   .ai-chain { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
   .ai-chain li { display: grid; grid-template-columns: 22px 1fr minmax(0, 1fr) auto auto; gap: 8px; align-items: center; }
   .ai-n { font-size: 12px; color: var(--teal); font-weight: 700; }
   @media (max-width: 900px) {
-    .ai-row { grid-template-columns: 10px 22px 1fr auto; }
-    .ai-modelcol, .ai-meta { display: none; }
+    .ai-row { grid-template-columns: 10px 22px minmax(0,1fr); gap: 6px; }
+    .ai-row .ai-meta { grid-column: 3; white-space: normal; }
+    .model-row { grid-template-columns: 18px auto minmax(0,1fr); gap: 6px; }
+    .model-row .ai-model, .model-row .ai-row-actions { grid-column: 2 / -1; }
+    .ai-models { max-height: 60px; overflow: auto; }
+    .ai-list { min-block-size: 310px; }
+    .ai-row .ai-row-actions { grid-column: 1 / -1; }
+    .ai-chain li { grid-template-columns: 18px minmax(0, 1fr) auto auto; }
+    .ai-chain .ai-model { grid-column: 2; grid-row: 2; }
+    .ai-chain .ai-name { grid-column: 2; grid-row: 1; }
     .ai-rename { grid-column: 3 / -1; }
   }
   @media (prefers-reduced-motion: reduce) { .ai-btn, .ai-more { transition: none; } }

@@ -169,6 +169,11 @@ export function rememberClaudeAccountDown(accountId: string, now: number = Date.
   accountsDown().set(accountId, now + ttlMs);
 }
 
+/** A fresh CLI session restores only this account, never its usage quota. */
+export function restoreClaudeSession(accountId: string): void {
+  accountsDown().delete(accountId);
+}
+
 export function isClaudeAccountDown(accountId: string, now: number = Date.now()): boolean {
   const until = accountsDown().get(accountId);
   if (until === undefined) return false;
@@ -202,10 +207,20 @@ export function claudeModelMatches(wanted: string, model: string): boolean {
  * (fresh install, tests) the primary still stands in, so limits keep working on it.
  */
 function connectedAccountIds(now: number = Date.now()): string[] {
-  const ids = listClaudeAccounts()
+  const ids = readyAccountIds(now);
+  return ids.length > 0 ? ids : [primaryClaudeAccountId()];
+}
+
+function readyAccountIds(now: number): string[] {
+  return listClaudeAccounts()
     .map((a) => a.id)
     .filter((id) => isClaudeAccountConnected(id) && !isClaudeAccountDown(id, now));
-  return ids.length > 0 ? ids : [primaryClaudeAccountId()];
+}
+
+/** LIVE describes the requested model only, without the legacy placeholder
+ * account or a substitute model when no subscription has quota. */
+export function eligibleClaudeAccounts(model: string, now: number = Date.now()): string[] {
+  return readyAccountIds(now).filter((id) => !isClaudeModelLimited(model, now, id));
 }
 
 /**

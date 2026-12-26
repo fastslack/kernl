@@ -18,6 +18,7 @@
   } from '$lib/llm-connect.js';
 
   export let provider: CatalogProvider;
+  export let connectionOnly = false;
   export let loginCommand = 'claude';
   /** The kernel can open Claude's approval page itself (a native install). */
   export let browserLogin = false;
@@ -64,7 +65,7 @@
     try { pickerProviders = (await loadPickerProviders()).filter((p) => p.slug === provider.slug); }
     finally { pickerLoading = false; }
   }
-  $: if (provider.connected && !pickerProviders.length && !pickerLoading) void loadPicker();
+  $: if (!connectionOnly && provider.connected && !pickerProviders.length && !pickerLoading) void loadPicker();
   $: view = result?.error ? errorView(result.error.code) : null;
   $: ready = canConnect(provider, { apiKey, baseUrl }, phase === 'busy');
 
@@ -77,7 +78,8 @@
     if (withModel) model = withModel;
     phase = 'busy'; busyKey = 'llm.state.testing'; result = null; showDetail = false; switched = '';
     try {
-      const r = await connectProvider(provider.slug, connectInputFor(provider, { apiKey, model, region, baseUrl }));
+      const input = connectInputFor(provider, { apiKey, model, region, baseUrl });
+      const r = await connectProvider(provider.slug, input, connectionOnly);
       result = r;
       if (r.switchedModel) { switched = r.switchedModel; model = r.switchedModel; }
       phase = r.ok ? 'ok' : 'error';
@@ -90,7 +92,7 @@
   async function detect(): Promise<void> {
     phase = 'busy'; busyKey = 'llm.state.detecting'; result = null; showDetail = false;
     try {
-      const r = await detectProvider(provider.slug);
+      const r = await detectProvider(provider.slug, connectionOnly);
       if (isCli) {
         if (r.session) {
           result = { ok: true, latencyMs: 0, model: '', toolCall: false, chain: r.chain };
@@ -126,7 +128,7 @@
     switch (view?.action) {
       case 'retry': void connect(); break;
       case 'fast_model': if (provider.models.fast) void connect(provider.models.fast); break;
-      case 'pick_model': if (provider.connected) picker?.openMenu(); else document.getElementById('pc-model')?.focus(); break;
+      case 'pick_model': if (provider.connected && !connectionOnly) picker?.openMenu(); else document.getElementById('pc-model')?.focus(); break;
       case 'redetect': void detect(); break;
       case 'copy_command': void copyCommand(); break;
       case 'add_backup': dispatch('back'); break;
@@ -231,9 +233,9 @@
       {/if}
       {#if switched}<p class="pc-muted">{$t('llm.err.model_switched', { model: switched })}</p>{/if}
 
-      {#if !isCli || cliModel}
+      {#if connectionOnly ? view?.action === 'pick_model' : !isCli || cliModel}
         <label class="pc-label" for="pc-model">{$t('llm.model_label')}</label>
-        {#if provider.connected}
+        {#if provider.connected && !connectionOnly}
           <ModelPicker bind:this={picker} provider={provider.slug} {model} providers={pickerProviders} loading={pickerLoading}
                        requiresTools={!isCli} engineFollows placeholder={$t('llm.model_pick')}
                        on:change={(e) => (model = e.detail.model)} />

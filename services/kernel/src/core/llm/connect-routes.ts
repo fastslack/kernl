@@ -1,3 +1,4 @@
+import { retirement } from "./model-retirements.js";
 /**
  * The routes behind "Connect your AI": one provider at a time, tested before
  * anything is saved, and wired into the chain in the same step.
@@ -167,6 +168,11 @@ export function registerConnectRoutes(server: KernelHttpServer, deps: ConnectDep
           : null,
       };
     }),
+    retirements: chainView().flatMap(({ provider, model }) => {
+      const id = model || getProviderConfig(provider).model;
+      const notice = retirement(provider, id);
+      return notice ? [{ provider, model: id, ...notice }] : [];
+    }),
     chain: chainView(),
     claudeCodeTransition: deps.claudeCodeTransition?.() ?? "none",
     claudeCodeLoginCommand: deps.loginCommand?.() ?? "claude",
@@ -266,7 +272,7 @@ export function registerConnectRoutes(server: KernelHttpServer, deps: ConnectDep
     return result;
   });
 
-  server.route("POST", "/api/llm-providers/:slug/connect", async ({ params, body }) => {
+  server.route<{ connectionOnly?: boolean }>("POST", "/api/llm-providers/:slug/connect", async ({ params, body }) => {
     const entry = requireEntry(params);
     const input = readInput(body);
     let result = await runProbe(entry, input);
@@ -287,7 +293,7 @@ export function registerConnectRoutes(server: KernelHttpServer, deps: ConnectDep
 
     if (!result.ok) return { ...result, chain: chainView() };
 
-    const model = switchedModel ?? input.model;
+    const model = body?.connectionOnly && isConnected(entry.slug) ? undefined : switchedModel ?? input.model;
     saveProviderConfig(entry.slug, {
       connectedAt: now(),
       lastTestAt: now(), lastTestOk: true, lastLatencyMs: result.latencyMs, lastErrorCode: undefined,
@@ -297,12 +303,12 @@ export function registerConnectRoutes(server: KernelHttpServer, deps: ConnectDep
       ...(input.region ? { region: input.region } : {}),
     });
     await deps.registry.startProvider(entry.slug).catch(() => false);
-    appendToChain(entry.slug);
+    if (!body?.connectionOnly) appendToChain(entry.slug);
     deps.onChanged(entry.slug, `provider "${entry.slug}" was connected`);
     return { ...result, ...(switchedModel ? { switchedModel } : {}), chain: chainView() };
   });
 
-  server.route("POST", "/api/llm-providers/:slug/detect", async ({ params }) => {
+  server.route<{ connectionOnly?: boolean }>("POST", "/api/llm-providers/:slug/detect", async ({ params, body }) => {
     const entry = requireEntry(params);
     if (entry.kind === "claude-code") {
       const session = deps.detectClaudeSession?.() ?? false;
@@ -312,7 +318,7 @@ export function registerConnectRoutes(server: KernelHttpServer, deps: ConnectDep
         // actually connects something, not on every subsequent "still here".
         const wasConnected = isConnected(entry.slug);
         if (!wasConnected) saveProviderConfig(entry.slug, { connectedAt: now() });
-        const appended = appendToChain(entry.slug);
+        const appended = !body?.connectionOnly && appendToChain(entry.slug);
         if (!wasConnected || appended) deps.onChanged(entry.slug, "Claude Code session detected");
       }
       return { session, found: session, baseUrl: "", models: [], chain: chainView() };

@@ -40,6 +40,13 @@
 
 {#if table && table.rows.length}
   <section class="use" aria-label={$t('live.use.title')} style="--c:{color}">
+    <details>
+      <summary>
+        <strong>{slug} · {$t('llm.live.all')}</strong>
+        {#each PERIODS as p (p)}
+          <span>{$t(colKey[p])} <b>{cellCost(table.totals[p], $locale)}</b></span>
+        {/each}
+      </summary>
     <div class="grid cap">
       <span>{$t('live.use.title')}</span>
       {#each PERIODS as p (p)}<span class="r">{$t(colKey[p])}</span>{/each}
@@ -73,6 +80,7 @@
       {#if hidden > 0 || all}<button type="button" on:click={() => (all = !all)}>{all ? $t('live.use.less') : $t('live.use.more', { n: String(hidden) })}</button>{/if}
       <a href="/settings?section=ai&card=usage" on:click={onLeave}>{$t('live.use.manage')} →</a>
     </div>
+    </details>
   </section>
 {:else if err}
   <div class="use wait bad" title={err}>{$t('live.use.error', { err })}</div>
@@ -81,7 +89,17 @@
 {/if}
 
 <style>
-  .use { margin: 0 8px 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: color-mix(in srgb, var(--surface-2) 55%, transparent); overflow: hidden; }
+  summary { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; cursor: pointer; padding: 7px 9px; font-size: 11px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+  summary strong { margin-right: auto; color: var(--text-1); }
+  summary strong::before { content: '▸ '; color: var(--c); }
+  details[open] strong::before { content: '▾ '; }
+  summary b { color: var(--text-1); }
+  @media (max-width: 520px) {
+    summary strong { width: 100%; }
+    .use .grid { grid-template-columns: minmax(0, 1fr) repeat(3, 54px); column-gap: 5px; }
+    .grid .top { flex-direction: column; gap: 0; }
+  }
+  .use { margin: 6px 0 0; border-radius: 8px; border: 1px solid var(--border); background: color-mix(in srgb, var(--surface-2) 55%, transparent); overflow: hidden; }
   .wait { padding: 8px 10px; font-size: 11px; color: var(--text-3); }
   .grid { display: grid; grid-template-columns: minmax(0, 1fr) repeat(3, 86px); column-gap: 10px; align-items: center; padding: 6px 10px; }
   .cap { padding-bottom: 5px; border-bottom: 1px solid var(--border); font-size: 9.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); }
