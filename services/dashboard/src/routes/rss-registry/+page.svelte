@@ -397,7 +397,7 @@
   .tr > * {
     padding: 12px 10px;
     border-bottom: 1px solid var(--border);
-    align-self: center;
+    align-content: center;
     font-size: 12.5px;
   }
   .tr.err > * { background: color-mix(in srgb, #FB923C 5%, transparent); }
@@ -423,7 +423,7 @@
 
   .muted { color: var(--text-3); font-family: var(--font-mono); font-size: 11px; }
 
-  .actions { display: flex; justify-content: flex-end; gap: 4px; }
+  .actions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
   .action-btn {
     background: var(--surface-2); border: 1px solid var(--border-h);
     color: var(--text-2); padding: 4px 10px; border-radius: 8px;
