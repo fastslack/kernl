@@ -51,6 +51,14 @@ describe("parsePanelSpec", () => {
     expect(err({ ...board, counts: "ghost:$" })).toContain('unknown source "ghost" in counts');
     expect(err({ ...board, id: "t", component: "table", counts: `${src}:$` })).toContain("counts is only for a board");
   });
+  it("accepts a board notice from a declared source, and refuses it elsewhere", () => {
+    const src = Object.keys(base.sources)[0];
+    const board = { id: "b", title: "B", component: "board", data: `${src}:$`, columns: "state" };
+    expect(parsePanelSpec({ ...base, views: [...base.views, { ...board, notice: `${src}:$.notice` }] }, ctx).ok).toBe(true);
+    const err = (v: unknown) => { const r = parsePanelSpec({ ...base, views: [...base.views, v] }, ctx); return r.ok ? "" : r.error; };
+    expect(err({ ...board, notice: "ghost:$" })).toContain('unknown source "ghost" in notice');
+    expect(err({ ...board, id: "t", component: "table", notice: `${src}:$` })).toContain("notice is only for a board");
+  });
   it("accepts a module channel with string params, and nothing else in it", () => {
     const withChannel = (src: unknown) => parsePanelSpec({ ...base, sources: { ...base.sources, pipe: src } }, ctx);
     expect(withChannel({ type: "channel", name: "salesPanel", params: { project: "acme" } }).ok).toBe(true);

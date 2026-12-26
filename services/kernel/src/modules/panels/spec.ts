@@ -57,6 +57,9 @@ const View = z.object({
   columns: z.string().max(64).optional(),
   // Board only: "<source>:$<selector>" to a { column: total } map, for sources that send a capped list.
   counts: DataRef.optional(),
+  // Board only: "<source>:$<selector>" to { tone?: "info" | "warn", text } — one line on why the board looks the way it
+  // does (the engine took its tickets for today, say), shown above the counters. null or absent → nothing.
+  notice: DataRef.optional(),
   order: z.array(z.string().max(64)).max(40).optional(),
   // `sub`: a second, quieter line under the field's value (e.g. "cardiólogo · Rosario" under the name).
   fields: z.array(z.object({ key: z.string().max(64), label: Text.optional(), sub: z.string().max(64).optional() }).strict()).max(30).optional(),
@@ -133,6 +136,9 @@ export function parsePanelSpec(raw: unknown, ctx: { agentSlugs: string[] }):
     const countsSrc = v.counts?.split(":")[0];
     if (countsSrc && !sources.has(countsSrc)) errs.push(`view "${v.id}": unknown source "${countsSrc}" in counts`);
     if (v.counts && v.component !== "board") errs.push(`view "${v.id}": counts is only for a board`);
+    const noticeSrc = v.notice?.split(":")[0];
+    if (noticeSrc && !sources.has(noticeSrc)) errs.push(`view "${v.id}": unknown source "${noticeSrc}" in notice`);
+    if (v.notice && v.component !== "board") errs.push(`view "${v.id}": notice is only for a board`);
     if (v.detail && !views.has(v.detail)) errs.push(`view "${v.id}": unknown view "${v.detail}"`);
     for (const a of [...(v.actions ?? []), ...(v.action ? [v.action] : [])]) {
       if (!actions.has(a)) errs.push(`view "${v.id}": unknown action "${a}"`);

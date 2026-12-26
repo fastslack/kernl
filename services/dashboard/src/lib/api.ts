@@ -75,6 +75,7 @@ export async function apiFetch(url: string, opts: RequestInit = {}): Promise<unk
 		// guessing. Additive: nothing that only reads `.message` changes.
 		const e = new Error(err.error || r.statusText);
 		(e as Error & { body?: unknown }).body = err;
+		(e as Error & { status?: number }).status = r.status;
 		throw e;
 	}
 	return r.json();
