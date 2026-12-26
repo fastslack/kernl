@@ -3,7 +3,7 @@
   "id": "com.kernl.linkedin",
   "slug": "linkedin",
   "name": "LinkedIn",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "type": "module",
   "description": "LinkedIn posting from your profile: text, images and video, through the official API. Connect it on its page through LinkedIn's consent page with your own LinkedIn app; Kernl renews the token when LinkedIn allows it and warns you a week before it has to be reconnected. Promo Studio can send it videos to publish once you approve them.",
   "author": "Kernl",
@@ -26,7 +26,7 @@
     "entry": "backend/entry.js",
     "packages": {
       "uuid": "11.1.1",
-      "zod": "3.25.76"
+      "zod": "4.6.7"
     }
   },
   "frontend": {

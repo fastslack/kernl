@@ -10,10 +10,10 @@ import type { Template } from "./template.js";
 const ID = z.string().regex(/^[a-z][a-z0-9_.-]{0,47}$/, "ids are lowercase letters, digits, . _ -");
 const Text = z.union([z.string().min(1).max(160), z.object({ es: z.string().max(160).optional(), en: z.string().max(160).optional(), nl: z.string().max(160).optional() })
   .refine((o) => Boolean(o.es || o.en), "needs es or en")]);
-const Tpl = z.union([z.string().max(4000), z.object({ by: z.string().min(1), cases: z.record(z.string().max(4000)) })]);
+const Tpl = z.union([z.string().max(4000), z.object({ by: z.string().min(1), cases: z.record(z.string(), z.string().max(4000)) })]);
 const Lite: z.ZodType<LiteSchema> = z.lazy(() => z.object({
   type: z.enum(["object", "array", "string", "number", "integer", "boolean"]).optional(),
-  properties: z.record(Lite).optional(),
+  properties: z.record(z.string(), Lite).optional(),
   required: z.array(z.string()).optional(),
   items: Lite.optional(),
   enum: z.array(z.unknown()).optional(),
@@ -22,7 +22,7 @@ const Lite: z.ZodType<LiteSchema> = z.lazy(() => z.object({
   maximum: z.number().optional(),
   maxLength: z.number().int().positive().optional(),
   title: Text.optional(),
-  visibleIf: z.record(z.unknown()).optional(),
+  visibleIf: z.record(z.string(), z.unknown()).optional(),
   secret: z.boolean().optional(),
 }).strict());
 
@@ -39,7 +39,7 @@ const Source = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("channel"),
     name: z.string().regex(/^[A-Za-z][A-Za-z0-9_.-]{0,63}$/, "channel names are letters, digits, . _ -"),
-    params: z.record(z.string().max(200)).refine((o) => Object.keys(o).length <= 10, "at most 10 params").optional(),
+    params: z.record(z.string(), z.string().max(200)).refine((o) => Object.keys(o).length <= 10, "at most 10 params").optional(),
     schema: Lite.optional(),
   }).strict(),
 ]);
@@ -53,7 +53,7 @@ const View = z.object({
   // graph: nodes and edges ({ nodes, edges } at the data selector), laid out by force; `fields` say what a clicked node shows.
   component: z.enum(["table", "board", "detail", "form", "timeline", "kpis", "graph"]),
   data: DataRef.optional(),
-  join: z.record(z.string().max(64)).optional(),
+  join: z.record(z.string(), z.string().max(64)).optional(),
   columns: z.string().max(64).optional(),
   // Board only: "<source>:$<selector>" to a { column: total } map, for sources that send a capped list.
   counts: DataRef.optional(),
@@ -102,10 +102,10 @@ export const PanelSpecSchema = z.object({
   version: z.literal(1),
   // What the modal calls the office's Work tab ("Issues" in a development office).
   workTitle: Text.optional(),
-  sources: z.record(Source).refine((o) => Object.keys(o).every((k) => /^[a-z][a-z0-9_.-]{0,47}$/.test(k)), "bad source id"),
+  sources: z.record(z.string(), Source).refine((o) => Object.keys(o).every((k) => /^[a-z][a-z0-9_.-]{0,47}$/.test(k)), "bad source id"),
   views: z.array(View).min(1).max(20),
   anchors: z.array(z.object({ object: z.string().max(64), view: ID }).strict()).max(20).optional(),
-  actions: z.record(Action).optional(),
+  actions: z.record(z.string(), Action).optional(),
 }).strict();
 
 export type PanelSpec = z.infer<typeof PanelSpecSchema>;

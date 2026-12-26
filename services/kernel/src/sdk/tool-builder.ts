@@ -29,9 +29,13 @@ import { errorResult, extractErrorMessage, formatZodError } from "./helpers.js";
  * and silently dropping them would mask broken behaviour. Same principle
  * bounds the JSON cases: the string must actually parse, and parse to the
  * shape that was asked for, or it is left alone for the error to surface.
+ *
+ * The issues come from the tool's own zod, 3 or 4. zod 4 dropped `received`
+ * (the value at `path` tells), and calls a record "record" and a tuple "tuple"
+ * where zod 3 said "object" and "array".
  */
-export function coerceCommonZodIssues(args: unknown, issues: Array<{
-  code: string; path: (string | number)[]; expected?: string; received?: string;
+export function coerceCommonZodIssues(args: unknown, issues: ReadonlyArray<{
+  code?: string; path: readonly PropertyKey[]; expected?: unknown; received?: unknown;
 }>): Record<string, unknown> | null {
   if (!args || typeof args !== "object") return null;
   const out: Record<string, unknown> = JSON.parse(JSON.stringify(args));
@@ -40,7 +44,8 @@ export function coerceCommonZodIssues(args: unknown, issues: Array<{
   for (const iss of issues) {
     if (iss.code !== "invalid_type") continue;
     if (!Array.isArray(iss.path) || iss.path.length === 0) continue;
-    if (iss.received !== "string") continue;
+    if (iss.received !== undefined && iss.received !== "string") continue;
+    const expected = iss.expected === "record" ? "object" : iss.expected === "tuple" ? "array" : iss.expected;
 
     // Walk to the parent of the offending field.
     let parent: any = out;
@@ -54,26 +59,26 @@ export function coerceCommonZodIssues(args: unknown, issues: Array<{
     const raw = parent[leaf as keyof typeof parent];
     if (typeof raw !== "string") continue;
 
-    if (iss.expected === "number") {
+    if (expected === "number") {
       const trimmed = raw.trim();
       if (trimmed === "") continue;
       const n = Number(trimmed);
       if (Number.isFinite(n)) { parent[leaf as keyof typeof parent] = n; mutated = true; }
-    } else if (iss.expected === "boolean") {
+    } else if (expected === "boolean") {
       const v = raw.trim().toLowerCase();
       if (v === "true" || v === "1" || v === "yes")       { parent[leaf as keyof typeof parent] = true;  mutated = true; }
       else if (v === "false" || v === "0" || v === "no")  { parent[leaf as keyof typeof parent] = false; mutated = true; }
-    } else if (iss.expected === "array" || iss.expected === "object") {
+    } else if (expected === "array" || expected === "object") {
       // Only touch text that is trying to be JSON of the requested shape. The
       // opening-bracket check keeps `JSON.parse` away from prose and from bare
       // scalars like "7" or "null" — the latter being an object by `typeof`
       // and, unhandled, a null that fails further from its cause.
       const trimmed = raw.trim();
-      const opener = iss.expected === "array" ? "[" : "{";
+      const opener = expected === "array" ? "[" : "{";
       if (!trimmed.startsWith(opener)) continue;
       try {
         const value = JSON.parse(trimmed);
-        const fits = iss.expected === "array"
+        const fits = expected === "array"
           ? Array.isArray(value)
           : value !== null && typeof value === "object" && !Array.isArray(value);
         if (fits) { parent[leaf as keyof typeof parent] = value; mutated = true; }
@@ -119,7 +124,7 @@ interface ToolMeta {
 function parseToolArgs<T extends z.ZodType>(schema: T, args: unknown): z.infer<T> {
   let safe = schema.safeParse(args);
   if (!safe.success) {
-    const coerced = coerceCommonZodIssues(args, safe.error.issues as Parameters<typeof coerceCommonZodIssues>[1]);
+    const coerced = coerceCommonZodIssues(args, safe.error.issues);
     if (!coerced) throw safe.error;
     safe = schema.safeParse(coerced);
     if (!safe.success) throw safe.error;

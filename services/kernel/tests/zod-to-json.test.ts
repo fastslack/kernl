@@ -129,7 +129,7 @@ describe("zodToJsonSchema across zod copies", () => {
       force: z.boolean().optional().describe("Allow moving backwards"),
       kind: z.enum(["cv", "letter"]).describe("Which document"),
       tags: z.array(z.string()).describe("Labels"),
-      value: z.record(z.unknown()).describe("The whole block"),
+      value: z.record(z.string(), z.unknown()).describe("The whole block"),
       note: z.string().nullable(),
     });
     const out = zodToJsonSchema(s) as { properties: Record<string, Record<string, unknown>> };

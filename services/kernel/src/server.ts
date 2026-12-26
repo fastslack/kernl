@@ -416,9 +416,7 @@ export function createMcpServer(
         if (safe.success) {
           parsed = safe.data;
         } else {
-          const coerced = coerceCommonZodIssues(args, safe.error.issues as Array<{
-            code: string; path: (string | number)[]; expected?: string; received?: string;
-          }>);
+          const coerced = coerceCommonZodIssues(args, safe.error.issues);
           if (coerced) {
             log.debug(`Tool ${name}: auto-coerced string→number/bool args before re-parse`);
             parsed = tool.inputSchema.parse(coerced);

@@ -155,7 +155,9 @@ export function validationIssues(v: unknown): Issue[] | null {
 
 function issueLine(i: Issue): string {
   const where = i.path.length ? i.path.join('.') : '(input)';
-  const types = i.expected !== undefined ? ` (expected ${String(i.expected)}${i.received !== undefined ? `, got ${String(i.received)}` : ''})` : '';
+  // zod 4 already says "expected string, received undefined" in the message.
+  const said = /\bexpected\b/i.test(i.message);
+  const types = i.expected !== undefined && !said ? ` (expected ${String(i.expected)}${i.received !== undefined ? `, got ${String(i.received)}` : ''})` : '';
   return `${where}: ${i.message}${types}`;
 }
 

@@ -17,7 +17,7 @@ export const createItemSchema = z.object({
   currency: z.string().optional(),
   source_type: z.enum(["bundled", "local", "import", "community"]).optional(),
   source_ref: z.string().optional(),
-  package_data: z.record(z.unknown()).optional(),
+  package_data: z.record(z.string(), z.unknown()).optional(),
   min_kernel_version: z.string().optional(),
   dependencies: z.array(z.string()).optional(),
   featured: z.boolean().optional(),
@@ -38,7 +38,7 @@ export const updateItemSchema = z.object({
   price_cents: z.number().int().min(0).optional(),
   featured: z.boolean().optional(),
   verified: z.boolean().optional(),
-  package_data: z.record(z.unknown()).optional(),
+  package_data: z.record(z.string(), z.unknown()).optional(),
 });
 
 export const reviewSchema = z.object({
