@@ -5,14 +5,10 @@
  */
 import type { Translate } from '../i18n/index.js';
 import type { OutboxItem, OutboxProject } from './view.js';
+import { officeTargets, optionName, optionReady, serves, type SendTarget, startValue } from '$shared/send-to/targets.js';
 
 export type DestKind = 'option' | 'send' | 'retry' | 'handoff';
 export interface Dest { id: string; kind: DestKind; value?: string; label: string; hint: string; ready: boolean; /** The office this destination reaches, by name. */ office?: string; /** A letter straight to this office. */ flowId?: string }
-
-const NOT_READY = /\s*\(no disponible\)\s*$/i;
-
-/** A channel option the server says it cannot take now (`ready: false`, or the older «(no disponible)» label). */
-export const optionReady = (o: { label: string; ready?: boolean }) => o.ready !== false && !NOT_READY.test(o.label);
 
 /** Confidential, whether the agent sent the flag as a boolean or as the string "true". */
 export const isConfidential = (p: Record<string, unknown>) =>
@@ -53,11 +49,11 @@ export function destinationsOf(it: OutboxItem, intent: string, kind: 'post' | 'm
           continue;
         }
         if (o.value.startsWith('office:')) {
-          const label = o.label.replace(NOT_READY, '').replace(/^Oficina\s+/i, '');
+          const label = optionName(o);
           out.push({ id: `opt:${o.value}`, kind: 'option', value: o.value, label, hint: o.hint ?? '', ready: optionReady(o), office: label });
           continue;
         }
-        out.push({ id: `opt:${o.value}`, kind: 'option', value: o.value, label: o.label.replace(NOT_READY, ''), hint: o.hint ?? '', ready: optionReady(o) });
+        out.push({ id: `opt:${o.value}`, kind: 'option', value: o.value, label: optionName(o), hint: o.hint ?? '', ready: optionReady(o) });
       }
     } else {
       const label = kind === 'post' && it.channel === 'web_change' ? t('inbox.dest.send.manual') : t(`inbox.dest.send.${kind}`);
@@ -79,7 +75,8 @@ export function destinationsOf(it: OutboxItem, intent: string, kind: 'post' | 'm
 
 /** The card a draft opens on: the destination its choice holds, else its send. */
 export function defaultDest(dests: Dest[], it: OutboxItem): string {
-  const v = it.preview?.choice?.value;
+  const c = it.preview?.choice;
+  const v = c && startValue(c, it.payload);
   return (v !== undefined && dests.find((d) => d.kind === 'option' && d.value === v)?.id) || dests[0]?.id || HANDOFF_ID;
 }
 
@@ -93,22 +90,31 @@ export function primaryLabel(d: Dest | undefined, kind: 'post' | 'mail' | 'chat'
   return kind === 'mail' || kind === 'chat' ? t('inbox.main.approve_send') : t('inbox.main.approve');
 }
 
-/** The office choices for a project: its own active offices first, then every other one. */
-export function officeChoices(projects: OutboxProject[], flows: Array<{ id: string; name: string }>, projectId: string, skip = '') {
-  const own = (projects.find((p) => p.id === projectId)?.offices ?? [])
-    .filter((o) => o.active !== 0 && o.active !== false && o.flow_id !== skip)
-    .map((o) => ({ id: o.flow_id, name: flows.find((f) => f.id === o.flow_id)?.name ?? o.name }));
-  return { own, rest: flows.filter((f) => !own.some((o) => o.id === f.id)) };
+/**
+ * A draft's destinations as the shared form lists them (send-to/SendTo.svelte). For the draft's own project they are
+ * the destinations above, with their ids; for another one, every office, as a hand-off (`hand:<office>`).
+ */
+export function draftTargets(dests: Dest[], it: OutboxItem, flows: OfficeFlow[], projects: OutboxProject[], projectId: string): SendTarget[] {
+  if (projectId !== (it.project_id ?? '')) return officeTargets(flows, projects, projectId).map((x) => ({ ...x, id: `hand:${x.id}` }));
+  return dests.filter((d) => d.id !== HANDOFF_ID).map((d) => {
+    const flowId = d.flowId ?? (d.value?.startsWith('office:') ? d.value.slice(7) : '');
+    const flow = flows.find((f) => (flowId ? f.id === flowId : f.name === d.office));
+    const via = d.office ? (d.value === 'issue' ? 'issue' as const : 'lead' as const) : d.value === 'issue' ? 'repo' as const : 'manual' as const;
+    return { id: d.id, name: d.label, via, ready: d.ready, ...(flow?.hue ? { hue: flow.hue } : {}), ...(flow?.paused ? { paused: true } : {}), ...(flow ? { office: flow.id } : {}), ...(flow?.home_repo_path ? { dev: 2 } : flow?.kind === 'devops' ? { dev: 1 } : {}),
+      // What the channel itself offers is for this project, whatever the office list says.
+      ...(d.office ? { own: d.kind === 'option' || serves(projects, projectId, flowId) } : {}),
+      ...(d.ready ? { hint: d.hint } : { why: d.hint }) };
+  });
 }
 
 /** An office as the pickers need it. `has_lead` is absent on a kernel that does not report it. */
-export interface OfficeFlow { id: string; name: string; kind?: string; has_lead?: boolean; paused?: number }
+export interface OfficeFlow { id: string; name: string; kind?: string; home_repo_path?: string | null; has_lead?: boolean; paused?: number; hue?: string }
 
 /** Keep only what the pickers use from GET /api/agents/flows, active offices only. */
 export const officeFlows = (res: unknown): OfficeFlow[] =>
   ((Array.isArray(res) ? res : (res as { flows?: unknown[] } | null)?.flows) ?? [])
-    .filter((f): f is OfficeFlow & { active?: number } => (f as { active?: number }).active !== 0)
-    .map((f) => ({ id: f.id, name: f.name, kind: f.kind, has_lead: f.has_lead, paused: f.paused }));
+    .filter((f): f is OfficeFlow & { active?: number; color?: string } => (f as { active?: number }).active !== 0)
+    .map((f) => ({ id: f.id, name: f.name, kind: f.kind, home_repo_path: f.home_repo_path, has_lead: f.has_lead, paused: f.paused, hue: f.color || undefined }));
 
 /** The draft's own «open an issue» destination, when it can be used now. */
 export const issueOption = (it: OutboxItem | undefined) =>
@@ -121,8 +127,8 @@ export const issueOption = (it: OutboxItem | undefined) =>
  */
 export function officeRoute(f: OfficeFlow, projects: OutboxProject[], projectId: string, it?: OutboxItem): 'lead' | 'issue' | 'none' {
   if (f.has_lead !== false) return 'lead';
-  const serves = !!it && it.project_id === projectId && officeChoices(projects, [f], projectId).own.some((o) => o.id === f.id);
-  return f.kind === 'devops' && serves && issueOption(it) ? 'issue' : 'none';
+  const works = !!it && it.project_id === projectId && serves(projects, projectId, f.id);
+  return f.kind === 'devops' && works && issueOption(it) ? 'issue' : 'none';
 }
 
 /** The payload with the operator's note at the end of its text: an issue has no other place for it. Added once, so a retry is safe. */
@@ -130,18 +136,4 @@ export function withNote(payload: Record<string, unknown>, note: string, t: Tran
   const tail = `\n\n${t('inbox.handoff.msg.note', { note: note.trim() })}`;
   const body = String(payload.body ?? '');
   return note.trim() && !body.endsWith(tail) ? { ...payload, body: body + tail } : payload;
-}
-
-/**
- * The office to preselect when the project changes: keep the current one if it serves the project, else the project's
- * first office that is not `avoid` (the office that asked: handing it back to itself is rarely the point). `can` leaves
- * out the offices that cannot take the item; '' when none can.
- */
-export function officeFor(choices: { own: Array<{ id: string }>; rest: Array<{ id: string }> }, current: string, avoid = '', can: (id: string) => boolean = () => true): string {
-  const mine = choices.own.filter((o) => can(o.id));
-  const others = choices.rest.filter((o) => can(o.id));
-  if (current && current !== avoid && mine.some((o) => o.id === current)) return current;
-  const own = mine.find((o) => o.id !== avoid) ?? mine[0];
-  if (own) return own.id;
-  return others.some((o) => o.id === current) ? current : (others.find((o) => o.id !== avoid) ?? others[0])?.id ?? '';
 }
