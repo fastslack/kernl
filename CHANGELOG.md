@@ -89,6 +89,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Tools and variables are merged, so an agent you customised still gets the
   ones a new version needs. Chains and schedules you deleted stay deleted.
 
+- **Mail attachments stay on disk.** The chat's cleanup shared a folder with
+  the mail and deleted its attachments after a day, so a PDF did nothing when
+  clicked. Mail now has its own folder. A received IMAP mail whose files are
+  gone downloads them again when you open it, if it is still on the mail
+  server, and the page says so when a file cannot be opened.
 - **An agent that starts working shows up everywhere at once.** The AI overview
   and the header box asked on separate timers, so one could list an agent up to
   20 seconds before the other. Both now react when a run starts or ends.

@@ -234,6 +234,7 @@ const es: Record<MailAccountsKey, string> = {
   "mail.toast.blocked": "Remitente bloqueado: {email}",
   "mail.err.load": "No se pudieron cargar los correos",
   "mail.err.action": "No se pudo completar la acción",
+  "mail.err.attachment": "El archivo ya no está aquí y no se pudo bajar del servidor de correo",
   "mail.note.title": "Agregar una nota",
   "mail.note.label": "Nota",
   "mail.switcher.all": "Todas las cuentas",

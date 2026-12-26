@@ -140,6 +140,7 @@ export function createCommsModule(): CommsModule {
       const service = new CommsService(ctx.sqlite, ctx.events);
       service.setNotifier(ctx.notifier);
       serviceRef = service;
+      service.rescueSharedAttachments();
 
       // Email client service (reads google_emails + email_actions)
       emailServiceRef = new EmailService(ctx.sqlite, ctx.events);

@@ -419,6 +419,7 @@
   // when clicked.
   let blobUrls: Record<string, string> = {};
   let blobsFor = '';
+  let attachmentError = '';
   $: if (selectedEmail && selectedEmail.gmail_id !== blobsFor) loadImageBlobs(selectedEmail);
   $: bodyHtml = selectedEmail ? withAttachmentBlobs(selectedEmail.body_html, blobUrls) : null;
   onDestroy(() => { for (const u of Object.values(blobUrls)) URL.revokeObjectURL(u); });
@@ -434,6 +435,7 @@
 
   async function loadImageBlobs(email: EmailDetail) {
     blobsFor = email.gmail_id;
+    attachmentError = '';
     for (const u of Object.values(blobUrls)) URL.revokeObjectURL(u);
     blobUrls = {};
     for (const att of email.attachments ?? []) {
@@ -448,10 +450,11 @@
 
   async function openAttachment(att: NonNullable<EmailDetail['attachments']>[number]) {
     const preview = PREVIEWABLE.test(att.mime_type);
+    attachmentError = '';
     // Opened before the await: a tab opened after it counts as a popup.
     const tab = preview && !blobUrls[att.id] ? window.open('', '_blank') : null;
     const url = blobUrls[att.id] ?? await attachmentBlob(att.id);
-    if (!url) { tab?.close(); return; }
+    if (!url) { tab?.close(); attachmentError = att.id; return; }
     if (!blobUrls[att.id]) blobUrls = { ...blobUrls, [att.id]: url };
     if (tab) { tab.location.href = url; return; }
     const a = document.createElement('a');
@@ -919,6 +922,7 @@
               </button>
             {/each}
           </div>
+          {#if attachmentError}<p class="attachment-error" role="alert">{$t('mail.err.attachment')}</p>{/if}
         {/if}
         <EmailBody html={bodyHtml} text={selectedEmail.body_text || selectedEmail.snippet || ''} />
       </div>
@@ -1245,6 +1249,7 @@
     text-align: left;
     cursor: pointer;
   }
+  .attachment-error { margin: 0 0 12px; font-size: 13px; color: var(--red, #f87171); }
   .attachment:hover { border-color: var(--border-h, var(--border)); background: var(--surface-hover, var(--surface)); }
   .attachment-thumb { width: 40px; height: 40px; object-fit: cover; border-radius: 4px; flex: none; background: #fff; }
   .attachment-icon { width: 40px; height: 40px; display: grid; place-items: center; font-size: 20px; flex: none; }

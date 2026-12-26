@@ -1,5 +1,5 @@
-import { existsSync, mkdirSync, copyFileSync, statSync, unlinkSync, rmSync, writeFileSync } from "node:fs";
-import { basename, extname, join } from "node:path";
+import { existsSync, mkdirSync, copyFileSync, renameSync, statSync, unlinkSync, rmSync, writeFileSync } from "node:fs";
+import { basename, dirname, extname, join } from "node:path";
 import {
   type SqliteDb,
   type EventBus,
@@ -33,7 +33,13 @@ import {
   parseMetadata,
 } from "./gmail-helpers.js";
 
-const ATTACHMENTS_DIR = "./data/attachments";
+/**
+ * Mail keeps its own folder. `data/attachments` belongs to the chat, whose
+ * hourly sweep removes every directory there that is not one of its uploads.
+ */
+const ATTACHMENTS_DIR = "./data/mail-attachments";
+/** Where mail attachments lived before, relative like the stored paths. */
+const SHARED_ATTACHMENTS_DIR = join("data", "attachments");
 /** Largest attachment of a received mail kept on disk; anything bigger stays on the mail server. */
 const MAX_RECEIVED_ATTACHMENT_BYTES = 25 * 1024 * 1024;
 
@@ -722,7 +728,7 @@ export class CommsService {
     this.db.prepare("DELETE FROM comm_attachments WHERE id = ?").run(attachmentId);
 
     // Clean up empty directory
-    const destDir = join(ATTACHMENTS_DIR, att.comm_id);
+    const destDir = att.stored_path ? dirname(att.stored_path) : join(ATTACHMENTS_DIR, att.comm_id);
     if (existsSync(destDir)) {
       try {
         const remaining = this.db
@@ -751,7 +757,7 @@ export class CommsService {
 
   /**
    * Keep the attachments of a received mail: bytes under
-   * data/attachments/<commId>/, one comm_attachments row each. Names come from
+   * data/mail-attachments/<commId>/, one comm_attachments row each. Names come from
    * the sender, so only their last path segment survives, prefixed with the
    * part's position so two "image.png" never overwrite each other.
    */
@@ -789,14 +795,40 @@ export class CommsService {
     return stored;
   }
 
+  /**
+   * Move the files still in the chat's folder out of reach of its sweep.
+   * Returns how many moved; a file already gone keeps its row, and a received
+   * mail downloads it again when it is opened.
+   */
+  rescueSharedAttachments(): number {
+    const rows = this.db
+      .prepare("SELECT id, comm_id, stored_path FROM comm_attachments WHERE stored_path LIKE ?")
+      .all(`${SHARED_ATTACHMENTS_DIR}%`) as Array<Pick<CommAttachment, "id" | "comm_id" | "stored_path">>;
+    let moved = 0;
+    for (const row of rows) {
+      if (!existsSync(row.stored_path)) continue;
+      const target = join(ATTACHMENTS_DIR, row.comm_id, basename(row.stored_path));
+      try {
+        mkdirSync(dirname(target), { recursive: true });
+        renameSync(row.stored_path, target);
+        this.db.prepare("UPDATE comm_attachments SET stored_path = ? WHERE id = ?").run(target, row.id);
+        moved++;
+      } catch (err) {
+        log.warn(`Comms: attachment ${row.id} not moved: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+    if (moved) log.info(`Comms: moved ${moved} mail attachment(s) to their own folder`);
+    return moved;
+  }
+
   private attachmentScans = new Map<string, Promise<CommAttachment[]>>();
 
   /**
    * The attachments of a received mail, downloading them the first time it is
-   * opened when it was ingested before attachments were kept. One IMAP fetch
-   * per message, ever: the row is marked scanned once it worked or the
-   * message is gone from the server. A failure leaves it unmarked, so the
-   * next open tries again.
+   * opened when it was ingested before attachments were kept, and again when
+   * a file it kept is no longer on disk. The row is marked scanned once it
+   * worked, and given up on once the message is gone from the server. Any
+   * other failure leaves it as it was, so the next open tries again.
    */
   async ensureReceivedAttachments(commId: string): Promise<CommAttachment[]> {
     const pending = this.attachmentScans.get(commId);
@@ -809,31 +841,35 @@ export class CommsService {
   private async scanReceivedAttachments(commId: string): Promise<CommAttachment[]> {
     const comm = this.getById(commId);
     if (!comm || comm.direction !== "inbound" || !comm.account_id || !comm.gmail_message_id) return this.getAttachments(commId);
-    if (parseMetadata(comm.metadata).attachments_scanned) return this.getAttachments(commId);
+    const meta = parseMetadata(comm.metadata);
+    if (meta.attachments_gone) return this.getAttachments(commId);
+    if (meta.attachments_scanned && this.getAttachments(commId).every((a) => existsSync(a.stored_path))) {
+      return this.getAttachments(commId);
+    }
     const provider = this.getProvider(comm.account_id);
     if (provider?.name !== "imap_smtp" || !provider.capabilities.fetchEmail) return this.getAttachments(commId);
 
-    const markScanned = () => this.db
-      .prepare(`UPDATE communications SET metadata = json_set(COALESCE(NULLIF(metadata, ''), '{}'), '$.attachments_scanned', json('true')) WHERE id = ?`)
+    const mark = (key: "attachments_scanned" | "attachments_gone") => this.db
+      .prepare(`UPDATE communications SET metadata = json_set(COALESCE(NULLIF(metadata, ''), '{}'), '$.${key}', json('true')) WHERE id = ?`)
       .run(commId);
     try {
       const fetched = await provider.fetchEmail(comm.gmail_message_id);
       // The stored id is an IMAP UID, which the server may have handed to
       // another message since (a move, a new UIDVALIDITY). Never give this
       // row another mail's files.
-      const expected = (parseMetadata(comm.metadata).message_id_header ?? "").trim();
+      const expected = (meta.message_id_header ?? "").trim();
       if (expected && fetched.messageIdHeader && fetched.messageIdHeader.trim() !== expected) {
         log.warn(`Comms: UID ${comm.gmail_message_id} of ${commId} is now another message; attachments not taken`);
-        markScanned();
+        mark("attachments_gone");
         return this.getAttachments(commId);
       }
       // A row may already hold some (an earlier scan that died half way).
       this.db.prepare("DELETE FROM comm_attachments WHERE comm_id = ? AND original_path = ''").run(commId);
       this.storeReceivedAttachments(commId, fetched.attachments ?? []);
-      markScanned();
+      mark("attachments_scanned");
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      if (/not found/i.test(msg)) markScanned();
+      if (/not found/i.test(msg)) mark("attachments_gone");
       log.warn(`Comms: attachments of ${commId} not fetched: ${msg}`);
     }
     return this.getAttachments(commId);
