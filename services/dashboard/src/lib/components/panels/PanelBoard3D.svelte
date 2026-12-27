@@ -9,8 +9,10 @@
    * The arcs between plinths are the steps the cards really took (from their `path`, see $lib/panels/flowgraph.ts),
    * as thick as they are common and coloured by what they mean: forward, over some stages, back (rework), out to the
    * bay, back in. They are drawn still. What moves is only what happened: when a poll shows a card in another stage,
-   * that card flies along the arc of that step and lands on its new plinth, its key over it, and the event joins the
-   * list of movements. On opening, the last few recorded steps replay once as ghosts, marked as a replay. While a run
+   * a ball rides the arc of that step at a pace a person can follow, the card's key over it: its origin lights first,
+   * and the landing stays marked on its new plinth. Several at once take turns, each card waiting where it was, and the
+   * event's row in the list of movements is lit while it flies. On opening, the last few recorded steps replay once,
+   * marked as a replay. While a run
    * is open the road rolls and its stage sends out rings; an idle office draws a still picture, and reduced motion
    * moves nothing and only lists the events.
    *
@@ -36,7 +38,7 @@
   type Row = Record<string, unknown>;
   type St = { lane: Lane; group: any; w: number; d: number; side: boolean; el: HTMLDivElement; html: string; lab: any; top: any; ring: any };
   type Tok = { mesh: any; halo: any; tag: any; tagText: string; target: any; live: boolean; chk: boolean; row: Row; stage: string; flying: boolean };
-  type Flight = { obj: any; tok: Tok | null; path: any; start: number; dur: number; label: any; trail: any; pts: any[]; ghost: boolean; halo: any };
+  type Flight = { ev: Ev; tok: Tok | null; path: any; start: number; dur: number; ball: any; halo: any; label: any; wide: number; trail: any[]; ringA: any; ringB: any; landed: boolean };
   type Ev = { id: number; key: string; from: string; to: string; kind: EdgeKind | 'new'; at: string; replay: boolean };
 
   const EDGE_TONE: Record<EdgeKind, string> = { next: '#FBBF24', skip: '#22D3EE', back: '#FB923C', stop: '#F43F5E', resume: '#34D399' };
@@ -47,6 +49,14 @@
   const ELEV = (50 * Math.PI) / 180;
   /** How many recorded steps replay when the view opens, and how far back they may be. */
   const REPLAY = 5, REPLAY_AGE = 12 * 3600_000;
+  /**
+   * A flight at a human pace, in ms: the origin lights, the ball rides, the landing stays marked; the next one leaves
+   * GAP later. Past QUEUE_MAX waiting, the rest only join the list: a ball long after the fact says nothing.
+   */
+  const LEAD = 650, LAND = 1600, GAP = 1900, QUEUE_MAX = 8, TRAIL = 16;
+  const flyMs = (len: number) => Math.min(4800, Math.max(2900, 2300 + len * 110));
+  /** Movements kept, and how many the strip shows. */
+  const FEED = 14, STRIP = 5;
 
   let host: HTMLDivElement;
   let tip: { x: number; y: number; key: string; text: string; who: string; stage: string } | null = null;
@@ -58,6 +68,12 @@
   let cardEl: HTMLDivElement | null = null;
   let edges: FlowEdge[] = [];
   let feed: Ev[] = [];
+  let flyingIds = new Set<number>(), waitingIds = new Set<number>();
+  /** The newest movements; one that is flying is always among them. Called from the markup: a reactive statement would run before build has added the new ones. */
+  function stripOf(all: Ev[], flying: Set<number>) {
+    const late = all.slice(STRIP).filter((e) => flying.has(e.id)).slice(0, STRIP - 1);
+    return [...all.slice(0, STRIP - late.length), ...late];
+  }
   let evId = 0;
   let allFlow = false;
   /** The stage the view is on: its column, and its cards with how long each has been there. */
@@ -76,6 +92,8 @@
   const lastState = new Map<string, string>();
   let primed = false;
   let flights: Flight[] = [];
+  let queue: Ev[] = [];
+  let nextAt = 0;
   let mainOrder: string[] = [];
   let busy = 0;
   let visible = true, alive = true, layoutDirty = true;
@@ -354,7 +372,7 @@
         if (who !== t.tagText) {
           if (t.tag) { t.mesh.remove(t.tag); t.tag = null; }
           t.tagText = who;
-          if (who) { t.tag = html(div('p3-who', esc(who))); t.tag.position.set(0, 0.42, 0); t.mesh.add(t.tag); }
+          if (who) { t.tag = html(div('p3-who', esc(who))); t.tag.position.set(0, 0.42, 0); t.tag.visible = !t.flying; t.mesh.add(t.tag); }
         }
       });
     }
@@ -483,11 +501,15 @@
     // A first full load after an empty one is not a burst of new cards.
     const moved = evs.filter((e) => e.kind !== 'new');
     const fresh = evs.length - moved.length > 40 ? moved : evs;
-    fresh.forEach((ev, i) => { if (!(walk && ev.key === pickedKey)) launch(ev, i * 280); }); // the one followed walks its route instead
-    if (fresh.length) feed = [...fresh.slice().reverse(), ...feed].slice(0, 5);
+    if (!fresh.length) return;
+    feed = [...fresh.slice().reverse(), ...feed].slice(0, FEED);
+    for (const ev of fresh) {
+      if (walk && ev.key === pickedKey) { walk.ids.push(ev.id); flyingIds = new Set([...flyingIds, ev.id]); } // the one followed walks its route instead
+      else enqueue(ev);
+    }
   }
 
-  /** The last few recorded steps, once, as ghosts: the view opens on what was going on. */
+  /** The last few recorded steps, once: the view opens on what was going on. */
   function replayRecent() {
     const steps: Ev[] = [];
     for (const s of stations.values()) for (const r of s.lane.rows) {
@@ -500,48 +522,95 @@
     steps.sort((a, b) => (a.at < b.at ? 1 : -1));
     const newest = Date.parse(steps[0]?.at ?? '') || 0;
     const pick = steps.filter((e) => newest - Date.parse(e.at) < REPLAY_AGE && stations.has(e.from) && stations.has(e.to)).slice(0, REPLAY).reverse();
-    pick.forEach((e, i) => { e.id = ++evId; launch(e, 700 + i * 1100); });
-    feed = [...pick.slice().reverse(), ...feed].slice(0, 5);
+    pick.forEach((e) => (e.id = ++evId));
+    feed = [...pick.slice().reverse(), ...feed].slice(0, FEED);
+    nextAt = performance.now() + 1500; // once the view has come in
+    pick.forEach(enqueue);
   }
 
-  function launch(ev: Ev, delay: number) {
-    const B = stations.get(ev.to);
-    if (!B) return;
+  /** An event waits its turn, its card where it was; what happens now goes before a replay. */
+  function enqueue(ev: Ev) {
+    if (reduced || !T || !stations.has(ev.to) || queue.length >= QUEUE_MAX) return;
+    const tok = ev.replay ? null : tokens.get(ev.key);
+    if (tok) { tok.flying = true; if (tok.tag) tok.tag.visible = false; }
+    setQueue(ev.replay ? [...queue, ev] : [...queue.filter((e) => !e.replay), ev, ...queue.filter((e) => e.replay)]);
+    invalidate();
+  }
+  function setQueue(q: Ev[]) { queue = q; waitingIds = new Set(q.map((e) => e.id)); }
+
+  /** The card is its plinth's again, unless another of its steps still waits or flies. */
+  function release(key: string, tok: Tok | null) {
+    if (!tok || queue.some((e) => !e.replay && e.key === key) || flights.some((f) => f.tok === tok)) return;
+    tok.flying = false;
+    if (tok.tag) tok.tag.visible = true;
+  }
+  /** The names of the stages a ball leaves from and goes to, lit. Read from the flights each time: a plinth may be rebuilt under one. */
+  function lightEnds() {
+    const from = new Set(flights.map((f) => f.ev.from)), to = new Set(flights.map((f) => f.ev.to));
+    for (const [k, s] of stations) { s.el.classList.toggle('to', to.has(k)); s.el.classList.toggle('from', from.has(k) && !to.has(k)); }
+  }
+  function endRing(s: St, color: string) {
+    const m = new T.Mesh(ringGeo, new T.MeshBasicMaterial({ color, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false }));
+    m.rotation.x = -Math.PI / 2;
+    m.position.copy(s.group.position).setY(0.1);
+    m.userData.r = s.w * 0.64;
+    m.scale.setScalar(m.userData.r);
+    scene.add(m);
+    return m;
+  }
+
+  /** The next event that can leave: a card with two steps waiting takes them one after the other. */
+  function takeOff(now: number) {
+    const ev = queue.find((e) => !flights.some((f) => f.ev.key === e.key));
+    if (!ev) return;
+    setQueue(queue.filter((e) => e !== ev));
+    nextAt = now + GAP;
     const tok = ev.replay ? null : tokens.get(ev.key) ?? null;
-    if (reduced || !T) { if (tok) tok.mesh.position.copy(tok.target); invalidate(); return; }
+    const B = stations.get(ev.to);
+    if (!B) { release(ev.key, tok); return; }
     const A = ev.from ? stations.get(ev.from) : undefined;
-    const end = tok ? tok.target.clone() : topOf(B);
-    const start = tok ? tok.mesh.position.clone() : A ? topOf(A) : end.clone().add(V(0, 3, 0));
+    const end = tok && tok.stage === ev.to ? tok.target.clone() : topOf(B); // it may already be further on: this step ends where it went
+    const fresh = ev.kind === 'new' || !A || A === B;
+    const start = fresh ? end.clone().add(V(0, 3, 0)) : tok ? tok.mesh.position.clone() : topOf(A!);
     const path = new T.CurvePath();
-    if (A && A !== B && ev.kind !== 'new') {
-      const arc = arcCurve(ev.kind as EdgeKind, A, B);
+    if (fresh) path.add(new T.LineCurve3(start, end));
+    else {
+      const arc = arcCurve(ev.kind as EdgeKind, A!, B);
       if (start.distanceTo(arc.getPoint(0)) > 0.02) path.add(new T.LineCurve3(start, arc.getPoint(0)));
       path.add(arc);
       if (arc.getPoint(1).distanceTo(end) > 0.02) path.add(new T.LineCurve3(arc.getPoint(1), end));
-    } else path.add(new T.LineCurve3(ev.kind === 'new' ? end.clone().add(V(0, 3, 0)) : start, end));
-    const color = ev.kind === 'new' ? GOLD : EDGE_TONE[ev.kind];
-    const obj = tok ? tok.mesh : new T.Mesh(ghostGeo, new T.MeshBasicMaterial({ color, transparent: true, opacity: 0.85 }));
-    if (!tok) { obj.visible = false; scene.add(obj); }
-    if (tok) { tok.flying = true; if (tok.tag) tok.tag.visible = false; } // its key flies with it; the agent's name waits for the landing
-    const halo = new T.Sprite(new T.SpriteMaterial({ map: glowTex, color, transparent: true, blending: T.AdditiveBlending, depthWrite: false, opacity: ev.replay ? 0.5 : 0.9 }));
-    halo.scale.set(1.1, 1.1, 1); halo.visible = false;
-    scene.add(halo);
-    const to = esc(human(ev.to).toUpperCase());
-    const label = html(div(`p3-fl${ev.replay ? ' replay' : ''}`, `${ev.replay ? '<i>↺</i>' : ''}<b>${esc(short(ev.key))}</b> → ${to}`, color));
-    label.visible = false;
+    }
+    const color = toneOfKind(ev.kind);
+    const glow = (size: number) => {
+      const o = new T.Sprite(new T.SpriteMaterial({ map: glowTex, color, transparent: true, blending: T.AdditiveBlending, depthWrite: false, depthTest: false, opacity: 0 })); // no depth: a plinth would cut the glow in half
+      o.scale.setScalar(size); o.position.copy(start);
+      scene.add(o);
+      return o;
+    };
+    const ball = new T.Mesh(ghostGeo, new T.MeshBasicMaterial({ color: new T.Color(color).lerp(new T.Color('#ffffff'), 0.4), transparent: true, opacity: ev.replay ? 0.7 : 1 }));
+    ball.position.copy(start);
+    scene.add(ball);
+    const from = ev.from ? `${esc(human(ev.from).toUpperCase())} ` : '';
+    const label = html(div(`p3-fl${ev.replay ? ' replay' : ''}`, `${ev.replay ? '<i>↺</i>' : ''}<b>${esc(short(ev.key))}</b> ${from}<s>${ev.kind === 'back' ? '↩' : '→'}</s> ${esc(human(ev.to).toUpperCase())}`, color));
+    label.renderOrder = 10; // over every other label
+    label.position.copy(start).add(V(0, 0.75, 0));
     scene.add(label);
-    const N = 28;
-    const tg = new T.BufferGeometry();
-    tg.setAttribute('position', new T.BufferAttribute(new Float32Array(N * 3), 3));
-    const cols = new Float32Array(N * 3), c = new T.Color(color);
-    for (let i = 0; i < N; i++) { const k = (1 - i / N) ** 1.6 * (ev.replay ? 0.5 : 1); cols.set([c.r * k, c.g * k, c.b * k], i * 3); }
-    tg.setAttribute('color', new T.BufferAttribute(cols, 3));
-    tg.setDrawRange(0, 0);
-    const trail = new T.Line(tg, new T.LineBasicMaterial({ vertexColors: true, transparent: true, blending: T.AdditiveBlending, depthWrite: false }));
-    scene.add(trail);
-    const len = path.getLength();
-    flights.push({ obj, tok, path, start: performance.now() + delay, dur: Math.min(3.4, Math.max(1.4, 1.0 + len * 0.14)) * 1000, label, trail, pts: [], ghost: !tok, halo });
-    invalidate();
+    if (tok) tok.mesh.visible = false; // the ball is the card until it lands
+    flights.push({ ev, tok, path, start: now, dur: flyMs(path.getLength()), ball, halo: glow(1.9), label, wide: 0,
+      trail: Array.from({ length: TRAIL }, (_, i) => glow(0.25 + 0.75 * (1 - (i + 1) / (TRAIL + 1)))),
+      ringA: fresh ? null : endRing(A!, color), ringB: endRing(B, color), landed: false });
+    flyingIds = new Set([...flyingIds, ev.id]);
+    lightEnds();
+  }
+  /** Takes a flight off the scene; its card shows again, where the ball got to. */
+  function clearFlight(f: Flight) {
+    for (const o of [f.ball, f.halo, f.ringA, f.ringB, ...f.trail]) if (o) { scene.remove(o); o.material.dispose(); }
+    scene.remove(f.label);
+    if (f.tok) { if (!f.landed) f.tok.mesh.position.copy(f.ball.position); f.tok.mesh.visible = true; f.tok.mesh.scale.setScalar(1); }
+    flights = flights.filter((g) => g !== f);
+    flyingIds = new Set([...flyingIds].filter((id) => id !== f.ev.id));
+    release(f.ev.key, f.tok);
+    lightEnds();
   }
   /** Where a card lands, one ring goes out. */
   let ripples: Array<{ mesh: any; start: number }> = [];
@@ -561,34 +630,64 @@
   }
   const ease = (u: number) => (u < 0.5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2);
 
+  /** Gentler than ease: the middle of a ride is no faster than an eye can follow. */
+  const cruise = (u: number) => u * u * (3 - 2 * u);
+  /** The ball's label stays inside the view, whole, also over the stages at its sides. */
+  function keepInside(f: Flight) {
+    const w = f.wide || (f.wide = f.label.element.offsetWidth);
+    if (!w) return;
+    const view = host.clientWidth, x = ((f.label.position.clone().project(camera).x + 1) / 2) * view;
+    f.label.center.x = Math.max(1 - (view - 6 - x) / w, Math.min(0.5, (x - 6) / w));
+  }
+  /** Three beats: the origin lights and the ball comes up, the ride, the landing marked on the destination. */
   function stepFlights(now: number) {
-    flights = flights.filter((f) => {
-      const u = (now - f.start) / f.dur;
-      if (u < 0) return true;
-      const p = f.path.getPointAt(ease(Math.min(1, u)));
-      f.obj.visible = true; f.halo.visible = true; f.label.visible = true;
-      f.obj.position.copy(p); f.halo.position.copy(p);
-      f.label.position.copy(p).add(V(0, 0.42, 0));
-      f.pts.unshift(p.clone());
-      if (f.pts.length > 28) f.pts.pop();
-      const arr = f.trail.geometry.attributes.position.array as Float32Array;
-      f.pts.forEach((q, i) => arr.set([q.x, q.y, q.z], i * 3));
-      f.trail.geometry.attributes.position.needsUpdate = true;
-      f.trail.geometry.setDrawRange(0, f.pts.length);
-      if (u < 1) return true;
-      scene.remove(f.halo, f.label, f.trail);
-      f.halo.material.dispose(); f.trail.geometry.dispose(); f.trail.material.dispose();
-      if (f.ghost) { scene.remove(f.obj); f.obj.material.dispose(); }
-      if (f.tok) { f.tok.flying = false; f.tok.mesh.position.copy(f.tok.target); if (f.tok.tag) f.tok.tag.visible = true; }
-      ripple(f.obj.position, f.halo.material.color, now);
-      return false;
-    });
+    for (const f of [...flights]) {
+      const t = now - f.start, dim = f.ev.replay ? 0.6 : 1;
+      if (t < LEAD) {
+        const k = Math.max(0, t / LEAD);
+        f.ball.scale.setScalar(0.3 + 0.7 * k);
+        f.halo.material.opacity = 0.95 * dim * k;
+        if (f.ringA) { f.ringA.material.opacity = 0.85 * dim * k; f.ringA.scale.setScalar(f.ringA.userData.r * (1.25 - 0.25 * k)); }
+        f.ringB.material.opacity = 0.25 * dim * k;
+      } else if (t < LEAD + f.dur) {
+        const u = (t - LEAD) / f.dur, e = cruise(u);
+        f.path.getPointAt(e, f.ball.position);
+        f.ball.scale.setScalar(1);
+        f.halo.position.copy(f.ball.position); f.halo.material.opacity = 0.95 * dim;
+        f.label.position.copy(f.ball.position).add(V(0, 0.75, 0));
+        f.trail.forEach((o, i) => {
+          const back = e - (i + 1) * 0.011, k = 1 - (i + 1) / (TRAIL + 1);
+          o.position.copy(f.path.getPointAt(Math.max(0, back)));
+          o.material.opacity = back > 0 ? 0.55 * dim * k ** 1.4 : 0;
+        });
+        if (f.ringA) f.ringA.material.opacity = 0.85 * dim * (1 - u) ** 2;
+        f.ringB.material.opacity = (0.25 + 0.45 * u) * dim;
+      } else {
+        const k = (t - LEAD - f.dur) / LAND;
+        if (!f.landed) {
+          f.landed = true;
+          for (const o of f.trail) o.visible = false;
+          if (f.ringA) f.ringA.visible = false;
+          const end = f.path.getPointAt(1);
+          f.ball.position.copy(end); f.halo.position.copy(end); f.label.position.copy(end).add(V(0, 0.75, 0));
+          f.label.element.classList.add('landed'); f.wide = 0;
+          if (f.tok) { f.tok.mesh.position.copy(end); f.tok.mesh.visible = true; }
+        }
+        if (k >= 1) { clearFlight(f); continue; }
+        f.ringB.scale.setScalar(f.ringB.userData.r * (1 + 0.6 * k));
+        f.ringB.material.opacity = 0.95 * dim * (1 - k);
+        f.ball.scale.setScalar(Math.max(0.01, 1 - k * 2));
+        f.halo.material.opacity = 0.95 * dim * (1 - k);
+        if (f.tok) f.tok.mesh.scale.setScalar(1 + 0.5 * Math.sin(Math.min(1, k * 2) * Math.PI));
+      }
+      keepInside(f);
+    }
   }
 
   // ── one card's route ────────────────────────────────────────────────
   type Route = { curve: any; tube: any; dots: any[]; head: any; at: number[]; step: number[] };
   /** The followed card on its way: from and to are places on the route, in points. */
-  type Walk = { tok: Tok | null; lift: any; from: number; to: number; start: number; dur: number; halo: any; label: any; leg: number; landed: boolean };
+  type Walk = { tok: Tok | null; lift: any; from: number; to: number; start: number; dur: number; halo: any; label: any; leg: number; landed: boolean; ids: number[] };
   const LEG = 1500, SETTLE = 450, HOLD = 1400;
   let routeObjs: any[] = [];
   let route: Route | null = null, routeSig = '';
@@ -652,6 +751,8 @@
     if (walk.tok) { walk.tok.flying = false; if (walk.tok.tag) walk.tok.tag.visible = true; }
     scene?.remove(walk.halo, walk.label);
     walk.halo.material.dispose();
+    const ids = walk.ids;
+    if (ids.length) flyingIds = new Set([...flyingIds].filter((id) => !ids.includes(id)));
     walk = null;
   }
   /** The picked card as the last read has it; if it moved, it sets off along its new steps. */
@@ -672,13 +773,14 @@
     if (!route) { reached = steps.length - 1; return; }
     endWalk();
     const now = performance.now(), to = route.at.length - 1, t = tokens.get(pickedKey), tok = t?.row === row ? t : null;
-    for (const f of flights) if (tok && f.tok === tok) f.start = now - f.dur; // a flight it was still on ends here
+    setQueue(queue.filter((e) => e.replay || e.key !== pickedKey)); // the walk covers the steps it was waiting to fly,
+    for (const f of [...flights]) if (tok && f.tok === tok) clearFlight(f); // and one it was still on ends here
     if (tok) { tok.flying = true; if (tok.tag) tok.tag.visible = false; }
     const halo = new T.Sprite(new T.SpriteMaterial({ map: glowTex, color: GOLD, transparent: true, blending: T.AdditiveBlending, depthWrite: false, opacity: 0.9 }));
     halo.scale.set(1.5, 1.5, 1);
     const label = html(div('p3-fl', '', GOLD));
     scene.add(halo, label);
-    walk = { tok, lift: tok?.mesh.position.clone(), from, to, start: now, dur: Math.min(7000, Math.max(1, to - from) * LEG), halo, label, leg: -1, landed: false };
+    walk = { tok, lift: tok?.mesh.position.clone(), from, to, start: now, dur: Math.min(7000, Math.max(1, to - from) * LEG), halo, label, leg: -1, landed: false, ids: [] };
     showRoute(from);
     chase = { near: !userMoved, until: 0 };
     trip = null;
@@ -797,6 +899,7 @@
       : p0;
     layoutDirty = true;
     buildStations(p);
+    lightEnds();
     if (focus) { if (stations.has(focus)) focusLane = stations.get(focus)!.lane; else { focus = ''; focusLane = null; } }
     placeTokens();
     hiddenRoads = edges.length - mainRoads(edges).length;
@@ -957,12 +1060,13 @@
     if (focus && tubes.length && !reduced) {
       for (const t of tubes) if (t.material.map) t.material.map.offset.x = -(now / 1100) % 1;
     }
+    if (queue.length && now >= nextAt) takeOff(now);
     if (flights.length) stepFlights(now);
     if (walk) stepWalk(now);
     for (const t of tokens.values()) {
       if (!t.live && t.mesh.rotation.y) t.mesh.rotation.y = 0;
       if (!t.flying && t.mesh.position.distanceToSquared(t.target) > (t.live ? 0.03 : 1e-5)) { t.mesh.position.lerp(t.target, reduced ? 1 : 0.18); settling = !reduced; }
-      if (t.halo) t.halo.position.copy(t.mesh.position);
+      if (t.halo) { t.halo.position.copy(t.mesh.position); t.halo.visible = t.mesh.visible && (t.live || t.chk); }
     }
     // The steady motion says someone is at work: the road rolls, the cards whose run is open breathe and bob, and
     // rings leave their stage. Nobody at work, nothing moves.
@@ -990,7 +1094,7 @@
     }
     // OrbitControls emits change throughout damping. Keep a clock only
     // for active animations, including the last landing and its ripple.
-    if (trip || walk || chase || settling || flights.length || ripples.length || (!reduced && (busy || (focus && tubes.length)))) {
+    if (trip || walk || chase || settling || queue.length || flights.length || ripples.length || (!reduced && (busy || (focus && tubes.length)))) {
       schedule.request();
     }
   }
@@ -1001,7 +1105,7 @@
     pointer.x = ((e.clientX - r.left) / r.width) * 2 - 1;
     pointer.y = -((e.clientY - r.top) / r.height) * 2 + 1;
     raycaster.setFromCamera(pointer, camera);
-    const hit = raycaster.intersectObjects([...tokens.values()].map((t) => t.mesh), false)[0];
+    const hit = raycaster.intersectObjects([...tokens.values()].map((t) => t.mesh).filter((m) => m.visible), false)[0];
     return hit ? tokens.get(hit.object.userData.key) ?? null : null;
   }
   function pickEdge(): FlowEdge | null {
@@ -1115,7 +1219,7 @@
     under.rotation.x = -Math.PI / 2; under.position.set(0, -0.068, ROW);
     scene.add(under);
     tokenGeo = new RoundedBoxGeometry(0.34, 0.12, 0.34, 3, 0.05);
-    ghostGeo = new T.SphereGeometry(0.11, 16, 12);
+    ghostGeo = new T.SphereGeometry(0.2, 20, 14);
     const w = host.clientWidth || 800, h = host.clientHeight || 400;
     // The composer draws off screen, where the canvas's own antialias does not reach: without samples every edge is a saw.
     composer = new EffectComposer(renderer, new T.WebGLRenderTarget(w, h, { type: T.HalfFloatType, samples: 4 }));
@@ -1159,7 +1263,7 @@
     io?.disconnect(); ro?.disconnect();
     if (clock) clearInterval(clock);
     controls?.dispose();
-    for (const f of flights) { f.halo.material.dispose(); f.trail.geometry.dispose(); f.trail.material.dispose(); if (f.ghost) f.obj.material.dispose(); }
+    for (const f of flights) for (const o of [f.ball, f.halo, f.ringA, f.ringB, ...f.trail]) o?.material.dispose();
     for (const q of ripples) q.mesh.material.dispose();
     for (const resource of resources.values()) resource.dispose();
     for (const d of edgeTrash) d?.dispose?.();
@@ -1265,13 +1369,13 @@
 </div>
 
 <div class="p3-feed">
-  <div class="p3-feed-h"><span class:on={feed.some((e) => !e.replay && Date.now() - Date.parse(e.at) < 20_000)}></span>{nl ? 'Verplaatsingen' : en ? 'Movements' : 'Movimientos'}</div>
+  <div class="p3-feed-h"><span class:on={flyingIds.size > 0 || feed.some((e) => !e.replay && Date.now() - Date.parse(e.at) < 20_000)}></span>{nl ? 'Verplaatsingen' : en ? 'Movements' : 'Movimientos'}</div>
   {#if feed.length}
     <ol>
-      {#each feed as ev (ev.id)}
-        <li class:replay={ev.replay} style="--c:{toneOfKind(ev.kind)}">
+      {#each stripOf(feed, flyingIds) as ev (ev.id)}
+        <li class:replay={ev.replay} class:fly={flyingIds.has(ev.id)} class:wait={waitingIds.has(ev.id)} style="--c:{toneOfKind(ev.kind)}">
           <button on:click={() => { cameFrom = ''; pickToken(ev.key); }} title="{ev.key} · {kindText(ev.kind)}{ev.replay ? (nl ? ' · herhaling van een vastgelegde stap' : en ? ' · replay of a recorded step' : ' · repetición de un paso registrado') : ''}">
-            <span class="k"><b>{short(ev.key)}</b><time>{ev.replay ? '↺ ' + when(ev.at) : ago(ev.at, tick)}</time></span>
+            <span class="k"><b>{short(ev.key)}</b><time>{flyingIds.has(ev.id) ? (nl ? 'onderweg' : en ? 'moving' : 'en vuelo') : waitingIds.has(ev.id) ? (nl ? 'in wachtrij' : en ? 'queued' : 'en cola') : ev.replay ? '↺ ' + when(ev.at) : ago(ev.at, tick)}</time></span>
             <span class="s">{#if ev.from}{human(ev.from)} <i>→</i> {/if}{human(ev.to)}</span>
           </button>
         </li>
@@ -1306,11 +1410,19 @@
     background: rgba(7, 9, 12, .82); border: 1px solid color-mix(in srgb, var(--c) 55%, transparent); white-space: nowrap; }
   .p3 :global(.p3-who) { padding: 1px 6px; border-radius: 6px; font: 700 9.5px/1.4 'Manrope', system-ui, sans-serif; color: #A7F3D0;
     background: rgba(6, 30, 22, .85); border: 1px solid rgba(52, 211, 153, .5); white-space: nowrap; max-width: 170px; overflow: hidden; text-overflow: ellipsis; }
-  .p3 :global(.p3-fl) { padding: 2px 8px; border-radius: 7px; font: 700 10.5px/1.4 'Manrope', system-ui, sans-serif; color: #e5e7eb; white-space: nowrap;
+  /* The stages a ball leaves from and goes to. No padding: the size of a name is measured once, to keep names apart. */
+  .p3 :global(.p3-st.from span), .p3 :global(.p3-st.to span) { border-radius: 3px; text-shadow: none; }
+  .p3 :global(.p3-st.from span) { color: #fff; background: color-mix(in srgb, var(--c) 40%, #0b0e13); box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 40%, #0b0e13); }
+  .p3 :global(.p3-st.to span) { color: #0b0e13; background: var(--c); box-shadow: 0 0 0 4px var(--c), 0 0 18px 2px var(--c); }
+  .p3 :global(.p3-fl) { padding: 4px 10px; border-radius: 8px; font: 800 11.5px/1.4 'Manrope', system-ui, sans-serif; color: #e5e7eb; white-space: nowrap;
     background: rgba(7, 9, 12, .9); border: 1px solid var(--c); box-shadow: 0 0 14px -2px var(--c); }
-  .p3 :global(.p3-fl b) { font: 800 10.5px 'JetBrains Mono', ui-monospace, monospace; color: var(--c); }
+  .p3 :global(.p3-fl b) { font: 800 13px 'JetBrains Mono', ui-monospace, monospace; color: var(--c); margin-right: 5px; }
+  .p3 :global(.p3-fl s) { text-decoration: none; color: var(--c); }
   .p3 :global(.p3-fl i) { font-style: normal; color: #9ca3af; margin-right: 4px; }
-  .p3 :global(.p3-fl.replay) { opacity: .7; border-style: dashed; box-shadow: none; }
+  .p3 :global(.p3-fl.landed) { background: var(--c); color: #0b0e13; }
+  .p3 :global(.p3-fl.landed b), .p3 :global(.p3-fl.landed s), .p3 :global(.p3-fl.landed i) { color: #0b0e13; }
+  .p3 :global(.p3-fl.landed::before) { content: '✓ '; }
+  .p3 :global(.p3-fl.replay) { opacity: .85; border-style: dashed; box-shadow: none; }
 
   .p3-legend { position: absolute; left: 12px; top: 10px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; pointer-events: none; max-width: calc(100% - 70px);
     font: 700 10.5px 'Manrope', sans-serif; color: #9aa3b2; }
@@ -1344,7 +1456,11 @@
   .p3-feed .s { font-size: 10.5px; color: #d1d5db; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .p3-feed .s::first-letter { text-transform: uppercase; }
   .p3-feed .s i { font-style: normal; color: var(--c); }
+  .p3-feed li button { transition: background .3s, border-color .3s, opacity .3s; }
   .p3-feed li.replay button { border-style: dashed; opacity: .8; }
+  .p3-feed li.wait button { opacity: .55; }
+  .p3-feed li.fly button { opacity: 1; background: color-mix(in srgb, var(--c) 34%, #0b0e13); border-color: var(--c); box-shadow: 0 0 14px -4px var(--c); }
+  .p3-feed li.fly time, .p3-feed li.fly .s { color: #fff; }
   .p3-feed p { margin: 0; color: #8b94a5; }
   @keyframes p3-in { from { opacity: 0; transform: translateX(-14px); } }
   @media (prefers-reduced-motion: reduce) { .p3-feed li { animation: none; } }
