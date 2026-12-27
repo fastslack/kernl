@@ -2,7 +2,7 @@
   import '../app.css';
   import Icon, { type IconName } from '$lib/components/ui/Icon.svelte';
   const groupIcons: Record<string, IconName> = {
-    dashboard: 'panel', work: 'inbox', people: 'users', finance: 'activity',
+    work: 'inbox', people: 'users', finance: 'activity',
     wellness: 'spark', ai: 'cube', leisure: 'play', tools: 'grid', system: 'sliders',
   };
   import '$lib/styles/office-look.css';
@@ -19,7 +19,7 @@
   import { railViewsFor, buildNav, activeTabId, filterNavForSession, splitSystemGroup } from '$lib/nav.js';
   import { session, loadSession, isUserSession, can } from '$lib/session.js';
   import { fetchEdition } from '$lib/edition.js';
-  import { applyNavPrefs, parseNavPrefs, shellNavGroups, EMPTY_NAV_PREFS, NAV_LAYOUT_KEY, SHOW_TOOLS_KEY, type NavPrefs } from '$lib/nav-prefs.js';
+  import { applyNavPrefs, isNavGroupVisible, parseNavPrefs, shellNavGroups, EMPTY_NAV_PREFS, NAV_LAYOUT_KEY, SHOW_TOOLS_KEY, type NavPrefs } from '$lib/nav-prefs.js';
   import SideNav from '$lib/components/SideNav.svelte';
   import type { SideNavItem } from '$lib/components/SideNav.svelte';
   import CommandPalette from '$lib/components/CommandPalette.svelte';
@@ -173,7 +173,8 @@
   // empty between the logo and the right-hand clusters. A group can carry
   // eight of them (Social) so the track scrolls; the fades below tell the
   // user there is more in that direction, since the scrollbar is hidden.
-  $: headerTabs = currentView !== 'chat' && subViews.length > 1 ? subViews : [];
+  $: headerTabs = currentView !== 'chat' && subViews.length > 1
+    && (currentGroupId !== 'dashboard' || isNavGroupVisible('dashboard', navPrefs, editionHidden)) ? subViews : [];
   let tabRailEl: HTMLElement | null = null;
   let railFadeL = false;
   let railFadeR = false;
@@ -239,8 +240,11 @@
       navPrefs = parseNavPrefs(value(NAV_LAYOUT_KEY));
     } catch { /* offline: keep the default */ }
   }
-  $: shellNavGroups.set(topGroups.map((g) => ({ id: g.id, label: groupLabel(g), icon: g.icon })));
-  $: mainGroups = applyNavPrefs(topGroups, navPrefs, editionHidden).filter((g) => g.id !== 'tools' || showToolsMenu);
+  $: shellNavGroups.set(topGroups.map((g) => ({ id: g.id, label: g.id === 'dashboard' ? $t('nav.todayTabs') : groupLabel(g), icon: g.icon })));
+  // The `dashboard` group (News, Life, Shopping…) has no button of its own: its pages are the tabs of Today, which is
+  // pinned first. Hiding the group, by choice or by edition, leaves Today alone, without those tabs.
+  $: mainGroups = applyNavPrefs(topGroups, navPrefs, editionHidden).filter((g) => g.id !== 'dashboard' && (g.id !== 'tools' || showToolsMenu));
+  $: todayActive = currentView === 'today' || currentGroupId === 'dashboard';
 
   // Items may declare a `path` override (absolute URL, possibly with query
   // string). When present, we navigate there instead of the implicit `/${id}`.
@@ -390,6 +394,8 @@
     'autogenesis',
     // The Bandeja: everything that waits on the operator (approvals, questions, tasks, reminders). Core.
     'inbox', 'today',
+    // Folded into Today; still routable for old bookmarks.
+    'home',
     // Out of the nav since the Bandeja, still linked from it: the full approvals editor, and /work → /inbox.
     'outbox', 'work',
     // Instance peering. Core, not an extension: it is how this kernel knows
@@ -791,7 +797,7 @@
   <!-- Sidebar: one icon per group (vanilla style) -->
   <nav class="sidebar">
     <div class="nav">
-      <a href="/today" class="nav-item nav-today" class:active={currentView === 'today'} aria-current={currentView === 'today' ? 'page' : undefined}>
+      <a href="/today" class="nav-item nav-today" class:active={todayActive} aria-current={currentView === 'today' ? 'page' : undefined}>
         <Icon name="grid" size={19} />
         <span class="nav-label">{$t('today.today')}</span>
       </a>

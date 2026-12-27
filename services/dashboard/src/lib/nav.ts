@@ -115,8 +115,10 @@ export function buildNav(m: NavManifest, base: NavGroup[] = NAV_GROUPS): BuiltNa
 				};
 				nextGroups.push(group);
 			}
-			if (group.views.find(v => v.id === item.id)) continue;
-			const view: NavView = { id: item.id, label: item.label, icon: item.icon };
+			// The Home page was folded into Today: its item is Today's tab, first of the group.
+			const id = item.id === 'home' ? 'today' : item.id;
+			if (group.views.find(v => v.id === id)) continue;
+			const view: NavView = { id, label: item.label, icon: item.icon };
 			if (item.parent) view.parent = item.parent;
 			if (item.order !== undefined) view.order = item.order;
 			const modules = [item.module, item.requires?.replace(/^ext:/, ''), item.id]

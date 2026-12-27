@@ -269,14 +269,14 @@ const es: Record<I18nKey, string> = {
   "ui.noMemory": "Todavía no hay recuerdos guardados. Archivá una conversación para extraer datos automáticamente.",
   "ui.facts": "Datos guardados",
   "ui.filterFacts": "Filtrar datos…",
-  "today.byOffice": "Agentes por oficina",
   "today.today": "Hoy",
-  "today.hello": "Hola, {name}",
-  "today.heading": "Tu día en Kernl",
+  "nav.todayTabs": "Pestañas de Hoy",
+  "today.team": "El equipo",
+  "today.teamAll": "Ver todo el equipo",
+  "today.runningN": "{n} en curso",
+  "today.times": "{n} ejecuciones recientes de este agente; esta es la última",
   "today.attention": "Para resolver",
-  "today.activity": "En curso",
   "today.recent": "Últimos resultados",
-  "today.quiet": "No hay ejecuciones en curso.",
   "today.empty": "Todavía no hay resultados.",
   "today.office": "Abrir oficina 3D",
   "today.choose": "Filtrar actividad por oficina",
@@ -287,7 +287,6 @@ const es: Record<I18nKey, string> = {
   "today.failed": "Falló",
   "today.open": "Ver agente",
   "today.shortcuts": "Accesos directos",
-  "today.recentHint": "Últimas ejecuciones del equipo",
   "ux.confirmDelete": "Confirmar eliminación",
   "ux.delete": "Eliminar conversación",
   "ux.integrations": "Conectar correo o WhatsApp",
@@ -357,7 +356,7 @@ const es: Record<I18nKey, string> = {
   // ── Navigation ────────────────────────────────────────────────
   // Rail groups. Keyed separately from views because the two id spaces
   // overlap: `work` is both a group and a view inside it.
-  "nav.group.dashboard": "Inicio",
+  "nav.group.dashboard": "Hoy",
   "nav.group.work": "Trabajo",
   "nav.group.people": "Social",
   "nav.group.finance": "Finanzas",
@@ -368,7 +367,7 @@ const es: Record<I18nKey, string> = {
   "nav.group.system": "Sistema",
   // Header tabs. Short on purpose — these render in a 30px rail, so a
   // view whose page title is long still gets a terse tab.
-  "nav.view.home": "Resumen",
+  "nav.view.today": "Resumen",
   "nav.view.news": "Noticias",
   "nav.view.life": "Vida",
   "nav.view.shopping": "Compras",

@@ -126,7 +126,7 @@ export const NAV_GROUPS: NavGroup[] = [
 
 // Short labels for sub-tabs (matching vanilla app)
 export const SUB_TAB_LABELS: Record<string, string> = {
-	home: 'Overview', news: 'News', life: 'Life', shopping: 'Shop', house: 'House',
+	today: 'Overview', news: 'News', life: 'Life', shopping: 'Shop', house: 'House',
 	work: 'Overview', tasks: 'Tasks', planner: 'Planner', reminders: 'Alerts',
 	crm: 'Overview', people: 'Contacts', mail: 'Mail', comms: 'Comms', chat: 'Chat', 'x-manager': 'X', irc: 'IRC',
 	finance: 'Overview', subscriptions: 'Subscriptions',

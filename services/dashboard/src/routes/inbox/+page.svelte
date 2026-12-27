@@ -195,14 +195,15 @@
         if (fProject && fProject !== NO_PROJECT && !projects.some((p) => p.id === fProject)) fProject = projects.find((p) => p.slug === fProject)?.id ?? '';
       }
       if (wantKey) {
-        // ?item=<id> (a link from another screen): that draft, on its own view, whatever the filters.
+        // ?item=<id> (a link from another screen): that draft, on its own view, whatever the filters; with kind=task, that task.
         const it = src.outbox.find((o) => `approve:${o.id}` === wantKey);
         if (it) {
           view = it.status === 'draft' || it.status === 'failed' ? 'open' : it.status === 'sending' ? 'approved' : (it.status as View);
           kind = ''; fProject = ''; fWho = ''; fRepo = ''; fChannel = ''; search = '';
           selectedKey = wantKey; reading = true;
         }
-        if (!outbox.stale) wantKey = '';
+        if (wantKey.startsWith('task:') && src.tasks.some((o) => `task:${o.id}` === wantKey)) { selectedKey = wantKey; reading = true; }
+        if (!(wantKey.startsWith('task:') ? tasks : outbox).stale) wantKey = '';
       }
       // Picks that left the list (approved elsewhere, sent) drop out of the batch.
       const live = new Set(src.outbox.filter((o) => o.status === 'draft').map((o) => `approve:${o.id}`));
@@ -557,7 +558,7 @@
     fOffice = u.searchParams.get('office') ?? '';
     fChannel = u.searchParams.get('channel') ?? '';
     const item = u.searchParams.get('item');
-    if (item) { wantKey = `approve:${item}`; u.searchParams.delete('item'); history.replaceState(history.state, '', u.toString()); }
+    if (item) { wantKey = `${kind === 'task' ? 'task' : 'approve'}:${item}`; u.searchParams.delete('item'); history.replaceState(history.state, '', u.toString()); }
     void load().then(restoreShipments);
     timer = setInterval(() => { if (!busy && !handing && !batch && !document.querySelector('.dd textarea, .dd form')) void load(); }, 30_000);
     ticketTimer = setInterval(() => { if (!document.hidden) void loadTickets(); }, 20_000);
