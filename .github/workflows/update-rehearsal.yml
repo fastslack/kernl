@@ -195,18 +195,27 @@ jobs:
           path: C:\rehearsal\next
 
       # Before the hosts file is touched: this is the real GitHub.
+      # 0.5.2 is no longer published. Its refusal then rests on the asset names,
+      # which tests/update-asset-manifest.test.ts pins; say so instead of failing.
       - name: Download the published release (${{ matrix.scenario }}, ${{ matrix.kind }})
+        id: baseline
         if: matrix.scenario != 'upgrade'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ matrix.scenario == 'refusal' && env.HANGS || env.FROM }}
         run: |
+          if [ "${{ matrix.scenario }}" = refusal ] && ! gh release list -R "$GITHUB_REPOSITORY" -L 100 --json tagName -q '.[].tagName' | grep -qx "$TAG"; then
+            echo "::warning::$TAG is no longer published: the refusal was NOT rehearsed"
+            echo "missing=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           gh release download "$TAG" -R "$GITHUB_REPOSITORY" \
             -p "kernl-*-windows-x64*.${{ matrix.kind }}" -D /c/rehearsal/baseline
           ls -la /c/rehearsal/baseline /c/rehearsal/release
 
       - name: Press update (${{ matrix.scenario }}, ${{ matrix.kind }})
+        if: steps.baseline.outputs.missing != 'true'
         shell: pwsh
         run: |
           if ("${{ matrix.scenario }}" -eq "refusal") {
