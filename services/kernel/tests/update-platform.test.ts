@@ -18,6 +18,7 @@ import { describe, it, expect } from "bun:test";
 import {
   DOCKER_UPDATE_HINT,
   assetSpecFor,
+  packageAssetSpec,
   dockerUpdateHint,
   installKind,
   installRootFrom,
@@ -267,7 +268,7 @@ describe("relaunchCommandFor", () => {
   });
 
   it("runs the bundled runtime against the bundled kernel on Linux", () => {
-    // The portable tarball ships no launcher: packaging/rpm/files/kernl.sh
+    // A tarball without a launcher of its own: packaging/rpm/files/lifekernl.sh
     // hardcodes /opt/kernl and only ever reaches the packages.
     expect(relaunchCommandFor("/home/me/kernl", "linux-portable"))
       .toEqual(["/home/me/kernl/bin/bun", "/home/me/kernl/bin/mcp-server.js"]);
@@ -276,6 +277,32 @@ describe("relaunchCommandFor", () => {
   it("has nothing to start for an install it does not manage", () => {
     expect(relaunchCommandFor("/opt/kernl", "linux-package")).toBeNull();
     expect(relaunchCommandFor("/whatever", "unknown")).toBeNull();
+  });
+});
+
+describe("artefacts named after the rename", () => {
+  // Releases still publish kernl names, because updaters up to 0.6.1 know no
+  // other. This is what lets a later release switch.
+  it("takes either name, for every kind of install", () => {
+    const cases: Array<[ReturnType<typeof assetSpecFor>, string]> = [
+      [assetSpecFor("1.0.0", "macos-app", "arm64"), "ernl-1.0.0-arm64-macos.tar.gz"],
+      [assetSpecFor("1.0.0", "windows-msi", "x64"), "ernl-1.0.0-windows-x64-setup.msi"],
+      [assetSpecFor("1.0.0", "windows-dir", "x64"), "ernl-1.0.0-windows-x64-portable.zip"],
+      [assetSpecFor("1.0.0", "linux-portable", "x64"), "ernl-1.0.0-x64-linux.tar.gz"],
+      [packageAssetSpec("1.0.0", "rpm", "x64"), "ernl-1.0.0-1.x86_64.rpm"],
+      [packageAssetSpec("1.0.0", "deb", "x64"), "ernl_1.0.0-1_amd64.deb"],
+    ];
+    for (const [spec, rest] of cases) {
+      for (const prefix of ["k", "K", "lifek", "LifeK"]) expect(spec!.pattern.test(prefix + rest)).toBe(true);
+      expect(spec!.pattern.test(`xk${rest}`)).toBe(false);
+    }
+  });
+
+  it("still refuses the pre-0.6.0 Windows names under either brand", () => {
+    const zip = assetSpecFor("1.0.0", "windows-dir", "x64")!;
+    const msi = assetSpecFor("1.0.0", "windows-msi", "x64")!;
+    expect(zip.pattern.test("lifekernl-1.0.0-windows-x64.zip")).toBe(false);
+    expect(msi.pattern.test("lifekernl-1.0.0-windows-x64.msi")).toBe(false);
   });
 });
 
@@ -311,9 +338,12 @@ describe("dockerUpdateHint", () => {
     expect(hint).toStartWith("cd '/home/op/my stack' && git pull && docker compose -f docker-compose.yml -f /etc/kernl/extra.yml build");
   });
 
-  it("sends the stack scripts/kernl.sh manages to its update command, which drains the kernel first", () => {
+  it("sends the stack scripts/lifekernl.sh manages to its update command, which drains the kernel first", () => {
+    expect(dockerUpdateHint({ ...labels, "com.docker.compose.project": "lifekernl" }, { neo4j: true }))
+      .toBe("cd /home/op/kernl && scripts/lifekernl.sh update");
+    // The project name of every install from before the rename.
     expect(dockerUpdateHint({ ...labels, "com.docker.compose.project": "kernl-public" }, { neo4j: true }))
-      .toBe("cd /home/op/kernl && scripts/kernl.sh update");
+      .toBe("cd /home/op/kernl && scripts/lifekernl.sh update");
     // Another project, or one without host.yml, was not started by the script.
     expect(dockerUpdateHint({ ...labels, "com.docker.compose.project": "mine" })).toContain("git pull && docker compose");
     expect(dockerUpdateHint({
