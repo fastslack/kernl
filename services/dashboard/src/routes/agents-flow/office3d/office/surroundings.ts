@@ -11,7 +11,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { rt } from '../runtime.js';
 import { addGlow, glowLamp, LIT, shining } from '../glow.js';
 import { isNight } from '../look.js';
-import { dayTexture, FOLIAGE_PLAIN } from '../day-textures.js';
+import { dayRelief, dayTexture, FOLIAGE_PLAIN } from '../day-textures.js';
 import type { OffGridSite } from '$shared/world-plugin.js';
 
 export interface Rect { x0: number; z0: number; x1: number; z1: number }
@@ -325,7 +325,7 @@ function stepAside(m: any, b: Block, side: Side, out: number, tall: number): voi
 export function buildSurroundings(scene: any, b: Block): void {
   const T = rt.THREE;
   const painted = shining(new T.MeshLambertMaterial({ map: dayTexture('plaster'), vertexColors: true }), 'always');
-  const tiled = new T.MeshLambertMaterial({ map: dayTexture('tiles'), vertexColors: true });
+  const tiled = new T.MeshLambertMaterial({ map: dayTexture('tiles'), normalMap: dayRelief('tiles'), vertexColors: true });
   const leaves = leafMaterial(), tree = treeGeometry();
 
   // ── On the pavement ──
@@ -344,8 +344,8 @@ export function buildSurroundings(scene: any, b: Block): void {
   if (street.trees.length) scene.add(scenery(treeMesh(tree, leaves, street.trees, b.pavementY), true));
 
   // ── The far pavement and the road out of town, east and west along the south street ──
-  const stone = new T.MeshLambertMaterial({ map: dayTexture('paving'), color: 0xf0e6d0 });
-  const cobbles = new T.MeshLambertMaterial({ map: dayTexture('cobbles') });
+  const stone = new T.MeshLambertMaterial({ map: dayTexture('paving'), normalMap: dayRelief('paving'), color: 0xf0e6d0 });
+  const cobbles = new T.MeshLambertMaterial({ map: dayTexture('cobbles'), normalMap: dayRelief('cobbles') });
   const slab = (mat: any, x0: number, z0: number, x1: number, z1: number, y: number, tile: number) => {
     const w = x1 - x0, d = z1 - z0, h = y - GROUND_Y, g = new T.BoxGeometry(w, h, d);
     const uv = g.attributes.uv, pos = g.attributes.position;

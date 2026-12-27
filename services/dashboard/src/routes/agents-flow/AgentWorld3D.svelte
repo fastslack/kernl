@@ -55,6 +55,8 @@
   import { updateDeskDetail, type DeskDetail } from './office3d/desk-set.js';
   import { buildLotMarkers, lotAtPoint } from './office3d/office/lots.js';
   import { setGroundHeight } from './office3d/walkers/ground.js';
+  import { dropRugWear, treadRugs } from './office3d/office/rug-wear.js';
+  import { disposeRugs } from './office3d/office/rugs.js';
   import {
     attachTrackpad, keepInside, loadScrollMode, saveScrollMode, slideOverFloor, zoomAt, type ScrollMode,
   } from './office3d/trackpad.js';
@@ -4309,6 +4311,7 @@
         showAnimatedTag(targetId, { icon: '📬', anim: 'bounce', label: 'RECEIVED', durationFrames: 150 });
       }
     }, deltaSec, sittingWorkers);
+    treadRugs(walkers, deltaSec);
 
     // Name/rank labels (built at each desk at scene time) sit static at the
     // desk position. When a walker exists for that agent, follow the walker
@@ -4924,6 +4927,8 @@
   let uninstallGlow = () => {};
   onDestroy(() => {
     uninstallGlow();
+    dropRugWear();
+    disposeRugs();
     setWalkerStatusMount(null);
     resizeObserver?.disconnect();
     resizeObserver = null;
