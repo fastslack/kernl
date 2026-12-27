@@ -1,5 +1,5 @@
 /**
- * Edition: whether this Kernl runs as a personal assistant or a business one.
+ * Edition: whether this LifeKernl runs as a personal assistant or a business one.
  *
  * The choice decides which sidebar menus start hidden and what context the
  * agents get. It never turns an extension off and never blocks anything — a

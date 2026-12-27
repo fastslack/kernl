@@ -4,7 +4,7 @@
  * registry by the bootstrap after the extension loads. Each one is an
  * operation shared with its HTTP route; see operations.ts.
  */
-import { rpcActionsFrom, type RpcAction } from "@kernl/extension-sdk";
+import { rpcActionsFrom, type RpcAction } from "@lifekernl/extension-sdk";
 import type { RssRegistryService } from "./service.js";
 import { rssRegistryOperations } from "./operations.js";
 

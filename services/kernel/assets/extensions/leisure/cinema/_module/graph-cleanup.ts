@@ -17,7 +17,7 @@
  * people always carry an `id`, so only a `Person` without one is removed.
  */
 
-import { log, type GraphDriver, type SqliteDb } from "@kernl/extension-sdk";
+import { log, type GraphDriver, type SqliteDb } from "@lifekernl/extension-sdk";
 
 export const CATALOGUE_LABELS = ["CanonicalWork", "CinemaTitle", "CinemaWork", "Subject", "Genre", "Country", "Collection"];
 /** What graph-projection.ts created, dropped with the nodes. */

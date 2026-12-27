@@ -1,5 +1,5 @@
 /**
- * What another Kernl calls to send us something. NIP-98 on every request;
+ * What another LifeKernl calls to send us something. NIP-98 on every request;
  * verifyRequest already refuses anyone who is not a trusted friend.
  * Token-exempt through PEER_AUTH_PATHS ("/api/peering/transfer").
  */

@@ -15,7 +15,7 @@ import {
   type ChannelResponse,
   type ChannelStatus,
   type ChannelConfig,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 
 function timingSafeEqualStr(a: string, b: string): boolean {
   if (a.length !== b.length) return false;

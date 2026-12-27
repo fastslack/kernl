@@ -74,7 +74,7 @@ const SPECS: Record<MediaTool, ToolSpec> = {
     usedFor: "generating subtitles offline with whisper.cpp",
     packages: { brew: "whisper-cpp", apt: "whisper.cpp", winget: "" },
   },
-  // Piper is the voice of Kernl (src/voice/tts.ts). No distro packages it;
+  // Piper is the voice of LifeKernl (src/voice/tts.ts). No distro packages it;
   // when it is missing the voice module downloads the upstream release into
   // the data dir on first use, so the hint is only for the curious.
   piper: {
@@ -231,7 +231,7 @@ export function mediaToolBin(tool: MediaTool): string {
 export function installHint(tool: MediaTool): string {
   const spec = SPECS[tool];
   if (!spec.packages.apt && !spec.packages.brew && !spec.packages.winget) {
-    return `Kernl downloads it on first use; to use your own build, set ${spec.envVar} to its full path.`;
+    return `LifeKernl downloads it on first use; to use your own build, set ${spec.envVar} to its full path.`;
   }
   if (IN_CONTAINER) {
     return `The container image should already carry ${spec.packages.apt} — please report this.`;
@@ -339,11 +339,11 @@ export function mediaToolError(tool: MediaTool, cause?: unknown): Error {
   if (cause && code !== "ENOENT") {
     return new Error(
       `${bin} failed to start: ${(cause as Error).message}. ` +
-        `Kernl needs it for ${spec.usedFor}. ${installHint(tool)}`,
+        `LifeKernl needs it for ${spec.usedFor}. ${installHint(tool)}`,
     );
   }
   return new Error(
-    `${bin} is not installed. Kernl needs it for ${spec.usedFor}. ` +
+    `${bin} is not installed. LifeKernl needs it for ${spec.usedFor}. ` +
       `${installHint(tool)}` +
       (process.env[spec.envVar]
         ? ` (${spec.envVar} is set to "${process.env[spec.envVar]}" — check that path.)`

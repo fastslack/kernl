@@ -1,4 +1,4 @@
-/** Kernl's own bug reports: typed calls to /api/kernl/bugs and two pure helpers. */
+/** LifeKernl's own bug reports: typed calls to /api/kernl/bugs and two pure helpers. */
 export type BugStatus = 'new' | 'published' | 'fixed' | 'dismissed';
 export interface KernlBug {
   id: string; fingerprint: string; title: string; area: string; diagnosis: string; repro: string;
@@ -7,7 +7,7 @@ export interface KernlBug {
   created_at: string; last_seen_at: string; published_at: string | null;
 }
 
-/** A report handed to the Kernl fixer (kernel: kernl-bugs-fix.ts). */
+/** A report handed to the LifeKernl fixer (kernel: kernl-bugs-fix.ts). */
 export type FixStatus = 'preparing' | 'running' | 'committing' | 'ready' | 'no_changes' | 'failed' | 'discarded';
 export interface KernlFix {
   bug_id: string; status: FixStatus; branch: string; worktree: string; base_sha: string;

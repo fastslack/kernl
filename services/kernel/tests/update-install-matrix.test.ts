@@ -88,7 +88,7 @@ describe("package installs", () => {
 
   it("gives the exact command for the downloaded file when there is no pkexec", () => {
     // The old hint was `sudo apt upgrade kernl`, which finds nothing: no
-    // repository publishes Kernl.
+    // repository publishes LifeKernl.
     const plan = packageInstallPlan("deb", "/home/me/.local/share/kernl/data/updates/0.4.0/kernl_0.4.0-1_amd64.deb", {
       isRoot: false,
       find: tools(["apt-get"]),
@@ -131,10 +131,10 @@ describe("package installs", () => {
   it("restarts a hand-started kernel with a helper that swaps nothing", () => {
     const script = helperFor("linux-package", {
       pid: 777, staged: "/d/k.rpm", target: "/opt/kernl", backup: "",
-      relaunch: ["/usr/bin/kernl"], resultFile: "/d/r.json", version: "0.4.0",
+      relaunch: ["/usr/bin/lifekernl"], resultFile: "/d/r.json", version: "0.4.0",
     });
     expect(script).toContain("kill -0 777");
-    expect(script).toContain('"/usr/bin/kernl"');
+    expect(script).toContain('"/usr/bin/lifekernl"');
     expect(script).not.toMatch(/^\s*(if ! )?mv /m);
   });
 });
@@ -151,8 +151,8 @@ describe("containers", () => {
 
 describe("the tarball launcher", () => {
   it("relaunches through the launcher when the new tree has one", () => {
-    expect(relaunchCommandFor("/home/me/kernl", "linux-portable", { launcher: true }))
-      .toEqual(["/home/me/kernl/kernl"]);
+    expect(relaunchCommandFor("/home/me/kernl", "linux-portable", { launcher: "lifekernl" }))
+      .toEqual(["/home/me/kernl/lifekernl"]);
   });
 });
 

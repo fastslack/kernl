@@ -11,7 +11,7 @@ const baseValid = {
   name: "Weather Pro",
   version: "1.2.3",
   type: "module",
-  description: "Advanced weather panels for Kernl.",
+  description: "Advanced weather panels for LifeKernl.",
   author: "Example Corp",
   license: "MIT",
   category: "utility",

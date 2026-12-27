@@ -4,6 +4,7 @@ import type { ChannelConfig } from "../channels/types.js";
 import type { VoiceSettings } from "../voice/types.js";
 import { voiceSettingsFromEnv } from "../voice/settings.js";
 
+import { mirrorBrandEnv } from "../sdk/brand-env.js";
 import { toKernelLanguage, type KernelLanguage } from "../sdk/lang.js";
 export type { KernelLanguage };
 
@@ -267,7 +268,7 @@ export interface KernelConfig {
      *  wraps remote credentials. Empty → remote providers disabled. */
     encryptionKey: string;
   };
-  // Kernl store (paid extensions) — auto-update cron
+  // LifeKernl store (paid extensions) — auto-update cron
   store: {
     /** KERNEL_STORE_AUTO_UPDATE — run the `store:auto-update` builtin cron
      *  that upgrades already-installed, licensed extensions in place.
@@ -376,6 +377,7 @@ export function embeddingsConfigFromEnv(env: NodeJS.ProcessEnv = process.env): K
 
 export function loadConfig(): KernelConfig {
   dotenv.config();
+  mirrorBrandEnv(); // again: the .env in the working directory may name some
 
   return {
     sqlite: {
@@ -395,7 +397,7 @@ export function loadConfig(): KernelConfig {
     mattermost: {
       webhookUrl: process.env.MATTERMOST_WEBHOOK_URL ?? null,
       channelId: process.env.MATTERMOST_CHANNEL_ID || undefined,
-      username: process.env.MATTERMOST_USERNAME ?? "Kernl",
+      username: process.env.MATTERMOST_USERNAME ?? "LifeKernl",
       iconUrl: process.env.MATTERMOST_ICON_URL || undefined,
     },
     reminders: {
@@ -588,7 +590,7 @@ export function loadConfig(): KernelConfig {
         .filter(Boolean),
     },
     bridge: {
-      // mtwRequest is Kernl's real-time bus: on unless switched off. A
+      // mtwRequest is LifeKernl's real-time bus: on unless switched off. A
       // stdio-only kernel (one per Claude session) stays off by default —
       // several of them on one broker would each answer every RPC.
       enabled: bridgeFlag(process.env.BRIDGE_ENABLED, process.env.MCP_TRANSPORT),

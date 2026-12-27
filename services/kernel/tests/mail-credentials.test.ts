@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "bun:test";
-import { isEncrypted } from "@kernl/extension-sdk";
+import { isEncrypted } from "@lifekernl/extension-sdk";
 import { makeCommsDb } from "./mail-test-db.js";
 import { MASKED_SECRET, type CommsService } from "../assets/extensions/people/comms/_module/service.js";
 

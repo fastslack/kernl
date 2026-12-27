@@ -1,5 +1,5 @@
 import { Bot, Context, InputFile, InlineKeyboard, type NextFunction } from "grammy";
-import { log, chunkText, toSpeakable, type KernelConfig, type VoiceService, type InlineButton } from "@kernl/extension-sdk";
+import { log, chunkText, toSpeakable, type KernelConfig, type VoiceService, type InlineButton } from "@lifekernl/extension-sdk";
 
 /** Telegram's hard limit on a message's text. */
 const TELEGRAM_MAX_LENGTH = 4096;
@@ -488,7 +488,7 @@ export class TelegramTransport {
     const context = this.extractContext(ctx);
     log.info(`Telegram: voice note from ${context.username ?? context.userId}`);
     if (!this.voiceService?.enabled) {
-      await ctx.reply("🎤 Voice is turned off in Kernl (Settings → AI → Voice).");
+      await ctx.reply("🎤 Voice is turned off in LifeKernl (Settings → AI → Voice).");
       return;
     }
     const chatId = ctx.chat?.id;

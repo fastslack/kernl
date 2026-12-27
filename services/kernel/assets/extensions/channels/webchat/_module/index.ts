@@ -1,4 +1,4 @@
-import { notificationChannelModule } from "@kernl/extension-sdk";
+import { notificationChannelModule } from "@lifekernl/extension-sdk";
 import { WebChatProvider } from "./webchat-provider.js";
 
 /**

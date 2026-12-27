@@ -130,7 +130,7 @@ describe("duplicates", () => {
     const namesake = crm.addContact({ name: "Lucía Ferreyra", email: "lf@omega.example", company: "Omega", dedup: false });
     const key = (x: string, y: string) => [x, y].sort().join("|");
 
-    // Before Kernl knows she moved: a same-name hint only, below the default 0.5.
+    // Before LifeKernl knows she moved: a same-name hint only, below the default 0.5.
     expect(people.duplicates().every((p) => p.score === 0.4)).toBe(true);
 
     facts.assert({ subject: `Person:${old.id}`, predicate: "works_at", object: "Andina", validFrom: "2024-01-01" });

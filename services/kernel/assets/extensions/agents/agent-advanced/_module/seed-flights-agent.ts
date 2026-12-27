@@ -9,7 +9,7 @@
  * operator disabled by hand.
  */
 
-import { type SqliteDb, isoNow, log } from "@kernl/extension-sdk";
+import { type SqliteDb, isoNow, log } from "@lifekernl/extension-sdk";
 import type { AgentService } from "../../../../../src/modules/agents/service.js";
 
 const FLOW = {

@@ -1,4 +1,4 @@
-import { log, type ToolDefinition } from "@kernl/extension-sdk";
+import { log, type ToolDefinition } from "@lifekernl/extension-sdk";
 import type { AgentManifest } from "./types.js";
 
 /**

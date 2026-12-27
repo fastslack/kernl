@@ -1,6 +1,6 @@
 # Users and permissions
 
-Since 0.6.0, several people can use one Kernl, each with their own token and
+Since 0.6.0, several people can use one LifeKernl, each with their own token and
 limited to what you allow. Nothing changes until you create the first user.
 
 ## Who can sign in

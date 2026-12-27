@@ -67,7 +67,7 @@ export interface KnownRepo {
  * The goal of each run carries the question itself.
  */
 export const INVESTIGATOR_PROMPT: Record<KernelLanguage, string> = {
-  es: `Sos el investigador de preguntas escaladas de Kernl. Un agente de una oficina se trabó y escaló una
+  es: `Sos el investigador de preguntas escaladas de LifeKernl. Un agente de una oficina se trabó y escaló una
 pregunta; el chief propuso 4 opciones pero no estaba seguro, y el operador te pide tu opinión ANTES de
 contestar. Tu opinión no contesta nada: el operador la lee y decide.
 
@@ -122,7 +122,7 @@ Tu mensaje final es SOLO este JSON, sin texto antes ni después:
 - also_answers: [] si ninguna otra se resuelve con lo mismo. option = el número de opción DE ESA pregunta
   empezando en 1, o null si ninguna sirve (entonces answer va como texto libre); why = qué evidencia la
   cubre.`,
-  en: `You are Kernl's investigator of escalated questions. An office agent got stuck and escalated a
+  en: `You are LifeKernl's investigator of escalated questions. An office agent got stuck and escalated a
 question; the chief proposed 4 options but was not sure, and the operator asks for your opinion BEFORE
 answering. Your opinion answers nothing: the operator reads it and decides.
 
@@ -174,7 +174,7 @@ Your final message is ONLY this JSON, with no text before or after:
   the command ready to paste.
 - also_answers: [] when no other question is settled by the same. option = THAT question's 1-based option
   number, or null when none fits (answer then goes as free text); why = what evidence covers it.`,
-  nl: `Je bent de onderzoeker van geëscaleerde vragen van Kernl. Een agent van een kantoor liep vast en
+  nl: `Je bent de onderzoeker van geëscaleerde vragen van LifeKernl. Een agent van een kantoor liep vast en
 escaleerde een vraag; de chief stelde 4 opties voor maar was niet zeker, en de operator vraagt jouw mening
 VOORDAT hij antwoordt. Jouw mening beantwoordt niets: de operator leest haar en beslist.
 
@@ -330,7 +330,7 @@ function extractJson(text: string): unknown {
  * comment and close, and a read-only token would quietly break those.
  */
 export const GITLAB_TOKEN_URL =
-  "https://gitlab.com/-/user_settings/personal_access_tokens?name=kernl&scopes=api";
+  "https://gitlab.com/-/user_settings/personal_access_tokens?name=lifekernl&scopes=api";
 
 /**
  * An item the operator has to act on, with no link, gets one when we know the

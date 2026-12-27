@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { type ToolDefinition, defineTool, defineToolNoInput, textResult, limitArg } from "@kernl/extension-sdk";
+import { type ToolDefinition, defineTool, defineToolNoInput, textResult, limitArg } from "@lifekernl/extension-sdk";
 import type { SecurityService } from "./service.js";
 import type { Severity } from "./types.js";
 

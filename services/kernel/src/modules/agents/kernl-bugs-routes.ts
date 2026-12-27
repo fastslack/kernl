@@ -1,4 +1,4 @@
-/** HTTP surface of Kernl bug reports. Settings routes first: /:id would take them. */
+/** HTTP surface of LifeKernl bug reports. Settings routes first: /:id would take them. */
 import { HttpError, type KernelHttpServer } from "../../core/http-server.js";
 import type { EventBus } from "../../core/event-bus.js";
 import type { AgentService } from "./service.js";
@@ -22,7 +22,7 @@ export function registerKernlBugRoutes(
   const github = () => new GitHubIssues(bugs.getToken(), bugs.getSettings().repo, deps.fetchFn ?? fetch);
   const need = (id: string) => {
     const bug = bugs.get(id);
-    if (!bug) throw new HttpError(404, "Kernl bug not found");
+    if (!bug) throw new HttpError(404, "LifeKernl bug not found");
     return bug;
   };
 
@@ -77,9 +77,9 @@ export function registerKernlBugRoutes(
       const chief = service.getTopAgent();
       if (chief) {
         const goal =
-          `The operator reported run ${runId} (agent ${ctx.agent_name}) as a possible bug in Kernl itself.\n\n` +
+          `The operator reported run ${runId} (agent ${ctx.agent_name}) as a possible bug in LifeKernl itself.\n\n` +
           `Error:\n${ctx.error}\n\n` +
-          "Diagnose it with kernel_agents_status and the code tools you have. If it is Kernl's fault, call " +
+          "Diagnose it with kernel_agents_status and the code tools you have. If it is LifeKernl's fault, call " +
           `kernel_kernl_bug_report with run_id "${runId}", a precise title, the area and your diagnosis. ` +
           "If it is not (limits, provider, auth, the agent's prompt), say why in one paragraph and do not file it.";
         const res = await agentOperations({ service, executor: deps.executor, events: deps.events ?? null })["agents.run"]({ agent_id: chief.id, goal }) as { run_id?: string };
@@ -127,7 +127,7 @@ export function registerKernlBugRoutes(
   const publishing = new Set<string>();
   server.route("POST", "/api/kernl/bugs/:id/publish", async ({ params: { id } }) => {
     const bug = need(id);
-    if (bug.status === "published" || publishing.has(id)) throw new HttpError(409, "Kernl bug already published");
+    if (bug.status === "published" || publishing.has(id)) throw new HttpError(409, "LifeKernl bug already published");
     publishing.add(id);
     try {
       const issue = await github().createIssue(renderIssue(bug, { version: kernlVersion() }));

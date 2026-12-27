@@ -1,4 +1,4 @@
-import { HttpError, type KernelHttpServer, log, extractErrorMessage } from "@kernl/extension-sdk";
+import { HttpError, type KernelHttpServer, log, extractErrorMessage } from "@lifekernl/extension-sdk";
 import type { BooksService } from "./service.js";
 import type { BookListFilter } from "./types.js";
 

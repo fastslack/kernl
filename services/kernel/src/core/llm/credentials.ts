@@ -1,5 +1,5 @@
 /**
- * The only way anything in Kernl reads an LLM provider's key, URL or model.
+ * The only way anything in LifeKernl reads an LLM provider's key, URL or model.
  *
  * Keys used to live in two stores that disagreed — the provider registry and
  * `.env`/`app_settings` — and a restart could put an old key back over a new

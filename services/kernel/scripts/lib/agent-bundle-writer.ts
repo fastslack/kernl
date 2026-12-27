@@ -83,7 +83,7 @@ export function writeBundle(kernelRoot: string, spec: BundleSpec): string {
     version: spec.version ?? "1.0.0",
     type,
     description: spec.description,
-    author: "Kernl",
+    author: "LifeKernl",
     license: "MIT",
     category: spec.category ?? "agents",
   };

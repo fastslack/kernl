@@ -106,7 +106,7 @@ const slot = globalThis as HostSlot;
 export class KernlHostVersionError extends Error {
   constructor(hostMajor: number) {
     super(
-      `Kernl host speaks SDK v${hostMajor}, but this code was built against SDK v${SDK_MAJOR} — rebuild it`,
+      `LifeKernl host speaks SDK v${hostMajor}, but this code was built against SDK v${SDK_MAJOR} — rebuild it`,
     );
     this.name = "KernlHostVersionError";
   }
@@ -130,7 +130,7 @@ function defaultWrite(level: Level, msg: string, data?: unknown): void {
 }
 
 function notInstalled(fn: string): never {
-  throw new Error(`Kernl host not installed: ${fn}() only works inside a running kernel`);
+  throw new Error(`LifeKernl host not installed: ${fn}() only works inside a running kernel`);
 }
 
 const defaultHost: KernlHost = Object.freeze({

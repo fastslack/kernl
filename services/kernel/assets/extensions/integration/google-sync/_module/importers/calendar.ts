@@ -5,7 +5,7 @@ import {
   newId,
   isoNow,
   log,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 import type { ReminderService } from "../../../../productivity/reminders/_module/service.js";
 import type { GoogleClient } from "../google-client.js";
 import type { RepeatInterval } from "../../../../productivity/reminders/_module/types.js";
@@ -13,7 +13,7 @@ import type { RepeatInterval } from "../../../../productivity/reminders/_module/
 const CALENDAR_API_URL = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
 
 /**
- * Parse RRULE string to Kernl repeat interval.
+ * Parse RRULE string to LifeKernl repeat interval.
  * Only maps DAILY, WEEKLY, MONTHLY. Complex rules return "none".
  */
 export function parseRrule(recurrence: string[] | undefined): { repeat: RepeatInterval; note: string } {

@@ -6,7 +6,7 @@ import type { KernelConfig } from "../src/core/config.js";
 
 /**
  * A provider that keeps listing a model it no longer serves answers every call
- * with a 404 about that model. Kernl used to try it on every call, forever
+ * with a 404 about that model. LifeKernl used to try it on every call, forever
  * (06/11: 230 failed calls in a day to a retired default model).
  */
 

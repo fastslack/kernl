@@ -10,7 +10,7 @@ describe("describePermission", () => {
   it("explains the manifest's permissions in plain words", () => {
     expect(describePermission("network")).toBe("Connect to the internet");
     expect(describePermission("write:contacts")).toBe("Create, change and delete your contacts");
-    expect(describePermission("module:tasks")).toBe("Use Kernl's tasks module");
+    expect(describePermission("module:tasks")).toBe("Use LifeKernl's tasks module");
   });
 
   it("shows an unknown permission as itself", () => {

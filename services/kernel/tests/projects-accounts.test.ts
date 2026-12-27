@@ -304,7 +304,7 @@ describe("Meta account", () => {
   });
 });
 
-describe("deploy environment for a repo (tools outside Kernl)", () => {
+describe("deploy environment for a repo (tools outside LifeKernl)", () => {
   beforeEach(() => {
     db.exec("CREATE TABLE repos (id TEXT PRIMARY KEY, path TEXT NOT NULL DEFAULT '', remote_url TEXT NOT NULL DEFAULT '', deleted_at TEXT)");
     db.exec(`INSERT INTO repos VALUES ('r1', '/home/u/Acme/landing', 'git@gitlab.com:acme/institutional.git', NULL);

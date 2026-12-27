@@ -3,11 +3,11 @@
   "id": "com.kernl.llm.moonshot",
   "slug": "moonshot",
   "name": "Moonshot (Kimi)",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "type": "llm-provider",
   "category": "ai",
   "description": "Kimi models by Moonshot AI.",
-  "author": "Kernl",
+  "author": "LifeKernl",
   "license": "MIT",
   "logo": "/api/extensions/brand/moonshot.svg",
   "permissions": [

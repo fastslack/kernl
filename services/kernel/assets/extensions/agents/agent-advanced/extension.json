@@ -3,10 +3,10 @@
   "id": "com.kernl.agent-advanced",
   "slug": "agent-advanced",
   "name": "Agent Advanced",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "type": "module",
   "description": "Heavy / optional agent features: Claude Code executor, meeting + debate orchestration, workspace tools + evolver, reflection optimizer, demo seeders. Imported by the agents core.",
-  "author": "Kernl",
+  "author": "LifeKernl",
   "license": "Apache-2.0",
   "category": "agents",
   "tags": [

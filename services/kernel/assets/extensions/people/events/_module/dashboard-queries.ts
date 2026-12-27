@@ -1,4 +1,4 @@
-import { type SqliteDb, tableExists, toRecord } from "@kernl/extension-sdk";
+import { type SqliteDb, tableExists, toRecord } from "@lifekernl/extension-sdk";
 
 export interface DashboardEventsAttendee {
   id: string;

@@ -8,7 +8,7 @@ import { buildToolDescribe, buildToolSearch } from "../src/modules/meta/index.js
 import { createMcpServer, type CreateMcpServerOptions } from "../src/server.js";
 
 /**
- * The compact MCP surface (KERNL_MCP_TOOLS=compact): a client sees only the
+ * The compact MCP surface (LIFEKERNL_MCP_TOOLS=compact): a client sees only the
  * discovery trio and reaches every other tool through kernel_tool_call, which
  * runs the same dispatch a direct call does.
  */
@@ -53,7 +53,7 @@ const text = (r: unknown) =>
   (((r as { content?: unknown }).content ?? []) as Array<{ type: string; text?: string }>).map((c) => c.text ?? "").join("");
 
 afterEach(() => {
-  delete process.env.KERNL_MCP_TOOLS;
+  delete process.env.LIFEKERNL_MCP_TOOLS;
 });
 
 describe("compact MCP tool surface", () => {
@@ -93,8 +93,8 @@ describe("compact MCP tool surface", () => {
     await client.close();
   });
 
-  it("is enabled by KERNL_MCP_TOOLS=compact", async () => {
-    process.env.KERNL_MCP_TOOLS = "compact";
+  it("is enabled by LIFEKERNL_MCP_TOOLS=compact", async () => {
+    process.env.LIFEKERNL_MCP_TOOLS = "compact";
     const client = await connect();
     const { tools } = await client.listTools();
     expect(tools).toHaveLength(3);

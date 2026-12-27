@@ -5,7 +5,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { pipeline } from "node:stream/promises";
 import { open as openZip, type ZipFile, type Entry as ZipEntry } from "yauzl";
-import { log, isPathInside } from "@kernl/extension-sdk";
+import { log, isPathInside } from "@lifekernl/extension-sdk";
 import type { PluginManifest } from "./types.js";
 
 const execFileAsync = promisify(execFile);
@@ -103,7 +103,7 @@ async function fetchGitHubOrg(url: string, token: string): Promise<RepoInfo[]> {
 
   const headers: Record<string, string> = {
     "Accept": "application/vnd.github.v3+json",
-    "User-Agent": "Kernl-PluginManager",
+    "User-Agent": "LifeKernl-PluginManager",
   };
   if (token) headers["Authorization"] = `Bearer ${token}`;
 
@@ -204,7 +204,7 @@ export async function clonePlugin(
     if ((err as NodeJS.ErrnoException).code === "ENOENT") {
       throw new Error(
         `Failed to clone ${cloneUrl}: git is not installed or not on PATH. ` +
-        "Install Git (on Windows: https://git-scm.com/download/win) and restart Kernl, " +
+        "Install Git (on Windows: https://git-scm.com/download/win) and restart LifeKernl, " +
         "or install the plugin from a .zip or .tar.gz file instead.",
       );
     }

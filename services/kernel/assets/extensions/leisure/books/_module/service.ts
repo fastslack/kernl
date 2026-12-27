@@ -1,4 +1,4 @@
-import { type SqliteDb, isoNow, safeJson } from "@kernl/extension-sdk";
+import { type SqliteDb, isoNow, safeJson } from "@lifekernl/extension-sdk";
 import type {
   BookItem,
   BookListFilter,
@@ -53,7 +53,7 @@ export class BooksService {
     for (const f of fields) params.append("fl[]", f);
 
     const url = `${ARCHIVE_SEARCH}?${params.toString()}`;
-    const r = await fetch(url, { headers: { "user-agent": "Kernl/books" } });
+    const r = await fetch(url, { headers: { "user-agent": "LifeKernl/books" } });
     if (!r.ok) throw new Error(`archive.org search returned ${r.status}`);
     const json = await r.json() as { response: { numFound: number; docs: ArchiveDoc[] } };
 
@@ -71,7 +71,7 @@ export class BooksService {
    */
   async details(identifier: string): Promise<BookDetails> {
     const r = await fetch(`${ARCHIVE_METADATA}/${encodeURIComponent(identifier)}`, {
-      headers: { "user-agent": "Kernl/books" },
+      headers: { "user-agent": "LifeKernl/books" },
     });
     if (!r.ok) throw new Error(`archive.org metadata returned ${r.status}`);
     const meta = await r.json() as {

@@ -1,10 +1,10 @@
 /**
  * The compact MCP tool surface.
  *
- * Kernl registers well over a hundred tools. A client that lists them all
+ * LifeKernl registers well over a hundred tools. A client that lists them all
  * pays for every schema in its context before the first question, and a
  * model choosing among that many confuses neighbours. With
- * `KERNL_MCP_TOOLS=compact` the server lists three tools instead: search the
+ * `LIFEKERNL_MCP_TOOLS=compact` the server lists three tools instead: search the
  * catalog, describe one tool, call one tool. Every other tool stays callable
  * — through `kernel_tool_call`, or directly by name — and goes through the
  * same dispatch (permissions, budget, audit, receipts) as before.
@@ -12,6 +12,7 @@
  * The descriptions here are written for that client: they name the other two
  * tools, which the full surface does not list as a trio.
  */
+import { brandEnv } from "../sdk/brand-env.js";
 import { z } from "zod";
 
 export type ToolSurface = "all" | "compact";
@@ -20,9 +21,9 @@ export const TOOL_SEARCH = "kernel_tool_search";
 export const TOOL_DESCRIBE = "kernel_tool_describe";
 export const TOOL_CALL = "kernel_tool_call";
 
-/** `KERNL_MCP_TOOLS=compact` → compact; anything else keeps every tool listed. */
+/** `LIFEKERNL_MCP_TOOLS=compact` → compact; anything else keeps every tool listed. */
 export function toolSurfaceFromEnv(env: NodeJS.ProcessEnv = process.env): ToolSurface {
-  return env.KERNL_MCP_TOOLS?.trim().toLowerCase() === "compact" ? "compact" : "all";
+  return brandEnv("MCP_TOOLS", env)?.trim().toLowerCase() === "compact" ? "compact" : "all";
 }
 
 export const ToolCallInput = z.object({
@@ -52,9 +53,9 @@ interface CompactOverride {
 
 export const COMPACT_TOOLS: Record<string, CompactOverride> = {
   [TOOL_SEARCH]: {
-    title: "Search Kernl tools",
+    title: "Search LifeKernl tools",
     description:
-      "Find the Kernl tool that does what you need, among over a hundred (agents and offices, projects, chat history, " +
+      "Find the LifeKernl tool that does what you need, among over a hundred (agents and offices, projects, chat history, " +
       "the knowledge graph, settings, extensions, and tools added by installed extensions such as tasks or email). " +
       "Start here whenever a request needs data or an action; if you already know the exact tool name, skip it and use " +
       "kernel_tool_describe. Literal match, not semantic: each query word is matched on its own, case-insensitively, " +
@@ -79,9 +80,9 @@ export const COMPACT_TOOLS: Record<string, CompactOverride> = {
     },
   },
   [TOOL_DESCRIBE]: {
-    title: "Describe a Kernl tool",
+    title: "Describe a LifeKernl tool",
     description:
-      "Get one Kernl tool's full definition (see the output schema): its description, the JSON Schema of its arguments, " +
+      "Get one LifeKernl tool's full definition (see the output schema): its description, the JSON Schema of its arguments, " +
       "its output schema when it has one, and its tags. Use it after kernel_tool_search and before kernel_tool_call, so " +
       "the arguments you send match, and read the description to learn whether the tool only reads or also changes data " +
       "or sends messages. It needs the exact name; to find tools use kernel_tool_search instead. A tool it describes can " +
@@ -96,9 +97,9 @@ export const COMPACT_TOOLS: Record<string, CompactOverride> = {
     },
   },
   [TOOL_CALL]: {
-    title: "Run a Kernl tool",
+    title: "Run a LifeKernl tool",
     description:
-      "Run one Kernl tool by name and return the target's own text, structured output and errors, unmodified; its " +
+      "Run one LifeKernl tool by name and return the target's own text, structured output and errors, unmodified; its " +
       "structured output follows the output schema kernel_tool_describe showed for it. Use it for any tool found with " +
       "kernel_tool_search, after checking its arguments with kernel_tool_describe; to run several tools, call it once " +
       "per tool. What it does depends entirely on the target: many tools only read, others create, change or delete " +

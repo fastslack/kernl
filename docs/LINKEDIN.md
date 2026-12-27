@@ -7,7 +7,7 @@ Studio sends videos through `social.publish.request` once they are approved ther
 
 ## Connecting a profile
 
-Kernl connects through LinkedIn's own consent page, with a LinkedIn app that
+LifeKernl connects through LinkedIn's own consent page, with a LinkedIn app that
 belongs to you:
 
 1. In [linkedin.com/developers](https://www.linkedin.com/developers/) create an
@@ -17,15 +17,15 @@ belongs to you:
    Connect** (scopes `openid`, `profile`) and **Share on LinkedIn**
    (`w_member_social`). Both are self-serve.
 3. In its **Auth** tab, under *Authorized redirect URLs*, add the redirect URL
-   the Kernl → LinkedIn page shows:
+   the LifeKernl → LinkedIn page shows:
    `https://<your-kernl>/auth/linkedin/callback` (`http://localhost:<port>/…`
-   on a local install). LinkedIn matches it against what Kernl sends, ignoring
+   on a local install). LinkedIn matches it against what LifeKernl sends, ignoring
    the query string.
 4. Copy the **Client ID** and **Primary Client Secret** into the page, save,
    and click **Connect with LinkedIn**. Approve on LinkedIn; it sends you back
-   to Kernl with the account connected.
+   to LifeKernl with the account connected.
 
-If LinkedIn cannot send the browser back to this Kernl (the redirect URL points
+If LinkedIn cannot send the browser back to this LifeKernl (the redirect URL points
 somewhere else), approve anyway and paste the address you land on into *LinkedIn
 could not send me back here*. A connection started from the page is good for 30
 minutes and works once.
@@ -42,10 +42,10 @@ and Growth look for.
 - Member access tokens last **60 days**.
 - LinkedIn issues **refresh tokens only to approved Marketing Developer
   Platform partners** ("programmatic refresh tokens"). When the token answer
-  carries one, Kernl keeps it and renews the access token on its own in the
+  carries one, LifeKernl keeps it and renews the access token on its own in the
   last 7 days.
 - Without one (almost every self-serve app), renewing means approving again.
-  Kernl checks every 6 hours and sends a notification **a week before** the token
+  LifeKernl checks every 6 hours and sends a notification **a week before** the token
   expires and once more if it does expire; the page shows the days left. Click
   **Reconnect / add account → Connect with LinkedIn**: the same member is
   updated in place, and its project links keep working.
@@ -70,7 +70,7 @@ Share on LinkedIn, it is not self-serve:
 - The member who authorizes must hold the ADMINISTRATOR,
   DIRECT_SPONSORED_CONTENT_POSTER or CONTENT_ADMIN role on the Page.
 
-So Kernl cannot offer it as a click-to-enable option: each operator's
+So LifeKernl cannot offer it as a click-to-enable option: each operator's
 organization would have to be approved by LinkedIn for its own app. Once an
 operator has such an app, the extension would need the organization scopes in
 the consent request, a way to pick the Page (the member's organization roles),

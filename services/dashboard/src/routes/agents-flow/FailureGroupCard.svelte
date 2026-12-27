@@ -34,7 +34,7 @@
   /** Hand the failure to the chief. Disabled while the chief is already running. */
   export let onAskChief: () => void = () => {};
   export let chiefBusy = false;
-  /** "Report to Kernl": file this failure as a bug in Kernl itself (KernlBugsTab). */
+  /** "Report to LifeKernl": file this failure as a bug in LifeKernl itself (KernlBugsTab). */
   export let onReport: ((askChief: boolean) => Promise<void>) | null = null;
   /** Already filed from this card. */
   export let reported = false;
@@ -271,7 +271,7 @@
   .fg-resolved{background:rgba(120,220,140,.035);border-color:rgba(120,220,140,.2);border-left-color:rgba(120,220,140,.65)}
   .fg-resolved .fg-title{color:#c9cdda;text-decoration:line-through;text-decoration-color:rgba(201,205,218,.4)}
   .fg-resolved .fg-why, .fg-resolved .fg-raw{opacity:.55}
-  /* Report to Kernl — a link-weight action with a two-item menu. */
+  /* Report to LifeKernl — a link-weight action with a two-item menu. */
   .fg-report{position:relative}
   .fg-report-menu{
     position:absolute;left:0;bottom:calc(100% + 6px);z-index:5;min-width:230px;padding:5px;border-radius:8px;

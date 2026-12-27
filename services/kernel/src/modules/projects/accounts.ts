@@ -4,7 +4,7 @@
  * consent in google-link.ts), Meta (ad spend, Pixel, Instagram), and the git identity its commits and pushes go out
  * as. One per service and project; an account belongs to its project only, so
  * a deploy or a read for one project never goes out as another (03/11: the
- * Kernl site's wrangler deploy kept landing in the wrong Cloudflare account).
+ * LifeKernl site's wrangler deploy kept landing in the wrong Cloudflare account).
  *
  * The secrets are sealed with the kernel key; listings show only which secret
  * fields are set and their last four characters. An account is tested against
@@ -128,7 +128,7 @@ export function signedCallerIdentity(accessKeyId: string, secret: string, region
 
 const TIMEOUT = 15_000;
 
-/** Meta's Graph API, the version every Meta read in Kernl speaks. */
+/** Meta's Graph API, the version every Meta read in LifeKernl speaks. */
 export const META_GRAPH = "https://graph.facebook.com/v21.0";
 
 /** `123, act_456 ;789` → ["act_123", "act_456", "act_789"]: Ads Manager shows the bare number, the API wants act_. */
@@ -140,7 +140,7 @@ export function metaAdAccounts(raw: string): string[] {
 export const PROVIDERS: Record<AccountProvider, ProviderSpec> = {
   cloudflare: {
     fields: [
-      // Optional: an account-owned token sees only its own account, so Kernl finds it from the token.
+      // Optional: an account-owned token sees only its own account, so LifeKernl finds it from the token.
       { key: "account_id", secret: false, required: false },
       { key: "api_token", secret: true, required: true },
     ],
@@ -154,7 +154,7 @@ export const PROVIDERS: Record<AccountProvider, ProviderSpec> = {
         const lb = await json(list);
         if (!list.ok || lb.success === false) throw new Error(`Cloudflare no aceptó el token (HTTP ${list.status}${cfErrors(lb) ? `: ${cfErrors(lb)}` : ""}): copialo entero desde la pantalla que lo crea`);
         const seen = (Array.isArray(lb.result) ? lb.result : []) as Array<{ id: string; name: string }>;
-        if (seen.length === 0) throw new Error("El token no ve ninguna cuenta: crealo de nuevo con el botón de Kernl (incluye «Account Settings: Read»)");
+        if (seen.length === 0) throw new Error("El token no ve ninguna cuenta: crealo de nuevo con el botón de LifeKernl (incluye «Account Settings: Read»)");
         if (seen.length > 1) throw new Error(`El token ve ${seen.length} cuentas (${seen.map((a) => `${a.name} = ${a.id}`).join("; ")}): pegá el Account ID de la que es de este proyecto`);
         v.config.account_id = seen[0].id;
       }
@@ -188,7 +188,7 @@ export const PROVIDERS: Record<AccountProvider, ProviderSpec> = {
       }
       const parts = [`API key válida en ${v.config.site}${v.config.site !== chosen ? " (región detectada)" : ""}`];
       if (v.secrets.app_key) {
-        // The one read Kernl makes with it: live RUM sessions, for Growth's Plaza.
+        // The one read LifeKernl makes with it: live RUM sessions, for Growth's Plaza.
         const res = await fetchFn(`https://api.${v.config.site}/api/v2/rum/events/search`, {
           method: "POST", headers: ddHeaders(v.secrets.api_key, v.secrets.app_key), signal: AbortSignal.timeout(TIMEOUT),
           body: JSON.stringify({ filter: { query: "*", from: "now-15m", to: "now" }, page: { limit: 1 } }),
@@ -260,7 +260,7 @@ export const PROVIDERS: Record<AccountProvider, ProviderSpec> = {
       GIT_COMMITTER_EMAIL: v.config.email,
     }),
   },
-  // Whatever else the project's deploy needs, for any service Kernl has no card for (Vercel, Fly, GCP…):
+  // Whatever else the project's deploy needs, for any service LifeKernl has no card for (Vercel, Fly, GCP…):
   // variables with any name, all sealed, plus an optional image of its own to deploy from.
   env: {
     fields: [],
@@ -553,7 +553,7 @@ export function projectOfRepo(db: SqliteDb, pathOrRemote: string): string | unde
 }
 
 /**
- * The deploy environment for a tool outside Kernl (an office's own deploy service on the host) that deploys
+ * The deploy environment for a tool outside LifeKernl (an office's own deploy service on the host) that deploys
  * `repo`: the accounts of the one project that owns it, and nothing when no single project does — never another
  * project's. A request with an Origin is a browser: the dashboard shows accounts masked and never reads their
  * secrets, so neither can a page running in it. Why: an office deployed a site with whatever wrangler session the

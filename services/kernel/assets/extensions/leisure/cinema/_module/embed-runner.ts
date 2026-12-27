@@ -19,7 +19,7 @@
  * resume.
  */
 
-import { log, type EmbeddingsClient } from "@kernl/extension-sdk";
+import { log, type EmbeddingsClient } from "@lifekernl/extension-sdk";
 import type { CinemaService } from "./service.js";
 import { embedPending } from "./embeddings.js";
 

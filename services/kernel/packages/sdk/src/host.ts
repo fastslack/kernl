@@ -59,7 +59,7 @@ const standalone: HostSubset = Object.freeze({
 /** Thrown when the kernel speaks a different SDK major than this build. */
 export class KernlHostVersionError extends Error {
   constructor(hostMajor: number) {
-    super(`Kernl host speaks SDK v${hostMajor}, but this extension was built against SDK v${SDK_MAJOR} — rebuild it`);
+    super(`LifeKernl host speaks SDK v${hostMajor}, but this extension was built against SDK v${SDK_MAJOR} — rebuild it`);
     this.name = "KernlHostVersionError";
   }
 }

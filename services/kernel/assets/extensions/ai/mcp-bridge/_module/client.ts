@@ -10,7 +10,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { z } from "zod";
-import { log, type ToolDefinition, type ToolResult } from "@kernl/extension-sdk";
+import { log, type ToolDefinition, type ToolResult } from "@lifekernl/extension-sdk";
 import type { McpServerConfig } from "./types.js";
 import { createClientCredentialsProvider, type TokenProvider } from "./oauth.js";
 
@@ -67,7 +67,7 @@ export async function connectMcpServer(
   config: McpServerConfig,
 ): Promise<McpBridgeConnection> {
   const client = new Client(
-    { name: "Kernl-bridge", version: "1.0.0" },
+    { name: "LifeKernl-bridge", version: "1.0.0" },
     { capabilities: {} },
   );
 

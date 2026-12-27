@@ -102,15 +102,15 @@ function readMountinfo(): string {
 
 function notMountedReason(path: string): string {
   return (
-    `Kernl corre en Docker y no ve ${path}: agregá esa carpeta (o una que la contenga) a KERNL_PROJECTS_ROOT ` +
+    `LifeKernl corre en Docker y no ve ${path}: agregá esa carpeta (o una que la contenga) a LIFEKERNL_PROJECTS_ROOT ` +
     `en el .env y recreá el kernel con docker-compose.host.yml.`
   );
 }
 
 function readOnlyReason(path: string, mountPoint: string): string {
   return (
-    `Kernl corre en Docker y ve ${path} solo en lectura (está dentro de ${mountPoint}, montada read-only): ` +
-    `para que pueda escribir ahí, agregá esa carpeta (o una que la contenga) a KERNL_PROJECTS_ROOT en el .env, ` +
+    `LifeKernl corre en Docker y ve ${path} solo en lectura (está dentro de ${mountPoint}, montada read-only): ` +
+    `para que pueda escribir ahí, agregá esa carpeta (o una que la contenga) a LIFEKERNL_PROJECTS_ROOT en el .env, ` +
     `que se monta en lectura y escritura, y recreá el kernel con docker-compose.host.yml.`
   );
 }
@@ -165,7 +165,7 @@ export function hostPathReachable(path: string, opts: HostPathOptions = {}): Hos
   if (!anchor) return { ok: false, reason: `${raw} no existe en esta máquina.` };
   const writable = canWrite(anchor);
   if (!writable && opts.requireWritable) {
-    return { ok: false, reason: `Kernl no puede escribir en ${raw} (sin permiso de escritura en ${anchor}).` };
+    return { ok: false, reason: `LifeKernl no puede escribir en ${raw} (sin permiso de escritura en ${anchor}).` };
   }
   return { ok: true, exists: anchor === raw || existsSync(raw), writable };
 }

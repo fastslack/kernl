@@ -1,37 +1,41 @@
 <div align="center">
 
-<img src="docs/assets/mascot.png" alt="Kernl" width="180">
+<img src="docs/assets/mascot.png" alt="LifeKernl" width="180">
 
-# Kernl
+# LifeKernl
 
-### Agent teams that do your work — on your own machine.
+### The self-hosted AI kernel for autonomous agents, persistent memory, and intelligent automation.
 
-**Kernl is a self-hosted server that hands any LLM your real data — tasks, mail, calendar, finance, contacts — and runs teams of agents that act on it. No account. With a local model, nothing leaves the box.**
+**Agent teams that do your work, on your own machine. LifeKernl hands any LLM your real data — tasks, mail, calendar, finance, contacts — and runs teams of agents that act on it. No account. With a local model, nothing leaves the box.**
 
 <p>
-  <a href="https://github.com/fastslack/kernl/stargazers"><img src="https://img.shields.io/github/stars/fastslack/kernl?style=for-the-badge&logo=github&color=ffd700" alt="GitHub stars"></a>
-  <a href="https://github.com/fastslack/kernl/releases"><img src="https://img.shields.io/github/v/release/fastslack/kernl?style=for-the-badge" alt="Latest release"></a>
+  <a href="https://github.com/fastslack/lifekernl/stargazers"><img src="https://img.shields.io/github/stars/fastslack/lifekernl?style=for-the-badge&logo=github&color=ffd700" alt="GitHub stars"></a>
+  <a href="https://github.com/fastslack/lifekernl/releases"><img src="https://img.shields.io/github/v/release/fastslack/lifekernl?style=for-the-badge" alt="Latest release"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue?style=for-the-badge" alt="License"></a>
   <img src="https://img.shields.io/badge/MCP-native-6366f1?style=for-the-badge" alt="MCP native">
   <img src="https://img.shields.io/badge/self--hosted-000?style=for-the-badge" alt="Self-hosted">
-  <a href="https://glama.ai/mcp/servers/fastslack/kernl"><img src="https://img.shields.io/badge/Glama-MCP_directory-16a34a?style=for-the-badge" alt="Kernl on Glama, the MCP server directory"></a>
+  <a href="https://glama.ai/mcp/servers/fastslack/kernl"><img src="https://img.shields.io/badge/Glama-MCP_directory-16a34a?style=for-the-badge" alt="LifeKernl on Glama, the MCP server directory"></a>
 </p>
 
-<a href="#-install-in-one-line"><b>Install</b></a> · <a href="#-watch-them-work"><b>Watch them work</b></a> · <a href="#-why-kernl"><b>Why Kernl</b></a> · <a href="#-mcp-integration"><b>MCP integration</b></a> · <a href="https://lifekernl.com"><b>Website</b></a> · <a href="https://github.com/fastslack/kernl/discussions"><b>Discussions</b></a>
+<a href="#-install-in-one-line"><b>Install</b></a> · <a href="#-watch-them-work"><b>Watch them work</b></a> · <a href="#-why-lifekernl"><b>Why LifeKernl</b></a> · <a href="#-mcp-integration"><b>MCP integration</b></a> · <a href="https://lifekernl.com"><b>Website</b></a> · <a href="https://github.com/fastslack/lifekernl/discussions"><b>Discussions</b></a>
 
-<a href="https://github.com/fastslack/kernl/releases"><img src="https://kernl-download-stats.maguirre.workers.dev/weekly.svg?weeks=12" alt="Kernl installs per week: macOS, Linux and Windows installers downloaded from GitHub releases" width="820"></a>
+<a href="https://github.com/fastslack/lifekernl/releases"><img src="https://kernl-download-stats.maguirre.workers.dev/weekly.svg?weeks=12" alt="LifeKernl installs per week: macOS, Linux and Windows installers downloaded from GitHub releases" width="820"></a>
 
 <sub>Installers downloaded from GitHub releases each week (self-updates and build artifacts left out), refreshed hourly.</sub>
 
 </div>
 
+> **LifeKernl, formerly known as Kernl, is the same open-source project with a new identity.
+> Existing installations, configurations, and data remain supported.**
+> Nothing has to be done to keep an install running; [MIGRATION.md](./MIGRATION.md) has the details.
+
 ## 🎬 Watch them work
 
 <div align="center">
 
-<a href="https://lifekernl.com"><img src="docs/assets/office3d.png" alt="Kernl's 3D agent building: an isometric floor plan of fourteen offices with agent avatars at their desks, meeting rooms, a reception, free lots and a warehouse with loading docks" width="900"></a>
+<a href="https://lifekernl.com"><img src="docs/assets/office3d.png" alt="LifeKernl's 3D agent building: an isometric floor plan of fourteen offices with agent avatars at their desks, meeting rooms, a reception, free lots and a warehouse with loading docks" width="900"></a>
 
-<sub><b>A real instance.</b> 84 agents across fourteen offices, plus a warehouse. Not a mockup and not a render — that is the <code>/agents-flow</code> view of a running Kernl, and the one-liner below gets you to it.</sub>
+<sub><b>A real instance.</b> 84 agents across fourteen offices, plus a warehouse. Not a mockup and not a render — that is the <code>/agents-flow</code> view of a running LifeKernl, and the one-liner below gets you to it.</sub>
 
 </div>
 
@@ -72,12 +76,12 @@
 ## ⚡ Install in one line
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/fastslack/kernl/stable/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/fastslack/lifekernl/stable/install.sh | sh
 ```
 
 Debian/Ubuntu, Fedora/RHEL and macOS. The same command installs *and* updates — it
 reads the newest release and picks the build for your machine. On Windows, take the
-`.msi` from [the latest release](https://github.com/fastslack/kernl/releases/latest).
+`.msi` from [the latest release](https://github.com/fastslack/lifekernl/releases/latest).
 Coming from 0.5.2 on Windows, install 0.6.0 that way this once — the update button
 in 0.5.2 can't do it. Your data stays where it is.
 
@@ -93,11 +97,12 @@ rest of the dashboard works either way.
 <summary><b>Prefer Docker?</b> (the full stack in containers)</summary>
 
 ```bash
-git clone https://github.com/fastslack/kernl.git
-cd kernl
+git clone https://github.com/fastslack/lifekernl.git
+cd lifekernl
+echo LIFEKERNL_PROJECT=lifekernl >> .env   # names the containers and data volumes
 docker compose up -d --build
 
-# Kernl generates an API token on first boot. Grab it:
+# LifeKernl generates an API token on first boot. Grab it:
 docker compose exec kernel cat /app/data/.kernel-auth-token
 ```
 
@@ -107,19 +112,20 @@ your browser and reused for every request. To pin your own instead, set
 web search comes bundled in this path; the graph brain is built into the kernel on every path.
 
 To let the Filesystem Commander browse a folder of your machine, and to run
-`claude_code` agents on your Claude Code login, set `KERNL_FS_ROOT` in `.env` and
+`claude_code` agents on your Claude Code login, set `LIFEKERNL_FS_ROOT` in `.env` and
 add the host overlay — then name the same files on every later `compose` command:
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.host.yml up -d
 ```
 
-**Already running Kernl in Docker?** Update with `scripts/kernl.sh update` (it pulls,
+**Already running it in Docker?** Leave `LIFEKERNL_PROJECT` out if you installed before the
+rename: your data is in the `kernl-public` volumes, which stay the default. Update with `scripts/lifekernl.sh update` (it pulls,
 builds while the old kernel keeps serving, and recreates with the offices drained).
 0.6.0 updates its database on first start; back up first, as always. Coming from
 0.4.x, that start also moves your graph from Neo4j to the built-in one, live —
 leave Neo4j running until the log says `Graph upgrade: caught up with what reached
-Neo4j during the copy`, or set `KERNL_KEEP_NEO4J=1` first to stay on Neo4j (for
+Neo4j during the copy`, or set `LIFEKERNL_KEEP_NEO4J=1` first to stay on Neo4j (for
 Graph Data Science). Details in the [changelog](./CHANGELOG.md).
 
 </details>
@@ -127,7 +133,7 @@ Graph Data Science). Details in the [changelog](./CHANGELOG.md).
 ## 🆕 New in 0.6.0
 
 - **Users, roles and reach.** Give someone their own token and a role, module by
-  module, deny by default — and hold them to some projects or offices. Kernl goes
+  module, deny by default — and hold them to some projects or offices. LifeKernl goes
   from yours to your team's. Your token stays the super admin.
 - **A time machine for your AI's memory.** Scroll through thousands of moments,
   jump between the important ones, and see every fact that was true at that point
@@ -146,15 +152,15 @@ Full list in the [changelog](./CHANGELOG.md#060---2026-12-01).
 
 Every conversation starts from zero. Your LLM can't see your tasks, read your inbox, check your budget, or remember what you told it yesterday. And the cloud "AI assistants" that promise to fix that? They want your entire life uploaded to *their* servers.
 
-**Kernl fixes both.**
+**LifeKernl fixes both.**
 
-## What is Kernl?
+## What is LifeKernl?
 
-Kernl is a **self-hosted** server that plugs your real life into **any** LLM through the [Model Context Protocol (MCP)](https://modelcontextprotocol.io) — tasks, contacts, email, finance, calendar, notes, health and more, behind one endpoint that Claude, Cursor or any MCP client can reach.
+LifeKernl is a **self-hosted** server that plugs your real life into **any** LLM through the [Model Context Protocol (MCP)](https://modelcontextprotocol.io) — tasks, contacts, email, finance, calendar, notes, health and more, behind one endpoint that Claude, Cursor or any MCP client can reach.
 
-Then it goes past a data bridge: Kernl runs **agents** — autonomous teams (it calls them *offices*) that work in loops, call your tools, and finish jobs while you're away.
+Then it goes past a data bridge: LifeKernl runs **agents** — autonomous teams (it calls them *offices*) that work in loops, call your tools, and finish jobs while you're away.
 
-Kernl and your data live on **your machine**. The only thing that goes out is what the agents send to the LLM you pick, and with a local model (Ollama, LM Studio) nothing does.
+LifeKernl and your data live on **your machine**. The only thing that goes out is what the agents send to the LLM you pick, and with a local model (Ollama, LM Studio) nothing does.
 
 <sub>For the depth, once you want a number: **103 tools** live on a fresh install, rising past **290** as you enable more of the **71 bundled modules**.</sub>
 
@@ -162,7 +168,7 @@ Kernl and your data live on **your machine**. The only thing that goes out is wh
 
 ## 💬 Talk to your life
 
-Point your AI at Kernl and ask it things it could never do before:
+Point your AI at LifeKernl and ask it things it could never do before:
 
 > 💸 *"Did rent clear, and how much did I spend on food this month?"* — reads your finance module.
 >
@@ -174,7 +180,7 @@ Point your AI at Kernl and ask it things it could never do before:
 
 Real data. Real actions. On your machine — not in someone else's cloud.
 
-## 🔥 Why Kernl
+## 🔥 Why LifeKernl
 
 |  |  |
 |---|---|
@@ -185,9 +191,9 @@ Real data. Real actions. On your machine — not in someone else's cloud.
 | 🧩 **Endlessly extensible** | Everything is a module. Ship your own as a portable `.kernl` package. |
 | 📊 **103 tools installed, 71 modules bundled** | One surface for your whole life — not fifteen disconnected apps. Enable everything and you pass 290 tools. |
 
-## ⚔️ Kernl vs. the usual options
+## ⚔️ LifeKernl vs. the usual options
 
-|  | Cloud AI assistants | A single MCP server | "Second brain" apps | **Kernl** |
+|  | Cloud AI assistants | A single MCP server | "Second brain" apps | **LifeKernl** |
 |---|:---:|:---:|:---:|:---:|
 | Your data stays on your machine | ❌ | ✅ | ⚠️ | ✅ |
 | Your real life — email, finance, tasks… | partial | one thing | ❌ | **71 modules** |
@@ -210,8 +216,8 @@ Real data. Real actions. On your machine — not in someone else's cloud.
 
 ## 🔌 MCP integration
 
-Kernl serves its tools over MCP at `http://localhost:3086/mcp` (Streamable HTTP). Every client needs that URL
-and a token, sent as `Authorization: Bearer <token>`. Print the token with `kernl token` on Linux; the
+LifeKernl serves its tools over MCP at `http://localhost:3086/mcp` (Streamable HTTP). Every client needs that URL
+and a token, sent as `Authorization: Bearer <token>`. Print the token with `lifekernl token` on Linux; the
 [API reference](./docs/API_DOCS.md#authentication) has the command for macOS, Windows, Docker and source installs.
 
 <details open>
@@ -219,13 +225,16 @@ and a token, sent as `Authorization: Bearer <token>`. Print the token with `kern
 
 ```sh
 # Linux
-claude mcp add --transport http --scope user kernl http://localhost:3086/mcp \
-  --header "Authorization: Bearer $(kernl token)"
+claude mcp add --transport http --scope user lifekernl http://localhost:3086/mcp \
+  --header "Authorization: Bearer $(lifekernl token)"
 
 # macOS
-claude mcp add --transport http --scope user kernl http://localhost:3086/mcp \
-  --header "Authorization: Bearer $(/Applications/Kernl.app/Contents/MacOS/kernl token)"
+claude mcp add --transport http --scope user lifekernl http://localhost:3086/mcp \
+  --header "Authorization: Bearer $(/Applications/LifeKernl.app/Contents/MacOS/lifekernl token)"
 ```
+
+On 0.6.1 and earlier the command is `kernl`, and on macOS the app is `/Applications/Kernl.app/Contents/MacOS/kernl`.
+
 </details>
 
 <details>
@@ -237,10 +246,10 @@ bridge (Node 20 or newer) sits in between. In `claude_desktop_config.json`:
 ```json
 {
   "mcpServers": {
-    "kernl": {
+    "lifekernl": {
       "command": "npx",
-      "args": ["-y", "mcp-remote", "http://localhost:3086/mcp", "--header", "Authorization:${KERNL_AUTH}"],
-      "env": { "KERNL_AUTH": "Bearer <token>" }
+      "args": ["-y", "mcp-remote", "http://localhost:3086/mcp", "--header", "Authorization:${LIFEKERNL_AUTH}"],
+      "env": { "LIFEKERNL_AUTH": "Bearer <token>" }
     }
   }
 }
@@ -250,7 +259,7 @@ bridge (Node 20 or newer) sits in between. In `claude_desktop_config.json`:
 <details>
 <summary><b>Claude on the web and on your phone</b></summary>
 
-These connect from Anthropic's cloud, not from your device, so `localhost` does not work: Kernl needs a public
+These connect from Anthropic's cloud, not from your device, so `localhost` does not work: LifeKernl needs a public
 HTTPS address on port 443. The [step-by-step guide](https://lifekernl.com/docs/claude-web) publishes only `/mcp`
 and uses a limited user's token instead of the kernel token.
 </details>
@@ -269,7 +278,7 @@ second kernel instead of connecting to the one you are running.
 <details>
 <summary><b>Compact tool list (small context windows)</b></summary>
 
-By default a client sees every tool, well over a hundred. Set `KERNL_MCP_TOOLS=compact` in the kernel's
+By default a client sees every tool, well over a hundred. Set `LIFEKERNL_MCP_TOOLS=compact` in the kernel's
 environment and it sees three instead: `kernel_tool_search` finds a tool by what it does,
 `kernel_tool_describe` returns its arguments, and `kernel_tool_call` runs it. Every tool stays reachable
 and goes through the same permissions, budget and audit as a direct call; only the list the client
@@ -292,8 +301,8 @@ Full guide → [`docs/architecture/extension-points.md`](./docs/architecture/ext
 WhatsApp no longer needs this: it is part of the standard `docker compose up -d`, which already runs the [mtwRequest](https://github.com/fastslack/mtwRequest) Rust server and the WhatsApp bridge, and the Linux, macOS and Windows packages bundle the same pair and run them as supervised children — no compose file needed there either. Either way, you link your phone from Settings → Channels → WhatsApp (QR or phone code) with nothing to configure. `docker-compose.full.yml` is only for building those two services from local source and for host-coupled mounts (so on-host `claude_code` agents can edit your sibling repos). Needs a few host paths in `.env`:
 
 ```bash
-git clone https://github.com/fastslack/kernl.git
-cd kernl
+git clone https://github.com/fastslack/lifekernl.git
+cd lifekernl
 cp .env.example .env
 $EDITOR .env   # set HOST_HOME, HOST_KERNEL_ROOT, HOST_PROJECTS_ROOT,
                # KERNEL_REQUEST_SRC, KERNEL_WHATSAPP_BRIDGE_SRC
@@ -305,8 +314,8 @@ docker compose -f docker-compose.full.yml up -d --build
 <summary><b>Local dev — no Docker</b></summary>
 
 ```bash
-git clone https://github.com/fastslack/kernl.git
-cd kernl
+git clone https://github.com/fastslack/lifekernl.git
+cd lifekernl
 bun install --cwd services/kernel   # requires bun >= 1.3
 cp .env.example .env
 bun run dev                # stdio MCP + HTTP router (delega a services/kernel)
@@ -328,14 +337,14 @@ Only if you build from source or run the container stack instead:
 ## Configuration
 
 Everything is environment-driven, and the install above needs **none of it** —
-Kernl boots with working defaults either way. Copy `.env.example` to `.env`
+LifeKernl boots with working defaults either way. Copy `.env.example` to `.env`
 only when you want to override something.
 
 Two secrets are generated and persisted on first boot if you don't set them:
 
 | Variable | If unset |
 |---|---|
-| `KERNEL_AUTH_TOKEN` | A random token is generated and stored as `data/.kernel-auth-token` (mode 600). The API requires it; the desktop launchers hand it to the browser they open, so you only type it when signing in from a second browser or another device. Print it with `kernl token` (Linux), `/Applications/Kernl.app/Contents/MacOS/kernl token` (macOS), or `type %LOCALAPPDATA%\Kernl\data\.kernel-auth-token` (Windows). `KERNEL_ALLOW_UNAUTH=1` runs open, but only ever on `127.0.0.1` — see [API_DOCS](docs/API_DOCS.md#authentication) for why that is still a worse trade than it looks. |
+| `KERNEL_AUTH_TOKEN` | A random token is generated and stored as `data/.kernel-auth-token` (mode 600). The API requires it; the desktop launchers hand it to the browser they open, so you only type it when signing in from a second browser or another device. Print it with `lifekernl token` (Linux), `/Applications/LifeKernl.app/Contents/MacOS/lifekernl token` (macOS), or `type %LOCALAPPDATA%\Kernl\data\.kernel-auth-token` (Windows). `KERNEL_ALLOW_UNAUTH=1` runs open, but only ever on `127.0.0.1` — see [API_DOCS](docs/API_DOCS.md#authentication) for why that is still a worse trade than it looks. |
 | `KERNEL_ENCRYPTION_KEY` | A random 32-byte key is generated and stored as `data/.kernel-encryption-key`. **Back this file up** — without it, encrypted secrets in the database are unrecoverable. |
 
 The host-path variables (`HOST_HOME`, `HOST_KERNEL_ROOT`, `HOST_PROJECTS_ROOT`)
@@ -395,7 +404,7 @@ rather you read them here than discover them at an awkward moment.
 
 ## ⭐ Contributing & community
 
-Kernl is Apache-2.0 and built in the open. **Star the repo** if it's useful, [open an issue](https://github.com/fastslack/kernl/issues) for bugs and ideas, and say hi in [Discussions](https://github.com/fastslack/kernl/discussions). Contributions welcome — see [`docs/CONTRIBUTING.md`](./docs/CONTRIBUTING.md).
+LifeKernl is Apache-2.0 and built in the open. **Star the repo** if it's useful, [open an issue](https://github.com/fastslack/lifekernl/issues) for bugs and ideas, and say hi in [Discussions](https://github.com/fastslack/lifekernl/discussions). Contributions welcome — see [`docs/CONTRIBUTING.md`](./docs/CONTRIBUTING.md).
 
 ## License & credits
 

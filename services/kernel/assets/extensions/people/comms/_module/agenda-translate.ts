@@ -4,7 +4,7 @@
  * unchecked titles goes to the mail model in one call, the changed ones are rewritten in place, and each is marked
  * checked so it is never sent again. A failed call or an answer that does not line up changes nothing.
  */
-import type { SqliteDb } from "@kernl/extension-sdk";
+import type { SqliteDb } from "@lifekernl/extension-sdk";
 
 const TABLES = new Set(["events", "tasks", "reminders"]);
 

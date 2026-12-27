@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Kernl dev controller — single entrypoint for the rebuild / reload /
+# LifeKernl dev controller — single entrypoint for the rebuild / reload /
 # dev-mode dance with docker compose.
 #
 # Usage:

@@ -1,5 +1,5 @@
 /**
- * @kernl/extension-sdk/pdf — text out of a PDF.
+ * @lifekernl/extension-sdk/pdf — text out of a PDF.
  *
  * Kept off the main entry for the same reason as /html: pdf.js (through unpdf) is heavy, and anything on the main
  * entry lands in every extension bundle that loads part of itself lazily. The kernel's own document reader

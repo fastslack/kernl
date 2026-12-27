@@ -1,4 +1,4 @@
-<project name="Kernl">
+<project name="LifeKernl">
 <description>Personal Life Management MCP Server — tasks, CRM, reminders, shopping, dashboard, graph intelligence, Google sync, and 30+ feature modules.</description>
 
 <stack>
@@ -24,7 +24,7 @@
 - **Soft deletes**: `deleted_at TEXT` nullable — filter with `deleted_at IS NULL`
 - **Booleans**: `INTEGER NOT NULL DEFAULT 0` (0/1)
 - **Bash commands**: NEVER chain commands with `&&`, `||`, or pipes in a single Bash call. Run each as a separate call.
-- **Extensions import the kernel only through `@kernl/extension-sdk`**
+- **Extensions import the kernel only through `@lifekernl/extension-sdk`**
   (`services/kernel/src/sdk/`), never `../../src/...` by path. The build gate
   (`scripts/check-extension-boundary.ts`) fails otherwise; see ARCHITECTURE.md.
   The gate also reads the bundles: a kernel file an extension pulls in
@@ -34,7 +34,7 @@
   build:extensions) before committing a new import there.
 - **LLM calls — one door only**: every LLM call in the kernel and in every paid
   extension goes through the driver, `llm()` from `src/core/llm/client.ts` in
-  the kernel, `llm()` from `@kernl/extension-sdk` in an extension
+  the kernel, `llm()` from `@lifekernl/extension-sdk` in an extension
   (or `createPinnedLlmClient()` when a call must address one specific provider,
   e.g. benchmarking). NEVER instantiate a provider SDK, call a provider REST
   endpoint, or read a provider API key directly from a module or an extension.
@@ -92,9 +92,9 @@ Same pattern used in many other tables (communications, events, etc.)
 A fresh install starts on the `relate` driver (embedded, a file next to the
 SQLite database) whenever the Relate client is present — the desktop payload and
 the Docker image ship it. The default compose has no Neo4j; add
-`docker-compose.neo4j.yml` for Graph Data Science (scripts/kernl.sh adds it on
+`docker-compose.neo4j.yml` for Graph Data Science (scripts/lifekernl.sh adds it on
 its own when a `neo4j-data` volume already exists). The kernel dials no Neo4j
-unless `NEO4J_URI` is set. Either graph holds only Kernl's data — it is not
+unless `NEO4J_URI` is set. Either graph holds only LifeKernl's data — it is not
 shared with any other dataset.
 
 Still label your queries (`MATCH (c:CinemaTitle)`, not `MATCH (n)`) — that is
@@ -172,12 +172,12 @@ Use `/arch` to discover modules, tools, API routes, and project structure.
 | Neo4j Bolt (optional) | **17687** | `bolt://localhost:17687` |
 | Dashboard/MCP HTTP | **3086** | `http://localhost:3086` |
 
-**Restarting the kernel: one door only.** Restart or recreate the live kernel with `scripts/kernl.sh restart` /
-`scripts/kernl.sh recreate kernel` (or `npm run reload:local`, which ends there) — never `docker restart` or a bare
+**Restarting the kernel: one door only.** Restart or recreate the live kernel with `scripts/lifekernl.sh restart` /
+`scripts/lifekernl.sh recreate kernel` (or `npm run reload:local`, which ends there) — never `docker restart` or a bare
 `docker compose up --force-recreate kernel`. Several sessions share the stack: the script takes a lock so a second
 restart waits for the first, pauses the active offices so no new agent run starts, lets the running ones finish (up
-to `KERNL_DRAIN_TIMEOUT`, 600 s), restarts, and resumes exactly the offices it paused. `--no-drain` only for an
-emergency; `scripts/kernl.sh resume-offices` if a drain was cut short. To upgrade the stack, `scripts/kernl.sh update`:
+to `LIFEKERNL_DRAIN_TIMEOUT`, 600 s), restarts, and resumes exactly the offices it paused. `--no-drain` only for an
+emergency; `scripts/lifekernl.sh resume-offices` if a drain was cut short. To upgrade the stack, `scripts/lifekernl.sh update`:
 fast-forward pull, build while the old kernel serves, then recreate kernel and dashboard through the same door.
 
 **A kernel that runs nothing on its own:** `AGENTS_SCHEDULER=off` (demos, rehearsals on a copy of real data) stops the

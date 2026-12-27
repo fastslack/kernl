@@ -66,9 +66,9 @@ COPY services/kernel/src/modules/dashboard/static dist/modules/dashboard/static/
 # ── Stage 3: Production image ─────────────────────────
 FROM oven/bun:1.4.5-slim
 
-LABEL org.opencontainers.image.title="Kernl"
+LABEL org.opencontainers.image.title="LifeKernl"
 LABEL org.opencontainers.image.description="Personal Life Management Server"
-LABEL org.opencontainers.image.source="https://github.com/fastslack/kernl"
+LABEL org.opencontainers.image.source="https://github.com/fastslack/lifekernl"
 
 WORKDIR /app
 

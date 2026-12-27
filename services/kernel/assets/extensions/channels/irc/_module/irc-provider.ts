@@ -13,7 +13,7 @@ import {
   type ConfigField,
   type ChannelTransport,
   log,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 import { IrcServer } from "./server/ircd.js";
 import { IrcTransport } from "./irc-transport.js";
 import type { OfficeBridge } from "./bridge/office-bridge.js";
@@ -64,7 +64,7 @@ export class IrcProvider implements NotificationProvider {
     return [
       { key: "tlsPort", label: "TLS Port", type: "number", required: false, default: 6697, description: "Port for ircs:// (TLS) connections" },
       { key: "serverName", label: "Server Name", type: "text", required: false, default: "irc.kernl", group: "identity" },
-      { key: "networkName", label: "Network Name", type: "text", required: false, default: "Kernl", group: "identity" },
+      { key: "networkName", label: "Network Name", type: "text", required: false, default: "LifeKernl", group: "identity" },
       { key: "botNick", label: "Service Nick", type: "text", required: false, default: "kernel", description: "Nick used for kernel notifications/replies" },
       { key: "motd", label: "MOTD", type: "textarea", required: false },
       { key: "requireSasl", label: "Require SASL login", type: "boolean", required: false, default: false, group: "security" },

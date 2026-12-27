@@ -2,9 +2,9 @@
   /*
     Connecting a project to Datadog in three steps, without knowing what a
     "site" is: pick the address Datadog opens on, open its key page from here,
-    paste. Datadog has no consent screen for an app like Kernl (that is only
+    paste. Datadog has no consent screen for an app like LifeKernl (that is only
     for its registered partners), so the buttons take the user to the exact
-    page where each key is made. Kernl tests both before saving, and finds the
+    page where each key is made. LifeKernl tests both before saving, and finds the
     region by itself when the wrong one was picked.
   */
   import { createEventDispatcher } from 'svelte';
@@ -36,7 +36,7 @@
   let appKey = '';
   let wantsReads = !!saved.app_key;
 
-  $: keyName = `Kernl · ${projectName}`;
+  $: keyName = `LifeKernl · ${projectName}`;
   $: apiKeysUrl = `https://${region.app}/organization-settings/api-keys`;
   $: appKeysUrl = `https://${region.app}/organization-settings/application-keys`;
   // Only a clearly cut paste is flagged here; whether the key is good is Datadog's call, at Connect.

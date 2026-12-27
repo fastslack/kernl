@@ -20,7 +20,7 @@
  * orchestrator must not break the caller's message post.
  */
 
-import { log, type EventBus } from "@kernl/extension-sdk";
+import { log, type EventBus } from "@lifekernl/extension-sdk";
 import type { AgentService } from "../../../../../src/modules/agents/service.js";
 import type { MeetingExecutor } from "./meeting-executor.js";
 import type { AgentConversation, AgentMessage } from "../../../../../src/modules/agents/types.js";

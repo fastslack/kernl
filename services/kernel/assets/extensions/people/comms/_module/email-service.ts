@@ -1,4 +1,4 @@
-import { type SqliteDb, type EventBus, newId, isoNow } from "@kernl/extension-sdk";
+import { type SqliteDb, type EventBus, newId, isoNow } from "@lifekernl/extension-sdk";
 import type {
   EmailAction, EmailLabel, EmailListItem, EmailDetail, EmailAttachmentView,
   ThreadDetail, EmailCounts, EmailFolder, EmailCategory,
@@ -10,7 +10,7 @@ export interface AccountSyncStatus {
   email: string;
   label: string;
   provider: string;
-  /** Messages Kernl already holds for this account (every folder). */
+  /** Messages LifeKernl already holds for this account (every folder). */
   stored: number;
   /** IMAP only: the fetcher's last word on this account; null = never reached it. */
   fetch: FetchStatus | null;
@@ -439,7 +439,7 @@ export class EmailService {
     return { inbox: totalInbox, unread, starred, sent, drafts, trash, archived, snoozed, important, attention, categories };
   }
 
-  /** Per account: how much mail Kernl holds and, for IMAP, where the fetcher stands. */
+  /** Per account: how much mail LifeKernl holds and, for IMAP, where the fetcher stands. */
   getSyncStatus(): AccountSyncStatus[] {
     const accounts = this.db.prepare(
       "SELECT id, email, label, provider FROM email_accounts ORDER BY is_default DESC, label ASC"

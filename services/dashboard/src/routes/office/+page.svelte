@@ -120,7 +120,7 @@
   $: runLabel = (st: string) => $t(`opanel.run.${st}`);
 </script>
 
-<svelte:head><title>{s ? s.office.name : $t('opanel.dir.title')} · Kernl</title></svelte:head>
+<svelte:head><title>{s ? s.office.name : $t('opanel.dir.title')} · LifeKernl</title></svelte:head>
 
 {#if !officeId}
   <PageShell title={$t('opanel.dir.title')} sub={$t('opanel.dir.sub')} flow>

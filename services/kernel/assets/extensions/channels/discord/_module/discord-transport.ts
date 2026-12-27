@@ -27,7 +27,7 @@ import {
   type ChannelResponse,
   type ChannelStatus,
   type ChannelConfig,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 
 /** Discord's hard limit on a message's content. */
 const DISCORD_MAX_LENGTH = 2000;

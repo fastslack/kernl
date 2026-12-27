@@ -5,7 +5,7 @@ import {
   queryWithFallback,
   toRecord,
   today,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 
 // ── Communications ───────────────────────────────────
 

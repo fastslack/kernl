@@ -1,5 +1,5 @@
 /**
- * `kernl-ext pack`: build the backend, stage what ships, stamp the digest,
+ * `lifekernl-ext pack`: build the backend, stage what ships, stamp the digest,
  * sign it, and write `dist/<slug>-<version>.kernl`.
  *
  * Only what an install needs goes in: the manifest, the built backend,
@@ -28,7 +28,7 @@ export interface PackOptions {
   outDir?: string;
   /** Sign with the publisher key. Default true; `dev` packs unsigned. */
   sign?: boolean;
-  /** Private key path. Default `~/.config/kernl/publisher/<publisher>.key`. */
+  /** Private key path. Default `~/.config/lifekernl/publisher/<publisher>.key`. */
   keyPath?: string;
 }
 
@@ -63,7 +63,7 @@ export async function readProjectManifest(dir: string): Promise<Manifest> {
 
 /** Bundle `entry` and its imports into one ESM file the kernel's bun can load. */
 export async function buildBackend(entry: string, outfile: string): Promise<void> {
-  if (typeof Bun === "undefined") throw new PackError("building the backend needs bun — run kernl-ext with bun (https://bun.sh)");
+  if (typeof Bun === "undefined") throw new PackError("building the backend needs bun — run lifekernl-ext with bun (https://bun.sh)");
   const result = await Bun.build({ entrypoints: [entry], target: "bun", format: "esm", external: BACKEND_EXTERNALS });
   if (!result.success || result.outputs.length === 0) {
     throw new PackError("the backend did not build", result.logs.map((l) => String(l.message ?? l)));
@@ -89,7 +89,7 @@ export async function pack(opts: PackOptions): Promise<PackResult> {
   const sign = opts.sign ?? true;
   const keyPath = opts.keyPath ?? keyPaths(manifest.publisher!).privateKey;
   if (sign && !existsSync(keyPath)) {
-    throw new PackError(`no signing key at ${keyPath} — run \`kernl-ext keygen ${manifest.publisher}\` and register the public key in the developer portal`);
+    throw new PackError(`no signing key at ${keyPath} — run \`lifekernl-ext keygen ${manifest.publisher}\` and register the public key in the developer portal`);
   }
 
   const stage = await mkdtemp(join(tmpdir(), "kernl-pack-"));

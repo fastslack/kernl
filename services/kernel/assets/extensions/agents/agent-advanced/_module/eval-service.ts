@@ -1,4 +1,4 @@
-import { log, type KernelConfig, stripReasoning } from "@kernl/extension-sdk";
+import { log, type KernelConfig, stripReasoning } from "@lifekernl/extension-sdk";
 import type { ChatLlmProvider } from "../../../../../src/modules/chat/llm-adapter.js";
 import { resolveProvider } from "../../../../../src/modules/chat/llm-adapter.js";
 import type { ChatMessage } from "../../../../../src/modules/chat/types.js";

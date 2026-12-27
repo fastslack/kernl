@@ -5,7 +5,7 @@
  * channels; this file owns the lead-specific endpoints used by
  * `/crm/leads`.
  */
-import { HttpError, type KernelHttpServer } from "@kernl/extension-sdk";
+import { HttpError, type KernelHttpServer } from "@lifekernl/extension-sdk";
 import type { CrmService } from "./service.js";
 import type { LeadStatus } from "./types.js";
 

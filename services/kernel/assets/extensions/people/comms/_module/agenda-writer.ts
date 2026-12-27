@@ -1,12 +1,12 @@
 /**
- * Puts the dated things a mail mentions on the Kernl calendar, each in the
+ * Puts the dated things a mail mentions on the LifeKernl calendar, each in the
  * module that already draws it: meetings and events in `events`, things to
  * deliver as tasks with a due date, expiries as reminders. A later mail in
  * the same thread that mentions the same item moves it instead of adding a
  * second copy.
  */
 
-import { type SqliteDb, newId, isoNow, log, localParts } from "@kernl/extension-sdk";
+import { type SqliteDb, newId, isoNow, log, localParts } from "@lifekernl/extension-sdk";
 import type { AgendaItem } from "./agenda-extract.js";
 
 export interface EventsLike {

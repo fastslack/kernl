@@ -3,10 +3,10 @@
   "id": "com.kernl.sandbox-agents",
   "slug": "sandbox-agents",
   "name": "Sandbox Agents",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "type": "module",
   "description": "On-disk autonomous sandbox agents — exposes their tools to the kernel.",
-  "author": "Kernl",
+  "author": "LifeKernl",
   "license": "Apache-2.0",
   "category": "ai",
   "tags": [

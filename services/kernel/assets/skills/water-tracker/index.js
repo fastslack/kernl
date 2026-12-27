@@ -11,7 +11,7 @@ export default function createSkill() {
     name: "Water Tracker",
     description: "Track water intake with daily goals, weekly trends, and streak tracking",
     version: "2.0.0",
-    author: "Kernl",
+    author: "LifeKernl",
     icon: "💧",
     category: "health",
     permissions: ["read:reminders", "write:reminders", "read:health", "notifications"],

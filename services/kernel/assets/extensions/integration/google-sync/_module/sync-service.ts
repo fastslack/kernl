@@ -1,4 +1,4 @@
-import { type SqliteDb, type GraphDriver, type ImportResult, log } from "@kernl/extension-sdk";
+import { type SqliteDb, type GraphDriver, type ImportResult, log } from "@lifekernl/extension-sdk";
 import type { GoogleAuth } from "./auth.js";
 import type { GoogleClient } from "./google-client.js";
 import type { CrmService } from "../../../people/crm/_module/service.js";

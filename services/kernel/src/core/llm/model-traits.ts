@@ -37,7 +37,7 @@ export interface ModelTraits {
   longContext?: boolean;
   /**
    * Can it call tools? Absent = not verified. Not decided here — model-caps.ts
-   * merges what this Kernl observed, LiteLLM and a few name rules.
+   * merges what this LifeKernl observed, LiteLLM and a few name rules.
    */
   tools?: boolean;
 }

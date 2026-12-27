@@ -61,7 +61,7 @@
      */
     /** Who vouches for the installed copy. */
     trust?: 'official' | 'reviewed' | 'unverified';
-    /** "revoked" when Kernl took this version back and the kernel disabled it. */
+    /** "revoked" when LifeKernl took this version back and the kernel disabled it. */
     disabled_reason?: '' | 'revoked';
     disabled_detail?: string;
     install_receipt: {
@@ -464,7 +464,7 @@
   $: aaPrice = (allAccess?.[aaPeriod]?.price_cents ? allAccess?.[aaPeriod] : allAccess?.monthly) ?? null;
 
   /**
-   * Subscribe without leaving Kernl: the kernel opens Stripe Checkout for the
+   * Subscribe without leaving LifeKernl: the kernel opens Stripe Checkout for the
    * chosen period, this page polls, and the license lands on its own — the
    * same path an extension purchase takes, minus the install.
    */
@@ -490,7 +490,7 @@
     }
   }
 
-  /** The "or All-Access" links: bring the strip into view instead of leaving Kernl. */
+  /** The "or All-Access" links: bring the strip into view instead of leaving LifeKernl. */
   async function showAllAccess(): Promise<void> {
     previewed = null;
     tab = 'discover';
@@ -765,12 +765,12 @@
   /**
    * Discover holds two populations that do not belong in one grid.
    *
-   * Extensions add capability to Kernl and there are a few dozen of them.
+   * Extensions add capability to LifeKernl and there are a few dozen of them.
    * Skills are procedural markdown, and one subscribed community repository
    * contributes hundreds — after five repos the catalog carried 437 items, of
    * which 20 were extensions. Alphabetically interleaved, Event Notifier and
    * Water Tracker sat under a wall of `ab-testing`, `academy-guide`,
-   * `adversarial-reviewer`: the thing Kernl does was buried by the thing it
+   * `adversarial-reviewer`: the thing LifeKernl does was buried by the thing it
    * imported. A filter does not fix a bad default, so the two are separate
    * shelves and extensions are the one you land on.
    */
@@ -887,7 +887,7 @@
 
   /** Said wherever a reviewed extension is offered. Changes when the kernel enforces permissions. */
   const REVIEW_NOTICE =
-    'Kernl reviewed this version. Permissions are checked by hand: Kernl does not yet stop an ' +
+    'LifeKernl reviewed this version. Permissions are checked by hand: LifeKernl does not yet stop an ' +
     'extension from doing something it did not declare.';
 
   /** Route a card button press to the right thing. */
@@ -1079,7 +1079,7 @@
   }
 
   async function doEnable(id: string): Promise<void> {
-    // Kernl took this version back. Turning it on anyway is allowed, but it
+    // LifeKernl took this version back. Turning it on anyway is allowed, but it
     // is the user's decision, and from then on nobody vouches for it.
     const row = items.find((i) => i.id === id);
     if (row?.disabled_reason === 'revoked') {
@@ -1089,9 +1089,9 @@
       if (!(await confirm({
         title: `Turn "${row.name}" back on?`,
         body:
-          `Kernl revoked version ${row.version}` +
+          `LifeKernl revoked version ${row.version}` +
           (row.disabled_detail ? `: ${row.disabled_detail.replace(/\.$/, '')}.` : '.') +
-          ' If you turn it on, it runs as unverified and Kernl no longer vouches for it.',
+          ' If you turn it on, it runs as unverified and LifeKernl no longer vouches for it.',
         danger: true,
         confirmLabel: 'Turn on anyway',
       }))) return;
@@ -1812,7 +1812,7 @@
 {/if}
 {#if !storeReachable}
   <div class="thin-alert">
-    ⚠︎ The Kernl store is unreachable{storeError ? ` (${storeError})` : ''} — paid extensions can't be browsed or bought right now.
+    ⚠︎ The LifeKernl store is unreachable{storeError ? ` (${storeError})` : ''} — paid extensions can't be browsed or bought right now.
   </div>
 {/if}
 
@@ -1868,7 +1868,7 @@
     </header>
     <p class="addrepo-hint">
       Paste a public Git URL. The kernel clones the repo (shallow) into <code>data/catalog-cache/</code>
-      and walks for <code>SKILL.md</code> (Anthropic Claude Code), <code>SKILL.json</code> (Kernl)
+      and walks for <code>SKILL.md</code> (Anthropic Claude Code), <code>SKILL.json</code> (LifeKernl)
       or <code>extension.json</code> markers. Each marker becomes a catalog item you can install with one click.
     </p>
     <div class="addrepo-form">
@@ -2158,7 +2158,7 @@
   {#if tab === 'discover' && (extCards.length > 0 || skillCards.length > 0)}
     <header class="sec-head anim d1">
       <span class="sec-rule" aria-hidden="true"></span>
-      <!-- Two shelves, not a filter over one list: extensions are what Kernl
+      <!-- Two shelves, not a filter over one list: extensions are what LifeKernl
            runs, skills are imported markdown, and a subscribed repo can put
            hundreds of the latter in front of the former. -->
       <div class="shelf-seg" role="tablist" aria-label="Discover shelf">
@@ -2243,7 +2243,7 @@
               </div>
               {#if vm.catalog?.trust === 'reviewed' && vm.catalog.publisher}
                 <div class="card-community">
-                  <span class="trust-reviewed">Reviewed by Kernl</span>
+                  <span class="trust-reviewed">Reviewed by LifeKernl</span>
                   <span>by {vm.catalog.publisher.display_name}</span>
                 </div>
               {/if}
@@ -2299,7 +2299,7 @@
           <div class="card-error-msg">⚠︎ {purchase.error}</div>
         {:else if vm.installed?.disabled_reason === 'revoked'}
           <div class="card-error-msg">
-            ⚠︎ Kernl revoked this version{vm.installed.disabled_detail ? `: ${vm.installed.disabled_detail}` : '.'}
+            ⚠︎ LifeKernl revoked this version{vm.installed.disabled_detail ? `: ${vm.installed.disabled_detail}` : '.'}
           </div>
         {:else if vm.status === 'error' && vm.error}
           <div class="card-error-msg">⚠︎ {vm.error}</div>
@@ -2376,7 +2376,7 @@
 
     {#if vm.catalog?.trust === 'reviewed'}
       <section class="drawer-section">
-        <h3>Reviewed by Kernl</h3>
+        <h3>Reviewed by LifeKernl</h3>
         <p class="drawer-note">{REVIEW_NOTICE}</p>
       </section>
     {/if}
@@ -2469,11 +2469,11 @@
 
     {#if sel.disabled_reason === 'revoked'}
       <p class="consent-notice">
-        Kernl revoked version {sel.version}{sel.disabled_detail ? `: ${sel.disabled_detail.replace(/\.$/, '')}.` : '.'}
+        LifeKernl revoked version {sel.version}{sel.disabled_detail ? `: ${sel.disabled_detail.replace(/\.$/, '')}.` : '.'}
         It stays installed with its data. Turning it back on runs it as unverified.
       </p>
     {:else if sel.trust === 'reviewed'}
-      <p class="drawer-note">Reviewed by Kernl. {REVIEW_NOTICE.replace(/^Kernl reviewed this version\. /, '')}</p>
+      <p class="drawer-note">Reviewed by LifeKernl. {REVIEW_NOTICE.replace(/^LifeKernl reviewed this version\. /, '')}</p>
     {/if}
 
     <div class="drawer-actions">
@@ -2907,7 +2907,7 @@
               class="wa-input wa-textarea"
               bind:value={waTestText}
               rows="3"
-              placeholder="hola desde Kernl"
+              placeholder="hola desde LifeKernl"
             ></textarea>
           </label>
           <div class="wa-actions">

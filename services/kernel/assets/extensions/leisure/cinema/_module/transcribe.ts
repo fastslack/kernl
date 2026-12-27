@@ -18,7 +18,7 @@ import {
   probeMediaTool,
   loadTransformers,
   getProviderConfig,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 import type { SubCue } from "./subtitles.js";
 import { parseSubs, dropRepeatRuns } from "./subtitles.js";
 
@@ -110,7 +110,7 @@ export async function extractAudioToWav(url: string, opts: ExtractOpts = {}): Pr
       // `info` rather than `error` so volumedetect's summary reaches stderr;
       // `-nostats` already keeps the progress spam out.
       "-hide_banner", "-loglevel", "info",
-      "-user_agent", "Kernl/transcribe",
+      "-user_agent", "LifeKernl/transcribe",
       "-headers", "Accept: */*\r\n",
       "-reconnect", "1",
       "-reconnect_streamed", "1",
@@ -244,7 +244,7 @@ async function probeUpstreamDuration(url: string): Promise<number | null> {
   return await new Promise<number | null>((resolve) => {
     const probe = spawn(mediaToolBin("ffprobe"), [
       "-v", "error",
-      "-user_agent", "Kernl/transcribe",
+      "-user_agent", "LifeKernl/transcribe",
       "-show_entries", "format=duration",
       "-of", "default=noprint_wrappers=1:nokey=1",
       wrapThroughProxy(url),

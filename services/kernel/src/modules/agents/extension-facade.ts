@@ -76,7 +76,7 @@ interface AgentPayload {
   /** Convenience: single schedule (merged with `schedules`). */
   schedule?: { cron_expression: string; goal_override?: string; per_project?: boolean };
   __extension_id?: string;
-  /** Set by the installer: not signed by Kernl. Its agents wait for the user to switch them on. */
+  /** Set by the installer: not signed by LifeKernl. Its agents wait for the user to switch them on. */
   __third_party?: boolean;
 }
 
@@ -387,7 +387,7 @@ export class AgentsFacade implements AgentsFacadeLike {
       .get(p.slug) as { id: string } | undefined;
     if (existing) this.assertOwn("agents", existing.id, p);
 
-    // Taking over rows by handler or name is for Kernl's own bundles replacing
+    // Taking over rows by handler or name is for LifeKernl's own bundles replacing
     // its old seeders. A stranger's could name one of the user's agents.
     if (!existing && !p.__third_party && p.builtin_handler) {
       existing = this.db

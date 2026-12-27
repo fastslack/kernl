@@ -11,7 +11,7 @@
 
 import type { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
-import { type GraphDriver, type PatchColumn, log, newId, isoNow, buildPatch } from "@kernl/extension-sdk";
+import { type GraphDriver, type PatchColumn, log, newId, isoNow, buildPatch } from "@lifekernl/extension-sdk";
 
 // ── Types ──────────────────────────────────────────────
 
@@ -537,7 +537,7 @@ export class NewsService {
       const response = await fetch(feed.url, {
         signal: AbortSignal.timeout(10_000),
         headers: {
-          "User-Agent": "Kernl/1.0 RSS Reader",
+          "User-Agent": "LifeKernl/1.0 RSS Reader",
           Accept: "application/rss+xml, application/atom+xml, application/xml, text/xml",
         },
       });

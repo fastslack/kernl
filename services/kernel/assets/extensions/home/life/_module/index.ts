@@ -1,4 +1,4 @@
-import { type KernelModule, defineModule, log } from "@kernl/extension-sdk";
+import { type KernelModule, defineModule, log } from "@lifekernl/extension-sdk";
 import { lifeMigrations } from "./life-migrations.js";
 import { LifeService } from "./life-service.js";
 import { lifeDashboardRpcActions } from "./dashboard-rpc-actions.js";

@@ -1,7 +1,7 @@
 /**
  * Agenda Brain extension module — schedules morning/evening task briefs.
  */
-import { type SqliteDb, defineModule, log } from "@kernl/extension-sdk";
+import { type SqliteDb, defineModule, log } from "@lifekernl/extension-sdk";
 import { migrations } from './migrations/001_agenda_brain.js';
 import { planToday } from './brain-service.js';
 import { AgendaBrainScheduler, localDateKey } from './scheduler.js';

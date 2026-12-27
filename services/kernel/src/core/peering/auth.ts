@@ -1,7 +1,7 @@
 /**
  * Instance-to-instance authentication over NIP-98.
  *
- * Every request a Kernl makes to a friend carries an `Authorization: Nostr
+ * Every request a LifeKernl makes to a friend carries an `Authorization: Nostr
  * <base64 event>` header: a signed event naming the exact URL and method, plus
  * a hash of the body when there is one. The receiver checks the signature and
  * then asks one question — is this signer a *trusted* friend?

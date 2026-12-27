@@ -7,7 +7,7 @@
  * one still open, a BMI worked out from the weight.
  */
 
-import { HttpError, pickArgs, rpcActionsFrom, type RpcAction, today } from "@kernl/extension-sdk";
+import { HttpError, pickArgs, rpcActionsFrom, type RpcAction, today } from "@lifekernl/extension-sdk";
 import type { NutritionService } from "./service.js";
 import type { FastingProtocol, MealType } from "./types.js";
 

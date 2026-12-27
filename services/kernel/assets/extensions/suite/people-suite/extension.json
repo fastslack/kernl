@@ -3,11 +3,11 @@
   "id": "com.kernl.people-suite",
   "slug": "people-suite",
   "name": "People Suite",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "type": "suite",
   "built_in": true,
   "description": "CRM, contacts, mail, comms, network graph, Twitter/X.",
-  "author": "Kernl",
+  "author": "LifeKernl",
   "license": "Apache-2.0",
   "category": "crm",
   "frontend": {

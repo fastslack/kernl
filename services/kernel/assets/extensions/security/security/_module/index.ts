@@ -1,4 +1,4 @@
-import { defineModule } from "@kernl/extension-sdk";
+import { defineModule } from "@lifekernl/extension-sdk";
 import { securityMigrations } from "./migrations/001_security.js";
 import { SecurityService } from "./service.js";
 import { securityTools } from "./tools.js";

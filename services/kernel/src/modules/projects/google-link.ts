@@ -1,7 +1,7 @@
 /**
  * A project's own Google account (Analytics and Search Console, read-only), linked by
  * Google's consent screen instead of pasted keys. It rides on the Google OAuth client
- * Kernl already has and on its registered redirect (/auth/google/callback): the OAuth
+ * LifeKernl already has and on its registered redirect (/auth/google/callback): the OAuth
  * `state` carries the project, and google-sync's callback hands such a code back here.
  */
 import { randomBytes } from "node:crypto";
@@ -19,7 +19,7 @@ let client: () => GoogleClient | null = () => null;
 export function configureGoogleClient(get: () => GoogleClient | null): void { client = get; }
 export function googleClient(): GoogleClient {
   const c = client();
-  if (!c?.clientId || !c.clientSecret) throw new Error("Kernl no tiene el cliente de Google configurado (Ajustes → IA → Google: Client ID y Client secret)");
+  if (!c?.clientId || !c.clientSecret) throw new Error("LifeKernl no tiene el cliente de Google configurado (Ajustes → IA → Google: Client ID y Client secret)");
   return c;
 }
 
@@ -135,7 +135,7 @@ export async function googleOptions(refreshToken: string, email: string, fetchFn
 function apiProblem(what: string, status: number, message: string, api: string): string {
   if (status === 403 && /has not been used|is disabled|not enabled/i.test(message)) {
     const project = /project[= ]+(\d+)/i.exec(message)?.[1];
-    return `${what}: la API ${api} está apagada en el proyecto de Google Cloud de Kernl. Activala en https://console.cloud.google.com/apis/library/${api}${project ? `?project=${project}` : ""} y volvé a abrir esto.`;
+    return `${what}: la API ${api} está apagada en el proyecto de Google Cloud de LifeKernl. Activala en https://console.cloud.google.com/apis/library/${api}${project ? `?project=${project}` : ""} y volvé a abrir esto.`;
   }
   return `${what}: Google respondió HTTP ${status}${message ? ` (${message.slice(0, 160)})` : ""}`;
 }

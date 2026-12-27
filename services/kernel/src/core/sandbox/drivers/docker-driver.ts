@@ -166,9 +166,9 @@ export class DockerSandboxDriver extends BuiltinSandboxDriver implements Sandbox
     const claudeCli = opts.hostBinaries?.claudeCli
       ?? process.env.HOST_CLAUDE_CLI
       ?? join(hostHome, ".local/bin/claude");
-    // The session is Kernl's own (the AI connections sign-in), never the
+    // The session is LifeKernl's own (the AI connections sign-in), never the
     // operator's host ~/.claude: a sandboxed agent must not keep running on a
-    // subscription Kernl says is disconnected. Explicit overrides still win.
+    // subscription LifeKernl says is disconnected. Explicit overrides still win.
     const session = sandboxSessionSources(opts.claudeAccountId, opts.hostBinaries);
 
 
@@ -187,7 +187,7 @@ export class DockerSandboxDriver extends BuiltinSandboxDriver implements Sandbox
         : mountForKernelPath(opts.workspace.kernelPath, "/workspace"),
       `  -v ${shellQuote(claudeCli)}:/usr/local/bin/claude:ro \\`,
     ];
-    // Overrides are host paths; Kernl's own files live in the kernel's data
+    // Overrides are host paths; LifeKernl's own files live in the kernel's data
     // volume and go through mountForKernelPath. Missing ones are not mounted.
     // .claude.json goes in as a per-run copy: the CLI rewrites the original
     // with a rename, which can pull it out from under the bind mid-start.
@@ -198,7 +198,7 @@ export class DockerSandboxDriver extends BuiltinSandboxDriver implements Sandbox
     if (session.creds && session.credsIsOverride) mounts.push(`  -v ${shellQuote(session.creds)}:/mnt/credentials.json:ro \\`);
     else if (session.creds) {
       // A copy without the refresh token: a sandbox that refreshed would
-      // rotate it away from Kernl's own file (see ../claude-session.ts).
+      // rotate it away from LifeKernl's own file (see ../claude-session.ts).
       const creds = await prepareSandboxCredentials(session.creds, resolve(WRAPPER_DIR, `${opts.runId}-credentials.json`), opts.claudeAccountId);
       if (creds) mounts.push(mountForKernelPath(creds, "/mnt/credentials.json", { readonly: true }));
     }
@@ -340,7 +340,7 @@ export function mountForKernelPath(
 
 /**
  * The Claude Code session the dashboard sign-in writes (CLAUDE_CONFIG_DIR is
- * Kernl's config dir, so the CLI keeps both files there). Kernel-side paths.
+ * LifeKernl's config dir, so the CLI keeps both files there). Kernel-side paths.
  */
 export function kernlClaudeSessionFiles(accountId?: string): { json: string; creds: string } {
   const dir = claudeConfigDir(process.env, accountId);
@@ -352,7 +352,7 @@ export function kernlClaudeSessionFiles(accountId?: string): { json: string; cre
  *
  * The host overrides (`hostBinaries`, HOST_CLAUDE_JSON/CREDS) name one
  * subscription's files, so they apply only to the primary account; any other
- * account gets its own files from Kernl's config dirs.
+ * account gets its own files from LifeKernl's config dirs.
  */
 export function sandboxSessionSources(
   accountId?: string,

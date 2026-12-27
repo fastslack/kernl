@@ -1,22 +1,48 @@
 #!/bin/bash
-# Kernl launcher — sets up per-user data dir, sources optional config,
+# LifeKernl launcher — sets up per-user data dir, sources optional config,
 # execs the bundled bun runtime against the bundled kernel.
 
 set -e
 
 APP_DIR="/opt/kernl"
-DATA_DIR="${KERNEL_DATA_DIR:-$HOME/.local/share/kernl}"
-CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/kernl"
+# `lifekernl --version` — without starting a kernel.
+case "${1:-}" in
+  --version|-V|version)
+    sed -n 's/^  "version": *"\([^"]*\)".*/\1/p' "$APP_DIR/package.json" | head -1
+    exit 0
+    ;;
+esac
+
+# The per-user directories. An install from before the rename keeps the `kernl`
+# ones it has: nothing is moved. A new install gets `lifekernl`, with `kernl` as
+# a link to it, for whatever still looks there. A `lifekernl` without a database
+# never hides a `kernl` that has one.
+pick_dir() { # <parent> [<file that marks the one in use>]
+  if [ ! -e "$1/lifekernl" ] && [ -d "$1/kernl" ]; then echo "$1/kernl"
+  elif [ -n "${2:-}" ] && [ -f "$1/kernl/$2" ] && [ ! -f "$1/lifekernl/$2" ]; then echo "$1/kernl"
+  else echo "$1/lifekernl"; fi
+}
+link_legacy() { # <directory in use>
+  [ "$(basename "$1")" = lifekernl ] || return 0
+  LEGACY="$(dirname "$1")/kernl"
+  [ -e "$LEGACY" ] || [ -L "$LEGACY" ] || ln -s lifekernl "$LEGACY" 2>/dev/null || true
+}
+DATA_DIR="${KERNEL_DATA_DIR:-$(pick_dir "$HOME/.local/share" data/kernel.db)}"
+CONFIG_DIR="$(pick_dir "${XDG_CONFIG_HOME:-$HOME/.config}" .env)"
 
 # First-run init — creates the data tree the kernel writes to.
 mkdir -p "$DATA_DIR"/{data,logs}
 mkdir -p "$CONFIG_DIR"
+if [ -z "${KERNEL_DATA_DIR:-}" ]; then link_legacy "$DATA_DIR"; fi
+link_legacy "$CONFIG_DIR"
 
 # Per-user .env — defaults to the system template on first run, then the
 # user owns it. Idempotent; never overwrites an existing file.
 if [ ! -f "$CONFIG_DIR/.env" ] && [ -f /etc/kernl/env.example ]; then
-  cp /etc/kernl/env.example "$CONFIG_DIR/.env"
-  echo "kernl: created default config at $CONFIG_DIR/.env" >&2
+  # The packaged template keeps the text it had before the rename (build-deb.sh).
+  sed -e '1,8s/^# Kernl —/# LifeKernl —/' -e '1,8s#~/.config/kernl/#~/.config/lifekernl/#' \
+      -e '1,8s/restart kernl$/restart lifekernl/' /etc/kernl/env.example > "$CONFIG_DIR/.env"
+  echo "lifekernl: created default config at $CONFIG_DIR/.env" >&2
 fi
 
 # Source the .env so DASHBOARD_PORT, KERNEL_AUTH_TOKEN, etc. are visible
@@ -28,7 +54,7 @@ if [ -f "$CONFIG_DIR/.env" ]; then
   set +o allexport
 fi
 
-# `kernl token` — print the API token and exit.
+# `lifekernl token` — print the API token and exit.
 #
 # The launcher hands the token to the browser it opens, but that covers exactly
 # one browser on one machine. Opening the dashboard from a second browser, a
@@ -45,8 +71,8 @@ if [ "${1:-}" = "token" ]; then
     cat "$TOKEN_FILE"
     exit 0
   fi
-  echo "kernl: no token yet — it is generated on the first boot." >&2
-  echo "kernl: start the kernel once (systemctl --user start kernl), then re-run this." >&2
+  echo "lifekernl: no token yet — it is generated on the first boot." >&2
+  echo "lifekernl: start the kernel once (systemctl --user start lifekernl), then re-run this." >&2
   exit 1
 fi
 
@@ -57,10 +83,10 @@ fi
 # package built before the binaries were published, in which case nothing
 # changes.
 if [ -x "$APP_DIR/bin/mtw-server/mtw-server" ]; then
-  export KERNL_BINARY_INSTALL=1 BRIDGE_ENABLED=true RUST_BRIDGE_ENABLED=true
+  export LIFEKERNL_BINARY_INSTALL=1 BRIDGE_ENABLED=true RUST_BRIDGE_ENABLED=true
   export KERNEL_URL=ws://127.0.0.1:7741/ws
   export RUST_BRIDGE_SOCKET="$DATA_DIR/run/mtw-rust.sock"
-  export KERNL_APP_DIR="$APP_DIR" KERNL_DATA_DIR="$DATA_DIR"
+  export LIFEKERNL_APP_DIR="$APP_DIR" LIFEKERNL_DATA_DIR="$DATA_DIR"
 fi
 
 # The kernel resolves data/* relative to its working directory (see
@@ -79,16 +105,16 @@ export BUN_INSTALL="$APP_DIR"
 # it, which is what the journalctl line covers.)
 if [ -z "${KERNEL_AUTH_TOKEN:-}" ]; then
   TOKEN_FILE="$DATA_DIR/data/.kernel-auth-token"
-  echo "kernl: dashboard at http://localhost:${DASHBOARD_PORT:-3086} — it will ask for an API token." >&2
+  echo "lifekernl: dashboard at http://localhost:${DASHBOARD_PORT:-3086} — it will ask for an API token." >&2
   if [ -f "$TOKEN_FILE" ]; then
-    echo "kernl:   your token:  $(cat "$TOKEN_FILE")" >&2
-    echo "kernl:   (stored in $TOKEN_FILE)" >&2
+    echo "lifekernl:   your token:  $(cat "$TOKEN_FILE")" >&2
+    echo "lifekernl:   (stored in $TOKEN_FILE)" >&2
   else
-    echo "kernl:   one is being generated now — it's in the log below, and in $TOKEN_FILE" >&2
-    echo "kernl:   once it's up, print it with:  kernl token" >&2
+    echo "lifekernl:   one is being generated now — it's in the log below, and in $TOKEN_FILE" >&2
+    echo "lifekernl:   once it's up, print it with:  lifekernl token" >&2
   fi
-  echo "kernl:   print it any time with:  kernl token" >&2
-  echo "kernl:   pin your own with KERNEL_AUTH_TOKEN in $CONFIG_DIR/.env" >&2
+  echo "lifekernl:   print it any time with:  lifekernl token" >&2
+  echo "lifekernl:   pin your own with KERNEL_AUTH_TOKEN in $CONFIG_DIR/.env" >&2
 fi
 
 exec "$APP_DIR/bin/bun" "$APP_DIR/bin/mcp-server.js" "$@"

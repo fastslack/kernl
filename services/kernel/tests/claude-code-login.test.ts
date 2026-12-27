@@ -94,7 +94,7 @@ describe("parsePastedRedirect", () => {
 });
 
 describe("createClaudeLogin", () => {
-  it("runs the subscription sign-in with Kernl's config dir", () => {
+  it("runs the subscription sign-in with LifeKernl's config dir", () => {
     const { login, spawned } = setup();
     expect(login.start().state).toBe("waiting");
     expect(spawned[0].cmd).toBe("/payload/claude");

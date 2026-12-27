@@ -1,4 +1,4 @@
-import { HttpError, type KernelHttpServer, type EventBus } from "@kernl/extension-sdk";
+import { HttpError, type KernelHttpServer, type EventBus } from "@lifekernl/extension-sdk";
 import type { NewsService } from "./news-service.js";
 import { newsOperations } from "./operations.js";
 

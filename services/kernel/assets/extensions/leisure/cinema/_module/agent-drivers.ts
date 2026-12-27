@@ -25,7 +25,7 @@ import {
   type GraphDriver,
   type EmbeddingsClient,
   log,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 
 import type { CinemaService } from "./service.js";
 import type { CinemaSubsService } from "./subs-service.js";

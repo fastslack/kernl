@@ -10,7 +10,7 @@
  * and routes.ts binds each entry to its path(s).
  */
 
-import { HttpError, isHttpError, pickArgs, type EventBus, type Operation } from "@kernl/extension-sdk";
+import { HttpError, isHttpError, pickArgs, type EventBus, type Operation } from "@lifekernl/extension-sdk";
 import type { ShoppingService } from "./service.js";
 
 export interface ShoppingOperationDeps {

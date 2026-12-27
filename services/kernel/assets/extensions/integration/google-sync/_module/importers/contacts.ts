@@ -5,7 +5,7 @@ import {
   newId,
   isoNow,
   log,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 import type { CrmService } from "../../../../people/crm/_module/service.js";
 import type { GoogleClient } from "../google-client.js";
 

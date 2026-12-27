@@ -5,7 +5,7 @@ import {
   safeGet,
   today,
   daysFromNow,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 
 export interface DashboardNutrition {
   kpis: { logsToday: number; caloriestoday: number; proteinToday: number; waterTodayMl: number; waterGoalMl: number; activeFast: boolean };

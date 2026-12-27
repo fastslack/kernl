@@ -36,7 +36,7 @@ describe("coordinates from text", () => {
     expect(a).toEqual({ lat: 52.37, lng: 4.89, label: "Amsterdam" });
     expect(b).toBeNull();
     expect(calls[0].url).toBe("http://geo.test/search?format=jsonv2&limit=1&q=Dam%201%2C%20Amsterdam");
-    expect(calls[0].ua).toContain("Kernl");
+    expect(calls[0].ua).toContain("LifeKernl");
     expect(calls[1].at - calls[0].at).toBeGreaterThanOrEqual(25);
   });
 });

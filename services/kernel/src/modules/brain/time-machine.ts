@@ -3,15 +3,15 @@
  *
  *   asOf(subject, T)  One Cypher query on the graph. Every fact about the
  *                     subject, classified by the two timelines at T:
- *                       known    true at T, and Kernl believed it at T
- *                       stale    Kernl believed it at T, but it was no longer
+ *                       known    true at T, and LifeKernl believed it at T
+ *                       stale    LifeKernl believed it at T, but it was no longer
  *                                true (or never was: corrected later)
- *                       unknown  true at T, and Kernl had not learned it yet
+ *                       unknown  true at T, and LifeKernl had not learned it yet
  *                     with the agent that wrote each one, from the graph's own
  *                     provenance: (:Agent)-[:RAN]->(:AgentRun)-[:TOUCHED]->(:Fact).
  *
  *   story(subject)    What happened to the subject, in order: when facts became
- *                     true in the world, when Kernl learned them, and every
+ *                     true in the world, when LifeKernl learned them, and every
  *                     agent run that touched the subject — with its tool calls,
  *                     the hand-offs between agents and the lessons kept — as
  *                     the same events the live 3D office animates, so the
@@ -83,7 +83,7 @@ export interface AsOfSnapshot {
   at: string;
   subject: { id: string; ref: string; name: string; label: string };
   facts: AsOfFact[];
-  /** Facts Kernl held at T that were not true then, plus truths it had not learned. */
+  /** Facts LifeKernl held at T that were not true then, plus truths it had not learned. */
   gaps: number;
   query_ms: number;
   cypher: string;
@@ -95,7 +95,7 @@ export interface StoryTick {
   at: string;
   kind: "world" | "learned" | "ended" | "run" | "action";
   label: string;
-  /** For an action sent out of Kernl: what it rested on, judged now (kernel_facts_explain). */
+  /** For an action sent out of LifeKernl: what it rested on, judged now (kernel_facts_explain). */
   verdict?: "consistent" | "late_information" | "wrong_belief";
   why?: string;
   agent_id?: string;
@@ -222,7 +222,7 @@ export class TimeMachine {
     private getGraph: () => GraphDriver | null,
     /** Brings a graph written before fact times were datetimes up to the schema. */
     private ensureSchema: (g: GraphDriver) => Promise<void> = async () => {},
-    /** What an action at `at` rested on (explain.ts), for actions that left Kernl. */
+    /** What an action at `at` rested on (explain.ts), for actions that left LifeKernl. */
     private explain: (subjectRef: string, at: string) => { verdict: StoryTick["verdict"]; why: string } | null = () => null,
   ) {}
 
@@ -331,13 +331,13 @@ export class TimeMachine {
       .all(subject.ref) as Array<{ id: string; predicate: string; object: string; valid_from: string | null; valid_to: string | null; recorded_at: string; ended_at: string | null; superseded_at: string | null; source: string }>;
     const what = (f: { predicate: string; object: string }) => `${f.predicate.replace(/_/g, " ")} ${f.object}`;
     for (const f of facts) {
-      // A change in the world Kernl heard of later is worth its own tick —
+      // A change in the world LifeKernl heard of later is worth its own tick —
       // a change, so only where an older value of the same thing was held.
       const changed = facts.some((o) => o !== f && o.predicate === f.predicate && o.recorded_at < f.recorded_at);
       if (changed && f.valid_from && f.valid_from < f.recorded_at && dayOf(f.valid_from) !== dayOf(f.recorded_at)) {
         ticks.push({ at: f.valid_from, kind: "world", label: `In the world: ${what(f)}` });
       }
-      ticks.push({ at: f.recorded_at, kind: "learned", label: `Kernl learns: ${what(f)}` });
+      ticks.push({ at: f.recorded_at, kind: "learned", label: `LifeKernl learns: ${what(f)}` });
     }
 
     // Every id that stands for the subject: itself, records merged into it, its facts.
@@ -553,7 +553,7 @@ export class TimeMachine {
    * Turn provenance rows and runs into ticks and replay events: runs on record
    * replay from their own steps; actions without a run row (an older run, a
    * seeded history) become a short run of their calls; an action that left
-   * Kernl gets its verdict. Returns the offices involved, most active first.
+   * LifeKernl gets its verdict. Returns the offices involved, most active first.
    */
   private stitch(
     prov: ProvRow[],

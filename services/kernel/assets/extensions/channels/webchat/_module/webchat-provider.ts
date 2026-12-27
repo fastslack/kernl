@@ -6,7 +6,7 @@ import type {
   ProviderCapability,
   ConfigField,
   ChannelTransport,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 
 export class WebChatProvider implements NotificationProvider {
   readonly id = "webchat";

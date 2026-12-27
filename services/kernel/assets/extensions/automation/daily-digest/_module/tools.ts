@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { type ToolDefinition, type SqliteDb, defineTool, textResult } from "@kernl/extension-sdk";
+import { type ToolDefinition, type SqliteDb, defineTool, textResult } from "@lifekernl/extension-sdk";
 import { buildEveningDigest, buildMorningDigest } from "./digest-service.js";
 import type { DigestKind } from "./scheduler.js";
 

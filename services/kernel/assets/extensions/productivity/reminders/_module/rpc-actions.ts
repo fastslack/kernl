@@ -3,7 +3,7 @@
  * snooze are shared with their HTTP routes. See operations.ts.
  */
 
-import { rpcActionsFrom, type RpcAction, type EventBus } from "@kernl/extension-sdk";
+import { rpcActionsFrom, type RpcAction, type EventBus } from "@lifekernl/extension-sdk";
 import type { ReminderService } from "./service.js";
 import { reminderOperations } from "./operations.js";
 

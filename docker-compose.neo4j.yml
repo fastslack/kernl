@@ -1,7 +1,7 @@
 # ══════════════════════════════════════════════════════════════════════════
-#  Kernl — OPTIONAL Neo4j server
+#  LifeKernl — OPTIONAL Neo4j server
 #
-#  Kernl's graph is built in: the kernel runs Relate, an embedded Cypher
+#  LifeKernl's graph is built in: the kernel runs Relate, an embedded Cypher
 #  engine, on a file next to its SQLite database. Nothing here is needed for
 #  graph features, the chat's memory graph or the agents' shared experience.
 #
@@ -12,12 +12,12 @@
 #
 #      docker compose -f docker-compose.yml -f docker-compose.neo4j.yml up -d
 #
-#  scripts/kernl.sh adds it on its own when the `neo4j-data` volume already
+#  scripts/lifekernl.sh adds it on its own when the `neo4j-data` volume already
 #  exists, so an upgraded install keeps its graph. Then pick "Neo4j" in
 #  /extensions — or move the graph into the built-in store with
 #  scripts/relate-migrate.sh and drop this file.
 # ══════════════════════════════════════════════════════════════════════════
-name: kernl-public
+name: ${LIFEKERNL_PROJECT:-kernl-public}
 
 services:
   kernel:
@@ -35,7 +35,7 @@ services:
 
   neo4j:
     image: neo4j:5.22.0
-    container_name: kernl-public-neo4j
+    container_name: ${LIFEKERNL_PROJECT:-kernl-public}-neo4j
     restart: unless-stopped
     environment:
       # Neo4j 5.x rejects passwords shorter than 8 characters and exits 70 on

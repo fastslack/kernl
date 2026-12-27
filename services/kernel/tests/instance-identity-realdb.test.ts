@@ -1,9 +1,9 @@
 /**
  * Acceptance check against a COPY of a real kernel.db (never the live file,
- * never versioned). Skipped unless KERNL_REALDB_COPY points at the copy;
- * KERNL_REALDB_KEY carries the KERNEL_ENCRYPTION_KEY that sealed its seeds.
+ * never versioned). Skipped unless LIFEKERNL_REALDB_COPY points at the copy;
+ * LIFEKERNL_REALDB_KEY carries the KERNEL_ENCRYPTION_KEY that sealed its seeds.
  *
- *   KERNL_REALDB_COPY=/tmp/x/kernel-copy.db KERNL_REALDB_KEY=... \
+ *   LIFEKERNL_REALDB_COPY=/tmp/x/kernel-copy.db LIFEKERNL_REALDB_KEY=... \
  *     bun test tests/instance-identity-realdb.test.ts
  */
 import { describe, it, expect } from "bun:test";
@@ -16,8 +16,8 @@ import {
   loadOrCreateCoreNostrIdentity,
 } from "../src/core/nostr/identity-store.js";
 
-const COPY = process.env.KERNL_REALDB_COPY ?? "";
-const KEY = process.env.KERNL_REALDB_KEY ?? "";
+const COPY = process.env.LIFEKERNL_REALDB_COPY ?? "";
+const KEY = process.env.LIFEKERNL_REALDB_KEY ?? "";
 const PLAINTEXT_SEED_RE = /^[0-9a-f]{64}$/i;
 
 function seedOf(stored: string): string {

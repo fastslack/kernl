@@ -1,5 +1,5 @@
 # ══════════════════════════════════════════════════════════════════════════
-#  Kernl — DEFAULT STACK (zero-config)
+#  LifeKernl — DEFAULT STACK (zero-config)
 #
 #  A self-contained stack anyone can run from a fresh clone with no host
 #  paths and no private sibling repos:
@@ -17,7 +17,10 @@
 #  file; everything below has safe defaults so the stack boots with
 #  literally zero setup.
 # ══════════════════════════════════════════════════════════════════════════
-name: kernl-public
+# New clones get `lifekernl` from .env.example. The default stays the name from
+# before the rename: it prefixes the volumes, and changing it under an existing
+# install would start it on empty ones (see MIGRATION.md).
+name: ${LIFEKERNL_PROJECT:-kernl-public}
 
 services:
   # ── mtwRequest (Rust engine: realtime + torrents) ─────────────
@@ -30,7 +33,7 @@ services:
   # KERNEL_IMAGE_NAMESPACE if yours is tagged differently.
   mtw-request:
     image: ${KERNEL_IMAGE_NAMESPACE:-fastslack}/mtw-request:latest
-    container_name: kernl-public-mtw-request
+    container_name: ${LIFEKERNL_PROJECT:-kernl-public}-mtw-request
     restart: unless-stopped
     environment:
       RUST_LOG: ${RUST_LOG:-info}
@@ -67,7 +70,7 @@ services:
   # mtw-whatsapp-data so updates never ask for a new QR.
   whatsapp-bridge:
     image: ${KERNEL_IMAGE_NAMESPACE:-fastslack}/mtw-whatsapp-bridge:latest
-    container_name: kernl-public-whatsapp-bridge
+    container_name: ${LIFEKERNL_PROJECT:-kernl-public}-whatsapp-bridge
     restart: unless-stopped
     environment:
       MTW_WHATSAPP_SOCKET: /var/run/mtw-whatsapp/whatsapp.sock
@@ -76,13 +79,13 @@ services:
       - mtw-whatsapp-sock:/var/run/mtw-whatsapp
       - mtw-whatsapp-data:/var/lib/mtw-whatsapp
 
-  # ── Kernl API (backend + MCP over HTTP) ─────────
+  # ── LifeKernl API (backend + MCP over HTTP) ─────────
   kernel:
     build:
       context: ./services/kernel
       dockerfile: Dockerfile
-    image: localhost/kernl:public
-    container_name: kernl-public-kernel
+    image: localhost/${LIFEKERNL_PROJECT:-kernl}:public
+    container_name: ${LIFEKERNL_PROJECT:-kernl-public}-kernel
     restart: unless-stopped
     # bun runs as PID 1 and never reaps orphaned grandchildren (helpers that
     # agents and the auth bridge spawn), so they pile up as zombies. Docker's
@@ -111,8 +114,8 @@ services:
       # host. KERNEL_DATA_VOLUME lets it mount agent workspaces by volume name
       # instead of by a host path that a named volume simply does not have.
       HOST_HOME: ${HOST_HOME:-${HOME}}
-      KERNEL_DATA_VOLUME: ${KERNEL_DATA_VOLUME:-kernl-public_kernel-data}
-      KERNEL_AGENT_DOCKER_NETWORK: ${KERNEL_AGENT_DOCKER_NETWORK:-kernl-public_default}
+      KERNEL_DATA_VOLUME: ${KERNEL_DATA_VOLUME:-${LIFEKERNL_PROJECT:-kernl-public}_kernel-data}
+      KERNEL_AGENT_DOCKER_NETWORK: ${KERNEL_AGENT_DOCKER_NETWORK:-${LIFEKERNL_PROJECT:-kernl-public}_default}
       SEARXNG_BASE_URL: http://searxng:8080
       TIMEZONE: ${TIMEZONE:-UTC}
       # ── MCP Bridge (external MCP servers) ──
@@ -211,8 +214,8 @@ services:
       # ── Filesystem Commander scope ──────────────────────────────
       # Unset here: the commander then browses this container's own home. To
       # browse a folder of the host, apply docker-compose.host.yml, which
-      # mounts KERNL_FS_ROOT and points FS_COMMANDER_ALLOWED_ROOTS at it.
-    # Lets Kernl find Ollama or LM Studio running on this machine:
+      # mounts LIFEKERNL_FS_ROOT and points FS_COMMANDER_ALLOWED_ROOTS at it.
+    # Lets LifeKernl find Ollama or LM Studio running on this machine:
     # host.docker.internal is not defined on Linux unless mapped here.
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -253,7 +256,7 @@ services:
       additional_contexts:
         shared: ./services/kernel/assets/extensions/_shared
     image: localhost/mtw-dashboard:public
-    container_name: kernl-public-dashboard
+    container_name: ${LIFEKERNL_PROJECT:-kernl-public}-dashboard
     restart: unless-stopped
     ports:
       - "127.0.0.1:3086:80"   # loopback only; the API behind it requires a token
@@ -262,7 +265,7 @@ services:
       # Docker the kernel port is not published, so the same nginx answers it.
       - "127.0.0.1:3087:80"
       # Peering: only signed instance-to-instance routes (see the second server
-      # in nginx.public.conf). Open to the LAN so friends can reach this Kernl;
+      # in nginx.public.conf). Open to the LAN so friends can reach this LifeKernl;
       # set KERNEL_PEERING_BIND=127.0.0.1 to keep it local.
       - "${KERNEL_PEERING_BIND:-0.0.0.0}:${KERNEL_PEERING_PORT:-3088}:8088"
     depends_on:
@@ -271,7 +274,7 @@ services:
   # ── SearXNG (key-free meta-search for web-intel) ─────
   searxng:
     image: searxng/searxng:latest
-    container_name: kernl-public-searxng
+    container_name: ${LIFEKERNL_PROJECT:-kernl-public}-searxng
     restart: unless-stopped
     volumes:
       - ./services/searxng:/etc/searxng:rw

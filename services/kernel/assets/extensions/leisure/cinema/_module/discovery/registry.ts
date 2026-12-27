@@ -11,7 +11,7 @@
  *     skipped silently (read-only providers are normal).
  */
 
-import { log } from "@kernl/extension-sdk";
+import { log } from "@lifekernl/extension-sdk";
 import {
   ProviderNotPublishableError,
   type ProviderId,

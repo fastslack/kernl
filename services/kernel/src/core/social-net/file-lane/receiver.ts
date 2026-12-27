@@ -56,7 +56,7 @@ export class TransferReceiver {
     }
     const root = join(this.deps.dataDir, "transfers", "incoming");
     if (total > 0 && (this.deps.freeBytes ?? fsFree)(root) < total) {
-      throw new OfferError(507, "not enough space on the receiving Kernl");
+      throw new OfferError(507, "not enough space on the receiving LifeKernl");
     }
     const auto = files.length === 0 || this.deps.friends.get(npub)?.auto_accept === 1;
     const t = this.deps.store.create({
@@ -121,7 +121,7 @@ export class TransferReceiver {
     const code = (err as NodeJS.ErrnoException)?.code;
     const noSpace = code === "ENOSPC" || code === "EDQUOT";
     // Mark it first so parts arriving in parallel stop writing, then clean up.
-    this.deps.store.setState(id, "failed", noSpace ? "not enough space on the receiving Kernl" : "the receiving Kernl could not save the file");
+    this.deps.store.setState(id, "failed", noSpace ? "not enough space on the receiving LifeKernl" : "the receiving LifeKernl could not save the file");
     for (const f of this.deps.store.files(id)) {
       if (f.path) await rm(`${f.path}.part`, { force: true }).catch(() => undefined);
     }
@@ -131,10 +131,10 @@ export class TransferReceiver {
       const free = (this.deps.freeBytes ?? fsFree)(join(this.deps.dataDir, "transfers", "incoming"));
       const short = t.total_bytes - free;
       reason = short > 0
-        ? `not enough space on the receiving Kernl: ${formatBytes(short)} more free space is needed (${formatBytes(t.total_bytes)} to receive, ${formatBytes(free)} free)`
-        : `not enough space on the receiving Kernl: the disk filled up with ${formatBytes(Math.max(0, t.total_bytes - t.done_bytes))} still to receive`;
+        ? `not enough space on the receiving LifeKernl: ${formatBytes(short)} more free space is needed (${formatBytes(t.total_bytes)} to receive, ${formatBytes(free)} free)`
+        : `not enough space on the receiving LifeKernl: the disk filled up with ${formatBytes(Math.max(0, t.total_bytes - t.done_bytes))} still to receive`;
     } else {
-      reason = `the receiving Kernl could not save the file (${code ?? (err instanceof Error ? err.message : String(err))})`;
+      reason = `the receiving LifeKernl could not save the file (${code ?? (err instanceof Error ? err.message : String(err))})`;
     }
     this.deps.store.setState(id, "failed", reason);
     return noSpace ? "no-space" : "write-failed";

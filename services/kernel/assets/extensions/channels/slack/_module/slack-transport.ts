@@ -14,7 +14,7 @@ import {
   type ChannelResponse,
   type ChannelStatus,
   type ChannelConfig,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 
 export class SlackTransport implements ChannelTransport {
   readonly platform = "slack" as const;

@@ -1,4 +1,4 @@
-import { type ExtensibleModule, defineModule } from "@kernl/extension-sdk";
+import { type ExtensibleModule, defineModule } from "@lifekernl/extension-sdk";
 import { youtubeMigrations } from "./migrations/001_youtube.js";
 import { YouTubeService } from "./service.js";
 import { youtubeTools } from "./tools.js";

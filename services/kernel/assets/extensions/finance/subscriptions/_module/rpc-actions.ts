@@ -1,4 +1,4 @@
-import { HttpError, pickArgs, rpcActionsFrom, type RpcAction, localDate } from "@kernl/extension-sdk";
+import { HttpError, pickArgs, rpcActionsFrom, type RpcAction, localDate } from "@lifekernl/extension-sdk";
 import type { SubscriptionService } from "./service.js";
 import type { BillingCycle, SubscriptionStatus } from "./types.js";
 import { autoCategorize, knownCategories, categoryGroup, CATEGORY_GROUPS } from "./categorize.js";

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { type ToolDefinition, defineTool, defineToolNoInput, textResult, limitArg, formatCents } from "@kernl/extension-sdk";
+import { type ToolDefinition, defineTool, defineToolNoInput, textResult, limitArg, formatCents } from "@lifekernl/extension-sdk";
 import type { FinanceService } from "./service.js";
 
 export function financeTools(service: FinanceService): ToolDefinition[] {

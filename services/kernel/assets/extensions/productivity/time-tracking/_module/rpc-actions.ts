@@ -3,7 +3,7 @@
  */
 
 import crypto from "node:crypto";
-import type { SqliteDb, RpcAction } from "@kernl/extension-sdk";
+import type { SqliteDb, RpcAction } from "@lifekernl/extension-sdk";
 
 export function timeTrackingRpcActions(db: SqliteDb): RpcAction[] {
   return [

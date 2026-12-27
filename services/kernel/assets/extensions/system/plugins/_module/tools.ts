@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { type ToolDefinition, defineTool, defineToolNoInput, textResult, errorResult } from "@kernl/extension-sdk";
+import { type ToolDefinition, defineTool, defineToolNoInput, textResult, errorResult } from "@lifekernl/extension-sdk";
 import type { PluginManagerService } from "./service.js";
 
 export function pluginsTools(service: PluginManagerService): ToolDefinition[] {
@@ -111,7 +111,7 @@ export function pluginsTools(service: PluginManagerService): ToolDefinition[] {
         try {
           const plugin = await service.install(input);
           return textResult(
-            `Plugin installed successfully:\n  Name: ${plugin.name}\n  Version: ${plugin.version}\n  Author: ${plugin.author}\n  Status: ${plugin.status}\n  Path: ${plugin.install_path}\n\n⚠️ Restart Kernl to activate backend modules.`,
+            `Plugin installed successfully:\n  Name: ${plugin.name}\n  Version: ${plugin.version}\n  Author: ${plugin.author}\n  Status: ${plugin.status}\n  Path: ${plugin.install_path}\n\n⚠️ Restart LifeKernl to activate backend modules.`,
           );
         } catch (err) {
           return errorResult(`Install failed: ${err}`);
@@ -130,7 +130,7 @@ export function pluginsTools(service: PluginManagerService): ToolDefinition[] {
         try {
           const plugin = await service.installFromFile(file_path);
           return textResult(
-            `Plugin installed from archive:\n  Name: ${plugin.name}\n  Version: ${plugin.version}\n  Author: ${plugin.author}\n  Path: ${plugin.install_path}\n\n⚠️ Restart Kernl to activate backend modules.`,
+            `Plugin installed from archive:\n  Name: ${plugin.name}\n  Version: ${plugin.version}\n  Author: ${plugin.author}\n  Path: ${plugin.install_path}\n\n⚠️ Restart LifeKernl to activate backend modules.`,
           );
         } catch (err) {
           return errorResult(`Install from file failed: ${err}`);
@@ -150,7 +150,7 @@ export function pluginsTools(service: PluginManagerService): ToolDefinition[] {
         try {
           const plugin = await service.installFromUrl(url, token);
           return textResult(
-            `Plugin installed from URL:\n  Name: ${plugin.name}\n  Version: ${plugin.version}\n  Author: ${plugin.author}\n  Path: ${plugin.install_path}\n\n⚠️ Restart Kernl to activate backend modules.`,
+            `Plugin installed from URL:\n  Name: ${plugin.name}\n  Version: ${plugin.version}\n  Author: ${plugin.author}\n  Path: ${plugin.install_path}\n\n⚠️ Restart LifeKernl to activate backend modules.`,
           );
         } catch (err) {
           return errorResult(`Install from URL failed: ${err}`);
@@ -168,7 +168,7 @@ export function pluginsTools(service: PluginManagerService): ToolDefinition[] {
         try {
           const ok = await service.uninstall(name);
           if (!ok) return errorResult(`Plugin not found: ${name}`);
-          return textResult(`Plugin "${name}" uninstalled. Restart Kernl to fully remove.`);
+          return textResult(`Plugin "${name}" uninstalled. Restart LifeKernl to fully remove.`);
         } catch (err) {
           return errorResult(`Uninstall failed: ${err}`);
         }
@@ -185,7 +185,7 @@ export function pluginsTools(service: PluginManagerService): ToolDefinition[] {
         try {
           const plugin = await service.update(name);
           return textResult(
-            `Plugin updated:\n  Name: ${plugin.name}\n  Version: ${plugin.version}\n  Restart Kernl to apply changes.`,
+            `Plugin updated:\n  Name: ${plugin.name}\n  Version: ${plugin.version}\n  Restart LifeKernl to apply changes.`,
           );
         } catch (err) {
           return errorResult(`Update failed: ${err}`);
@@ -219,7 +219,7 @@ export function pluginsTools(service: PluginManagerService): ToolDefinition[] {
       handler: async ({ name }) => {
         const ok = service.setStatus(name, "active");
         if (!ok) return errorResult(`Plugin not found: ${name}`);
-        return textResult(`Plugin "${name}" enabled. Restart Kernl to activate.`);
+        return textResult(`Plugin "${name}" enabled. Restart LifeKernl to activate.`);
       },
     }),
 

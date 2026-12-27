@@ -5,7 +5,7 @@
  * writer, and a missing row means it has never reached that account.
  */
 
-import { type SqliteDb, isoNow, log } from "@kernl/extension-sdk";
+import { type SqliteDb, isoNow, log } from "@lifekernl/extension-sdk";
 
 /** The fetcher's cadence and per-pass size — the mail view quotes both to the user. */
 export const FETCH_POLL_MINUTES = 3;
@@ -23,7 +23,7 @@ export interface FetchStatus {
   /** Messages the server listed this pass, and how many of them are processed. */
   on_wire?: number;
   done?: number;
-  /** Messages that were new to Kernl this pass. */
+  /** Messages that were new to LifeKernl this pass. */
   added?: number;
   error?: string;
 }

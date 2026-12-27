@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { defineTool, textResult, errorResult, type ToolDefinition, limitArg } from "@kernl/extension-sdk";
+import { defineTool, textResult, errorResult, type ToolDefinition, limitArg } from "@lifekernl/extension-sdk";
 import type { ApiRegistryService } from "./service.js";
 import type { ApiSeedData } from "./types.js";
 

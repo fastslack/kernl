@@ -5,7 +5,7 @@
  * (operations.ts). The rest have no HTTP twin and call ShoppingService.
  */
 
-import { HttpError, pickArgs, rpcActionsFrom, type RpcAction } from "@kernl/extension-sdk";
+import { HttpError, pickArgs, rpcActionsFrom, type RpcAction } from "@lifekernl/extension-sdk";
 import { shoppingOperations, type ShoppingOperationDeps } from "./operations.js";
 import type { ShoppingList } from "./types.js";
 

@@ -31,7 +31,7 @@ async function main(): Promise<void> {
     kind: 1,
     created_at: Math.floor(Date.now() / 1000),
     tags: [["t", "kernl-test"]],
-    content: "🧪 Kernl Nostr bridge smoke test " + Date.now(),
+    content: "🧪 LifeKernl Nostr bridge smoke test " + Date.now(),
   });
   console.log("event id:", note.id);
   const outcomes = await pool.publish(note);

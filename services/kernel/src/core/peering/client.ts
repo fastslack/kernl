@@ -1,5 +1,5 @@
 /**
- * Talking to a friend's Kernl.
+ * Talking to a friend's LifeKernl.
  *
  * Resolve the npub, sign the request with our instance key (NIP-98), send it.
  * The signature covers the exact URL and method, so the credential is useless

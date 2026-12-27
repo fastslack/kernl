@@ -1,7 +1,7 @@
 # FAQ
 
 Common setup and onboarding questions. If yours isn't here, open a
-[Discussion](https://github.com/fastslack/kernl/discussions).
+[Discussion](https://github.com/fastslack/lifekernl/discussions).
 
 ## Running it
 

@@ -1,4 +1,4 @@
-import { log, type KernelConfig } from "@kernl/extension-sdk";
+import { log, type KernelConfig } from "@lifekernl/extension-sdk";
 import type { Reminder } from "./types.js";
 
 export class MattermostNotifier {
@@ -78,7 +78,7 @@ export class MattermostNotifier {
     }
 
     const payload: Record<string, string> = {
-      text: ":white_check_mark: **Kernl** — Notification test successful!",
+      text: ":white_check_mark: **LifeKernl** — Notification test successful!",
       username: this.username,
     };
 

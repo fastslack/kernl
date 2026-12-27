@@ -6,7 +6,7 @@ import {
   newId,
   isoNow,
   log,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 import type { TaskService } from "../../../../productivity/tasks/_module/service.js";
 import type { GoogleClient } from "../google-client.js";
 

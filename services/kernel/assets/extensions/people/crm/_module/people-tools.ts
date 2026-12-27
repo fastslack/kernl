@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { type ToolDefinition, defineTool, errorResult, structuredResult } from "@kernl/extension-sdk";
+import { type ToolDefinition, defineTool, errorResult, structuredResult } from "@lifekernl/extension-sdk";
 import type { CrmService } from "./service.js";
 import { addIdentity, type PeopleService } from "./people.js";
 
@@ -20,7 +20,7 @@ export function peopleTools(people: PeopleService, crm: CrmService): ToolDefinit
     defineTool({
       name: "kernel_crm_person_360",
       description:
-        "Everything Kernl knows about one person: every email, phone and handle they are known by, " +
+        "Everything LifeKernl knows about one person: every email, phone and handle they are known by, " +
         "interactions, messages by channel, Gmail threads and calendar events with them, notes, event " +
         "RSVPs, current facts, their graph connections, and contacts that may be the same person.",
       schema: z.object({

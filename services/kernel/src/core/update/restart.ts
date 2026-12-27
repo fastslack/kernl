@@ -1,5 +1,5 @@
 /**
- * Restart Kernl from inside Kernl, the way it was started.
+ * Restart LifeKernl from inside LifeKernl, the way it was started.
  *
  * An extension update lands its files but its code only runs once the kernel
  * starts again, and "restart it yourself" means something different on every
@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { log } from "../logger.js";
 import { relaunchCommandFor, restartMethodFor } from "./platform.js";
 import { restartHelperFor } from "./helper.js";
-import { detectInstall, setUpdateExitPlan, startDetached, system32, updateDataDir, type InstallInfo } from "./install.js";
+import { detectInstall, launcherIn, setUpdateExitPlan, startDetached, system32, updateDataDir, type InstallInfo } from "./install.js";
 import { healthUrl, updateProgress } from "./apply.js";
 
 export type RestartOutcome =
@@ -36,13 +36,13 @@ export type RestartPlan =
 const UPDATE_BUSY = new Set(["checking", "downloading", "verifying", "unpacking", "installing", "handoff"]);
 
 const NOT_INSTALLED =
-  "This copy of Kernl was not started from an installed package (a source checkout or a custom " +
+  "This copy of LifeKernl was not started from an installed package (a source checkout or a custom " +
   "launcher), so it cannot relaunch itself. Stop it and start it again the way you started it.";
 
 /** How this install is restarted. Pure, so every platform is testable here. */
 export function planRestart(
   install: InstallInfo,
-  opts: { env: Record<string, string | undefined>; cgroup: string; hasLauncher: boolean },
+  opts: { env: Record<string, string | undefined>; cgroup: string; launcher: string | null },
 ): RestartPlan {
   switch (install.kind) {
     case "docker":
@@ -51,13 +51,13 @@ export function planRestart(
     case "linux-package": {
       const method = restartMethodFor(opts.env, opts.cgroup);
       if (method.kind !== "relaunch") return { kind: "systemd", method };
-      return { kind: "helper", windows: false, relaunch: ["/usr/bin/kernl"] };
+      return { kind: "helper", windows: false, relaunch: ["/usr/bin/lifekernl"] };
     }
     case "unknown":
       return { kind: "refuse", reason: NOT_INSTALLED };
     default: {
       const relaunch = install.target
-        ? relaunchCommandFor(install.target, install.kind, { launcher: opts.hasLauncher })
+        ? relaunchCommandFor(install.target, install.kind, { launcher: opts.launcher })
         : null;
       if (!relaunch?.length) return { kind: "refuse", reason: NOT_INSTALLED };
       const windows = install.kind === "windows-dir" || install.kind === "windows-msi";
@@ -81,14 +81,14 @@ function readCgroup(): string {
  */
 export async function restartKernl(): Promise<RestartOutcome> {
   if (UPDATE_BUSY.has(updateProgress().phase)) {
-    return { ok: false, reason: "An update is in progress, and it restarts Kernl when it finishes." };
+    return { ok: false, reason: "An update is in progress, and it restarts LifeKernl when it finishes." };
   }
 
   const install = await detectInstall();
   const plan = planRestart(install, {
     env: process.env,
     cgroup: readCgroup(),
-    hasLauncher: !!install.target && existsSync(join(install.target, "kernl")),
+    launcher: install.target ? launcherIn(install.target) : null,
   });
 
   switch (plan.kind) {
@@ -96,7 +96,7 @@ export async function restartKernl(): Promise<RestartOutcome> {
       return { ok: false, reason: plan.reason };
     case "container":
       setUpdateExitPlan({ kind: "exit" });
-      log.info("restart: leaving so the container's restart policy starts Kernl again");
+      log.info("restart: leaving so the container's restart policy starts LifeKernl again");
       return { ok: true, restarting: true };
     case "systemd":
       setUpdateExitPlan(plan.method);

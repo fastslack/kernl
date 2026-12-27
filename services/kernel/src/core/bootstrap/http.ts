@@ -18,6 +18,7 @@
  *  - Starts the McpHttpRouter (`/mcp`) when useHttp is true.
  */
 
+import { brandEnv } from "../../sdk/brand-env.js";
 import { existsSync, mkdirSync, mkdtempSync } from "node:fs";
 import { join } from "node:path";
 import { log } from "../logger.js";
@@ -370,9 +371,9 @@ export async function initHttpAndMcp(args: {
           },
           // On a shared volume, the host relay (docker-compose.host.yml) sees
           // the link and catches the redirect itself: no paste needed.
-          ...(process.env.KERNL_CLAUDE_LOGIN_DIR ? {
+          ...(brandEnv("CLAUDE_LOGIN_DIR") ? {
             shimDir: () => {
-              const base = process.env.KERNL_CLAUDE_LOGIN_DIR!;
+              const base = brandEnv("CLAUDE_LOGIN_DIR")!;
               mkdirSync(base, { recursive: true });
               return mkdtempSync(join(base, "login-"));
             },
@@ -529,7 +530,7 @@ export async function initHttpAndMcp(args: {
       // active extensions get merged in on every request.
       httpServer.route("GET", "/api/manifest", () => dashboardRegistry.getManifest(extensionsModule.service));
 
-      // Is a newer Kernl published? Read-only: it never downloads or applies
+      // Is a newer LifeKernl published? Read-only: it never downloads or applies
       // anything, because migrations run at boot and only go forward, so an
       // update has to be a moment the user chose. `?fresh=1` skips the 6h
       // cache for an explicit "check now".
@@ -657,7 +658,7 @@ export async function initHttpAndMcp(args: {
         },
       );
 
-      // Kernl's own bug reports — local queue, published to GitHub on the operator's OK.
+      // LifeKernl's own bug reports — local queue, published to GitHub on the operator's OK.
       const kernlBugs = agentsModule.getKernlBugs?.();
       if (kernlBugs) {
         const { registerKernlBugRoutes } = await import("../../modules/agents/kernl-bugs-routes.js");

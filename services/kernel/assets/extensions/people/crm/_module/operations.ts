@@ -11,7 +11,7 @@
  * path, and every write goes through the service.
  */
 
-import { HttpError, pickArgs, type Operation, type EventBus } from "@kernl/extension-sdk";
+import { HttpError, pickArgs, type Operation, type EventBus } from "@lifekernl/extension-sdk";
 import type { CrmService } from "./service.js";
 import type { Contact, Interaction, LeadStatus } from "./types.js";
 

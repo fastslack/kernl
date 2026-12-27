@@ -1,5 +1,5 @@
 /**
- * @kernl/extension-sdk — everything an extension may import from the kernel.
+ * @lifekernl/extension-sdk — everything an extension may import from the kernel.
  *
  * Three kinds of export, and the difference matters:
  *
@@ -13,9 +13,9 @@
  * packages — so a bundle that imports the SDK never carries a copy of the
  * kernel with it. `tests/sdk-boundary.test.ts` enforces that.
  *
- * Heavy npm dependencies stay off this entry: `@kernl/extension-sdk/html`
- * (sanitize-html), `@kernl/extension-sdk/pdf` (pdf.js), `@kernl/extension-sdk/nostr` (nostr-tools) and
- * `@kernl/extension-sdk/social` (share envelope, @noble/curves). When an
+ * Heavy npm dependencies stay off this entry: `@lifekernl/extension-sdk/html`
+ * (sanitize-html), `@lifekernl/extension-sdk/pdf` (pdf.js), `@lifekernl/extension-sdk/nostr` (nostr-tools) and
+ * `@lifekernl/extension-sdk/social` (share envelope, @noble/curves). When an
  * extension loads part of itself with `import()`, bun initialises this whole
  * barrel for that part — unused exports and their dependencies included.
  */

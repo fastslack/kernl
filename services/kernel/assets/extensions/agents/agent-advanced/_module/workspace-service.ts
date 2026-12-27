@@ -9,7 +9,7 @@
  */
 
 import { readdirSync, existsSync } from "node:fs";
-import { type SqliteDb, newId, isoNow, log } from "@kernl/extension-sdk";
+import { type SqliteDb, newId, isoNow, log } from "@lifekernl/extension-sdk";
 import { WORKSPACE_ROOT, DEFAULT_WORKSPACE_NAME } from "../../../../../src/modules/agents/workspace-constants.js";
 
 export { WORKSPACE_ROOT, DEFAULT_WORKSPACE_NAME };

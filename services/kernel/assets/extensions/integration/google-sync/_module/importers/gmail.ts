@@ -7,7 +7,7 @@ import {
   isoNow,
   log,
   localDate,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 import type { CrmService } from "../../../../people/crm/_module/service.js";
 import type { GoogleClient } from "../google-client.js";
 import type { Contact } from "../../../../people/crm/_module/types.js";

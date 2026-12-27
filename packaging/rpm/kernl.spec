@@ -1,4 +1,4 @@
-# Spec for Kernl — Fedora/RHEL/CentOS RPM
+# Spec for LifeKernl — Fedora/RHEL/CentOS RPM
 #
 # Build with `packaging/rpm/build-rpm.sh` from the repo root. The script
 # stages dist/, dashboard/build, a Linux-x64-pruned node_modules tree,
@@ -11,15 +11,19 @@
 #     node_modules/                 pruned native deps
 #     dashboard/                    static SPA
 #     assets/                       extensions, agents, skills
-#   /usr/bin/kernl              wrapper script (cwd → ~/.local/share/kernl)
-#   /usr/lib/systemd/user/kernl.service   systemd user unit
+#   /usr/bin/lifekernl          wrapper script (cwd → ~/.local/share/lifekernl)
+#   /usr/bin/kernl              the old name of that command
+#   /usr/lib/systemd/user/lifekernl.service   systemd user unit (kernl.service links to it)
 #   /usr/share/applications/kernl.desktop launcher entry
 #   /usr/share/icons/hicolor/256x256/apps/kernl.png
 #
 # Per-user state (created on first run):
-#   ~/.local/share/kernl/data/  sqlite, embeddings cache, extension installs
-#   ~/.config/kernl/.env        user overrides (port, encryption key, etc.)
+#   ~/.local/share/lifekernl/data/  sqlite, embeddings cache, extension installs
+#   ~/.config/lifekernl/.env    user overrides (port, encryption key, etc.)
 
+# The package, /opt and /etc keep the name `kernl`: the updater of installs up to
+# 0.6.1 finds them by it, and rpm would take another name for another package.
+# See MIGRATION.md.
 %global         appname     kernl
 %global         appdir      /opt/%{appname}
 %global         _build_id_links none
@@ -68,9 +72,10 @@ Version:        0.1.1
 Release:        1%{?dist}
 Summary:        Personal life-management MCP server with dashboard
 License:        Apache-2.0
-URL:            https://github.com/fastslack/kernl
+URL:            https://github.com/fastslack/lifekernl
 Source0:        %{name}-%{version}.tar.gz
 BuildArch:      x86_64
+Provides:       lifekernl = %{version}-%{release}
 
 # Runtime deps — kernel won't start without these. libstdc++ is for
 # onnxruntime. There is deliberately no sqlite dependency: better-sqlite3
@@ -103,7 +108,7 @@ Suggests:       docker-ce
 # JS and pre-resolved native modules. So no BuildRequires.
 
 %description
-Kernl is an MCP (Model Context Protocol) server that exposes your
+LifeKernl is an MCP (Model Context Protocol) server that exposes your
 tasks, contacts, reminders, calendar, finances, notes, and more as a
 single coherent agentic surface. Ships with a Svelte dashboard at
 http://localhost:3086 and works out of the box without external
@@ -136,11 +141,14 @@ install -m 0644 package.json %{buildroot}%{appdir}/
 
 # Wrapper script (cd to per-user data dir, exec vendored bun)
 install -d %{buildroot}%{_bindir}
-install -m 0755 packaging/kernl.sh %{buildroot}%{_bindir}/%{appname}
+# `kernl` and kernl.service are the names from before the rename, kept as aliases.
+install -m 0755 packaging/lifekernl.sh %{buildroot}%{_bindir}/lifekernl
+install -m 0755 packaging/kernl-alias.sh %{buildroot}%{_bindir}/%{appname}
 
 # systemd user unit
 install -d %{buildroot}%{_userunitdir}
-install -m 0644 packaging/kernl.service %{buildroot}%{_userunitdir}/%{appname}.service
+install -m 0644 packaging/lifekernl.service %{buildroot}%{_userunitdir}/lifekernl.service
+ln -s lifekernl.service %{buildroot}%{_userunitdir}/%{appname}.service
 
 # Desktop entry + icon
 install -d %{buildroot}%{_datadir}/applications
@@ -148,7 +156,7 @@ install -m 0644 packaging/kernl.desktop %{buildroot}%{_datadir}/applications/%{a
 install -d %{buildroot}%{_datadir}/icons/hicolor/256x256/apps
 install -m 0644 packaging/kernl.png %{buildroot}%{_datadir}/icons/hicolor/256x256/apps/%{appname}.png
 
-# Default config template (user copies to ~/.config/kernl/.env)
+# Default config template (the wrapper copies it to ~/.config/lifekernl/.env)
 install -d %{buildroot}%{_sysconfdir}/%{appname}
 install -m 0644 packaging/env.example %{buildroot}%{_sysconfdir}/%{appname}/env.example
 
@@ -160,7 +168,9 @@ install -m 0440 packaging/kernl-update.sudoers %{buildroot}%{_sysconfdir}/sudoer
 
 %files
 %{appdir}
+%{_bindir}/lifekernl
 %{_bindir}/%{appname}
+%{_userunitdir}/lifekernl.service
 %{_userunitdir}/%{appname}.service
 %{_datadir}/applications/%{appname}.desktop
 %{_datadir}/icons/hicolor/256x256/apps/%{appname}.png
@@ -177,13 +187,14 @@ update-desktop-database &>/dev/null || :
 
 cat <<EOF
 
-Kernl installed.
+LifeKernl installed.
 
-  Start:        systemctl --user enable --now kernl
-                (or just run \`kernl\` from a terminal)
+  Start:        systemctl --user enable --now lifekernl
+                (or just run \`lifekernl\` from a terminal)
   Open:         xdg-open http://localhost:3086
-  Configure:    cp /etc/kernl/env.example ~/.config/kernl/.env
-                then edit (port, encryption key, LLM API keys, etc.)
+  Configure:    ~/.config/lifekernl/.env (created on first run; an install
+                from before the rename keeps ~/.config/kernl/.env):
+                edit it (port, encryption key, LLM API keys, etc.)
 
 Optional Tier 2 (graph analytics + ML trading):
   - Install Neo4j Desktop or run a Neo4j container

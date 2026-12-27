@@ -658,7 +658,7 @@
            optional — with no release URL the buttons drifted back into the
            middle of the bar, next to the sentence. -->
       <span class="update-bar-msg">
-        Kernl <strong>{$updateInfo.latest}</strong> is available — you are running
+        LifeKernl <strong>{$updateInfo.latest}</strong> is available — you are running
         {$updateInfo.current}
       </span>
       {#if $updateInfo.url}
@@ -706,7 +706,7 @@
     <button class="mobile-trigger" aria-label={$t('ux.menu')} aria-expanded={mobileMenu} on:click={() => mobileMenu = !mobileMenu}>{mobileMenu ? '×' : '☰'}</button>
     {#if currentView !== 'inbox'}<a class="mobile-inbox" href="/inbox" on:click={() => mobileMenu = false}>{$t('inbox.header.title')}</a>{/if}
     <a class="header-logo" href="/today" aria-label={$t('today.today')}>
-      <img class="header-logo-img" src="/mascot.png" alt="Kernl" />
+      <img class="header-logo-img" src="/mascot.png" alt="LifeKernl" />
     </a>
 
     <!-- Group tabs. They used to occupy a full 37px band across the top of

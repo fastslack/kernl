@@ -12,7 +12,7 @@ import { pipeline } from "node:stream/promises";
 import { Transform } from "node:stream";
 import { basename, join, posix } from "node:path";
 import type { FsProvider } from "./providers/provider.js";
-import { newId, isoNow, log } from "@kernl/extension-sdk";
+import { newId, isoNow, log } from "@lifekernl/extension-sdk";
 
 export interface OpItem {
   from: string;

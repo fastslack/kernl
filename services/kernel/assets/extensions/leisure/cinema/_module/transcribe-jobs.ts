@@ -28,7 +28,7 @@
  *     ffmpeg or whisper.
  */
 
-import { type SqliteDb, isoNow, log } from "@kernl/extension-sdk";
+import { type SqliteDb, isoNow, log } from "@lifekernl/extension-sdk";
 
 export type TranscribeJobState = "running" | "ready" | "error" | "interrupted";
 

@@ -105,7 +105,7 @@
   });
 </script>
 
-<svelte:head><title>{$t('today.today')} · Kernl</title></svelte:head>
+<svelte:head><title>{$t('today.today')} · LifeKernl</title></svelte:head>
 <div class="today ol-page">
   <header>
     <div class="hello">

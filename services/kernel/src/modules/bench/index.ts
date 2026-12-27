@@ -1,5 +1,5 @@
 /**
- * Model Bench — compares every configured model on Kernl's own kinds of work
+ * Model Bench — compares every configured model on LifeKernl's own kinds of work
  * (tool calling, agent tasks, JSON, numbers, language, long context, prompt
  * injection) with deterministic checks, and shows it on /bench.
  *

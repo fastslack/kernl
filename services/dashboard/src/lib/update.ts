@@ -169,7 +169,7 @@ function describePhase(phase: UpdateProgress["phase"] | null): string {
 }
 
 /**
- * After the handoff: wait for Kernl to come back, then say what happened.
+ * After the handoff: wait for LifeKernl to come back, then say what happened.
  *
  * This used to set "restarting… this page will reconnect" and stop listening,
  * so the message stayed up whether the update landed, failed at a UAC prompt
@@ -180,7 +180,7 @@ function describePhase(phase: UpdateProgress["phase"] | null): string {
  */
 async function watchRestart(target: string | null, started: number): Promise<void> {
   updateInfo.set(null);
-  updateNotice.set("Kernl is restarting to finish the update…");
+  updateNotice.set("LifeKernl is restarting to finish the update…");
   while (Date.now() - started < RESTART_TIMEOUT_MS) {
     await sleep(2000);
     let up = false;
@@ -196,7 +196,7 @@ async function watchRestart(target: string | null, started: number): Promise<voi
     if (target && info.current === target) {
       updateError.set("");
       updateHint.set("");
-      updateNotice.set(`Kernl is now on ${target}.`);
+      updateNotice.set(`LifeKernl is now on ${target}.`);
       return;
     }
     const last = info.lastAttempt;
@@ -210,7 +210,7 @@ async function watchRestart(target: string | null, started: number): Promise<voi
   }
   updateNotice.set("");
   updateError.set(
-    `Kernl did not come back on ${target ?? "the new version"} within ten minutes. ` +
+    `LifeKernl did not come back on ${target ?? "the new version"} within ten minutes. ` +
       "If it is not running, start it again — the previous version is kept until the new one works.",
   );
 }
@@ -267,7 +267,7 @@ export async function applyUpdate(): Promise<void> {
     // way: the kernel may still be working, and the status route will say.
     watch = true;
     if (lastPhase !== "handoff" && lastPhase !== "done") {
-      updateError.set(`Lost contact with Kernl while ${describePhase(lastPhase)}. Still checking…`);
+      updateError.set(`Lost contact with LifeKernl while ${describePhase(lastPhase)}. Still checking…`);
     }
   } finally {
     clearInterval(poll);
@@ -281,7 +281,7 @@ export async function applyUpdate(): Promise<void> {
 }
 
 /**
- * Restart Kernl without updating — what an extension update needs before its
+ * Restart LifeKernl without updating — what an extension update needs before its
  * new code runs. The kernel relaunches itself the way it was started
  * (start.bat, the .app, systemd, the container); this waits for it to go away
  * and come back, and says which happened.
@@ -296,7 +296,7 @@ export async function restartKernl(): Promise<void> {
     try {
       r = await fetch(`${apiBase()}/api/update/restart`, { method: "POST" });
     } catch {
-      updateError.set("Could not reach Kernl to restart it.");
+      updateError.set("Could not reach LifeKernl to restart it.");
       return;
     }
     if (r.status !== 202) {
@@ -305,7 +305,7 @@ export async function restartKernl(): Promise<void> {
       return;
     }
 
-    updateNotice.set("Kernl is restarting…");
+    updateNotice.set("LifeKernl is restarting…");
     const started = Date.now();
     let wentDown = false;
     while (Date.now() - started < RESTART_TIMEOUT_MS) {
@@ -324,12 +324,12 @@ export async function restartKernl(): Promise<void> {
       // kernel that was gone and is back counts — or, for a restart too fast
       // to catch, one that answers well after it should have left.
       if (wentDown || Date.now() - started > 20_000) {
-        updateNotice.set("Kernl restarted.");
+        updateNotice.set("LifeKernl restarted.");
         return;
       }
     }
     updateNotice.set("");
-    updateError.set("Kernl did not come back within ten minutes. If it is not running, start it again.");
+    updateError.set("LifeKernl did not come back within ten minutes. If it is not running, start it again.");
   } finally {
     updating.set(false);
   }

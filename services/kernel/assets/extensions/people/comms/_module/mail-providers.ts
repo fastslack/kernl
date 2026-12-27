@@ -1,5 +1,5 @@
 /**
- * Mail providers Kernl recognises without asking anyone: enough to connect
+ * Mail providers LifeKernl recognises without asking anyone: enough to connect
  * the common consumer mailboxes from an email address alone, and to explain
  * the ones that cannot be connected with a password.
  *

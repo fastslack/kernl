@@ -200,7 +200,7 @@ const projectContext: SystemPromptStep = (ctx) => {
 // An agent imported from a file was written for tools that send; here it drafts.
 const draftsOnly: SystemPromptStep = (ctx) =>
   agentDraftsOnly(ctx.agent)
-    ? "\n\nYou cannot send or publish anything directly. Whatever should leave Kernl (posts, emails, messages) goes through kernel_outbox_propose as a draft, and the user approves it before it goes out."
+    ? "\n\nYou cannot send or publish anything directly. Whatever should leave LifeKernl (posts, emails, messages) goes through kernel_outbox_propose as a draft, and the user approves it before it goes out."
     : null;
 
 // Semantic ranking gate — ONE embed of the goal serves all three rankers

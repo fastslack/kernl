@@ -278,7 +278,7 @@ export function dashboardOperations(deps: DashboardOperationDeps): Record<string
       if (!provider?.isReady()) throw new HttpError(400, `Provider "${id}" not running`);
       const ok = provider.sendTest
         ? await provider.sendTest()
-        : await provider.sendNotification({ title: `Kernl test — ${provider.name}`, body: "Channel working!" });
+        : await provider.sendNotification({ title: `LifeKernl test — ${provider.name}`, body: "Channel working!" });
       return { success: ok };
     },
     "channels.start": async (input) => {

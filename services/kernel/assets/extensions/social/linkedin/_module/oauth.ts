@@ -55,7 +55,7 @@ export function checkRedirectUri(raw: string): string {
 }
 
 /**
- * What the operator pastes when LinkedIn's redirect cannot reach this Kernl:
+ * What the operator pastes when LinkedIn's redirect cannot reach this LifeKernl:
  * the whole address they landed on, its query string, or the bare code.
  */
 export function parseConsentReply(raw: string): { code: string; state?: string } {

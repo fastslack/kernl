@@ -24,7 +24,7 @@
  * fixtures rather than the network.
  */
 
-import type { SqliteDb } from "@kernl/extension-sdk";
+import type { SqliteDb } from "@lifekernl/extension-sdk";
 
 const ENDPOINT = "https://archive.org/metadata";
 const TIMEOUT_MS = 20_000;
@@ -169,7 +169,7 @@ export function parseMediaFacts(body: ArchiveMetadataResponse): MediaFacts {
 /** Fetch and parse one item. Network errors propagate to the caller. */
 export async function probeItem(identifier: string): Promise<MediaFacts> {
   const res = await fetch(`${ENDPOINT}/${encodeURIComponent(identifier)}`, {
-    headers: { "user-agent": "Kernl/cinema-probe" },
+    headers: { "user-agent": "LifeKernl/cinema-probe" },
     redirect: "follow",
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });

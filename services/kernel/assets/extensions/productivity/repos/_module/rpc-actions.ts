@@ -3,7 +3,7 @@
  * client) can list/register/unregister repos without going through MCP.
  */
 
-import { pickArgs, type SqliteDb, type RpcAction } from "@kernl/extension-sdk";
+import { pickArgs, type SqliteDb, type RpcAction } from "@lifekernl/extension-sdk";
 import { RepoService } from "./service.js";
 
 export function reposRpcActions(db: SqliteDb, visibleRoots: string[] = []): RpcAction[] {

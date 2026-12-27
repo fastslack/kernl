@@ -2,7 +2,7 @@ import Database from "better-sqlite3";
 const db = new Database("./data/kernel.db");
 
 console.log("\n═══════════════════════════════════════════════════");
-console.log("  Kernl — Contact Analytics");
+console.log("  LifeKernl — Contact Analytics");
 console.log("═══════════════════════════════════════════════════\n");
 
 // Totals

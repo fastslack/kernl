@@ -7,7 +7,7 @@
  *   POST /api/license/clear    → drops the on-disk license. Always 200.
  *
  * These power the dashboard's "Manage license" pane and the CLI
- * `kernl license set <jwt>` shim. No auth wrapper here — the dashboard
+ * `lifekernl license set <jwt>` shim. No auth wrapper here — the dashboard
  * is already gated behind the kernel's local-bind / pairing model.
  */
 

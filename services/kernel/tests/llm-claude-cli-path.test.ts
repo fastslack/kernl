@@ -86,7 +86,7 @@ describe("findClaudeCli", () => {
     expect(found).toBe(local);
   });
 
-  it("falls back to the CLI bundled with Kernl", () => {
+  it("falls back to the CLI bundled with LifeKernl", () => {
     const found = findClaudeCli({ env: { PATH: "/usr/bin" }, platform: "darwin", exists: () => false, bundled: () => "/payload/claude" });
     expect(found).toBe("/payload/claude");
   });
@@ -121,25 +121,25 @@ describe("claudeCodeLoginCommand", () => {
   it("uses cmd.exe syntax on Windows, which has no VAR=value prefix", () => {
     const exe = "C:\\Program Files\\Kernl\\node_modules\\@anthropic-ai\\claude-agent-sdk-win32-x64\\claude.exe";
     const cmd = claudeCodeLoginCommand({ XDG_CONFIG_HOME: "/x" }, false, exe, "win32");
-    expect(cmd).toBe(`set "CLAUDE_CONFIG_DIR=/x/kernl/claude" && "${exe}"`);
+    expect(cmd).toBe(`set "CLAUDE_CONFIG_DIR=/x/lifekernl/claude" && "${exe}"`);
   });
 
   it("wraps the real path in docker exec inside a container", () => {
     const cmd = claudeCodeLoginCommand({ XDG_CONFIG_HOME: "/app/data/xdg" }, true, `/app/${SDK}`);
     expect(cmd).toBe(
-      `docker compose exec kernel sh -c 'CLAUDE_CONFIG_DIR="/app/data/xdg/kernl/claude" /app/${SDK}'`,
+      `docker compose exec kernel sh -c 'CLAUDE_CONFIG_DIR="/app/data/xdg/lifekernl/claude" /app/${SDK}'`,
     );
     expect(cmd).not.toMatch(/ claude'$/);
   });
 
   it("stays a plain command outside a container", () => {
     const cmd = claudeCodeLoginCommand({ XDG_CONFIG_HOME: "/home/u/.config" }, false, "claude");
-    expect(cmd).toBe('CLAUDE_CONFIG_DIR="/home/u/.config/kernl/claude" claude');
+    expect(cmd).toBe('CLAUDE_CONFIG_DIR="/home/u/.config/lifekernl/claude" claude');
   });
 
   it("quotes a bundled path that contains spaces", () => {
     const cli = "/Users/s/Kernl 0.4.app/Contents/Resources/node_modules/@anthropic-ai/claude-agent-sdk-darwin-arm64/claude";
     const cmd = claudeCodeLoginCommand({ XDG_CONFIG_HOME: "/Users/s/.config" }, false, cli);
-    expect(cmd).toBe(`CLAUDE_CONFIG_DIR="/Users/s/.config/kernl/claude" "${cli}"`);
+    expect(cmd).toBe(`CLAUDE_CONFIG_DIR="/Users/s/.config/lifekernl/claude" "${cli}"`);
   });
 });

@@ -28,7 +28,7 @@ import { type ClientPolicy, clientPolicy, filterSchema } from "./privacy.js";
 
 /**
  * The privacy policy when the caller is an outside MCP client, or undefined
- * for Kernl's own agents (a run or an agent in the request context, or the
+ * for LifeKernl's own agents (a run or an agent in the request context, or the
  * executor's injected id — never settable by a client).
  */
 function policyFor(args: Record<string, unknown>): ClientPolicy | undefined {
@@ -66,7 +66,7 @@ export function createGraphQueryModule(): ExtensibleModule {
       name: "kernel_graph_schema",
       schema: z.object({}),
       description:
-        "What Kernl's graph holds: node labels with counts and properties, which relationships connect " +
+        "What LifeKernl's graph holds: node labels with counts and properties, which relationships connect " +
         "which labels, and the vector and full-text search indexes. Read it before kernel_graph_query.",
       outputSchema: z.unknown(),
       tags: ["graph", "read"],
@@ -86,7 +86,7 @@ export function createGraphQueryModule(): ExtensibleModule {
     defineTool({
       name: "kernel_graph_query",
       description:
-        "Run one READ-ONLY Cypher query on Kernl's graph and get rows back. It is checked before it runs: " +
+        "Run one READ-ONLY Cypher query on LifeKernl's graph and get rows back. It is checked before it runs: " +
         "no writing, only db.* read procedures, bounded variable-length paths (at most 6 hops), connected " +
         "patterns, and labels and relationship types that exist (wrong ones come back with suggestions). " +
         "Rows are capped by `limit`.",
@@ -109,7 +109,7 @@ export function createGraphQueryModule(): ExtensibleModule {
     defineTool({
       name: "kernel_graph_ask",
       description:
-        "Ask Kernl's graph a question in plain words (\"which people did I email most last month?\", " +
+        "Ask LifeKernl's graph a question in plain words (\"which people did I email most last month?\", " +
         "\"what tasks depend on the report?\"). It writes a read-only query from the graph's schema, runs " +
         "it, fixes it from its own errors, and returns the rows with the query it used.",
       schema: z.object({
@@ -167,7 +167,7 @@ export function createGraphQueryModule(): ExtensibleModule {
     defineTool({
       name: "kernel_graph_slice",
       description:
-        "Take a slice of Kernl's main graph with a READ-ONLY query that returns nodes, relationships or paths " +
+        "Take a slice of LifeKernl's main graph with a READ-ONLY query that returns nodes, relationships or paths " +
         "(e.g. `MATCH p = (:Person {name: $n})-[*1..2]-() RETURN p`), checked like kernel_graph_query. " +
         "`into: \"scratch\"` (default) copies it into your scratch graph, keeping labels and properties, with `_src` set to the original's " +
         "element id; `into: \"json\"` returns it as nodes and relationships, for a sandboxed agent or a file. Embeddings are left out.",

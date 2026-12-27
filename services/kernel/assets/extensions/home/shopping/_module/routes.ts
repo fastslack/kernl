@@ -5,7 +5,7 @@ import {
   type EventBus,
   log,
   llm,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 import type { ShoppingService } from "./service.js";
 import { shoppingOperations } from "./operations.js";
 

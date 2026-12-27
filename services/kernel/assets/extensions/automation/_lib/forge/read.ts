@@ -8,7 +8,7 @@
  */
 
 import { z } from "zod";
-import { defineTool, textResult, errorResult, type ToolDefinition } from "@kernl/extension-sdk";
+import { defineTool, textResult, errorResult, type ToolDefinition } from "@lifekernl/extension-sdk";
 import type { ForgeConnectionRow } from "./connections.js";
 
 export interface ItemNote {

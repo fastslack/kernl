@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Cut a Kernl release.
+# Cut a LifeKernl release.
 #
 # The process used to live only in shell history and in the shape of the commit
 # graph: bump the version on dev, merge dev into stable, tag the merge, push.
@@ -45,8 +45,8 @@ EXTRA_MANIFESTS=(
   "services/dashboard/package-lock.json"
   "apps/desktop/package.json"
 )
-CASK="packaging/homebrew/kernl.rb"
-REPO_SLUG="fastslack/kernl"
+CASK="packaging/homebrew/lifekernl.rb"
+REPO_SLUG="fastslack/lifekernl"
 SITE_URL="${SITE_URL:-https://lifekernl.com}"   # overridable only to test --site
 DEV_BRANCH="dev"
 STABLE_BRANCH="stable"
@@ -345,7 +345,7 @@ if ! git merge --no-ff -q "$DEV_BRANCH" -m "Merge branch '$DEV_BRANCH' into $STA
 fi
 git diff --quiet "$DEV_BRANCH" HEAD \
   || warn "$STABLE_BRANCH now differs from $DEV_BRANCH in: $(git diff --name-only "$DEV_BRANCH" HEAD | tr '\n' ' ')— changes only $STABLE_BRANCH has"
-git tag -a "$TAG" -m "Kernl $VERSION"
+git tag -a "$TAG" -m "LifeKernl $VERSION"
 ok "tagged $TAG at $(git rev-parse --short HEAD)"
 git checkout -q "$DEV_BRANCH"
 

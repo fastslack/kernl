@@ -21,7 +21,7 @@ export const CHIEF_SKIN = 'chief';
 /**
  * What an agent looks like. The chief has a look of its own that nobody else
  * can wear. For the rest an explicit skin_id wins; without one, whoever runs
- * fixed code is the robot and whoever thinks with a model is Kernl's own.
+ * fixed code is the robot and whoever thinks with a model is LifeKernl's own.
  */
 export function agentSkinId(agent: { id?: string; builtin_handler?: string; skin_id?: string } | null | undefined): string {
   if (agent?.id && agent.id === chief) return CHIEF_SKIN;

@@ -1,7 +1,7 @@
 /**
  * The publisher's Ed25519 key and signature.
  *
- * The key pair lives in `~/.config/kernl/publisher/` (or `$KERNL_CONFIG_DIR/publisher/`):
+ * The key pair lives in `~/.config/lifekernl/publisher/` (or `$LIFEKERNL_CONFIG_DIR/publisher/`):
  * `<handle>.key` (PKCS#8 PEM, mode 0600) and `<handle>.pub` (SPKI PEM, the one
  * you paste in the developer portal). The signature covers the canonical
  * payload below; the store's issuer verifies the same bytes
@@ -11,8 +11,8 @@
 import { generateKeyPairSync, createPrivateKey, createPublicKey, sign, verify } from "node:crypto";
 import { existsSync } from "node:fs";
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
-import { homedir } from "node:os";
 import { join } from "node:path";
+import { configDir } from "./env.js";
 
 export interface PublisherPayload {
   publisher: string;
@@ -27,8 +27,7 @@ export function canonicalPublisherPayload(p: PublisherPayload): string {
 }
 
 export function publisherKeyDir(env: NodeJS.ProcessEnv = process.env): string {
-  const base = env.KERNL_CONFIG_DIR ?? join(env.XDG_CONFIG_HOME ?? join(homedir(), ".config"), "kernl");
-  return join(base, "publisher");
+  return join(configDir(env), "publisher");
 }
 
 export function keyPaths(handle: string, dir = publisherKeyDir()): { privateKey: string; publicKey: string } {

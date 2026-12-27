@@ -20,7 +20,7 @@ describe("MCP server identity", () => {
 
     await Promise.all([server.connect(serverSide), client.connect(clientSide)]);
     try {
-      expect(client.getServerVersion()).toEqual({ name: "kernl", version: pkg.version });
+      expect(client.getServerVersion()).toEqual({ name: "lifekernl", version: pkg.version });
     } finally {
       await client.close();
     }

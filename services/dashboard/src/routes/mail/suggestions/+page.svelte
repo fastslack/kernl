@@ -143,7 +143,7 @@
   onMount(load);
 </script>
 
-<svelte:head><title>{$t('mailsug.title')} · Kernl</title></svelte:head>
+<svelte:head><title>{$t('mailsug.title')} · LifeKernl</title></svelte:head>
 
 <div class="page">
  <div class="inner">

@@ -171,7 +171,7 @@ export interface CreateMcpServerOptions {
   /**
    * Which tools `tools/list` shows. "compact" lists only search, describe
    * and call (core/mcp-compact-surface.ts); every tool stays callable.
-   * Default: KERNL_MCP_TOOLS, else "all".
+   * Default: LIFEKERNL_MCP_TOOLS, else "all".
    */
   toolSurface?: ToolSurface;
 }
@@ -217,7 +217,7 @@ export function createMcpServer(
   }
 
   const server = new Server(
-    { name: "kernl", version: currentVersion() ?? "0.0.0" },
+    { name: "lifekernl", version: currentVersion() ?? "0.0.0" },
     { capabilities },
   );
 

@@ -1,4 +1,4 @@
-import { defineModule } from "@kernl/extension-sdk";
+import { defineModule } from "@lifekernl/extension-sdk";
 import { githubChannelMigrations } from "./migrations.js";
 import { GitHubConnectionsService } from "./connections-service.js";
 import { GitHubRepoProvider } from "./provider.js";

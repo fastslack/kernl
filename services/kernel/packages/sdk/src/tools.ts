@@ -15,7 +15,7 @@ export interface Tool {
   handler: (args: unknown) => Promise<ToolResult>;
   /** What a user's role must grant to call it, `<module>:<read|write>`. Default: read off the name. */
   permission?: string;
-  /** Publishes or sends something outside Kernl (post, email, upload). Project runs draft these for approval. */
+  /** Publishes or sends something outside LifeKernl (post, email, upload). Project runs draft these for approval. */
   outbound?: boolean;
   /** Side effects, `"<resource>.<verb>:<count>"`, e.g. `"email.sent:1"`. Empty for read-only tools. */
   sideEffects?: string[];

@@ -1,4 +1,4 @@
-import { defineModule, type EventBus } from "@kernl/extension-sdk";
+import { defineModule, type EventBus } from "@lifekernl/extension-sdk";
 import { shoppingMigrations } from "./migrations/001_shopping.js";
 import { ShoppingService } from "./service.js";
 import { shoppingTools } from "./tools.js";

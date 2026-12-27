@@ -14,7 +14,7 @@
  * has work left, open or resume its run, walk maxPages pages.
  */
 
-import { log } from "@kernl/extension-sdk";
+import { log } from "@lifekernl/extension-sdk";
 import type { ArchiveCatalog } from "./service.js";
 import type {
   ArchiveScrapeRow,
@@ -71,7 +71,7 @@ async function fetchScrapePage(
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const r = await fetch(url, {
-      headers: { "user-agent": `Kernl/${uaTag}` },
+      headers: { "user-agent": `LifeKernl/${uaTag}` },
       signal: controller.signal,
       redirect: "follow",
     });

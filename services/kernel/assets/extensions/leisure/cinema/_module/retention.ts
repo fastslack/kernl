@@ -27,7 +27,7 @@
  * The derived works and tags tables are rebuilt once after the last batch.
  */
 
-import type { RetentionPolicy, RetentionRunContext, SqliteDb } from "@kernl/extension-sdk";
+import type { RetentionPolicy, RetentionRunContext, SqliteDb } from "@lifekernl/extension-sdk";
 import { CinemaService } from "./service.js";
 import { CINEMA_CATALOG_POLICY, CATALOG_CAP_OPTIONS } from "./catalog-cap.js";
 import { rebuildWorks } from "./works.js";

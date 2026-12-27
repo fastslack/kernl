@@ -26,7 +26,7 @@ export function isAuthExemptPath(pathname: string): boolean {
  * Paths that carry their own authentication and must bypass the kernel token
  * check — otherwise the credential they *do* present can never be evaluated.
  *
- * These are the instance-peering endpoints: another Kernl proves who it is
+ * These are the instance-peering endpoints: another LifeKernl proves who it is
  * with a NIP-98 signature and is then checked against the friends list. It has
  * no reason to hold this kernel's token, and handing one out would defeat the
  * purpose. Exempt from the token, never from authentication.

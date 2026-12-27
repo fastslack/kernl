@@ -1,4 +1,4 @@
-import { type SqliteDb, newId, isoNow, localDate } from "@kernl/extension-sdk";
+import { type SqliteDb, newId, isoNow, localDate } from "@lifekernl/extension-sdk";
 import type {
   TrainingExercise, TrainingProgram, TrainingSessionTemplate,
   TrainingTemplateExercise, TrainingWorkout, TrainingSet,

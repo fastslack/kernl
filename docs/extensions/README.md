@@ -1,24 +1,24 @@
-# Writing Kernl extensions
+# Writing LifeKernl extensions
 
-Anyone can write an extension for Kernl and publish it in the community
+Anyone can write an extension for LifeKernl and publish it in the community
 store. Published extensions are reviewed by a person before users see them,
 and users are shown every permission an extension asks for before it installs.
 
 | Guide | What it covers |
 |---|---|
-| [Getting started](getting-started.md) | From `kernl-ext init` to a running extension and a published version |
+| [Getting started](getting-started.md) | From `lifekernl-ext init` to a running extension and a published version |
 | [Manifest reference](manifest.md) | Every field of `extension.json` a community extension uses |
 | [Permissions](permissions.md) | What each permission means and how users see it |
 | [Content policy](content-policy.md) | What the store accepts and what it removes |
-| [Review process](review.md) | What happens after `kernl-ext publish`, and how long it takes |
+| [Review process](review.md) | What happens after `lifekernl-ext publish`, and how long it takes |
 
 Two packages do the work:
 
-- [`@kernl/sdk`](../../services/kernel/packages/sdk/README.md): the stable API
+- [`@lifekernl/sdk`](../../services/kernel/packages/sdk/README.md): the stable API
   your backend imports (`defineModule`, `defineTool`, results, `log`,
   migrations).
-- [`@kernl/create-extension`](../../services/kernel/packages/create-extension/README.md):
-  the `kernl-ext` command line (`init`, `keygen`, `pack`, `dev`, `publish`).
+- [`@lifekernl/create-extension`](../../services/kernel/packages/create-extension/README.md):
+  the `lifekernl-ext` command line (`init`, `keygen`, `pack`, `dev`, `publish`).
 
 ## What you can publish today
 

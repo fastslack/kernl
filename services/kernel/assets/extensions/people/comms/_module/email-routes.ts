@@ -9,7 +9,7 @@ import {
   isoNow,
   log,
   toInstant,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 import { timingSafeEqual } from "node:crypto";
 import type { EmailService } from "./email-service.js";
 import type { CommsService } from "./service.js";

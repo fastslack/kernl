@@ -8,7 +8,7 @@
  * rpcOrCall off to retry over HTTP.
  */
 
-import { log, type RpcAction } from "@kernl/extension-sdk";
+import { log, type RpcAction } from "@lifekernl/extension-sdk";
 import type { LifeService } from "./life-service.js";
 
 export interface LifeDashboardRpcDeps {

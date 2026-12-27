@@ -13,7 +13,7 @@
  * IP would still execute the second hop. Callers that follow redirects on
  * untrusted URLs should set `redirect: "manual"` and re-validate each hop,
  * or accept the residual risk if the upstream is a known CDN (archive.org,
- * etc.). For Kernl's current callers (webseed/transcode/subs-download)
+ * etc.). For LifeKernl's current callers (webseed/transcode/subs-download)
  * the residual risk is tolerable: a malicious sub announcement could redirect
  * to a private host, but the response body is still subject to size limits
  * and only stored as a subtitle string — no command injection surface.

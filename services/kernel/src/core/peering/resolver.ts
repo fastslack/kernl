@@ -110,7 +110,7 @@ export class PeerResolver {
 
     // An address the owner typed in beats anything learned: it is how a friend
     // whose advertised names do not resolve here (mDNS inside a container, an
-    // older Kernl) is still reachable.
+    // older LifeKernl) is still reachable.
     const friend = this.deps.friends.get(npub);
     if (friend?.manual_url) push(friend.manual_url, "lan");
     const lastReach = friend?.last_reach ?? "";

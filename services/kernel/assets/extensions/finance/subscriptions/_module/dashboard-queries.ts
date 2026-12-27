@@ -4,7 +4,7 @@ import {
   toRecord,
   today,
   daysFromNow,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 
 export interface DashboardSubscriptions {
   kpis: { total: number; active: number; paused: number; monthlyTotalCents: number };

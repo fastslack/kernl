@@ -3,7 +3,7 @@
  * settings catalogue and everything else that follows `KernelConfig.language`.
  *
  * Lives in the SDK because extensions branch on the language too, and they may
- * only reach the kernel through `@kernl/extension-sdk`.
+ * only reach the kernel through `@lifekernl/extension-sdk`.
  *
  * Adding a language: append its code here. Every `Record<KernelLanguage, …>`
  * then fails to compile until it carries the new entry; `byLang()` call sites

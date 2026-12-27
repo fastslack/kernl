@@ -30,22 +30,22 @@ function world() {
   return { db, facts, prov, at, assertBy };
 }
 
-describe("what Kernl believed then", () => {
-  it("does not see an ending Kernl only learned later", () => {
+describe("what LifeKernl believed then", () => {
+  it("does not see an ending LifeKernl only learned later", () => {
     const { facts, at } = world();
     at("2026-10-02T10:00:00Z");
     facts.assert({ subject: "Person:l", subjectName: "Lucía", predicate: "works_at", object: "Andina", validFrom: "2026-09-01" });
     at("2026-11-12T09:00:00Z");
     facts.assert({ subject: "Person:l", predicate: "works_at", object: "Delta", validFrom: "2026-11-01" });
 
-    // On Nov 10 Kernl still believed Andina, although she had left on Nov 1.
+    // On Nov 10 LifeKernl still believed Andina, although she had left on Nov 1.
     expect(facts.query({ subject: "Person:l", asOf: "2026-11-10", knownAt: "2026-11-10" }).map((f) => f.object)).toEqual(["Andina"]);
     expect(facts.query({ subject: "Person:l", knownAt: "2026-11-10" }).map((f) => f.object)).toEqual(["Andina"]);
     // Knowing what it knows now, it was Delta on Nov 10.
     expect(facts.query({ subject: "Person:l", asOf: "2026-11-10" }).map((f) => f.object)).toEqual(["Delta"]);
   });
 
-  it("a retraction is dated by when Kernl made it", () => {
+  it("a retraction is dated by when LifeKernl made it", () => {
     const { facts, at } = world();
     at("2026-03-01T00:00:00Z");
     const f = facts.assert({ subject: "me", predicate: "lives_in", object: "Rosario", validFrom: "2026-01-01" });
@@ -74,7 +74,7 @@ describe("what Kernl believed then", () => {
 });
 
 describe("kernel_facts_explain", () => {
-  /** Lucía changed jobs on Nov 1; the proposal went out Nov 10; Kernl heard on Nov 12. */
+  /** Lucía changed jobs on Nov 1; the proposal went out Nov 10; LifeKernl heard on Nov 12. */
   function lucia() {
     const w = world();
     w.at("2026-10-02T10:00:00Z");

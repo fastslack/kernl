@@ -4,7 +4,7 @@
  * the slot the calendar has always shown them in (see `queryCalendar`).
  */
 
-import { type CalendarSource, safeAll } from "@kernl/extension-sdk";
+import { type CalendarSource, safeAll } from "@lifekernl/extension-sdk";
 
 export const goalsCalendarSource: CalendarSource = {
   id: "goals",

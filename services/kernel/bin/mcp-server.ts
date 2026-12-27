@@ -1,11 +1,16 @@
 #!/usr/bin/env node
 /**
- * Kernl MCP Server Entry Point
+ * LifeKernl MCP Server Entry Point
  *
  * This script sets up global error handlers and bootstraps the kernel.
  */
 
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { bootstrap } from "../src/index.js";
+import { brandEnv, ensureBrandConfigDir, mirrorBrandEnv } from "../src/sdk/brand-env.js";
+
+mirrorBrandEnv();
 
 // ── Global Error Handlers ─────────────────────────────────────
 //
@@ -69,17 +74,19 @@ process.on("SIGINT", () => {
 // share its process — today, moving a single-file graph store into a
 // directory store (core/db-drivers/builtins/relate-graph-driver.ts), and
 // copying a Neo4j graph into Relate on upgrade.
-if (process.env.KERNL_INTERNAL_TASK === "relate-store-migration") {
+if (brandEnv("INTERNAL_TASK") === "relate-store-migration") {
   const { runStoreMigrationTask } = await import("../src/core/db-drivers/builtins/relate-graph-driver.js");
   await runStoreMigrationTask();
 }
 // Copying a Neo4j graph into a new Relate store (the 0.5.0 upgrade, core/graph-upgrade.ts).
-if (process.env.KERNL_INTERNAL_TASK === "neo4j-import") {
+if (brandEnv("INTERNAL_TASK") === "neo4j-import") {
   const { runNeo4jImportTask } = await import("../src/core/db-drivers/builtins/neo4j-to-relate.js");
   await runNeo4jImportTask();
 }
 
 // ── Bootstrap ─────────────────────────────────────────────────
+
+ensureBrandConfigDir(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"));
 
 bootstrap().catch((err) => {
   process.stderr.write(

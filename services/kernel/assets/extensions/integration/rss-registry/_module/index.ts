@@ -3,7 +3,7 @@ import {
   type EmbeddingsClient,
   agePolicy,
   defineModule,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 import { rssRegistryMigrations } from "./migrations.js";
 import { RssRegistryService } from "./service.js";
 import { RssScheduler } from "./scheduler.js";

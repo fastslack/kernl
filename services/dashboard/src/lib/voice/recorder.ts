@@ -55,7 +55,7 @@ export class Recorder {
 	 * it read −40 — 26 dB eaten, and whisper heard "Subtítulos… de la Iglesia
 	 * de Jesucristo" instead of "hola, qué tal". Speech recognition copes with
 	 * room noise far better than with a voice chewed by a noise suppressor, and
-	 * echo cancellation has nothing to cancel: Kernl stops talking when you
+	 * echo cancellation has nothing to cancel: LifeKernl stops talking when you
 	 * start.
 	 */
 	async start(opts: { browserProcessing?: boolean } = {}): Promise<void> {

@@ -6,9 +6,9 @@
  * development and in Docker, and wrong in every native package. Each launcher
  * chdirs into the user's DATA directory before starting the kernel:
  *
- *   .app (macOS)   ~/Library/Application Support/Kernl
+ *   .app (macOS)   ~/Library/Application Support/LifeKernl
  *   start.bat      %LOCALAPPDATA%\Kernl
- *   deb/rpm        ~/.local/share/kernl
+ *   deb/rpm        ~/.local/share/lifekernl
  *
  * None of those contain `assets/`. A packaged install therefore seeded 12
  * extensions where Docker seeded 81 — the 69 bundled modules were present on

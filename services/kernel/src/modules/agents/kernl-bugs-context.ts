@@ -1,4 +1,4 @@
-/** A failed run, reduced to what a Kernl bug report may carry — redacted. */
+/** A failed run, reduced to what a LifeKernl bug report may carry — redacted. */
 import type { AgentService } from "./service.js";
 import { isPrivateTool, redactForReport } from "./kernl-bugs-redact.js";
 

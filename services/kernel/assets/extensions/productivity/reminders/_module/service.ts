@@ -1,4 +1,4 @@
-import { type SqliteDb, type GraphDriver, unwindInBatches, newId, isoNow, addDays, localDateTime, toInstant } from "@kernl/extension-sdk";
+import { type SqliteDb, type GraphDriver, unwindInBatches, newId, isoNow, addDays, localDateTime, toInstant } from "@lifekernl/extension-sdk";
 import type { Reminder, ReminderStatus, RepeatInterval } from "./types.js";
 
 /**

@@ -13,7 +13,7 @@
  * and the HTTP body shape was kept.
  */
 
-import { HttpError, pickArgs, requirePermission, type Operation } from "@kernl/extension-sdk";
+import { HttpError, pickArgs, requirePermission, type Operation } from "@lifekernl/extension-sdk";
 import { publicAccount, SECRET_MASK, type TwitterService } from "./service.js";
 import type { TwitterPublisher } from "./publisher.js";
 

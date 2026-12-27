@@ -11,7 +11,7 @@ import { ProjectsService } from "../src/modules/projects/projects-service.js";
 import { ConnectorService } from "../src/modules/projects/connector-service.js";
 import { EventBus } from "../src/core/event-bus.js";
 
-// A Kernl with no public address cannot receive webhooks: it pulls the same events from {url}/events.
+// A LifeKernl with no public address cannot receive webhooks: it pulls the same events from {url}/events.
 describe("connector: events by pull", () => {
   let db: Database; let root: string; let projects: ProjectsService; let events: EventBus; let pid: string;
   let calls: Array<{ url: string; auth: string }>; let reply: () => Response;

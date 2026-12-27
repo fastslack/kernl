@@ -3,7 +3,7 @@
  * `getDashboardDescriptor.registerRoutes` so the routes are tied to the
  * extension lifecycle — when the module unloads, its routes go with it.
  */
-import { HttpError, type KernelHttpServer } from "@kernl/extension-sdk";
+import { HttpError, type KernelHttpServer } from "@lifekernl/extension-sdk";
 import type { RssRegistryService } from "./service.js";
 import { rssRegistryOperations } from "./operations.js";
 

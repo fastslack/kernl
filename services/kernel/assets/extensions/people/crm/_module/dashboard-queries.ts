@@ -1,4 +1,4 @@
-import { type SqliteDb, toRecord } from "@kernl/extension-sdk";
+import { type SqliteDb, toRecord } from "@lifekernl/extension-sdk";
 
 export interface DashboardCrm {
   total: number;

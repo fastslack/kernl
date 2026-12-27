@@ -1,4 +1,4 @@
-import { HttpError, type KernelHttpServer } from "@kernl/extension-sdk";
+import { HttpError, type KernelHttpServer } from "@lifekernl/extension-sdk";
 import type { RssReaderService } from "./service.js";
 
 export function registerRssReaderRoutes(

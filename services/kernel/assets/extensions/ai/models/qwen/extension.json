@@ -3,11 +3,11 @@
   "id": "com.kernl.llm.qwen",
   "slug": "qwen",
   "name": "Qwen (Alibaba Cloud)",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "type": "llm-provider",
   "category": "ai",
   "description": "Qwen models on Alibaba Cloud Model Studio.",
-  "author": "Kernl",
+  "author": "LifeKernl",
   "license": "MIT",
   "logo": "/api/extensions/brand/qwen.svg",
   "permissions": [

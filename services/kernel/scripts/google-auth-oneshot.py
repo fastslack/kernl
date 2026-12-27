@@ -89,7 +89,7 @@ def save_tokens(db_path: str, data: dict) -> None:
     if "refresh_token" not in data:
         raise RuntimeError(
             "No refresh_token in response. Go to https://myaccount.google.com/permissions, "
-            "remove Kernl access entirely, then re-run this script."
+            "remove LifeKernl access entirely, then re-run this script."
         )
 
     now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
@@ -160,7 +160,7 @@ class CallbackHandler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(b"""
             <html><body style="font-family:system-ui;padding:40px;background:#0d0f18;color:#e0e2ea">
-            <h1 style="color:#3DD68C">Kernl authorized</h1>
+            <h1 style="color:#3DD68C">LifeKernl authorized</h1>
             <p>You can close this tab and return to your terminal.</p>
             <script>setTimeout(()=>window.close(), 1500);</script>
             </body></html>

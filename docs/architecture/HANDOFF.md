@@ -28,7 +28,7 @@ Fase 4 cleanup confirmada. Fases 3, 5-7 planeadas en docs.
 
 ## 1. Contexto — por qué esta migración
 
-Kernl tiene **62 módulos, ~95k LOC**. ~40% vive en 3 módulos gigantes (agents, trading,
+LifeKernl tiene **62 módulos, ~95k LOC**. ~40% vive en 3 módulos gigantes (agents, trading,
 dashboard). El usuario quiere que el kernel sea una **base mínima** (contracts +
 registries) y **todo lo demás viva como extensión** (feature extensions, drivers
 pluggables, plugins de terceros).

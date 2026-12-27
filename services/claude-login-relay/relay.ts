@@ -8,7 +8,7 @@
  *
  * This relay runs with `network_mode: host` (docker-compose.host.yml) and
  * removes the paste: the kernel leaves the CLI's approval link in a dir on the
- * shared data volume while a sign-in waits (KERNL_CLAUDE_LOGIN_DIR); the relay
+ * shared data volume while a sign-in waits (LIFEKERNL_CLAUDE_LOGIN_DIR); the relay
  * reads the port off it, listens there on the host's loopback, and hands the
  * redirect to the kernel's own paste endpoint — the same path, with the same
  * state check, as a paste. The kernel removes the dir when the sign-in ends,
@@ -21,9 +21,9 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-const LOGIN_DIR = process.env.KERNL_CLAUDE_LOGIN_DIR ?? "/kernl-data/claude-login";
-const TOKEN_FILE = process.env.KERNL_TOKEN_FILE ?? "/kernl-data/.kernel-auth-token";
-const API = process.env.KERNL_API ?? "http://127.0.0.1:3086";
+const LOGIN_DIR = process.env.LIFEKERNL_CLAUDE_LOGIN_DIR || process.env.KERNL_CLAUDE_LOGIN_DIR || "/kernl-data/claude-login";
+const TOKEN_FILE = process.env.LIFEKERNL_TOKEN_FILE || process.env.KERNL_TOKEN_FILE || "/kernl-data/.kernel-auth-token";
+const API = process.env.LIFEKERNL_API || process.env.KERNL_API || "http://127.0.0.1:3086";
 const POLL_MS = 1000;
 
 /** The port of the sign-in waiting now, read off the link the CLI produced. */
@@ -75,9 +75,9 @@ export async function relayCallback(req: Request, deps: RelayDeps): Promise<Resp
 function page(ok: boolean, error: string): string {
   const title = ok ? "Claude conectado · Claude connected" : "No se pudo conectar · Could not connect";
   const body = ok
-    ? "<p>Kernl ya tiene tu sesión. Podés cerrar esta pestaña.</p><p>Kernl has your session. You can close this tab.</p>"
-    : `<p>Volvé a Kernl y pegá esta dirección en el campo de Configuración → IA.</p>`
-      + `<p>Go back to Kernl and paste this address into Settings → AI.</p><pre>${escapeHtml(error)}</pre>`;
+    ? "<p>LifeKernl ya tiene tu sesión. Podés cerrar esta pestaña.</p><p>LifeKernl has your session. You can close this tab.</p>"
+    : `<p>Volvé a LifeKernl y pegá esta dirección en el campo de Configuración → IA.</p>`
+      + `<p>Go back to LifeKernl and paste this address into Settings → AI.</p><pre>${escapeHtml(error)}</pre>`;
   return `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title>`
     + `<style>body{font-family:system-ui,sans-serif;background:#111;color:#eee;max-width:560px;margin:15vh auto;padding:0 16px}`
     + `pre{color:#f90;white-space:pre-wrap}</style></head><body><h1>${ok ? "✓ " : ""}${title}</h1>${body}`

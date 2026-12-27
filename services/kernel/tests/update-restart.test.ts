@@ -2,7 +2,7 @@ import { describe, it, expect } from "bun:test";
 import { planRestart } from "../src/core/update/restart.js";
 import { restartHelperFor } from "../src/core/update/helper.js";
 
-const base = { env: {}, cgroup: "", hasLauncher: false };
+const base = { env: {}, cgroup: "", launcher: null };
 
 describe("planRestart", () => {
   it("lets the container's restart policy do it under Docker", () => {
@@ -27,9 +27,9 @@ describe("planRestart", () => {
   it("uses the tarball's own launcher when it ships one", () => {
     const plan = planRestart(
       { kind: "linux-portable", target: "/home/me/kernl", canApply: true },
-      { ...base, hasLauncher: true },
+      { ...base, launcher: "lifekernl" },
     );
-    expect(plan).toEqual({ kind: "helper", windows: false, relaunch: ["/home/me/kernl/kernl"] });
+    expect(plan).toEqual({ kind: "helper", windows: false, relaunch: ["/home/me/kernl/lifekernl"] });
   });
 
   it("hands an rpm/deb under a systemd user unit to systemd", () => {
@@ -38,15 +38,15 @@ describe("planRestart", () => {
       {
         env: { INVOCATION_ID: "x" },
         cgroup: "0::/user.slice/user-1000.slice/user@1000.service/app.slice/kernl.service\n",
-        hasLauncher: false,
+        launcher: null,
       },
     );
     expect(plan).toEqual({ kind: "systemd", method: { kind: "systemd-user", unit: "kernl.service" } });
   });
 
-  it("relaunches /usr/bin/kernl for an rpm/deb started by hand", () => {
+  it("relaunches /usr/bin/lifekernl for an rpm/deb started by hand", () => {
     expect(planRestart({ kind: "linux-package", target: "/opt/kernl", canApply: true }, base))
-      .toEqual({ kind: "helper", windows: false, relaunch: ["/usr/bin/kernl"] });
+      .toEqual({ kind: "helper", windows: false, relaunch: ["/usr/bin/lifekernl"] });
   });
 
   it("refuses a source checkout, which has no entry point to relaunch", () => {
@@ -72,9 +72,9 @@ describe("restartHelperFor", () => {
   });
 
   it("on POSIX waits for the pid and relaunches detached", () => {
-    const script = restartHelperFor(false, { ...args, target: "/opt/kernl", relaunch: ["/usr/bin/kernl"] });
+    const script = restartHelperFor(false, { ...args, target: "/opt/kernl", relaunch: ["/usr/bin/lifekernl"] });
     expect(script).toContain("kill -0 4242");
-    expect(script).toContain('nohup "/usr/bin/kernl"');
+    expect(script).toContain('nohup "/usr/bin/lifekernl"');
     expect(script).not.toMatch(/\bmv\b|rm -rf/);
   });
 });

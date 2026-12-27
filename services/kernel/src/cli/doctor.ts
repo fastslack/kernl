@@ -65,7 +65,7 @@ export async function runDoctor(): Promise<DoctorReport> {
 export function formatDoctorReport(report: DoctorReport): string {
   const lines: string[] = [];
 
-  lines.push("Kernl Doctor Report");
+  lines.push("LifeKernl Doctor Report");
   lines.push("=======================");
   lines.push(`Timestamp: ${report.timestamp.toISOString()}`);
   lines.push("");
@@ -430,7 +430,7 @@ async function checkEnvironment(): Promise<DiagnosticResult> {
  * CLI entry point
  */
 export async function main(): Promise<void> {
-  console.log("Running Kernl diagnostics...\n");
+  console.log("Running LifeKernl diagnostics...\n");
   
   const report = await runDoctor();
   console.log(formatDoctorReport(report));

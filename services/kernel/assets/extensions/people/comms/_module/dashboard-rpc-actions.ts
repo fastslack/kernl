@@ -9,7 +9,7 @@
  * structured error from `approveSuggestion()`.
  */
 
-import { pickArgs, rpcActionsFrom, type RpcAction, type EventBus } from "@kernl/extension-sdk";
+import { pickArgs, rpcActionsFrom, type RpcAction, type EventBus } from "@lifekernl/extension-sdk";
 import type { CommsService } from "./service.js";
 import type { EmailAnalysisService } from "./email-analysis-service.js";
 import type { TaskService } from "../../../productivity/tasks/_module/service.js";

@@ -94,7 +94,7 @@ export function coerceCommonZodIssues(args: unknown, issues: ReadonlyArray<{
 interface ToolMeta {
   tags?: string[];
   sideEffects?: string[];
-  /** Publishes/sends outside Kernl — hidden from project runs (see ToolDefinition.outbound). */
+  /** Publishes/sends outside LifeKernl — hidden from project runs (see ToolDefinition.outbound). */
   outbound?: boolean;
   cost?: ToolCost;
   inverse?: ToolInverse;

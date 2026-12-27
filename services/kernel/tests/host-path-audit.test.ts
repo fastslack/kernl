@@ -57,7 +57,7 @@ describe("setOfficeRepo refuses a folder the kernel cannot see", () => {
     } catch (err) {
       expect(err).toBeInstanceOf(OfficeRepoError);
       expect((err as OfficeRepoError).status).toBe(400);
-      expect((err as Error).message).toContain(`Kernl corre en Docker y no ve ${UNMOUNTED}`);
+      expect((err as Error).message).toContain(`LifeKernl corre en Docker y no ve ${UNMOUNTED}`);
     }
     expect(existsSync(UNMOUNTED)).toBe(false);
     expect(service.getFlow(flow.id)!.home_repo_path).toBe("");
@@ -83,7 +83,7 @@ describe("Office Kit with an unreachable repo", () => {
         create: () => { registered = true; return { ok: true, repo: { id: "r", name: "r", path: UNMOUNTED } }; },
       },
     });
-    expect(report.warnings.some((w) => w.startsWith("repo: Kernl corre en Docker y no ve"))).toBe(true);
+    expect(report.warnings.some((w) => w.startsWith("repo: LifeKernl corre en Docker y no ve"))).toBe(true);
     expect(report.repo).toEqual({ registered: false, path: UNMOUNTED });
     expect(registered).toBe(false);
     expect(existsSync(UNMOUNTED)).toBe(false);
@@ -166,7 +166,7 @@ describe("boot audit", () => {
     expect(sent).toHaveLength(1);
     expect(sent[0].body).toContain(UNMOUNTED);
     expect(sent[0].body).toContain("Oficinas: Remote · Agentes: Builder");
-    expect(sent[0].body).toContain("KERNL_PROJECTS_ROOT");
+    expect(sent[0].body).toContain("LIFEKERNL_PROJECTS_ROOT");
     expect(notified()).toEqual([UNMOUNTED]);
   });
 

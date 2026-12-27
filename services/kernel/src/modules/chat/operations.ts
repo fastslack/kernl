@@ -66,7 +66,7 @@ export function chatOperations(deps: ChatOperationDeps): Record<string, Operatio
 
     // `instructions` matters: without it the dashboard's per-episode system
     // prompt (e.g. the OFFICE ARCHITECT instructions in OfficeCreatorChat.svelte)
-    // was silently dropped — the agent ran with no Kernl context and answered
+    // was silently dropped — the agent ran with no LifeKernl context and answered
     // as if "office" meant a physical office. A failure of the service call is
     // a 400 carrying its message.
     // `resume` continues the latest matching episode of a fixed surface (the

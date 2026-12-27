@@ -20,7 +20,7 @@ function setup(installedVersion: string, catalogVersion: string) {
     origin: { provider: "store", source: { type: "url", url: "https://store.test" } } as any,
     manifest: { id: "com.kernl.devops", slug: "devops", name: "DevOps Office", version: catalogVersion, type: "module" } as any,
   } as unknown as CatalogItem;
-  const provider: CatalogProvider = { name: "store", label: "Kernl store", list: async () => [item], get: async (id) => (id === item.id || id === item.slug ? item : null) };
+  const provider: CatalogProvider = { name: "store", label: "LifeKernl store", list: async () => [item], get: async (id) => (id === item.id || id === item.slug ? item : null) };
   const registry = new CatalogRegistry({ extensionService });
   registry.registerProvider(provider);
   const storeInstalls: string[] = [];

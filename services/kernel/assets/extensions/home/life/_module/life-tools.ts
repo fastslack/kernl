@@ -17,7 +17,7 @@ import {
   isoNow,
   localDate,
   kernelTimezone,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 import {
   queryHabits,
   queryWaterIntake,

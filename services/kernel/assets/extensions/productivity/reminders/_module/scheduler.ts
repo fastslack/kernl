@@ -1,4 +1,4 @@
-import { log, type EventBus, type SystemRegistry, type Notifier } from "@kernl/extension-sdk";
+import { log, type EventBus, type SystemRegistry, type Notifier } from "@lifekernl/extension-sdk";
 import type { ReminderService } from "./service.js";
 
 export class ReminderScheduler {

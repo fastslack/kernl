@@ -71,7 +71,7 @@ export type ProjectAccountProvider = "cloudflare" | "datadog" | "aws" | "git" | 
 
 function host(): ProjectsHost {
   const h = getHost().projects?.();
-  if (!h) throw new Error("Kernl host not installed: projects() only works inside a running kernel with the projects module");
+  if (!h) throw new Error("LifeKernl host not installed: projects() only works inside a running kernel with the projects module");
   return h;
 }
 
@@ -89,7 +89,7 @@ export const projects = {
   /** Whether an OAuth callback belongs to a project's Google link (false on an older kernel). */
   isGoogleLinkState: (state: string | null): boolean => host().isGoogleLinkState?.(state) ?? false,
   completeGoogleLink: (state: string | null, code: string) =>
-    host().completeGoogleLink?.(state, code) ?? Promise.resolve({ ok: false, error: "Este Kernl no sabe vincular Google por proyecto" }),
+    host().completeGoogleLink?.(state, code) ?? Promise.resolve({ ok: false, error: "Este LifeKernl no sabe vincular Google por proyecto" }),
 };
 
 /** Register how a channel validates, previews and sends an approved draft. */

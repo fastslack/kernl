@@ -2,7 +2,7 @@
  * Prompt sanitizer — defends against indirect prompt injection through
  * agent system prompts, skill markdown, and LLM-proposed prompt rewrites.
  *
- * Two attack surfaces in Kernl:
+ * Two attack surfaces in LifeKernl:
  *   1. Extension installs (`installAgentFromPayload`): a marketplace bundle
  *      can ship `system_prompt`, `goal_template`, `description` strings that
  *      execute the next time the agent runs.

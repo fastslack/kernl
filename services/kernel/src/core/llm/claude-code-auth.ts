@@ -55,7 +55,7 @@ export interface ClaudeAuthStatus {
  * Like `auth status`, this reports presence and not validity; proving a
  * credential works needs a real call, which is what the readiness probe does.
  */
-/** A session the official CLI created itself — never a token Kernl holds. */
+/** A session the official CLI created itself — never a token LifeKernl holds. */
 export function hasCliSession(env: NodeJS.ProcessEnv = process.env): boolean {
   return claudeSessionPresent(claudeConfigDir(env));
 }

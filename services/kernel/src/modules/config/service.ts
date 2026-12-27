@@ -23,8 +23,8 @@ const SETTING_CATALOG: SettingDef[] = [
     label: { en: "Embeddings provider", es: "Proveedor de embeddings", nl: "Embeddings-provider" },
     description: {
       en: "Where the vectors for semantic search come from. \"local\" (default): an in-process multilingual model, on the GPU when that is faster and on the CPU otherwise — no LM Studio or key needed. \"auto\": the providers in your model chain that offer embeddings (LM Studio, OpenAI, NVIDIA, Ollama), with the local model as the last resort. \"lmstudio\": LM Studio only. Changing it re-embeds stored memory in the background.",
-      es: "De dónde salen los vectores de la búsqueda por significado. \"local\" (por defecto): un modelo multilingüe que corre dentro de Kernl, en la GPU cuando es más rápida y si no en la CPU; no necesita LM Studio ni claves. \"auto\": los proveedores de tu cadena de modelos que ofrecen embeddings (LM Studio, OpenAI, NVIDIA, Ollama), con el modelo local como último recurso. \"lmstudio\": solo LM Studio. Al cambiarlo, la memoria guardada se vuelve a procesar en segundo plano.",
-      nl: "Waar de vectoren voor semantisch zoeken vandaan komen. \"local\" (standaard): een meertalig model dat binnen Kernl draait, op de GPU als die sneller is en anders op de CPU — geen LM Studio of sleutel nodig. \"auto\": de providers in je modelketen die embeddings aanbieden (LM Studio, OpenAI, NVIDIA, Ollama), met het lokale model als laatste redmiddel. \"lmstudio\": alleen LM Studio. Als je dit wijzigt, wordt het opgeslagen geheugen op de achtergrond opnieuw verwerkt.",
+      es: "De dónde salen los vectores de la búsqueda por significado. \"local\" (por defecto): un modelo multilingüe que corre dentro de LifeKernl, en la GPU cuando es más rápida y si no en la CPU; no necesita LM Studio ni claves. \"auto\": los proveedores de tu cadena de modelos que ofrecen embeddings (LM Studio, OpenAI, NVIDIA, Ollama), con el modelo local como último recurso. \"lmstudio\": solo LM Studio. Al cambiarlo, la memoria guardada se vuelve a procesar en segundo plano.",
+      nl: "Waar de vectoren voor semantisch zoeken vandaan komen. \"local\" (standaard): een meertalig model dat binnen LifeKernl draait, op de GPU als die sneller is en anders op de CPU — geen LM Studio of sleutel nodig. \"auto\": de providers in je modelketen die embeddings aanbieden (LM Studio, OpenAI, NVIDIA, Ollama), met het lokale model als laatste redmiddel. \"lmstudio\": alleen LM Studio. Als je dit wijzigt, wordt het opgeslagen geheugen op de achtergrond opnieuw verwerkt.",
     },
     category: "ai",
     type: "string",
@@ -522,9 +522,9 @@ const SETTING_CATALOG: SettingDef[] = [
     key: "KERNEL_DATA_VOLUME",
     label: { en: "Kernel data volume", es: "Volumen de datos del kernel", nl: "Datavolume van de kernel" },
     description: {
-      en: "Name of the Docker volume backing /app/data, e.g. \"kernl-public_kernel-data\" (`docker volume ls`). Sandbox containers mount agent workspaces out of it by name. Leave blank only when /app/data is a host bind mount, in which case HOST_KERNEL_ROOT is used instead.",
-      es: "Nombre del volumen de Docker que respalda /app/data, por ejemplo \"kernl-public_kernel-data\" (`docker volume ls`). Los contenedores del sandbox montan desde ahí los workspaces de los agentes, por nombre. Dejalo vacío sólo si /app/data es un bind mount del host, y en ese caso se usa HOST_KERNEL_ROOT.",
-      nl: "Naam van het Docker-volume achter /app/data, bijv. \"kernl-public_kernel-data\" (`docker volume ls`). Sandbox-containers mounten de werkruimtes van agents daaruit op naam. Laat alleen leeg als /app/data een bind mount van de host is; dan wordt HOST_KERNEL_ROOT gebruikt.",
+      en: "Name of the Docker volume backing /app/data, e.g. \"lifekernl_kernel-data\" (`docker volume ls`). Sandbox containers mount agent workspaces out of it by name. Leave blank only when /app/data is a host bind mount, in which case HOST_KERNEL_ROOT is used instead.",
+      es: "Nombre del volumen de Docker que respalda /app/data, por ejemplo \"lifekernl_kernel-data\" (`docker volume ls`). Los contenedores del sandbox montan desde ahí los workspaces de los agentes, por nombre. Dejalo vacío sólo si /app/data es un bind mount del host, y en ese caso se usa HOST_KERNEL_ROOT.",
+      nl: "Naam van het Docker-volume achter /app/data, bijv. \"lifekernl_kernel-data\" (`docker volume ls`). Sandbox-containers mounten de werkruimtes van agents daaruit op naam. Laat alleen leeg als /app/data een bind mount van de host is; dan wordt HOST_KERNEL_ROOT gebruikt.",
     },
     category: "agents",
     type: "string",

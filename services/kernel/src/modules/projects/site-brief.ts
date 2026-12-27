@@ -44,7 +44,7 @@ const MIN_CHARS = 80;
 async function fetchPublicPage(url: string): Promise<{ html: string; url: string }> {
   const res = await guardedFetch(url, {
     signal: AbortSignal.timeout(12_000),
-    headers: { "User-Agent": "Mozilla/5.0 (compatible; Kernl/1.0; project brief)", Accept: "text/html,application/xhtml+xml" },
+    headers: { "User-Agent": "Mozilla/5.0 (compatible; LifeKernl/1.0; project brief)", Accept: "text/html,application/xhtml+xml" },
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const type = res.headers.get("content-type") ?? "";

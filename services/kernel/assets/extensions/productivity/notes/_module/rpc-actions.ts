@@ -8,7 +8,7 @@
  * and keeps the FTS index and the graph in step.
  */
 
-import { HttpError, pickArgs, rpcActionsFrom, type RpcAction } from "@kernl/extension-sdk";
+import { HttpError, pickArgs, rpcActionsFrom, type RpcAction } from "@lifekernl/extension-sdk";
 import type { NotesService } from "./service.js";
 import type { Note } from "./types.js";
 

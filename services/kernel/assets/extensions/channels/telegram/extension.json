@@ -3,10 +3,10 @@
   "id": "com.kernl.telegram",
   "slug": "telegram",
   "name": "Telegram",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "type": "module",
   "description": "Telegram bot notification + receive channel (uses grammy).",
-  "author": "Kernl",
+  "author": "LifeKernl",
   "license": "Apache-2.0",
   "category": "channels",
   "tags": [

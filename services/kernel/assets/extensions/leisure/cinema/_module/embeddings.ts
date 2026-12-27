@@ -11,7 +11,7 @@
  * set and never silently mixes incompatible vectors.
  */
 
-import { log, type GraphDriver, type EmbeddingsClient, type SqliteDb, safeIndexSuffix } from "@kernl/extension-sdk";
+import { log, type GraphDriver, type EmbeddingsClient, type SqliteDb, safeIndexSuffix } from "@lifekernl/extension-sdk";
 import type { CinemaService } from "./service.js";
 import type { CinemaTitle } from "./types.js";
 import type { CinemaVectorStore } from "./vector-store.js";

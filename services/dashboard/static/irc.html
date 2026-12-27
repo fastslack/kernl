@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Kernl IRC</title>
+<title>LifeKernl IRC</title>
 <style>
   :root { --bg:#0e1116; --panel:#161b22; --line:#222a35; --fg:#c9d1d9; --dim:#7d8590; --accent:#3fb950; --me:#58a6ff; }
   * { box-sizing:border-box; }
@@ -30,7 +30,7 @@
 </head>
 <body>
 <header>
-  <h1>📡 Kernl IRC</h1>
+  <h1>📡 LifeKernl IRC</h1>
   <input id="url" size="28" placeholder="wss://host/ws/irc" />
   <input id="nick" size="10" placeholder="nick" />
   <input id="account" size="10" placeholder="SASL account" />
@@ -124,7 +124,7 @@ $("connect").onclick = ()=>{
   const url=$("url").value || (location.protocol==="https:"?"wss":"ws")+"://"+location.host+"/ws/irc";
   ws = new WebSocket(url);
   ensureBuf("*"); select("*"); setStatus("connecting…");
-  ws.onopen = ()=>{ setStatus("connected, registering…"); send("CAP LS 302"); send("NICK "+$("nick").value); send("USER "+$("nick").value+" 0 * :Kernl web client"); };
+  ws.onopen = ()=>{ setStatus("connected, registering…"); send("CAP LS 302"); send("NICK "+$("nick").value); send("USER "+$("nick").value+" 0 * :LifeKernl web client"); };
   ws.onmessage = (e)=>{ e.data.split(/\r?\n/).forEach(l=>{ if(l) handle(l); }); };
   ws.onclose = ()=> setStatus("disconnected");
   ws.onerror = ()=> setStatus("error");

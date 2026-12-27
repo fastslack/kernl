@@ -55,7 +55,7 @@ describe("SOUL prompt loading", () => {
     expect(existsSync(soulPath)).toBe(true);
     const text = readFileSync(soulPath, "utf-8");
     // Spot-check section headings
-    expect(text).toContain("# Kernl");
+    expect(text).toContain("# LifeKernl");
     expect(text).toContain("## Identity");
     expect(text).toContain("## Voice");
     expect(text).toContain("## Security");
@@ -75,7 +75,7 @@ describe("SOUL prompt loading", () => {
     // systemPrompt is private; we read it via a small accessor — fall back to
     // poking via cast which is fine in tests.
     const sp = (svc as unknown as { systemPrompt: string }).systemPrompt;
-    expect(sp).toContain("# Kernl");
+    expect(sp).toContain("# LifeKernl");
     expect(sp).toContain("## Security");
   });
 
@@ -124,7 +124,7 @@ describe("SOUL prompt loading", () => {
     );
     const sp = (svc as unknown as { systemPrompt: string }).systemPrompt;
     // SOUL always lands first
-    const soulIdx = sp.indexOf("# Kernl");
+    const soulIdx = sp.indexOf("# LifeKernl");
     const userIdx = sp.indexOf("Always answer in Klingon.");
     expect(soulIdx).toBeGreaterThanOrEqual(0);
     expect(userIdx).toBeGreaterThan(soulIdx);

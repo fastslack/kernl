@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { type KernelModule, type ToolDefinition, defineModule, log } from "@kernl/extension-sdk";
+import { type KernelModule, type ToolDefinition, defineModule, log } from "@lifekernl/extension-sdk";
 import { SandboxAgentService } from "./service.js";
 import { sandboxAgentTools } from "./tools.js";
 

@@ -34,7 +34,7 @@ export interface BundledProviderOptions {
 
 export class BundledProvider implements CatalogProvider {
   readonly name = "bundled";
-  readonly label = "Bundled with Kernl";
+  readonly label = "Bundled with LifeKernl";
 
   constructor(private readonly opts: BundledProviderOptions) {}
 

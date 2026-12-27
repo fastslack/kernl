@@ -10,7 +10,7 @@
  * api-routes.ts binds the two shared entries to their paths.
  */
 
-import { HttpError, pickArgs, type Operation, type EventBus } from "@kernl/extension-sdk";
+import { HttpError, pickArgs, type Operation, type EventBus } from "@lifekernl/extension-sdk";
 import type { ReminderService } from "./service.js";
 import type { RepeatInterval } from "./types.js";
 

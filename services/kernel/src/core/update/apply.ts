@@ -18,7 +18,7 @@
  *   5. settle the attempt and clean up               (the next kernel)
  *
  * The helper keeps the previous copy until the new one answers, and puts it
- * back if it does not. Every way out of the helper starts Kernl again.
+ * back if it does not. Every way out of the helper starts LifeKernl again.
  *
  * ── The asset name comes from the release, not from here ───────────────────
  * It used to be built by hand, and the hand-built name drifted from the one
@@ -66,6 +66,7 @@ import {
   type InstallKind,
 } from "./platform.js";
 import { helperFor, helperFilename } from "./helper.js";
+import { fetchFromRepos, updateRepos } from "./repo.js";
 import {
   detectInstall,
   linuxPackageFormat,
@@ -76,6 +77,7 @@ import {
   updateDataDir,
   updateResultFile,
   type InstallInfo,
+  launcherIn,
 } from "./install.js";
 
 export { exitForUpdate, finalizeUpdateOnBoot } from "./install.js";
@@ -84,9 +86,8 @@ export type ApplyOutcome =
   | { ok: true; restarting: true }
   | { ok: false; reason: string; useInstead?: string };
 
-const REPO = process.env.KERNEL_UPDATE_REPO ?? "fastslack/kernl";
-const RELEASES_URL = `https://github.com/${REPO}/releases/latest`;
-const INSTALL_SH = "curl -fsSL https://raw.githubusercontent.com/fastslack/kernl/stable/install.sh | sh";
+const RELEASES_URL = `https://github.com/${updateRepos()[0]}/releases/latest`;
+const INSTALL_SH = "curl -fsSL https://raw.githubusercontent.com/fastslack/lifekernl/stable/install.sh | sh";
 
 /**
  * A download that stops producing bytes for this long is dead.
@@ -231,10 +232,10 @@ async function resolveAsset(
   version: string,
   spec: AssetSpec,
 ): Promise<{ name: string; url: string } | null> {
-  const res = await fetch(`https://api.github.com/repos/${REPO}/releases/tags/v${version}`, {
-    headers: githubHeaders(),
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-  });
+  const res = await fetchFromRepos(
+    (repo) => `https://api.github.com/repos/${repo}/releases/tags/v${version}`,
+    (url) => fetch(url, { headers: githubHeaders(), signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }),
+  );
   if (!res.ok) return null;
   const body = (await res.json()) as {
     assets?: { name?: string; browser_download_url?: string }[];
@@ -252,9 +253,9 @@ async function resolveAsset(
  * Compared case-insensitively on the name; the digest is compared exactly.
  */
 async function publishedChecksum(version: string, name: string): Promise<string | null> {
-  const res = await fetch(
-    `https://github.com/${REPO}/releases/download/v${version}/SHA256SUMS`,
-    { headers: githubHeaders(), signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) },
+  const res = await fetchFromRepos(
+    (repo) => `https://github.com/${repo}/releases/download/v${version}/SHA256SUMS`,
+    (url) => fetch(url, { headers: githubHeaders(), signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }),
   );
   if (!res.ok) return null;
   const wanted = name.toLowerCase();
@@ -367,7 +368,7 @@ async function runApply(markHandedOff: () => void): Promise<ApplyOutcome> {
 
   const install = await detectInstall();
   if (!install.canApply || !install.target) {
-    return refuse(install.reason ?? "This copy of Kernl cannot update itself.", install.hint);
+    return refuse(install.reason ?? "This copy of LifeKernl cannot update itself.", install.hint);
   }
   const { kind, target } = install;
 
@@ -443,7 +444,7 @@ async function runApply(markHandedOff: () => void): Promise<ApplyOutcome> {
         target,
         backup,
         relaunch: relaunchCommandFor(target, kind, {
-          launcher: kind === "linux-portable" && existsSync(join(staged, "kernl")),
+          launcher: kind === "linux-portable" ? launcherIn(staged) : null,
         }) ?? [],
         ...(usesInstaller(kind) ? { installer: archive } : {}),
         resultFile: updateResultFile(),
@@ -521,7 +522,7 @@ async function applyPackage(
   const format = linuxPackageFormat();
   if (!format) {
     return refuse(
-      "Kernl is installed under /opt/kernl, but neither dpkg nor rpm lists it, so there is no package to upgrade.",
+      "LifeKernl is installed under /opt/kernl, but neither dpkg nor rpm lists it, so there is no package to upgrade.",
       INSTALL_SH,
     );
   }
@@ -619,7 +620,7 @@ async function applyPackage(
         staged: file,
         target: install.target ?? "/opt/kernl",
         backup: "",
-        relaunch: ["/usr/bin/kernl"],
+        relaunch: ["/usr/bin/lifekernl"],
         resultFile: updateResultFile(),
         version: to,
         healthUrl: healthUrl(),
@@ -632,8 +633,8 @@ async function applyPackage(
       helperPid = await startDetached("/bin/sh", [script]);
     } catch (err) {
       return refuse(
-        `Kernl ${to} is installed, but the restart helper could not start ` +
-        `(${err instanceof Error ? err.message : String(err)}). Restart Kernl to finish.`,
+        `LifeKernl ${to} is installed, but the restart helper could not start ` +
+        `(${err instanceof Error ? err.message : String(err)}). Restart LifeKernl to finish.`,
       );
     }
     setUpdateExitPlan({ kind: "exit", helperPid });
@@ -643,6 +644,6 @@ async function applyPackage(
 
   markHandedOff();
   phase({ phase: "done" });
-  log.info(`Kernl ${to} installed by ${format}; restarting.`);
+  log.info(`LifeKernl ${to} installed by ${format}; restarting.`);
   return { ok: true, restarting: true };
 }

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { type ToolDefinition, defineTool, defineToolNoInput, textResult, errorResult, limitArg, wrapExternal } from "@kernl/extension-sdk";
+import { type ToolDefinition, defineTool, defineToolNoInput, textResult, errorResult, limitArg, wrapExternal } from "@lifekernl/extension-sdk";
 import type { CommsService } from "./service.js";
 import { MISSING_VOCAB, type MissingField, checkAutoSend, missingInfoBody, detectLang, sanitizeFirstName } from "./auto-send.js";
 import { parseEmailAddress } from "./gmail-helpers.js";
@@ -200,7 +200,7 @@ export function commsTools(service: CommsService): ToolDefinition[] {
 
     defineTool({
       name: "kernel_comms_send",
-      // Publishes/sends outside Kernl — project runs draft through the outbox instead.
+      // Publishes/sends outside LifeKernl — project runs draft through the outbox instead.
       outbound: true,
       description:
         "Send an existing communication draft (by id). Supports email (Gmail/Resend) and WhatsApp channels. " +
@@ -327,7 +327,7 @@ export function commsTools(service: CommsService): ToolDefinition[] {
 
     defineTool({
       name: "kernel_comms_reply",
-      // Publishes/sends outside Kernl — project runs draft through the outbox instead.
+      // Publishes/sends outside LifeKernl — project runs draft through the outbox instead.
       outbound: true,
       description:
         "Create a reply draft from an existing communication. Automatically sets up: " +
@@ -736,7 +736,7 @@ export function commsTools(service: CommsService): ToolDefinition[] {
 
     defineTool({
       name: "kernel_comms_send_campaign",
-      // Publishes/sends outside Kernl — project runs draft through the outbox instead.
+      // Publishes/sends outside LifeKernl — project runs draft through the outbox instead.
       outbound: true,
       description:
         "Send a campaign to all pending recipients. " +
@@ -764,7 +764,7 @@ export function commsTools(service: CommsService): ToolDefinition[] {
 
     defineTool({
       name: "kernel_comms_request_missing_info",
-      // Publishes/sends outside Kernl — project runs draft through the outbox instead.
+      // Publishes/sends outside LifeKernl — project runs draft through the outbox instead.
       outbound: true,
       description:
         "Send the ONE automatic mail the office is allowed to send: ask the sender of an inbound client/gig mail " +
@@ -815,7 +815,7 @@ export function commsTools(service: CommsService): ToolDefinition[] {
   ];
 }
 
-export function commsTriageTools(service: CommsService, db: import("@kernl/extension-sdk").SqliteDb, config: { openaiApiKey: string; anthropicApiKey: string; defaultProvider?: string }): ToolDefinition[] {
+export function commsTriageTools(service: CommsService, db: import("@lifekernl/extension-sdk").SqliteDb, config: { openaiApiKey: string; anthropicApiKey: string; defaultProvider?: string }): ToolDefinition[] {
   return [
     defineTool({
       name: "kernel_comms_enrich_draft",
@@ -864,7 +864,7 @@ ${content}
 ${instruction ? `\nInstruction: ${instruction}` : ""}${originalContext}`;
 
         try {
-          const { llm } = await import("@kernl/extension-sdk");
+          const { llm } = await import("@lifekernl/extension-sdk");
           const result = await llm().chat({ system: systemPrompt, user: userMessage, caller: "comms:draft-update" });
           const newBody = result.text;
           if (!newBody) return errorResult("LLM returned empty response");

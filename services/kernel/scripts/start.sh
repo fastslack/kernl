@@ -18,5 +18,5 @@ if [ ! -f ".env" ]; then
 fi
 
 # Start the server
-echo "Starting Kernl..."
+echo "Starting LifeKernl..."
 npm run dev

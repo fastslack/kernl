@@ -1,4 +1,4 @@
-// k6 Load Test for Kernl API
+// k6 Load Test for LifeKernl API
 // Usage: k6 run scripts/load-test.js
 // With auth: k6 run -e AUTH_TOKEN=<token> scripts/load-test.js
 

@@ -16,19 +16,21 @@ describe("claudeConfigDir", () => {
     // The whole point: /app/data is the mounted volume, so the login survives a
     // container recreate. $HOME does not.
     expect(claudeConfigDir({ XDG_CONFIG_HOME: "/app/data/xdg" } as NodeJS.ProcessEnv)).toBe(
-      "/app/data/xdg/kernl/claude",
+      "/app/data/xdg/lifekernl/claude",
     );
   });
 
   it("falls back to ~/.config on a native install", () => {
     const dir = claudeConfigDir({} as NodeJS.ProcessEnv);
-    expect(dir.endsWith("/.config/kernl/claude")).toBe(true);
+    // `kernl` when this machine has only the directory from before the rename.
+    expect(dir).toMatch(/\/\.config\/(life)?kernl\/claude$/);
   });
 
   it("ignores an empty XDG_CONFIG_HOME rather than rooting at /kernl", () => {
     const dir = claudeConfigDir({ XDG_CONFIG_HOME: "" } as NodeJS.ProcessEnv);
     expect(dir.startsWith("/kernl")).toBe(false);
-    expect(dir.endsWith("/.config/kernl/claude")).toBe(true);
+    // `kernl` when this machine has only the directory from before the rename.
+    expect(dir).toMatch(/\/\.config\/(life)?kernl\/claude$/);
   });
 });
 
@@ -36,7 +38,7 @@ describe("claudeAuthEnv", () => {
   const env = { XDG_CONFIG_HOME: "/app/data/xdg", CLAUDE_CODE_OAUTH_TOKEN: "" } as NodeJS.ProcessEnv;
 
   it("always points the CLI at the persistent config dir", () => {
-    expect(claudeAuthEnv({ env }).CLAUDE_CONFIG_DIR).toBe("/app/data/xdg/kernl/claude");
+    expect(claudeAuthEnv({ env }).CLAUDE_CONFIG_DIR).toBe("/app/data/xdg/lifekernl/claude");
   });
 
   it("injects a pasted token for hosts with no usable terminal", () => {

@@ -1,4 +1,4 @@
-import type { SqliteDb } from "@kernl/extension-sdk";
+import type { SqliteDb } from "@lifekernl/extension-sdk";
 
 /**
  * Argentine national number (10 digits: area + subscriber) from whatever was

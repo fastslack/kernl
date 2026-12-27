@@ -121,7 +121,7 @@ export function createMarketplaceModule(
         });
       }
 
-      // The community shelf: third-party extensions Kernl reviewed. Free and
+      // The community shelf: third-party extensions LifeKernl reviewed. Free and
       // unauthenticated, so it does not wait for a license. Same opt-out as
       // the paid shelf.
       if (process.env.KERNEL_STORE_DISABLED !== "1") {

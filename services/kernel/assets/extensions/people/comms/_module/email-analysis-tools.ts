@@ -10,7 +10,7 @@
  */
 
 import { z } from "zod";
-import { defineTool, textResult, wrapExternal, type ToolDefinition } from "@kernl/extension-sdk";
+import { defineTool, textResult, wrapExternal, type ToolDefinition } from "@lifekernl/extension-sdk";
 import type { EmailAnalysisService } from "./email-analysis-service.js";
 import type { TaskPayload, ReminderPayload, ContactPayload, ShoppingPayload } from "./email-analysis-service.js";
 import type { TaskService } from "../../../productivity/tasks/_module/service.js";
@@ -20,7 +20,7 @@ import type { ShoppingService } from "../../../home/shopping/_module/service.js"
 import type { CommsService } from "./service.js";
 
 /**
- * One suggestion. The id/type/status line is Kernl's own; everything below it
+ * One suggestion. The id/type/status line is LifeKernl's own; everything below it
  * (the mail's subject and sender, and what the analyzer extracted from the
  * mail) is third-party text and reaches the model wrapped.
  */

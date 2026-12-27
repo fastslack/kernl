@@ -1,4 +1,4 @@
-# Kernl Vision 2026: AI Life Copilot
+# LifeKernl Vision 2026: AI Life Copilot
 
 > De MCP Server a Top 10 GitHub Project
 
@@ -10,7 +10,7 @@
 
 ## Resumen Ejecutivo
 
-Kernl comenzó como un MCP server para gestión personal. Con la implementación del Telegram Agent (Fases 1-6 completadas), evolucionó a un **agente personal persistente** accesible 24/7.
+LifeKernl comenzó como un MCP server para gestión personal. Con la implementación del Telegram Agent (Fases 1-6 completadas), evolucionó a un **agente personal persistente** accesible 24/7.
 
 El siguiente paso es transformarlo en **el copiloto de vida con IA más completo y privado del mercado**, posicionándolo para adopción masiva.
 
@@ -81,7 +81,7 @@ Meta:        chat, agents, external-agents, google-sync, time-tracking
 
 ## Gap Analysis: Actual vs Top 10 GitHub
 
-| Aspecto | Kernl Hoy | Top 10 Projects | Gap |
+| Aspecto | LifeKernl Hoy | Top 10 Projects | Gap |
 |---------|---------------|-----------------|-----|
 | **Onboarding** | Clone + config manual | One-click deploy | Alto |
 | **UI** | Dashboard funcional | Pulido, dark mode, mobile-first | Alto |
@@ -98,7 +98,7 @@ Meta:        chat, agents, external-agents, google-sync, time-tracking
 
 ### Fase 1: Foundation for Consumers (4-6 semanas)
 
-**Objetivo**: Que cualquier persona pueda usar Kernl en 5 minutos.
+**Objetivo**: Que cualquier persona pueda usar LifeKernl en 5 minutos.
 
 | Feature | Descripción | Esfuerzo | Prioridad |
 |---------|-------------|----------|-----------|

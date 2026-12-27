@@ -2,7 +2,7 @@ import type { ArchitectureKey } from "./architecture.en.js";
 
 // Exactly the keys of architecture.en.ts: a missing or extra key is a compile error.
 const es: Record<ArchitectureKey, string> = {
-  "arch.title": "Ciudad Kernl",
+  "arch.title": "Ciudad LifeKernl",
   "arch.stat.modules.one": "{n} módulo",
   "arch.stat.modules.other": "{n} módulos",
   "arch.stat.tools.one": "{n} herramienta",

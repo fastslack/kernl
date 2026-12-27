@@ -139,7 +139,7 @@ export class TransferWorker {
 
   private async follow(t: Transfer, remote: TransferState): Promise<void> {
     if (REMOTE_FINAL.includes(remote)) {
-      this.deps.store.setState(t.id, remote, remote === "done" ? "" : `the friend's Kernl says ${remote}`);
+      this.deps.store.setState(t.id, remote, remote === "done" ? "" : `the friend's LifeKernl says ${remote}`);
       if (remote === "done") this.markAllSent(t);
       if (remote !== "failed") await rm(outgoingDir(this.deps.dataDir, t.id), { recursive: true, force: true });
       return;
@@ -209,7 +209,7 @@ export class TransferWorker {
     if (r.status === 507) {
       // The receiver says how much is missing when it can; keep that.
       const detail = (r.data as { error?: string } | undefined)?.error;
-      this.deps.store.setState(t.id, "failed", detail || "the friend's Kernl is out of space");
+      this.deps.store.setState(t.id, "failed", detail || "the friend's LifeKernl is out of space");
       return;
     }
     if (r.status >= 400 && r.status < 500 && r.status !== 404 && r.status !== 408) {

@@ -186,7 +186,7 @@ export function dashboardRpcActions(deps: DashboardRpcDeps): RpcAction[] {
     {
       name: "server.manifest",
       handler: async () => ({
-        name: "Kernl",
+        name: "LifeKernl",
         version: process.env.npm_package_version ?? "unknown",
         modules: systemRegistry.list().map((p: any) => p.name ?? p.id ?? String(p)),
         uptime: Date.now() - startedAt,

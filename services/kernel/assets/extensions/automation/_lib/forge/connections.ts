@@ -7,7 +7,7 @@
  * here they are sealed at rest with the kernel's encryption key.
  */
 
-import { type SqliteDb, newId, isoNow, decrypt, encryptIfNeeded, isEncrypted, log } from "@kernl/extension-sdk";
+import { type SqliteDb, newId, isoNow, decrypt, encryptIfNeeded, isEncrypted, log } from "@lifekernl/extension-sdk";
 
 export interface ForgeConnectionRow {
   id: string;

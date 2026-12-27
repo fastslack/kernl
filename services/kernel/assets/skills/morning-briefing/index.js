@@ -11,7 +11,7 @@ export default function createSkill() {
     name: "Morning Briefing",
     description: "Generates a personalized daily briefing every morning",
     version: "2.0.0",
-    author: "Kernl",
+    author: "LifeKernl",
     icon: "☀️",
     category: "productivity",
     permissions: ["read:tasks", "read:reminders", "read:events", "read:health", "notifications"],

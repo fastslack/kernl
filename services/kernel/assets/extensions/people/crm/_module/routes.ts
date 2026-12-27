@@ -3,7 +3,7 @@
  * reaches through rpcOrCall (WS first, these routes when the bridge is down).
  * Both roads run the same function; see operations.ts.
  */
-import type { KernelHttpServer, EventBus } from "@kernl/extension-sdk";
+import type { KernelHttpServer, EventBus } from "@lifekernl/extension-sdk";
 import type { CrmService } from "./service.js";
 import { contactOperations } from "./operations.js";
 

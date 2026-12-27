@@ -1,6 +1,6 @@
 <script lang="ts">
   /*
-    /ai-overview — how the AI side of this Kernl is doing, on one screen.
+    /ai-overview — how the AI side of this LifeKernl is doing, on one screen.
 
     The header combines actions and live metrics. The rail ranks offices by activity.
     Two columns show current and recent runs, the models of the last 7 days and the agents that need a look
@@ -29,7 +29,7 @@
     es: {
       oneWorking: '1 agente trabajando',
       noOffice: "Sin oficina", event: "Evento", chain: "Cadena",
-      eyebrow: 'La IA de este Kernl, en vivo', kFailed: 'con error',
+      eyebrow: 'La IA de este LifeKernl, en vivo', kFailed: 'con error',
       title: 'IA', working: '{n} agentes trabajando ahora', calm: 'Sin agentes en ejecución',
       success: 'éxito', recentRuns: 'de las últimas {n} corridas', failures: '{n} con error', today: 'hoy', tokens: 'tokens', cost: 'gastado hoy',
       open3d: 'Abrir el 3D', chief: 'Chief', chiefT: 'Preguntas que esperan tu respuesta', newAgent: 'Nuevo agente', offices: 'Oficinas', evolutions: 'Evoluciones', skillsBtn: 'Skills',
@@ -44,7 +44,7 @@
     en: {
       oneWorking: '1 agent working',
       noOffice: "No office", event: "Event", chain: "Chain",
-      eyebrow: 'This Kernl\'s AI, live', kFailed: 'failed',
+      eyebrow: 'This LifeKernl\'s AI, live', kFailed: 'failed',
       title: 'AI', working: '{n} agents working right now', calm: 'No agents running',
       success: 'success', recentRuns: 'of the last {n} runs', failures: '{n} failed', today: 'today', tokens: 'tokens', cost: 'spent today',
       open3d: 'Open the 3D', chief: 'Chief', chiefT: 'Questions waiting on you', newAgent: 'New agent', offices: 'Offices', evolutions: 'Evolutions', skillsBtn: 'Skills',
@@ -59,7 +59,7 @@
     nl: {
       oneWorking: '1 agent aan het werk',
       noOffice: "Geen kantoor", event: "Event", chain: "Keten",
-      eyebrow: 'De AI van deze Kernl, live', kFailed: 'mislukt',
+      eyebrow: 'De AI van deze LifeKernl, live', kFailed: 'mislukt',
       title: 'AI', working: '{n} agents nu aan het werk', calm: 'Geen agents actief',
       success: 'geslaagd', recentRuns: 'van de laatste {n} runs', failures: '{n} mislukt', today: 'vandaag', tokens: 'tokens', cost: 'vandaag uitgegeven',
       open3d: '3D openen', chief: 'Chief', chiefT: 'Vragen die op jou wachten', newAgent: 'Nieuwe agent', offices: 'Kantoren', evolutions: 'Evoluties', skillsBtn: 'Skills',

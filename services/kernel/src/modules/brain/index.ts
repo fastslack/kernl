@@ -12,8 +12,8 @@
  *     memories, agent learnings and graph entities in one fused answer,
  *     each result with what it is connected to (ask.ts).
  *   * `kernel_facts_assert` / `_retract` / `_query` — facts with two
- *     timelines: when each was true, and when Kernl knew it (facts.ts).
- *   * `kernel_facts_explain` — what Kernl believed at the moment of a
+ *     timelines: when each was true, and when LifeKernl knew it (facts.ts).
+ *   * `kernel_facts_explain` — what LifeKernl believed at the moment of a
  *     decision against what was true then, who wrote it, and whether a
  *     difference was late information or a wrong fact (explain.ts).
  *
@@ -250,7 +250,7 @@ const FactsQueryInput = z.object({
   predicate: z.string().optional(),
   text: z.string().optional().describe("Match in the subject name, predicate or value."),
   as_of: z.string().optional().describe("What was true at this moment (ISO). Default now."),
-  known_at: z.string().optional().describe("As Kernl believed it at this moment (ISO). Default now."),
+  known_at: z.string().optional().describe("As LifeKernl believed it at this moment (ISO). Default now."),
   history: z.boolean().default(false).describe("Every value ever recorded, including ended and corrected ones."),
   limit: z.number().int().positive().max(500).default(50),
 });
@@ -296,8 +296,8 @@ function buildTools(
       name: "kernel_facts_as_of",
       description:
         "The graph as it stood at a moment: every fact about a person or thing (subject ref or name) at `at`, " +
-        "each one classified by both timelines — known (true then and Kernl knew it), stale (Kernl believed it " +
-        "then but it was no longer true, or was a mistake) or unknown (true then, but Kernl had not learned it " +
+        "each one classified by both timelines — known (true then and LifeKernl knew it), stale (LifeKernl believed it " +
+        "then but it was no longer true, or was a mistake) or unknown (true then, but LifeKernl had not learned it " +
         "yet) — with the agent that wrote it and what it replaced. One traversal of the graph.",
       schema: z.object({
         subject: z.string().min(1).describe("Subject ref (Person:<id>) or a person's name."),
@@ -363,7 +363,7 @@ function buildTools(
     defineTool({
       name: "kernel_facts_query",
       description:
-        "Facts that are true now — or were true at `as_of`, or as Kernl believed them at `known_at`. " +
+        "Facts that are true now — or were true at `as_of`, or as LifeKernl believed them at `known_at`. " +
         "`history` lists every value ever recorded with when it held and whether it was corrected.",
       schema: FactsQueryInput,
       outputSchema: z.unknown(),
@@ -382,11 +382,11 @@ function buildTools(
     defineTool({
       name: "kernel_facts_explain",
       description:
-        "Why did Kernl (or an agent) act that way? Give the person or thing (subject ref or name) and the " +
+        "Why did LifeKernl (or an agent) act that way? Give the person or thing (subject ref or name) and the " +
         "moment of the decision — `at`, or `action_ref`, the id of what the action produced or touched " +
-        "(an email, a task…). Returns what Kernl believed then against what is now known to have been " +
+        "(an email, a task…). Returns what LifeKernl believed then against what is now known to have been " +
         "true then, fact by fact, who wrote each belief and from what source, and a verdict: consistent, " +
-        "late_information (the world changed but Kernl learned it after the decision) or wrong_belief " +
+        "late_information (the world changed but LifeKernl learned it after the decision) or wrong_belief " +
         "(the stored fact was later corrected as a mistake).",
       schema: ExplainInput,
       outputSchema: z.unknown(),

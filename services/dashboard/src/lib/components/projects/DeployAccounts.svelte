@@ -1,7 +1,7 @@
 <script lang="ts">
   /*
     The project's own accounts for deploys and reads: Cloudflare, Datadog, AWS,
-    Google, Meta and the git identity. One row per service; the form opens in place. Kernl
+    Google, Meta and the git identity. One row per service; the form opens in place. LifeKernl
     tests an account against its service before saving it, and keeps the
     secrets sealed: the row only shows who it authenticated as and the last
     four characters of each secret.

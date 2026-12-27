@@ -1,4 +1,4 @@
-# dmgbuild settings for the Kernl installer window.
+# dmgbuild settings for the LifeKernl installer window.
 #
 # Produces the disk image everyone recognises: a window with the app on the
 # left, an Applications shortcut on the right, and an arrow between them. The
@@ -16,8 +16,8 @@
 #
 # Invoked as:
 #   dmgbuild -s packaging/macos/dmg-settings.py \
-#            -D app=<path to Kernl.app> -D background=<path to .tiff> \
-#            "Kernl" out.dmg
+#            -D app=<path to LifeKernl.app> -D background=<path to .tiff> \
+#            "LifeKernl" out.dmg
 #
 # ── Keeping this honest ───────────────────────────────────────────────────
 # The coordinates below describe the same window as the artwork in
@@ -76,5 +76,5 @@ include_icon_view_settings = True
 include_list_view_settings = False
 
 # The volume gets the app's own icon, so the mounted disk on the desktop and
-# in the sidebar is recognisably Kernl rather than a generic white drive.
+# in the sidebar is recognisably LifeKernl rather than a generic white drive.
 badge_icon = defines.get("badge_icon", None)

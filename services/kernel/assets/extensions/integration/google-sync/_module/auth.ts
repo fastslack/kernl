@@ -1,5 +1,5 @@
 import { createServer, type Server } from "node:http";
-import { type SqliteDb, type GoogleTokens, isoNow, log } from "@kernl/extension-sdk";
+import { type SqliteDb, type GoogleTokens, isoNow, log } from "@lifekernl/extension-sdk";
 
 const GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
@@ -117,7 +117,7 @@ export class GoogleAuth {
           log.info("Google OAuth tokens saved successfully");
           res.writeHead(200, { "Content-Type": "text/html" });
           res.end(
-            "<h2>Kernl authorized!</h2><p>You can close this tab and return to your terminal.</p>",
+            "<h2>LifeKernl authorized!</h2><p>You can close this tab and return to your terminal.</p>",
           );
         } catch (err) {
           res.writeHead(500, { "Content-Type": "text/html" });

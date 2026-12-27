@@ -15,7 +15,7 @@ function fakeStore(items: unknown[], opts?: { onCall?: () => void; fail?: boolea
 
 const TV = {
   slug: "tv-station",
-  name: "Kernl TV",
+  name: "LifeKernl TV",
   feature: "pro:tv-station",
   version: "1.13.0",
   type: "extension",
@@ -46,7 +46,7 @@ test("store items the license does not cover come back as for_sale, with the pri
   expect(tv.price_id).toBe("price_tv");
   expect(tv.feature).toBe("pro:tv-station");
   // The synthesized manifest has to be renderable like any other card.
-  expect(tv.manifest.name).toBe("Kernl TV");
+  expect(tv.manifest.name).toBe("LifeKernl TV");
   expect(tv.manifest.icon).toBe("📺");
   expect(tv.manifest.type).toBe("module");
   expect(tv.id).toBe("com.lifekernl.tv-station");

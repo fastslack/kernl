@@ -2,7 +2,7 @@
  * Scheduling primitives for the daily digest — kept pure so the timezone +
  * fire-once logic is unit-testable without mocking the clock.
  */
-import { type SqliteDb, type SystemRegistry, log } from "@kernl/extension-sdk";
+import { type SqliteDb, type SystemRegistry, log } from "@lifekernl/extension-sdk";
 
 export type DigestKind = "evening" | "morning";
 

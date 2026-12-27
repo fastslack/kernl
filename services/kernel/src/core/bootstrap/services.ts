@@ -353,7 +353,7 @@ export async function wireServices(args: {
         })(),
         // Extension service + license accessors — used by the
         // `store:auto-update` builtin handler to check/apply newer versions
-        // of already-installed, licensed extensions from the Kernl store.
+        // of already-installed, licensed extensions from the LifeKernl store.
         getExtensionService: () => {
           try {
             return extensionsModule.service;

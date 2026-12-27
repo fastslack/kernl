@@ -4,7 +4,7 @@
    *   · an overview strip — the whole story as a density histogram, stacked by
    *     kind, with the visible range as a window: drag across it to pick a
    *     range, click to move the window there;
-   *   · four lanes (world, Kernl learns, runs, actions) over a date axis, where
+   *   · four lanes (world, LifeKernl learns, runs, actions) over a date axis, where
    *     moments too close to tell apart fold into a pill with their count (a
    *     click zooms into it). Wheel zooms around the pointer, dragging pans.
    *   · important moments (an action on a stale belief or on late

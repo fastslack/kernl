@@ -1,4 +1,4 @@
-import { type ExtensibleModule, defineModule } from "@kernl/extension-sdk";
+import { type ExtensibleModule, defineModule } from "@lifekernl/extension-sdk";
 import { tasksMigrations } from "./migrations/001_tasks.js";
 import { TaskService } from "./service.js";
 import { taskTools } from "./tools.js";

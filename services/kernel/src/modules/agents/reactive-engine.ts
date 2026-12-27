@@ -10,9 +10,9 @@ import { resolveGoal } from "./executor.js";
 const MAX_CONCURRENT_EVENT_RUNS = 3;
 
 /**
- * Events Kernl emits about its own state (agents, tasks, projects, the
+ * Events LifeKernl emits about its own state (agents, tasks, projects, the
  * outbox, reminders, schedules, the kernel itself, goals, offices, meetings,
- * plans). Their payloads come from Kernl, so a goal built from them is not
+ * plans). Their payloads come from LifeKernl, so a goal built from them is not
  * wrapped. Everything else — mail/comms, rss, twitter, reddit, social, irc,
  * chat, mesh, federation, webhooks and any event name we don't recognise —
  * is wrapped by default: an unknown event is treated as third-party text

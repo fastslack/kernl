@@ -3,7 +3,7 @@
  * the credentials work, and only then save the account. A failed test leaves
  * nothing behind; a mailbox that can read but not send is saved receive-only.
  */
-import { log } from "@kernl/extension-sdk";
+import { log } from "@lifekernl/extension-sdk";
 import type { CommsService } from "./service.js";
 import type { EmailAccountView } from "./types.js";
 import type { Discovery } from "./mail-discovery.js";

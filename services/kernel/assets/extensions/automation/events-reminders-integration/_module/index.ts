@@ -10,7 +10,7 @@
  * orchestration. Lives as a module so it can be disabled or replaced
  * without touching the kernel core.
  */
-import { type ReminderServiceLike, defineModule } from "@kernl/extension-sdk";
+import { type ReminderServiceLike, defineModule } from "@lifekernl/extension-sdk";
 import { setupEventListeners } from "./listeners.js";
 
 export function createEventsRemindersIntegrationModule() {

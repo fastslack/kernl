@@ -1,7 +1,7 @@
 # Content policy
 
 These are the rules the store reviews against. A version that breaks one is
-rejected, and an approved version found breaking one later is revoked: Kernl
+rejected, and an approved version found breaking one later is revoked: LifeKernl
 disables it on every install and tells its users why.
 
 This page describes the rules the reviewer applies today. The developer terms
@@ -19,11 +19,11 @@ to everyone.
 
 ## No hidden code
 
-- No minified or obfuscated source. Bundling with `kernl-ext pack` is fine:
+- No minified or obfuscated source. Bundling with `lifekernl-ext pack` is fine:
   its output is readable.
 - No downloading and running code at runtime: no fetching scripts, plugins or
   binaries to execute, no `eval` of fetched text.
-- No disabling, bypassing or tampering with Kernl's own checks.
+- No disabling, bypassing or tampering with LifeKernl's own checks.
 
 ## The user's data stays the user's
 
@@ -35,7 +35,7 @@ to everyone.
 
 ## Honest identity
 
-- No imitating Kernl or any other brand, product or person: not in the name,
+- No imitating LifeKernl or any other brand, product or person: not in the name,
   the icon, the description or the publisher profile.
 - No claiming to be official, endorsed or verified.
 

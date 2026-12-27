@@ -64,7 +64,7 @@ export class ChatLmStudioProvider implements ChatLlmProvider {
     // model that exists on nobody's machine but the one it was typed on. LM
     // Studio serves only what is downloaded, so the phantom id came back as
     //   Invalid model identifier "zai-org/glm-4.7-flash" (model_not_found)
-    // for every user, with nothing in Kernl's own config to explain where the
+    // for every user, with nothing in LifeKernl's own config to explain where the
     // name had come from. The provider now resolves the loaded model at start
     // and passes it in as defaultModel; if that failed too, say so plainly
     // rather than inventing a name.

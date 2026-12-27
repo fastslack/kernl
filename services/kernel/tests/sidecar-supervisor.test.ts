@@ -115,11 +115,11 @@ describe("startSidecars", () => {
     const full = fakeApp();
     expect(await startSidecars({ ...full, env: {}, platform: "linux" })).toEqual([]);
     // win32 looks for the .exe pair, which this bundle does not have.
-    expect(await startSidecars({ ...full, env: { KERNL_BINARY_INSTALL: "1" }, platform: "win32" })).toEqual([]);
+    expect(await startSidecars({ ...full, env: { LIFEKERNL_BINARY_INSTALL: "1" }, platform: "win32" })).toEqual([]);
     const noBridge = fakeApp({ bridge: false });
-    expect(await startSidecars({ ...noBridge, env: { KERNL_BINARY_INSTALL: "1" }, platform: "linux" })).toEqual([]);
+    expect(await startSidecars({ ...noBridge, env: { LIFEKERNL_BINARY_INSTALL: "1" }, platform: "linux" })).toEqual([]);
     const noServer = fakeApp({ server: false });
-    expect(await startSidecars({ ...noServer, env: { KERNL_BINARY_INSTALL: "1" }, platform: "linux" })).toEqual([]);
+    expect(await startSidecars({ ...noServer, env: { LIFEKERNL_BINARY_INSTALL: "1" }, platform: "linux" })).toEqual([]);
     expect(existsSync(path.join(full.dataDir, "mtw/mtw.toml"))).toBe(false);
   });
 
@@ -127,7 +127,7 @@ describe("startSidecars", () => {
     const { appDir, dataDir } = fakeApp();
     let dbReady!: () => void;
     const serverGate = new Promise<void>(resolve => { dbReady = resolve; });
-    const sups = await startSidecars({ appDir, dataDir, env: { KERNL_BINARY_INSTALL: "1" }, platform: "linux", serverGate });
+    const sups = await startSidecars({ appDir, dataDir, env: { LIFEKERNL_BINARY_INSTALL: "1" }, platform: "linux", serverGate });
     cleanup.push(async () => { await Promise.all(sups.map(s => s.stop())); });
     expect(sups.length).toBe(2);
 
@@ -141,7 +141,7 @@ describe("startSidecars", () => {
 
   it("startSidecars renders mtw.toml and starts both", async () => {
     const { appDir, dataDir } = fakeApp();
-    const env: NodeJS.ProcessEnv = { KERNL_BINARY_INSTALL: "1" };
+    const env: NodeJS.ProcessEnv = { LIFEKERNL_BINARY_INSTALL: "1" };
     const sups = await startSidecars({ appDir, dataDir, env, platform: "linux" });
     cleanup.push(async () => { await Promise.all(sups.map(s => s.stop())); });
     expect(sups.length).toBe(2);
@@ -171,7 +171,7 @@ describe("startSidecars", () => {
 
   it("keeps an explicit BRIDGE_SOCKET_PATH, and leaves an older template's socket alone", async () => {
     const custom = fakeApp();
-    const env: NodeJS.ProcessEnv = { KERNL_BINARY_INSTALL: "1", BRIDGE_SOCKET_PATH: "/run/k.sock" };
+    const env: NodeJS.ProcessEnv = { LIFEKERNL_BINARY_INSTALL: "1", BRIDGE_SOCKET_PATH: "/run/k.sock" };
     const sups = await startSidecars({ appDir: custom.appDir, dataDir: custom.dataDir, env, platform: "linux" });
     cleanup.push(async () => { await Promise.all(sups.map(s => s.stop())); });
     expect(env.BRIDGE_SOCKET_PATH).toBe("/run/k.sock");
@@ -180,7 +180,7 @@ describe("startSidecars", () => {
     const old = fakeApp();
     const tpl = path.join(old.appDir, "bin/mtw.binary.toml");
     writeFileSync(tpl, readFileSync(tpl, "utf8").replace('"{{KERNEL_SOCKET}}"', '"/tmp/kernl.sock"'));
-    const oldEnv: NodeJS.ProcessEnv = { KERNL_BINARY_INSTALL: "1" };
+    const oldEnv: NodeJS.ProcessEnv = { LIFEKERNL_BINARY_INSTALL: "1" };
     const sups2 = await startSidecars({ appDir: old.appDir, dataDir: old.dataDir, env: oldEnv, platform: "linux" });
     cleanup.push(async () => { await Promise.all(sups2.map(s => s.stop())); });
     expect(oldEnv.BRIDGE_SOCKET_PATH).toBeUndefined();
@@ -190,7 +190,7 @@ describe("startSidecars", () => {
 describe("sidecar hardening", () => {
   it("reads a template left at the payload root by an older stage-payload", async () => {
     const { appDir, dataDir } = fakeApp({ templateAtRoot: true });
-    const sups = await startSidecars({ appDir, dataDir, env: { KERNL_BINARY_INSTALL: "1" }, platform: "linux" });
+    const sups = await startSidecars({ appDir, dataDir, env: { LIFEKERNL_BINARY_INSTALL: "1" }, platform: "linux" });
     cleanup.push(async () => { await Promise.all(sups.map(s => s.stop())); });
     expect(sups.length).toBe(2);
     expect(existsSync(path.join(dataDir, "mtw/mtw.toml"))).toBe(true);
@@ -205,7 +205,7 @@ describe("sidecar hardening", () => {
       if (prev.secret === undefined) delete process.env.SIDECAR_TEST_SECRET; else process.env.SIDECAR_TEST_SECRET = prev.secret;
       if (prev.host === undefined) delete process.env.MTW_HOST; else process.env.MTW_HOST = prev.host;
     });
-    const sups = await startSidecars({ appDir, dataDir, env: { KERNL_BINARY_INSTALL: "1" }, platform: "linux" });
+    const sups = await startSidecars({ appDir, dataDir, env: { LIFEKERNL_BINARY_INSTALL: "1" }, platform: "linux" });
     cleanup.push(async () => { await Promise.all(sups.map(s => s.stop())); });
     const b = path.join(dataDir, "bridge.inherit");
     const s = path.join(dataDir, "server.inherit");
@@ -217,8 +217,8 @@ describe("sidecar hardening", () => {
 
   it("points mtw-server's handshake auth at the kernel's own port", async () => {
     for (const [env, url] of [
-      [{ KERNL_BINARY_INSTALL: "1" }, "http://127.0.0.1:3086"],
-      [{ KERNL_BINARY_INSTALL: "1", DASHBOARD_PORT: "3088" }, "http://127.0.0.1:3088"],
+      [{ LIFEKERNL_BINARY_INSTALL: "1" }, "http://127.0.0.1:3086"],
+      [{ LIFEKERNL_BINARY_INSTALL: "1", DASHBOARD_PORT: "3088" }, "http://127.0.0.1:3088"],
     ] as const) {
       const { appDir, dataDir } = fakeApp();
       const sups = await startSidecars({ appDir, dataDir, env: { ...env }, platform: "linux" });
@@ -231,7 +231,7 @@ describe("sidecar hardening", () => {
 
   it("keeps pidfiles while running and removes them on stop", async () => {
     const { appDir, dataDir } = fakeApp();
-    const sups = await startSidecars({ appDir, dataDir, env: { KERNL_BINARY_INSTALL: "1" }, platform: "linux" });
+    const sups = await startSidecars({ appDir, dataDir, env: { LIFEKERNL_BINARY_INSTALL: "1" }, platform: "linux" });
     cleanup.push(async () => { await Promise.all(sups.map(s => s.stop())); });
     const pidOf = (n: string) => path.join(dataDir, "run", `${n}.pid`);
     expect(await waitFor(() => existsSync(pidOf("whatsapp-bridge")) && existsSync(pidOf("mtw-server")))).toBe(true);
@@ -260,7 +260,7 @@ describe("sidecar hardening", () => {
     await Bun.sleep(100);
 
     const sups = await startSidecars({
-      appDir, dataDir, env: { KERNL_BINARY_INSTALL: "1" }, platform: "linux", matchScriptArgv: true,
+      appDir, dataDir, env: { LIFEKERNL_BINARY_INSTALL: "1" }, platform: "linux", matchScriptArgv: true,
     });
     cleanup.push(async () => { await Promise.all(sups.map(s => s.stop())); });
     const exited = await Promise.race([orphan.exited.then(() => true), Bun.sleep(3000).then(() => false)]);
@@ -450,7 +450,7 @@ describe("startSidecars on win32", () => {
   it("starts the .exe pair with pipe endpoints, the stdin contract and the Windows env", async () => {
     const { appDir, dataDir } = makeWindowsInstall();
     const spawned: Array<{ cmd: string[]; env: Record<string, string> }> = [];
-    const env: NodeJS.ProcessEnv = { KERNL_BINARY_INSTALL: "1" };
+    const env: NodeJS.ProcessEnv = { LIFEKERNL_BINARY_INSTALL: "1" };
     const sups = await startSidecars({ appDir, dataDir, env, platform: "win32", spawnFn: recordingSpawn(spawned) });
     cleanup.push(async () => { await Promise.all(sups.map(s => s.stop())); });
     expect(sups).toHaveLength(2);

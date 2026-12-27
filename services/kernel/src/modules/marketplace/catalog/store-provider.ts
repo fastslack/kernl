@@ -42,7 +42,7 @@ export interface StoreProviderOptions {
 
 export class StoreProvider implements CatalogProvider {
   readonly name = STORE_PROVIDER_NAME;
-  readonly label = "Kernl store";
+  readonly label = "LifeKernl store";
 
   private cache: { at: number; items: StoreCatalogItem[]; allAccess: StoreAllAccess | null } | null = null;
   /** Set after a failed fetch so we don't hammer an unreachable store. */
@@ -121,8 +121,8 @@ export class StoreProvider implements CatalogProvider {
       name: it.name,
       version: it.version,
       type: (it.ext_type ?? "module") as ExtensionManifest["type"],
-      description: it.description ?? `${it.name} — a paid Kernl extension.`,
-      author: "Kernl",
+      description: it.description ?? `${it.name} — a paid LifeKernl extension.`,
+      author: "LifeKernl",
       author_url: "https://lifekernl.com",
       license: "Commercial",
       icon: it.icon ?? "🔒",

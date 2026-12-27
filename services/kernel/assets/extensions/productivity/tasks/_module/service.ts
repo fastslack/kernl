@@ -1,4 +1,4 @@
-import { type SqliteDb, type GraphDriver, unwindInBatches, newId, isoNow, localDate } from "@kernl/extension-sdk";
+import { type SqliteDb, type GraphDriver, unwindInBatches, newId, isoNow, localDate } from "@lifekernl/extension-sdk";
 import type { Task, Tag, TaskProject, TaskReview } from "./types.js";
 import { taskDetail, type TaskDetail } from "./origin.js";
 

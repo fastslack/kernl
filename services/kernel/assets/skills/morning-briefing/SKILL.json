@@ -3,7 +3,7 @@
   "name": "Morning Briefing",
   "description": "Generates a personalized daily briefing with tasks, reminders, events, habits, learning progress, and training summary",
   "version": "2.0.0",
-  "author": "Kernl",
+  "author": "LifeKernl",
   "icon": "☀️",
   "category": "productivity",
   "main": "index.js",

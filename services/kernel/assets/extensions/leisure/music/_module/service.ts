@@ -14,7 +14,7 @@
  * grep across the two modules.
  */
 
-import { type SqliteDb, isoNow, safeJson } from "@kernl/extension-sdk";
+import { type SqliteDb, isoNow, safeJson } from "@lifekernl/extension-sdk";
 import type {
   MusicItem,
   MusicListFilter,
@@ -93,7 +93,7 @@ export class MusicService {
     for (const f of fields) params.append("fl[]", f);
 
     const url = `${ARCHIVE_SEARCH}?${params.toString()}`;
-    const r = await fetch(url, { headers: { "user-agent": "Kernl/music" } });
+    const r = await fetch(url, { headers: { "user-agent": "LifeKernl/music" } });
     if (!r.ok) throw new Error(`archive.org search returned ${r.status}`);
     const json = await r.json() as { response: { numFound: number; docs: ArchiveDoc[] } };
 
@@ -109,7 +109,7 @@ export class MusicService {
 
   async details(identifier: string): Promise<MusicDetails> {
     const r = await fetch(`${ARCHIVE_METADATA}/${encodeURIComponent(identifier)}`, {
-      headers: { "user-agent": "Kernl/music" },
+      headers: { "user-agent": "LifeKernl/music" },
     });
     if (!r.ok) throw new Error(`archive.org metadata returned ${r.status}`);
     const meta = await r.json() as {
@@ -407,7 +407,7 @@ export class MusicService {
     url.searchParams.append("fl[]", "identifier");
 
     try {
-      const r = await fetch(url.href, { headers: { "user-agent": "Kernl/music" } });
+      const r = await fetch(url.href, { headers: { "user-agent": "LifeKernl/music" } });
       if (!r.ok) return 0;
       const j = (await r.json()) as { response?: { numFound?: number } };
       const n = Number(j.response?.numFound ?? 0);
@@ -452,7 +452,7 @@ export class MusicService {
 
     let buckets: Array<{ key: string; doc_count: number }> = [];
     try {
-      const r = await fetch(url.href, { headers: { "user-agent": "Kernl/music" } });
+      const r = await fetch(url.href, { headers: { "user-agent": "LifeKernl/music" } });
       if (!r.ok) return [];
       const j = (await r.json()) as ArchiveAggResponse;
       const aggs = j.response?.aggregations ?? {};
@@ -532,7 +532,7 @@ export class MusicService {
 
     let json: ArchiveAggResponse;
     try {
-      const r = await fetch(url.href, { headers: { "user-agent": "Kernl/music" } });
+      const r = await fetch(url.href, { headers: { "user-agent": "LifeKernl/music" } });
       if (!r.ok) return [];
       json = (await r.json()) as ArchiveAggResponse;
     } catch {

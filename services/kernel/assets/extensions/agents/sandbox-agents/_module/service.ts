@@ -1,4 +1,4 @@
-import { log, textResult, errorResult, type ToolDefinition } from "@kernl/extension-sdk";
+import { log, textResult, errorResult, type ToolDefinition } from "@lifekernl/extension-sdk";
 import { z } from "zod";
 import { AgentLoader } from "./loader.js";
 import { AgentSandbox } from "./sandbox.js";

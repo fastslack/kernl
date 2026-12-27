@@ -1,4 +1,4 @@
-import { type SqliteDb, toRecord, today, daysFromNow, dayStart } from "@kernl/extension-sdk";
+import { type SqliteDb, toRecord, today, daysFromNow, dayStart } from "@lifekernl/extension-sdk";
 
 export interface DashboardReminders {
   upcoming24h: Array<{ id: string; title: string; trigger_at: string; repeat: string }>;

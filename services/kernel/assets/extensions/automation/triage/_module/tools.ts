@@ -5,7 +5,7 @@ import {
   textResult,
   errorResult,
   type ToolDefinition,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 import type { TriageService } from "./service.js";
 
 export function triageTools(service: TriageService): ToolDefinition[] {

@@ -4,7 +4,7 @@
  * scope to the user's personal items (tasks / events / reminders), exclude
  * soft-deleted tasks, and anchor "today/tomorrow" to Europe/Amsterdam.
  */
-import { type SqliteDb, dayStart } from "@kernl/extension-sdk";
+import { type SqliteDb, dayStart } from "@lifekernl/extension-sdk";
 import { amsterdamParts } from "./scheduler.js";
 
 export interface DigestContent {

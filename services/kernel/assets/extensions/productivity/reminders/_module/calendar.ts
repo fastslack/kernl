@@ -5,7 +5,7 @@
  * always shown reminders in (see `queryCalendar`).
  */
 
-import { type CalendarSource, type CalendarSourceEvent, safeAll, dayStart, localParts, localDateOf, addDays } from "@kernl/extension-sdk";
+import { type CalendarSource, type CalendarSourceEvent, safeAll, dayStart, localParts, localDateOf, addDays } from "@lifekernl/extension-sdk";
 
 /** Days (`YYYY-MM-DD`) a recurring reminder fires on within [start, end), counted in local calendar days. */
 function expandRecurring(

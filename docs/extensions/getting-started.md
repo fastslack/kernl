@@ -1,9 +1,9 @@
 # Getting started
 
-This guide takes you from nothing to an extension running in your own Kernl,
+This guide takes you from nothing to an extension running in your own LifeKernl,
 and then to a version in the review queue.
 
-You need [bun](https://bun.sh) 1.2 or newer and a Kernl install on the same
+You need [bun](https://bun.sh) 1.2 or newer and a LifeKernl install on the same
 machine.
 
 ## 1. Pick your publisher handle
@@ -18,7 +18,7 @@ You claim it in the developer portal. The examples here use `acme`.
 ## 2. Create the project
 
 ```bash
-bunx @kernl/create-extension init notes --publisher acme
+bunx @lifekernl/create-extension init notes --publisher acme
 cd acme-notes
 bun install
 ```
@@ -47,7 +47,7 @@ The backend exports a factory that returns a module:
 
 ```ts
 import { z } from "zod";
-import { defineModule, defineTool, json } from "@kernl/sdk";
+import { defineModule, defineTool, json } from "@lifekernl/sdk";
 
 export default function createModule() {
   return defineModule({
@@ -84,20 +84,20 @@ export default function createModule() {
 - **`zod`** is provided by the kernel (zod 4). Everything else you import is bundled
   into your backend by `pack`.
 
-See the [`@kernl/sdk` README](../../services/kernel/packages/sdk/README.md) for
+See the [`@lifekernl/sdk` README](../../services/kernel/packages/sdk/README.md) for
 the full API.
 
-## 4. Run it in your Kernl
+## 4. Run it in your LifeKernl
 
 ```bash
 bun run dev
 ```
 
-`kernl-ext dev` packs the extension without signing it and installs it into
+`lifekernl-ext dev` packs the extension without signing it and installs it into
 the kernel at `http://localhost:3086`. The first time, it installs; after
-that, it updates in place, and you restart Kernl to load the new code. If your
-kernel listens elsewhere or has an auth token, set `KERNL_URL` and
-`KERNL_TOKEN`.
+that, it updates in place, and you restart LifeKernl to load the new code. If your
+kernel listens elsewhere or has an auth token, set `LIFEKERNL_URL` and
+`LIFEKERNL_TOKEN`.
 
 A local install shows as **unverified** in Extensions: nobody reviewed it.
 That is expected for your own work.
@@ -112,10 +112,10 @@ the reviewer checks it against your code. See [Permissions](permissions.md).
 ## 6. Create your signing key
 
 ```bash
-kernl-ext keygen acme
+lifekernl-ext keygen acme
 ```
 
-This writes a key pair to `~/.config/kernl/publisher/`: `acme.key` (private,
+This writes a key pair to `~/.config/lifekernl/publisher/`: `acme.key` (private,
 readable only by you) and `acme.pub`. Paste the public key in the developer
 portal, under Keys. Keep the private key safe; anyone who has it can sign
 versions as you. If it leaks, revoke the key in the portal and make a new one.
@@ -125,11 +125,11 @@ versions as you. If it leaks, revoke the key in the portal and make a new one.
 Create a personal token in the developer portal, then:
 
 ```bash
-export KERNL_PUBLISHER_TOKEN=kpt_...
+export LIFEKERNL_PUBLISHER_TOKEN=kpt_...
 bun run release
 ```
 
-`kernl-ext publish`:
+`lifekernl-ext publish`:
 
 1. packs and signs `dist/acme-notes-<version>.kernl`;
 2. uploads it to the store, which runs its automatic checks;

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { type ToolDefinition, defineTool, textResult, errorResult, limitArg } from "@kernl/extension-sdk";
+import { type ToolDefinition, defineTool, textResult, errorResult, limitArg } from "@lifekernl/extension-sdk";
 import type { TrainingService } from "./service.js";
 
 const CATEGORIES = ["strength", "cardio", "flexibility", "balance", "sport", "custom"] as const;

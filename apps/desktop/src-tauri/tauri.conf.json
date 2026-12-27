@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Kernl",
+  "productName": "LifeKernl",
   "version": "0.1.0",
   "identifier": "com.kernl.desktop",
   "build": {
@@ -16,7 +16,7 @@
     },
     "windows": [
       {
-        "title": "Kernl",
+        "title": "LifeKernl",
         "width": 320,
         "height": 480,
         "resizable": false,

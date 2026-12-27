@@ -1,4 +1,4 @@
-import { defineModule } from "@kernl/extension-sdk";
+import { defineModule } from "@lifekernl/extension-sdk";
 import { timeTrackingMigrations } from "./migrations/001_time_tracking.js";
 import { TimeTrackingService } from "./service.js";
 import { timeTrackingTools } from "./tools.js";

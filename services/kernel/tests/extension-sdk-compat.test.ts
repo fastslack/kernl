@@ -35,7 +35,7 @@ describe("extension SDK compatibility", () => {
       version: "1.0.0",
       type: "module",
       description: "probe",
-      author: "Kernl",
+      author: "LifeKernl",
       license: "Apache-2.0",
       category: "system",
       sdk: SDK_MAJOR,

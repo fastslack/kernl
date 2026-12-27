@@ -8,7 +8,7 @@ import {
   guardedFetch,
   buildPatch,
   type PatchColumn,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 import { parseFeed, itemHash, type ParsedItem } from "./parser.js";
 import { SEED_CATEGORIES, SEED_FEEDS } from "./seed.js";
 import type {
@@ -29,7 +29,7 @@ import type {
 } from "./types.js";
 
 const FETCH_TIMEOUT_MS = 15_000;
-const USER_AGENT = "Kernl/1.0 (+rss-registry)";
+const USER_AGENT = "LifeKernl/1.0 (+rss-registry)";
 
 /** The rss_categories columns updateCategory may write. */
 const CATEGORY_PATCH: Record<string, PatchColumn> = {

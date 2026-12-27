@@ -1,4 +1,4 @@
-import { HttpError, isHttpError, type KernelHttpServer, type Operation } from "@kernl/extension-sdk";
+import { HttpError, isHttpError, type KernelHttpServer, type Operation } from "@lifekernl/extension-sdk";
 import { publicAccount, type TwitterService } from "./service.js";
 import type { TwitterPublisher } from "./publisher.js";
 import { twitterOperations } from "./operations.js";

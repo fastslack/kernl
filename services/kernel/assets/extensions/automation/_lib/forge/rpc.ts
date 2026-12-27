@@ -7,7 +7,7 @@
  * token that only saw public repos) is refused the same way.
  */
 
-import type { RpcAction, SqliteDb } from "@kernl/extension-sdk";
+import type { RpcAction, SqliteDb } from "@lifekernl/extension-sdk";
 import type { ForgeConnectionRow, ForgeConnectionStore } from "./connections.js";
 import type { ForgeRepoProvider } from "./provider.js";
 import { parseForgeProject } from "./read.js";

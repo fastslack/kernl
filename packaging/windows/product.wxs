@@ -1,24 +1,29 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  WiX 3.x descriptor for the Kernl MSI installer.
+  WiX 3.x descriptor for the LifeKernl MSI installer.
 
   Layout written to disk:
     C:\Program Files\Kernl\           (or %INSTALLDIR%, user-overridable)
       bun.exe, mcp-server.js, …
-    Start Menu\Programs\Kernl\Kernl.lnk → start.bat
+    Start Menu\Programs\LifeKernl\LifeKernl.lnk → start.bat
 
   Manufacturer stays "Matware" — that is the company, and it is what shows
   in the publisher field. Everything the user reads as the product's name is
-  "Kernl": someone installs Kernl from lifekernl.com, so Add/Remove Programs
+  "LifeKernl": someone installs LifeKernl from lifekernl.com, so Add/Remove Programs
   and the Start Menu must not say something else.
 
-  Per-user data lives at %LOCALAPPDATA%\Kernl (see start.bat) and is created
+  Kept from before the rename, because an upgrade has to find them: the
+  UpgradeCode, the install folder and the Software\Matware\Kernl registry key
+  the in-app updater reads.
+
+  Per-user data lives at %LOCALAPPDATA%\LifeKernl (or the Kernl folder of an
+  earlier install, see start.bat) and is created
   on first launch by the wrapper, NOT by the installer — so uninstall doesn't
   destroy the user's tasks/contacts/notes.
 -->
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
   <Product Id="*"
-           Name="Kernl"
+           Name="LifeKernl"
            Language="1033"
            Version="$(var.Version)"
            Manufacturer="Matware"
@@ -36,7 +41,7 @@
          Add/Remove Programs instead of upgrading. -->
     <MajorUpgrade
       AllowSameVersionUpgrades="yes"
-      DowngradeErrorMessage="A newer version of Kernl is already installed." />
+      DowngradeErrorMessage="A newer version of LifeKernl is already installed." />
 
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 
@@ -48,7 +53,7 @@
     <Property Id="ARPPRODUCTICON" Value="KernlIcon" />
 
     <!-- Top-level features: just one, ships everything. -->
-    <Feature Id="ProductFeature" Title="Kernl" Level="1">
+    <Feature Id="ProductFeature" Title="LifeKernl" Level="1">
       <ComponentGroupRef Id="ApplicationFiles" />
       <ComponentRef Id="ApplicationShortcut" />
       <ComponentRef Id="InstallMarker" />
@@ -75,14 +80,14 @@
         <Directory Id="INSTALLDIR" Name="Kernl" />
       </Directory>
       <Directory Id="ProgramMenuFolder">
-        <Directory Id="ApplicationProgramsFolder" Name="Kernl" />
+        <Directory Id="ApplicationProgramsFolder" Name="LifeKernl" />
       </Directory>
     </Directory>
 
     <DirectoryRef Id="ApplicationProgramsFolder">
       <Component Id="ApplicationShortcut" Guid="*">
         <Shortcut Id="StartMenuShortcut"
-                  Name="Kernl"
+                  Name="LifeKernl"
                   Description="Personal life-management MCP server"
                   Target="[INSTALLDIR]start.bat"
                   WorkingDirectory="INSTALLDIR"

@@ -5,7 +5,7 @@ can install it.
 
 ## 1. Upload and automatic checks
 
-`kernl-ext publish` uploads the bundle. Before anything else, the store checks
+`lifekernl-ext publish` uploads the bundle. Before anything else, the store checks
 that:
 
 1. the bundle opens, the manifest is valid, and no file escapes the bundle;
@@ -13,7 +13,7 @@ that:
 3. your signature verifies with one of your active keys;
 4. the slug and id follow the [naming rules](manifest.md#identity);
 5. the extension is free;
-6. the SDK major is one the current Kernl speaks;
+6. the SDK major is one the current LifeKernl speaks;
 7. the version is higher than your last approved one.
 
 If any of these fails, the version is marked **checks failed** and the command
@@ -36,7 +36,7 @@ version, and checks that:
 - there is no obfuscated code and no code downloaded at runtime;
 - the extension does not exfiltrate data: every host it talks to has a reason
   and is in the description;
-- it does not imitate Kernl or another brand;
+- it does not imitate LifeKernl or another brand;
 - the declared license is real and you may distribute what the bundle holds.
 
 The aim is an answer within 5 business days. A patch release that changes no
@@ -46,7 +46,7 @@ it is usually faster.
 ## 3. The decision
 
 - **Approved.** The store signs the exact bundle you uploaded. It appears in
-  the catalog of every Kernl, marked **Reviewed by Kernl**, with your name.
+  the catalog of every LifeKernl, marked **Reviewed by LifeKernl**, with your name.
   Users who have the extension and automatic updates on get it on their own,
   unless it asks for new permissions; then they are asked first.
 - **Rejected.** The reviewer writes why. You see the note in the developer
@@ -56,7 +56,7 @@ it is usually faster.
 ## 4. After approval: revocation
 
 If an approved version turns out to break the [content policy](content-policy.md),
-the review team revokes it with a reason. Every Kernl that has it disables it
+the review team revokes it with a reason. Every LifeKernl that has it disables it
 at its next check and shows the user the reason. A user can re-enable it on
 their own responsibility; it then runs as unverified. Publishing a fixed
 version that passes review replaces it.

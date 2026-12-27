@@ -79,7 +79,7 @@ const es: Dict = {
 
   // ── Suggestions and sources ────────────────────────────────────
   "suggest.title": "Tareas propuestas",
-  "suggest.sub": "Kernl las sacó de tus mails. Si te sirven, agregalas a tus tareas; si no, descartalas.",
+  "suggest.sub": "LifeKernl las sacó de tus mails. Si te sirven, agregalas a tus tareas; si no, descartalas.",
   "suggest.empty": "No hay tareas propuestas.",
   "suggest.accept": "Agregar",
   "suggest.dismiss": "Descartar",
@@ -122,7 +122,7 @@ const es: Dict = {
   "drawer.inbox.yes": "Sí",
   "drawer.inbox.no": "Ya no",
   "drawer.accept.hint": "Pasa a tu lista de tareas pendientes y se abre la próxima propuesta.",
-  "drawer.lead": "Kernl leyó un mail de {from}:",
+  "drawer.lead": "LifeKernl leyó un mail de {from}:",
   "drawer.lead.someone": "alguien",
   "drawer.lead.found": "y encontró esto:",
   "drawer.lead.due": "Por eso te propone esta tarea, con vencimiento el {due}.",

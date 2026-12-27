@@ -3,11 +3,11 @@
  *
  * One dot per moment, spread evenly by index, turns into a solid dotted bar:
  * nothing says when things happened or where the important moments are. This
- * lays the moments on a real time axis instead — four lanes (world, Kernl
+ * lays the moments on a real time axis instead — four lanes (world, LifeKernl
  * learns, runs, actions), a density histogram of the whole story to brush a
  * range from, runs of moments too close to tell apart folded into one pill
  * with a count, and the moments that matter (an action that rested on a stale
- * belief or on information Kernl got late) found and stepped through.
+ * belief or on information LifeKernl got late) found and stepped through.
  *
  * Pure — no Svelte, no DOM — so it is pinned by tests.
  */
@@ -23,7 +23,7 @@ export interface TrackTick {
   why?: string;
 }
 
-/** The four lanes, top to bottom; a fact ending shares the "Kernl learns" lane. */
+/** The four lanes, top to bottom; a fact ending shares the "LifeKernl learns" lane. */
 export const LANES = ['world', 'learned', 'run', 'action'] as const;
 export type Lane = (typeof LANES)[number];
 export const laneOf = (k: TickKind): Lane => (k === 'ended' ? 'learned' : k);
@@ -52,7 +52,7 @@ export function passes(t: TrackTick, f: TrackFilter): boolean {
   return true;
 }
 
-/** An action that rested on a stale belief, or on information Kernl got late. */
+/** An action that rested on a stale belief, or on information LifeKernl got late. */
 export const isImportant = (t: TrackTick): boolean => !!t.verdict && t.verdict !== 'consistent';
 
 /** The next (dir 1) or previous (dir -1) index from `from` whose moment passes `ok`; -1 when none. */

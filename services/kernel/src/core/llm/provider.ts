@@ -1,6 +1,6 @@
 /**
  * Unified LLM provider interface — the contract for every chat/completion
- * provider in Kernl. Replaces the `chat` module's `ChatLlmProvider` with an
+ * provider in LifeKernl. Replaces the `chat` module's `ChatLlmProvider` with an
  * abstraction that lives in core, following the same mould as
  * `SandboxDriver`: factory+registry+lifecycle+config.
  *

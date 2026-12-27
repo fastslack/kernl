@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { SqliteDb, ToolDefinition } from "@kernl/extension-sdk";
+import type { SqliteDb, ToolDefinition } from "@lifekernl/extension-sdk";
 import { forgeConnectionTools, forgeReadTools, scopeConnections } from "../../_lib/forge/index.js";
 import type { GitLabConnectionsService } from "./connections-service.js";
 import type { GitLabRepoProvider } from "./provider.js";

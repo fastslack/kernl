@@ -15,7 +15,7 @@ import {
   newId,
   isoNow,
   log,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 import type {
   Bookmark,
   HistoryRow,

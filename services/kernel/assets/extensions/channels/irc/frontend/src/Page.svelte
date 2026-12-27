@@ -48,7 +48,7 @@
   url = defaultUrl();
 
   // ── saved connection profiles ────────────────────────────────
-  // For hopping between Kernl instances (localhost vs a remote one). The SASL
+  // For hopping between LifeKernl instances (localhost vs a remote one). The SASL
   // password is deliberately never stored.
   interface Profile {
     name: string;
@@ -348,7 +348,7 @@
       setStatus('status.registering');
       send('CAP LS 302');
       send('NICK ' + nick);
-      send(`USER ${nick} 0 * :Kernl dashboard`);
+      send(`USER ${nick} 0 * :LifeKernl dashboard`);
     };
     ws.onmessage = (e) => {
       String(e.data).split(/\r?\n/).forEach((l) => { if (l) handle(l); });

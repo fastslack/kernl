@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { type ToolDefinition, defineTool, textResult, errorResult, structuredResult } from "@kernl/extension-sdk";
+import { type ToolDefinition, defineTool, textResult, errorResult, structuredResult } from "@lifekernl/extension-sdk";
 import type { CrmService } from "./service.js";
 
 const LeadStatusEnum = z.enum(["", "new", "drafted", "contacted", "qualified", "won", "lost"]);

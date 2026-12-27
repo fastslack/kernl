@@ -1,4 +1,4 @@
-//! Kernl Desktop App - Tauri Backend
+//! LifeKernl Desktop App - Tauri Backend
 
 use tauri::{
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
@@ -47,7 +47,7 @@ async fn send_message(base_url: String, message: String) -> Result<serde_json::V
 fn setup_tray<R: Runtime>(app: &tauri::App<R>) -> Result<(), Box<dyn std::error::Error>> {
     let tray = TrayIconBuilder::new()
         .icon(app.default_window_icon().unwrap().clone())
-        .tooltip("Kernl")
+        .tooltip("LifeKernl")
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::Click {
                 button: MouseButton::Left,

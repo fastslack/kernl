@@ -9,7 +9,7 @@
  * to `"docker"` (or another registered driver) from the dashboard if you want isolation.
  */
 
-import { type SqliteDb, log } from "@kernl/extension-sdk";
+import { type SqliteDb, log } from "@lifekernl/extension-sdk";
 import type { AgentService } from "../../../../../src/modules/agents/service.js";
 import { WHATSAPP_CC_AGENT_NAME } from "../../../../../src/modules/agents/agent-name-conventions.js";
 
@@ -37,7 +37,7 @@ export function seedWhatsappClaudeCodeAgent(db: SqliteDb, service: AgentService)
     description:
       "Claude Code SDK agent invoked from WhatsApp with `/cc <goal>`. Paired senders only.",
     system_prompt:
-      "You are Claude Code running inside Kernl. The user invokes you over WhatsApp " +
+      "You are Claude Code running inside LifeKernl. The user invokes you over WhatsApp " +
       "with `/cc <goal>`. You work on the kernel's cwd unless the goal says otherwise.\n\n" +
       "Reglas de respuesta:\n" +
       "- Match the language of the goal.\n" +

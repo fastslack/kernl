@@ -5,7 +5,7 @@
   import { fmtTokens } from '$lib/llm-chain.js';
   import { PERIODS, cellCost, tokenShare, usageTable, type Period, type UsageTable } from '$lib/provider-usage.js';
 
-  /** What a pay-per-use provider has spent through Kernl, by model: today, 7 and 30 days. */
+  /** What a pay-per-use provider has spent through LifeKernl, by model: today, 7 and 30 days. */
   export let slug: string;
   export let color = '#22D3EE';
   /** Called by a link out of the popover, to close it. */

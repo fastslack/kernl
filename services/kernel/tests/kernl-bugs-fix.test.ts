@@ -118,7 +118,7 @@ describe("KernlFixService", () => {
     agents.ready = false;
     const pre = new KernlFixService(db, agents, { repo: "", root }).preflight();
     expect(pre.ok).toBe(false);
-    expect(pre.reasons.join(" ")).toMatch(/KERNL_REPO_PATH/);
+    expect(pre.reasons.join(" ")).toMatch(/LIFEKERNL_REPO_PATH/);
     expect(pre.reasons.join(" ")).toMatch(/sandbox/);
     await expect(fixes.start(newBug())).rejects.toThrow(/sandbox/);
   });

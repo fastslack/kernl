@@ -54,7 +54,7 @@ const execFileAsync = promisify(execFile);
  *
  * Nothing in the kernel validates a bundle by its file name — the format is a
  * gzipped tar and the installer reads the manifest inside it, so any suffix
- * works and always has. This constant exists so that everything Kernl *emits*
+ * works and always has. This constant exists so that everything LifeKernl *emits*
  * agrees on one spelling, which `.kernlext` and `.kernl` did not: the packer,
  * the store and the marketplace wrote `.kernlext` while the signature module
  * documented the format as `.kernl`.
@@ -120,7 +120,7 @@ export function isUnsafeMember(member: string): boolean {
 /**
  * Run `tar` with flags every implementation understands.
  *
- * Kernl runs on four different tars and they do NOT agree on options:
+ * LifeKernl runs on four different tars and they do NOT agree on options:
  *
  *   · GNU tar      — Linux hosts and the Debian-based kernel image
  *   · bsdtar       — /usr/bin/tar on macOS, System32\tar.exe on Windows

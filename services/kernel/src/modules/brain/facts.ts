@@ -1,12 +1,12 @@
 /**
- * Facts that know when they were true — and when Kernl knew them.
+ * Facts that know when they were true — and when LifeKernl knew them.
  *
  * A fact is (subject, predicate, object): ("Person:c1", "works_at", "Acme").
  * Each carries two timelines:
  *
  *   valid_from / valid_to       when it was true in the world
- *   recorded_at / superseded_at when Kernl believed it
- *   ended_at                    when Kernl learned it had ended (valid_to is
+ *   recorded_at / superseded_at when LifeKernl believed it
+ *   ended_at                    when LifeKernl learned it had ended (valid_to is
  *                               written later, in world time)
  *
  * so the memory stops piling up contradictions. Asserting a new value for a
@@ -14,12 +14,12 @@
  *
  *   change      the world changed: the old value stays in the history, true
  *               until the new one started (valid_to = the new valid_from).
- *   correction  the old value was wrong: Kernl stops believing it
+ *   correction  the old value was wrong: LifeKernl stops believing it
  *               (superseded_at = now) and the new one takes its place from
  *               the same start.
  *
  * Nothing is deleted. `query()` answers "what is true now", "what was true on
- * date T" (asOf) and "what did Kernl believe on date K" (knownAt), or returns
+ * date T" (asOf) and "what did LifeKernl believe on date K" (knownAt), or returns
  * the whole history.
  *
  * SQLite is the source of truth; each fact is projected into the graph as
@@ -169,7 +169,7 @@ export class FactStore {
     return (this.db.prepare("SELECT * FROM facts WHERE id = ?").get(id) as Fact | undefined) ?? null;
   }
 
-  /** Values Kernl currently believes are true now for (subject, predicate). */
+  /** Values LifeKernl currently believes are true now for (subject, predicate). */
   private current(subject: string, predicate: string): Fact[] {
     return this.db
       .prepare(
@@ -237,7 +237,7 @@ export class FactStore {
 
   /**
    * Stop holding a fact: `ended` — it was true until `at` (default now);
-   * `wrong` — it never was, Kernl stops believing it.
+   * `wrong` — it never was, LifeKernl stops believing it.
    */
   retract(id: string, how: "ended" | "wrong" = "ended", at?: string): Fact | null {
     const f = this.get(id);
@@ -258,7 +258,7 @@ export class FactStore {
 
   /**
    * Facts as of a moment. `asOf` is world time (default now), `knownAt` is
-   * what Kernl believed then (default now). `history` returns every row for
+   * what LifeKernl believed then (default now). `history` returns every row for
    * the filter, believed or not, oldest first.
    */
   query(q: {
@@ -287,7 +287,7 @@ export class FactStore {
       } else {
         where.push("superseded_at IS NULL");
       }
-      // An end Kernl learned after `knownAt` was not known then: as Kernl
+      // An end LifeKernl learned after `knownAt` was not known then: as LifeKernl
       // believed it, the fact was still open.
       const open = k ? "(valid_to IS NULL OR ended_at > ?)" : "valid_to IS NULL";
       const t = q.asOf ? normTime(q.asOf) : null;

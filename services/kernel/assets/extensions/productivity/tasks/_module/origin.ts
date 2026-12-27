@@ -6,7 +6,7 @@
  * from the inbox when it is still there. An office task carries its question, its context and the answer given.
  * Every lookup into another module's table is best effort: a missing table or row leaves that part out.
  */
-import type { SqliteDb } from "@kernl/extension-sdk";
+import type { SqliteDb } from "@lifekernl/extension-sdk";
 import type { Task } from "./types.js";
 
 export interface MailOrigin {

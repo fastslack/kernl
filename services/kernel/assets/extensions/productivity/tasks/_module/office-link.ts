@@ -6,7 +6,7 @@
  * `tasks:source_done`). A question dropped while owed takes its task with it.
  */
 
-import { safeAll, type SqliteDb, type EventBus } from "@kernl/extension-sdk";
+import { safeAll, type SqliteDb, type EventBus } from "@lifekernl/extension-sdk";
 import type { TaskService } from "./service.js";
 import type { Task } from "./types.js";
 

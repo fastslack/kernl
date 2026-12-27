@@ -9,7 +9,7 @@
  * rarely needs the flagship. Models the provider stopped listing, the
  * blocklist retired, or that keep failing (provider-health) never enter.
  *
- * Ranking is plain arithmetic on what Kernl knows: the LiteLLM price per
+ * Ranking is plain arithmetic on what LifeKernl knows: the LiteLLM price per
  * token, a size tier read from the model's name, whether it reasons first
  * (slow and wasteful for a direct translation), and how the call is billed
  * (metered, free tier, local, or a subscription). Five come back, at most two
@@ -70,7 +70,7 @@ export function tierOf(model: string): Tier {
 export interface TranslateEstimate {
   inputTokens: number;
   outputTokens: number;
-  /** USD. null when the model is metered but Kernl has no price for it. */
+  /** USD. null when the model is metered but LifeKernl has no price for it. */
   costUsd: number | null;
   seconds: number;
 }

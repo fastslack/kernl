@@ -417,7 +417,7 @@ export function createSubsPipeline(host: SubsHost) {
         return () => { jobListeners.delete(onStatus); };
       },
 
-      /** The five models Kernl offers for this translation, best first. */
+      /** The five models LifeKernl offers for this translation, best first. */
       async translateModels(opts): Promise<TranslateModelOption[]> {
         const params = new URLSearchParams();
         if (opts.cues > 0) params.set('cues', String(opts.cues));

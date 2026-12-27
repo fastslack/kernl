@@ -9,7 +9,7 @@ const base = {
   version: "1.0.0",
   type: "llm-provider",
   description: "MiniMax provider.",
-  author: "Kernl",
+  author: "LifeKernl",
   license: "MIT",
   category: "ai",
 };

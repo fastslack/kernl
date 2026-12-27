@@ -4,7 +4,7 @@
  * HTTP route; see operations.ts.
  */
 
-import { rpcActionsFrom, type SqliteDb, type RpcAction } from "@kernl/extension-sdk";
+import { rpcActionsFrom, type SqliteDb, type RpcAction } from "@lifekernl/extension-sdk";
 import type { TwitterService } from "./service.js";
 import type { TwitterPublisher } from "./publisher.js";
 import { queryTwitter } from "./dashboard-query.js";

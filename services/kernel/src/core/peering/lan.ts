@@ -2,7 +2,7 @@
  * The LAN addresses this instance advertises to friends.
  *
  * A friend on the same network should reach us directly, without relays or
- * onion. What "directly" means depends on how Kernl runs:
+ * onion. What "directly" means depends on how LifeKernl runs:
  *
  *   - Native install: the process listens on the machine's own interfaces, so
  *     its private IPv4 addresses (and its mDNS name) are the address.

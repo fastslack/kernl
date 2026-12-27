@@ -4,7 +4,7 @@
  *
  * The check itself lives in the SDK (`src/sdk/host-paths.ts`) because the
  * claude_code executor extension runs it too, and extensions only import the
- * kernel through `@kernl/extension-sdk`. This module re-exports it and adds
+ * kernel through `@lifekernl/extension-sdk`. This module re-exports it and adds
  * one seam: tests point every entry point at a fake mount table at once,
  * instead of threading options through each caller.
  */

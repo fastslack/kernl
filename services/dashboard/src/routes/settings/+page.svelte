@@ -469,11 +469,11 @@
   // point — updating from this card makes the strip above it go away by
   // itself, and "Check for updates" refreshes both at once.
   const ABOUT = {
-    name: 'Kernl',
+    name: 'LifeKernl',
     license: 'Apache-2.0',
     author: 'Matias Aguirre',
-    repo: 'https://github.com/fastslack/kernl',
-    releases: 'https://github.com/fastslack/kernl/releases',
+    repo: 'https://github.com/fastslack/lifekernl',
+    releases: 'https://github.com/fastslack/lifekernl/releases',
   };
 
   /** "hace 5 min" for the cache stamp the kernel returns with a check. */

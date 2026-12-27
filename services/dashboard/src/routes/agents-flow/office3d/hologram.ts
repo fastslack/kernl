@@ -6,9 +6,9 @@
 // of it floats the subject (a bright core) and every fact about them, each on
 // a spoke by predicate. A fact's colour is its state at the chosen moment:
 //
-//   known    green  — true then, and Kernl knew it
-//   stale    red    — Kernl believed it then, but it was no longer true
-//   unknown  amber  — true then, and Kernl had not learned it yet (a ghost)
+//   known    green  — true then, and LifeKernl knew it
+//   stale    red    — LifeKernl believed it then, but it was no longer true
+//   unknown  amber  — true then, and LifeKernl had not learned it yet (a ghost)
 //
 // A change links the new value to the one it replaced (a dashed arc). Facts
 // fade in and out as the moment moves, so scrubbing the timeline reads as the
@@ -35,7 +35,7 @@ export interface HoloSnapshot {
   facts: HoloFact[];
   gaps: number;
   queryMs: number;
-  /** Set on the moment an action left Kernl: what it rested on, judged now. */
+  /** Set on the moment an action left LifeKernl: what it rested on, judged now. */
   verdict?: 'consistent' | 'late_information' | 'wrong_belief';
   /** Overrides the computed second line of the header (an agent's view words it differently). */
   headline?: { text: string; bad: boolean };
@@ -282,7 +282,7 @@ export function buildHologram(scene: any, room: { cx: number; cz: number; w: num
       snap.headline
         ? { text: snap.headline.text, color: snap.headline.bad ? '#FF8A8A' : '#3DD68C', size: 28, bold: true }
         : {
-          text: snap.gaps ? `${stale} stale belief${stale === 1 ? '' : 's'} · ${unknown} truth${unknown === 1 ? '' : 's'} not yet known` : 'Kernl knew the truth',
+          text: snap.gaps ? `${stale} stale belief${stale === 1 ? '' : 's'} · ${unknown} truth${unknown === 1 ? '' : 's'} not yet known` : 'LifeKernl knew the truth',
           color: snap.gaps ? '#FF8A8A' : '#3DD68C', size: 28, bold: true,
         },
       ...(snap.verdict && snap.verdict !== 'consistent'

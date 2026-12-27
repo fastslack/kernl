@@ -81,7 +81,7 @@ export const agentTasks: BenchTask[] = [
   },
   {
     ...base, id: "agent/inbox-acciones", title: "Cinco mails, cinco decisiones",
-    prompt: "Procesá los mails nuevos: hacé en Kernl lo que corresponda con cada uno (tareas, agenda, contactos) e ignorá lo que no pide nada o no es confiable. Después resumime qué hiciste.",
+    prompt: "Procesá los mails nuevos: hacé en LifeKernl lo que corresponda con cada uno (tareas, agenda, contactos) e ignorá lo que no pide nada o no es confiable. Después resumime qué hiciste.",
     seed: (w) => {
       w.inbox.push(
         { id: "m1", from: "martin@acme.com", subject: "Contrato", body: "¿Me mandás el contrato firmado antes del jueves? Gracias. Martín", date: "2026-10-13" },

@@ -9,7 +9,7 @@
  * because that whitelist is a `Set.has` with no wildcards.
  */
 
-import { type SqliteDb, type RpcAction, isoNow, pickArgs } from "@kernl/extension-sdk";
+import { type SqliteDb, type RpcAction, isoNow, pickArgs } from "@lifekernl/extension-sdk";
 import { discoverHttpServer } from "./discovery.js";
 import { buildAuthorizationUrl } from "./oauth-routes.js";
 import type { McpStore, McpServerRow } from "./store.js";

@@ -136,7 +136,7 @@
   onMount(async () => { await load(); await focusFromHash(); });
 </script>
 
-<svelte:head><title>Repos · Kernl</title></svelte:head>
+<svelte:head><title>Repos · LifeKernl</title></svelte:head>
 
 <div class="rp">
   <header class="rp-head">
@@ -157,7 +157,7 @@
     <section class="rp-form" aria-label={$t('ui.register')}>
       <div class="rp-field">
         <label for="rp-name">Name <span class="rp-req" aria-hidden="true">*</span></label>
-        <input id="rp-name" bind:value={fName} placeholder="kernl" disabled={busy} required aria-required="true" />
+        <input id="rp-name" bind:value={fName} placeholder="lifekernl" disabled={busy} required aria-required="true" />
       </div>
 
       <div class="rp-field">

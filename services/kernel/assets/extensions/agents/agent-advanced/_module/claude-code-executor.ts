@@ -79,7 +79,7 @@ import {
   settleClaudeStream,
   spawnClaudeCodeWithFileStdio,
   CLAUDE_STREAM_AFTER_RESULT_MS,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 import { createNativeCodingTools, nativeFallbackBindSource } from "./native-coding-tools.js";
 import { failureNote } from "./failure-note.js";
 import { RESUME_PROMPT, SESSION_RESUME_PROMPT, findTranscript, handOverTranscript, removeTranscript, transcriptRunsRoot } from "./claude-resume.js";
@@ -280,7 +280,7 @@ export function resolveKernelMcpUrl(port?: number): string {
   // Without an explicit port, the one this kernel listens on: DASHBOARD_PORT,
   // else 3086, as config.dashboard.port reads it (Docker sets DASHBOARD_PORT).
   // A bare 3087 sent the agents of a kernel on 3086 (or a demo on 3187) to
-  // whatever else held 3087 — on one machine, an SSH tunnel to another Kernl.
+  // whatever else held 3087 — on one machine, an SSH tunnel to another LifeKernl.
   const own = Number.parseInt(process.env.DASHBOARD_PORT ?? "", 10);
   const fallback = `http://127.0.0.1:${port ?? (Number.isFinite(own) && own > 0 ? own : 3086)}/mcp`;
   const raw = process.env.KERNEL_MCP_URL ?? fallback;
@@ -922,11 +922,11 @@ export class ClaudeCodeExecutor {
         childEnv.ANTHROPIC_API_KEY = undefined;
         childEnv.ANTHROPIC_AUTH_TOKEN = undefined;
         // One session for everything: the one AI connections signs in, under
-        // Kernl's own config dir — the dir "Probar" and the chat use. Agents
+        // LifeKernl's own config dir — the dir "Probar" and the chat use. Agents
         // used to borrow the operator's host login in Docker (HOME=$HOST_HOME,
         // the ~/.claude bind-mount), so they kept running on that subscription
         // while AI connections said Claude Code was not connected. Without a
-        // Kernl session the CLI now answers "Not logged in", which the agent
+        // LifeKernl session the CLI now answers "Not logged in", which the agent
         // panel turns into the sign-in. On Windows the credential sits in
         // Credential Manager keyed by this dir, so it has to match exactly.
         // Each pass re-applies this for the account it runs on.
@@ -1061,7 +1061,7 @@ export class ClaudeCodeExecutor {
         if (!useOAuth && apiKey) {
           sandboxEnv.ANTHROPIC_API_KEY = apiKey;
         }
-        // A pasted setup-token is Kernl's session too; the driver mounts the
+        // A pasted setup-token is LifeKernl's session too; the driver mounts the
         // credential file of the dashboard sign-in, never the host's.
         // Only the primary's: another account runs on its own mounted session.
         const inheritedSandboxToken = sandboxEnv.CLAUDE_CODE_OAUTH_TOKEN;
@@ -2151,7 +2151,7 @@ export class ClaudeCodeExecutor {
    * resolution as the chat provider and the sign-in command (findClaudeCli in
    * the SDK): $CLAUDE_CODE_PATH → PATH → $HOST_CLAUDE_CLI (the host CLI
    * bind-mounted into a container) → the installers' locations → the CLI
-   * bundled with Kernl. Returns undefined when there is none.
+   * bundled with LifeKernl. Returns undefined when there is none.
    */
   private findClaudeCodeBinary(): string | undefined {
     if (this.cachedClaudeBin !== undefined) return this.cachedClaudeBin ?? undefined;

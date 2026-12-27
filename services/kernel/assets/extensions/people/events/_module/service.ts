@@ -2,7 +2,7 @@ import {
   type SqliteDb as Database, type PatchColumn, type EventBus,
   newId, isoNow, buildPatch, safeJson, toInstant, dayStart, addDays, localParts,
   formatCents,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 import type {
   Event,
   EventAttendee,

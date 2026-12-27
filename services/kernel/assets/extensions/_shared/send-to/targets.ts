@@ -1,5 +1,5 @@
 /**
- * Where an item can be sent, the same way in every page: an office of Kernl (its lead gets a letter, or it takes the
+ * Where an item can be sent, the same way in every page: an office of LifeKernl (its lead gets a letter, or it takes the
  * work from issues), a repo of the project (an issue opens there) or nowhere («I'll apply it myself»). The pages build
  * their list with these functions and show it with SendTo.svelte, so who can receive something, which one is offered
  * first and why one cannot be picked are decided once.

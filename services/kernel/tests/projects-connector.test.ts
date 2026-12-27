@@ -99,7 +99,7 @@ describe("ConnectorService", () => {
     expect(projects.get(pid)!.connector_error ?? "").toBe("");
   });
 
-  it("the next pull asks from the snapshot's generated_at minus an overlap, not from Kernl's clock", async () => {
+  it("the next pull asks from the snapshot's generated_at minus an overlap, not from LifeKernl's clock", async () => {
     const urls: string[] = [];
     conn = new ConnectorService(db, events, projects, (async (url: string) => { urls.push(String(url)); return new Response(JSON.stringify(SNAP)); }) as unknown as typeof fetch);
     await conn.pull(pid);

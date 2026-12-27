@@ -1,6 +1,6 @@
 /**
  * The engine room (A4), the graph's blueprint (C4) and question-and-path (C5):
- * the dashboard's view of Relate at work inside Kernl.
+ * the dashboard's view of Relate at work inside LifeKernl.
  *
  *   snapshot()   statements since a cursor (one pulse each), reads and writes
  *                per second with engine p50/p95, the costliest statements, and

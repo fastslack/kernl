@@ -3,7 +3,7 @@
  *
  * Two audiences with two different credentials:
  *   - the owner, through the dashboard, using the kernel token: manage friends.
- *   - other Kernl instances, using NIP-98: prove who they are.
+ *   - other LifeKernl instances, using NIP-98: prove who they are.
  *
  * `/.well-known/kernl` is deliberately public and unauthenticated. It carries
  * neither the machine's name nor a local address in the clear (those are sealed

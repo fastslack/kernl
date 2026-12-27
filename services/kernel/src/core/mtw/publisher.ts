@@ -2,7 +2,7 @@
  * mtwRequest Publisher — connects to mtwRequest via the official SDK
  * and publishes dashboard data to channels.
  *
- * When Kernl's EventBus fires "data.changed", this publisher
+ * When LifeKernl's EventBus fires "data.changed", this publisher
  * queries the fresh data and publishes it to the corresponding
  * mtwRequest channel. The browser subscribes to those channels
  * via @matware/mtw-request-svelte.

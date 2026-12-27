@@ -30,13 +30,13 @@ describe("two projects, one office", () => {
     editor = agents.createAgent({ name: "Editor", flow_id: flowId }).id;
     const brief = { value_prop: "v", audience: "a" };
     h = projects.create({ slug: "acme", name: "Acme", brief }).id;
-    k = projects.create({ slug: "kernl", name: "Kernl", brief }).id;
+    k = projects.create({ slug: "kernl", name: "LifeKernl", brief }).id;
     projects.assignOffice(flowId, h);
     projects.assignOffice(flowId, k);
   });
   afterEach(() => { db.close(); rmSync(root, { recursive: true, force: true }); });
 
-  it("a Acme run never sees Kernl memory, inbox or learnings; chains keep the project", () => {
+  it("a Acme run never sees LifeKernl memory, inbox or learnings; chains keep the project", () => {
     const rh = agents.createRun({ agent_id: writer, goal: "post", project_id: h });
     const rk = agents.createRun({ agent_id: writer, goal: "post", project_id: k });
     agents.addMemory(writer, "assistant", "acme draft", rh.id, h);

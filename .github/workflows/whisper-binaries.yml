@@ -8,7 +8,7 @@
 # at load). That combination is what lets one artifact serve a 2015 laptop and
 # a current desktop without asking the user anything.
 #
-# It runs on its own cadence — a whisper.cpp bump, not a Kernl release —
+# It runs on its own cadence — a whisper.cpp bump, not a LifeKernl release —
 # because the output changes maybe twice a year and each run costs four
 # runners. `stage-payload.sh` downloads the published assets the same way it
 # downloads Bun.
@@ -395,10 +395,10 @@ jobs:
         with:
           files: dist/*.tar.gz
           tag_name: ${{ github.ref_name }}
-          # A build input for the packages, not a Kernl release. Left to the
+          # A build input for the packages, not a LifeKernl release. Left to the
           # default, GitHub marks the newest release "latest", and everything
           # that asks for /releases/latest (site, installers, updater) is handed
-          # one with no Kernl in it. piper-v2023.11.14-2-1 did that on
+          # one with no LifeKernl in it. piper-v2023.11.14-2-1 did that on
           # 2026-11-29 and downloads were broken until v0.6.0.
           make_latest: "false"
           body: |

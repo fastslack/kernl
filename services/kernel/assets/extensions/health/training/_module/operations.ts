@@ -11,7 +11,7 @@
  * exposes the names and adapts its older names onto the same calls.
  */
 
-import { HttpError, log, pickArgs, type EventBus, type Operation } from "@kernl/extension-sdk";
+import { HttpError, log, pickArgs, type EventBus, type Operation } from "@lifekernl/extension-sdk";
 import type { TrainingService } from "./service.js";
 
 export interface TrainingOperationDeps {

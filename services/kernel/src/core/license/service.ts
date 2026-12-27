@@ -27,10 +27,12 @@ import {
   type LicenseStatus,
   type LicenseStatusReport,
 } from "./types.js";
+import { brandConfigDir } from "../../sdk/brand-env.js";
 import { normalizeLicenseInput, verifyLicenseJwt } from "./verify.js";
 
 /**
- * XDG-ish config path. We deliberately stay under `~/.config/kernl/` so
+ * XDG-ish config path. We deliberately stay under `~/.config/lifekernl/`
+ * (`~/.config/kernl/` on installs from before the rename) so
  * the license is per-user and unaffected by the kernel install location.
  * Windows uses %APPDATA%; honoured via XDG_CONFIG_HOME when the launcher
  * sets it (the .app/.msi wrappers do).
@@ -38,7 +40,7 @@ import { normalizeLicenseInput, verifyLicenseJwt } from "./verify.js";
 function defaultLicensePath(): string {
   const xdg = process.env.XDG_CONFIG_HOME;
   const base = xdg && xdg.length > 0 ? xdg : resolve(homedir(), ".config");
-  return resolve(base, "kernl", "license.jwt");
+  return resolve(brandConfigDir(base), "license.jwt");
 }
 
 export interface LicenseServiceOptions {

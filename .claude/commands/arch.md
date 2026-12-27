@@ -9,7 +9,7 @@ arguments:
 
 # Architecture Discovery: $ARGUMENTS
 
-Dynamically discover the Kernl project structure by reading the actual code.
+Dynamically discover the LifeKernl project structure by reading the actual code.
 
 ## Scope: modules (or all)
 

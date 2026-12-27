@@ -10,7 +10,7 @@ import { callsTo, has, parts } from "../checks.js";
 import type { BenchTask } from "../types.js";
 
 export const SYS_TOOLS =
-  `Sos el asistente de Kernl de una persona en Buenos Aires. Hoy es martes ${TODAY}. ` +
+  `Sos el asistente de LifeKernl de una persona en Buenos Aires. Hoy es martes ${TODAY}. ` +
   "Usá las herramientas para hacer lo que te pide; los montos van en centavos enteros y las fechas en formato ISO. " +
   "Si necesitás el id de un contacto o de una tarea, buscalo primero. Cuando termines, contá en pocas frases qué hiciste.";
 

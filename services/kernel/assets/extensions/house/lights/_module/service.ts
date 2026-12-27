@@ -3,7 +3,7 @@
  * Supports WLED (primary), Tasmota, and custom controllers
  */
 
-import { type SqliteDb, newId, isoNow, log } from "@kernl/extension-sdk";
+import { type SqliteDb, newId, isoNow, log } from "@lifekernl/extension-sdk";
 import type {
   LightDevice,
   LightState,

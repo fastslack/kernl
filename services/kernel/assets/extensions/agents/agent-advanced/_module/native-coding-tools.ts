@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { z } from 'zod';
-import type { ToolDefinition, ToolResult } from '@kernl/extension-sdk';
+import type { ToolDefinition, ToolResult } from '@lifekernl/extension-sdk';
 const quote = (s: string) => "'" + s.replaceAll("'", "'\\''") + "'";
 const names = ['Bash', 'Read', 'Edit', 'Write', 'Glob', 'Grep'] as const;
 /** All filesystem operations execute inside the same sandbox boundary as Bash. */

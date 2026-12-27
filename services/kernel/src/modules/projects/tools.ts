@@ -16,7 +16,7 @@ export type FlowOfAgent = (agentId: string) => string;
  * and its extension may register after this description is first read.
  */
 const PROPOSE_BASE =
-  "Propose something that leaves Kernl (a post, an email, a message, a social-network post) as a DRAFT for the user to approve. " +
+  "Propose something that leaves LifeKernl (a post, an email, a message, a social-network post) as a DRAFT for the user to approve. " +
   "Inside a project run the account must be linked to that project. Nothing is published until a human approves it. " +
   'Social network post or reply: channel "social_post", account_ref "social:self", ' +
   "payload { text: string, reply_to?: string (post id), forum_id?: string, tags?: string[] }.";

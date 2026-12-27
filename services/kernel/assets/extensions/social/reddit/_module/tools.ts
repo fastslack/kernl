@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { type ToolDefinition, defineTool, defineToolNoInput, textResult, errorResult, limitArg, wrapExternal } from "@kernl/extension-sdk";
+import { type ToolDefinition, defineTool, defineToolNoInput, textResult, errorResult, limitArg, wrapExternal } from "@lifekernl/extension-sdk";
 import type { RedditService } from "./service.js";
 
 export function redditTools(service: RedditService): ToolDefinition[] {
@@ -48,7 +48,7 @@ export function redditTools(service: RedditService): ToolDefinition[] {
 
     defineTool({
       name: "kernel_reddit_delete_account",
-      description: "Remove a Reddit account from Kernl.",
+      description: "Remove a Reddit account from LifeKernl.",
       schema: z.object({ account_id: z.string() }),
       handler: async ({ account_id }) => {
         return service.deleteAccount(account_id)
@@ -74,12 +74,12 @@ export function redditTools(service: RedditService): ToolDefinition[] {
 
     defineTool({
       name: "kernel_reddit_submit",
-      // Publishes/sends outside Kernl — project runs draft through the outbox instead.
+      // Publishes/sends outside LifeKernl — project runs draft through the outbox instead.
       outbound: true,
       description:
         "Submit a post to a subreddit. Provide either 'body' for a text post OR 'url' for a link post — not both. Will fail if account lacks karma/age for that subreddit.",
       schema: z.object({
-        account_id: z.string().describe("Kernl account ID"),
+        account_id: z.string().describe("LifeKernl account ID"),
         subreddit: z.string().describe("Subreddit name without 'r/'"),
         title: z.string().describe("Post title (max 300 chars)"),
         body: z.string().optional().describe("Text body (markdown supported) — for self posts"),
@@ -118,7 +118,7 @@ export function redditTools(service: RedditService): ToolDefinition[] {
     defineTool({
       name: "kernel_reddit_delete_post",
       description:
-        "Remove a post entry from Kernl's database. NOTE: this does NOT delete the post on Reddit — only from the local log.",
+        "Remove a post entry from LifeKernl's database. NOTE: this does NOT delete the post on Reddit — only from the local log.",
       schema: z.object({ post_id: z.string() }),
       handler: async ({ post_id }) => {
         return service.deletePost(post_id)

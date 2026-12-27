@@ -9,7 +9,7 @@ arguments:
 
 # Schema Lookup: $ARGUMENTS
 
-Look up the SQLite schema for the requested module(s) in this Kernl project.
+Look up the SQLite schema for the requested module(s) in this LifeKernl project.
 
 ## Instructions
 

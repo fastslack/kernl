@@ -30,7 +30,7 @@ export function describePermission(permission: string): string {
   const known = PLAIN[permission];
   if (known) return known;
   const mod = /^module:([a-z][a-z0-9-]*)$/.exec(permission);
-  if (mod) return `Use Kernl's ${mod[1]} module`;
+  if (mod) return `Use LifeKernl's ${mod[1]} module`;
   return permission;
 }
 

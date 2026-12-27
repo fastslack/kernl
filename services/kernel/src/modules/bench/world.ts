@@ -1,7 +1,7 @@
 /**
  * The fake world tool tasks run against: a handful of contacts, tasks,
  * expenses, an inbox and a small Odoo plant, all in memory and rebuilt for
- * every attempt. The tools mirror the shape of Kernl's real ones (amounts in
+ * every attempt. The tools mirror the shape of LifeKernl's real ones (amounts in
  * integer cents, ISO dates) because that is exactly what the bench measures:
  * whether a model fills them in right.
  */

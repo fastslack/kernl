@@ -46,7 +46,7 @@ function isFile(p: string): boolean {
 }
 
 /**
- * The CLI that ships inside Kernl, through the agent SDK's platform package.
+ * The CLI that ships inside LifeKernl, through the agent SDK's platform package.
  *
  * Resolved with Node's module walk from this file, so it follows the payload
  * wherever it was unpacked: the .app's Resources/node_modules, /app in Docker,
@@ -95,9 +95,9 @@ export function bundledClaudeCli(
  * The binary to run, or null when there is none. Order:
  *   explicit override ($CLAUDE_CODE_PATH) → PATH → $HOST_CLAUDE_CLI (the host
  *   CLI bind-mounted into a container) → the official installers' locations →
- *   the CLI bundled with Kernl.
+ *   the CLI bundled with LifeKernl.
  *
- * An install the user made wins over the bundled one, so a Kernl that runs
+ * An install the user made wins over the bundled one, so a LifeKernl that runs
  * beside a logged-in CLI keeps using it. The fixed locations matter on macOS:
  * a .app launched from Finder does not inherit the shell PATH, so
  * ~/.local/bin is invisible to the PATH scan.

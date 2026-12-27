@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build a self-contained RPM for Kernl (Fedora/RHEL/CentOS x86_64).
+# Build a self-contained RPM for LifeKernl (Fedora/RHEL/CentOS x86_64).
 #
 # Usage (from repo root):  packaging/rpm/build-rpm.sh
 #
@@ -17,10 +17,12 @@ FILES_DIR="$SCRIPT_DIR/files"
 source "$SCRIPT_DIR/../stage-payload.sh"
 
 # Per-format glue files into the staged tree.
-cp "$FILES_DIR/kernl.sh"       "$SRC_TREE/packaging/kernl.sh"
-cp "$FILES_DIR/kernl.service"  "$SRC_TREE/packaging/kernl.service"
+cp "$FILES_DIR/lifekernl.sh"      "$SRC_TREE/packaging/lifekernl.sh"
+cp "$FILES_DIR/kernl-alias.sh"    "$SRC_TREE/packaging/kernl-alias.sh"
+cp "$FILES_DIR/lifekernl.service" "$SRC_TREE/packaging/lifekernl.service"
 cp "$FILES_DIR/kernl.desktop"  "$SRC_TREE/packaging/kernl.desktop"
-cp "$FILES_DIR/env.example"        "$SRC_TREE/packaging/env.example"
+# The one for /etc: see build-deb.sh.
+cp "$FILES_DIR/env.etc.example"    "$SRC_TREE/packaging/env.example"
 cp "$FILES_DIR/kernl-system-update"  "$SRC_TREE/packaging/kernl-system-update"
 cp "$FILES_DIR/kernl-update.sudoers" "$SRC_TREE/packaging/kernl-update.sudoers"
 

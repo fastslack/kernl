@@ -1,4 +1,4 @@
-# Cross-platform release builder for Kernl.
+# Cross-platform release builder for LifeKernl.
 #
 # Triggered by:
 #   - push of a tag matching v*.*.*           → full release
@@ -15,7 +15,7 @@
 #
 # The Windows names carry -setup / -portable since 0.6.0 on purpose. The
 # updater in 0.5.2 looks for kernl-<v>-windows-x64.msi / .zip, and its helper
-# hangs waiting for the kernel to exit, leaving Kernl closed and not updated.
+# hangs waiting for the kernel to exit, leaving LifeKernl closed and not updated.
 # With no asset by that name, 0.5.2 refuses the update before it exits and
 # points at the release page instead. Never publish the old names again.
 #
@@ -118,9 +118,11 @@ jobs:
           VERSION=$(node -p "require('./services/kernel/package.json').version")
           STAGE=$(mktemp -d)
           STAGE_DIR="$STAGE" PLATFORM=linux-x64 packaging/stage-payload.sh
-          # The tarball's own launcher: it keeps data in ~/.local/share/kernl,
+          # The tarball's own launcher: it keeps data in ~/.local/share/lifekernl,
           # outside the folder the in-app update replaces.
-          install -m 0755 packaging/linux/kernl-portable.sh "$STAGE/kernl-${VERSION}/kernl"
+          install -m 0755 packaging/linux/lifekernl-portable.sh "$STAGE/kernl-${VERSION}/lifekernl"
+          # The name the updater of installs up to 0.6.1 checks for and relaunches.
+          ln -s lifekernl "$STAGE/kernl-${VERSION}/kernl"
           mkdir -p packaging/out
           OUT="packaging/out/Kernl-${VERSION}-x64-linux.tar.gz"
           # One top-level directory inside, which is what the updater expects
@@ -330,7 +332,7 @@ jobs:
           APP="packaging/out/Kernl-${VERSION}-${{ matrix.arch }}.app"
           DMG="packaging/out/Kernl-${VERSION}-${{ matrix.arch }}.dmg"
 
-          # The bundle goes into the image as plain `Kernl.app`, not under its
+          # The bundle goes into the image as plain `LifeKernl.app`, not under its
           # versioned build name. The user drags whatever is in the window, so
           # the name in here is the name that ends up in /Applications: with
           # the version baked in, every upgrade installs a SECOND copy beside
@@ -344,7 +346,7 @@ jobs:
           # ditto, not cp: it is the copy that preserves a bundle's extended
           # attributes and ACLs intact, which is what keeps the signature
           # applied in the previous step verifiable.
-          ditto "$APP" packaging/dmg-stage/Kernl.app
+          ditto "$APP" packaging/dmg-stage/LifeKernl.app
 
           # HiDPI background: one .tiff carrying the 1x and 2x PNGs. Without
           # this the Retina Mac everyone actually owns scales the 1x up and
@@ -366,17 +368,17 @@ jobs:
           /tmp/dmgvenv/bin/pip install --quiet --disable-pip-version-check dmgbuild
           /tmp/dmgvenv/bin/dmgbuild \
             -s packaging/macos/dmg-settings.py \
-            -D app="$PWD/packaging/dmg-stage/Kernl.app" \
+            -D app="$PWD/packaging/dmg-stage/LifeKernl.app" \
             -D background="$PWD/packaging/dmg-stage/background.tiff" \
             -D badge_icon="$PWD/packaging/icons/kernl.icns" \
-            "Kernl" "$DMG"
+            "LifeKernl" "$DMG"
 
           # A .dmg that mounts to a window with two icons in it, or the build
           # failed in a way that still produced a file. Mount it and look.
           MNT="$(mktemp -d)"
           hdiutil attach "$DMG" -mountpoint "$MNT" -nobrowse -readonly
           ls -la "$MNT"
-          test -d "$MNT/Kernl.app"     || { echo "FAIL: no Kernl.app in the image" >&2; exit 1; }
+          test -d "$MNT/LifeKernl.app" || { echo "FAIL: no LifeKernl.app in the image" >&2; exit 1; }
           test -L "$MNT/Applications"  || { echo "FAIL: no Applications symlink — nothing to drag onto" >&2; exit 1; }
           test -f "$MNT/.DS_Store"     || { echo "FAIL: no .DS_Store — the window will open unstyled" >&2; exit 1; }
           hdiutil detach "$MNT"
@@ -555,7 +557,7 @@ jobs:
 
           # Launch through start.bat, which is what the Start Menu shortcut
           # runs. It is not a wrapper around "bun.exe mcp-server.js": it
-          # creates %LOCALAPPDATA%\Kernl, seeds and then sources the user's
+          # creates %LOCALAPPDATA%\LifeKernl, seeds and then sources the user's
           # .env, and chdirs into the data directory before starting the
           # kernel. Invoking bun directly tests a path no user takes.
           $log = "$PWD\kernl-run.log"
@@ -665,7 +667,7 @@ jobs:
           # The bundled pair is best-effort, exactly like whisper/ffmpeg/every
           # other platform in stage-payload.sh section 2d: a release cut
           # before mtwRequest has published win-x64 assets for $MTW_BIN_TAG
-          # (or the v0.7.0 default) still produces a working Kernl package,
+          # (or the v0.7.0 default) still produces a working LifeKernl package,
           # just without a bundled WhatsApp link. So this check only turns
           # strict once the binaries actually made it into the install dir —
           # if they didn't, it warns and moves on instead of failing the
@@ -687,7 +689,7 @@ jobs:
 
             # The bundled pair must come up and link: mtw-server reaches the
             # bridge over its named pipe and the kernel reaches mtw-server.
-            $tokenFile = Join-Path $env:LOCALAPPDATA "Kernl\data\.kernel-auth-token"
+            $tokenFile = Join-Path $env:LOCALAPPDATA "LifeKernl\data\.kernel-auth-token"
             if (-not (Test-Path $tokenFile)) {
               Write-Host "::error::auth token file not found at $tokenFile — cannot poll the WhatsApp status endpoint"
               exit 1
@@ -807,7 +809,7 @@ jobs:
           # it skips prereleases — so an RC never gets served to someone who
           # just ran the one-liner expecting a stable build.
           prerelease: ${{ contains(github.ref_name, '-') }}
-          # Only a stable Kernl release is "latest". Said outright rather than
+          # Only a stable LifeKernl release is "latest". Said outright rather than
           # left to GitHub's default, which also gives it to the dependency
           # releases (whisper-v*, ffmpeg-v*, piper-v*) — those pass "false".
           make_latest: ${{ contains(github.ref_name, '-') && 'false' || 'true' }}

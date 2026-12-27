@@ -21,7 +21,7 @@ import {
   stripReasoning,
   type KernelConfig,
   type KernelLanguage,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 import type { ChatLlmProvider } from "../../../../../src/modules/chat/llm-adapter.js";
 import type { ChatMessage } from "../../../../../src/modules/chat/types.js";
 import type { AgentService } from "../../../../../src/modules/agents/service.js";

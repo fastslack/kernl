@@ -13,7 +13,7 @@
   import ProviderUsage from '$lib/components/llm/ProviderUsage.svelte';
   import { meteredAt } from '$lib/provider-usage.js';
 
-  // ── LIVE pill: the stream status, and the models Kernl is running on ─────
+  // ── LIVE pill: the stream status, and the models LifeKernl is running on ─────
   // The pill carries one dot per model of the chain, in the color the bench
   // gives that provider. The popover lists them with their health, the calls
   // running on each right now and the score each one got in the latest bench

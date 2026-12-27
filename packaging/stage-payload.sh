@@ -136,7 +136,7 @@ chmod 0755 "$SRC_TREE/bin/$BUN_EXE"
 #
 # Best-effort: a release without the asset yet still produces a working
 # package, it just falls back to the user's PATH exactly as before. Failing
-# the build here would mean a whisper.cpp bump could block a Kernl release.
+# the build here would mean a whisper.cpp bump could block a LifeKernl release.
 # `-2` is a rebuild of the same whisper.cpp v1.9.2, not a new upstream version.
 # The first build set no macOS deployment target, so clang stamped in the
 # runner's: the published darwin bundles carry `minos 15.0` and dyld refuses to
@@ -145,7 +145,7 @@ chmod 0755 "$SRC_TREE/bin/$BUN_EXE"
 # the same bytes.
 WHISPER_BIN_TAG="${WHISPER_BIN_TAG:-whisper-v1.9.2-2}"
 WHISPER_TARBALL="whisper-${PLATFORM}.tar.gz"
-WHISPER_URL="https://github.com/${GITHUB_REPOSITORY:-fastslack/kernl}/releases/download/${WHISPER_BIN_TAG}/${WHISPER_TARBALL}"
+WHISPER_URL="https://github.com/${GITHUB_REPOSITORY:-fastslack/lifekernl}/releases/download/${WHISPER_BIN_TAG}/${WHISPER_TARBALL}"
 
 if [ -n "${WHISPER_BUNDLE_DIR:-}" ] && [ -d "$WHISPER_BUNDLE_DIR" ]; then
   # Escape hatch for local builds and for CI jobs that just built the bundle
@@ -201,7 +201,7 @@ case "$PLATFORM" in
     ;;
   *)
     FFMPEG_TARBALL="ffmpeg-${PLATFORM}.tar.gz"
-    FFMPEG_URL="https://github.com/${GITHUB_REPOSITORY:-fastslack/kernl}/releases/download/${FFMPEG_BIN_TAG}/${FFMPEG_TARBALL}"
+    FFMPEG_URL="https://github.com/${GITHUB_REPOSITORY:-fastslack/lifekernl}/releases/download/${FFMPEG_BIN_TAG}/${FFMPEG_TARBALL}"
 
     if [ -n "${FFMPEG_BUNDLE_DIR:-}" ] && [ -d "$FFMPEG_BUNDLE_DIR" ]; then
       # Same escape hatch as whisper: point at a directory instead of the
@@ -219,7 +219,7 @@ case "$PLATFORM" in
       else
         # Best-effort, like whisper: a release cut before the asset exists
         # still produces a working package, it just falls back to the user's
-        # PATH. Failing here would let an ffmpeg bump block a Kernl release.
+        # PATH. Failing here would let an ffmpeg bump block a LifeKernl release.
         echo "  WARN: no ffmpeg bundle at $FFMPEG_URL"
         echo "  WARN: package will fall back to ffmpeg on the user's PATH"
       fi

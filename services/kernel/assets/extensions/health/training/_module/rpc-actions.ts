@@ -7,7 +7,7 @@
  * the same validation, PR detection and data.changed events.
  */
 
-import { HttpError, pickArgs, rpcActionsFrom, type RpcAction } from "@kernl/extension-sdk";
+import { HttpError, pickArgs, rpcActionsFrom, type RpcAction } from "@lifekernl/extension-sdk";
 import { trainingOperations, type TrainingOperationDeps } from "./operations.js";
 
 export function trainingRpcActions(deps: TrainingOperationDeps): RpcAction[] {

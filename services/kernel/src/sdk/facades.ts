@@ -116,7 +116,7 @@ export function instanceNostrIdentity(): NostrIdentity | null {
 
 /**
  * True when the instance key is the same key as the Social persona (a legacy
- * install that kept old friendships). Public "this is a Kernl instance"
+ * install that kept old friendships). Public "this is a LifeKernl instance"
  * announcements must then stay off: signing them would link the persona to
  * the machine. False while peering is off.
  */

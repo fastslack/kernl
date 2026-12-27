@@ -10,7 +10,7 @@
  * Default model: `Xenova/paraphrase-multilingual-MiniLM-L12-v2`.
  *  - 384 dimensions — the size the experience graph's and chat knowledge's
  *    vector indexes are built for, so switching to it needs no index rebuild.
- *  - Multilingual (50+ languages, trained on paraphrase pairs); Kernl's
+ *  - Multilingual (50+ languages, trained on paraphrase pairs); LifeKernl's
  *    learnings and memory are mostly Spanish, which the previous fallback
  *    (all-MiniLM-L6-v2, English-only) handled poorly.
  *  - The same weights LM Studio serves as

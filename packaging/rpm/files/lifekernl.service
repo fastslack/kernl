@@ -1,11 +1,14 @@
 # systemd user unit — runs as the logged-in user, not root.
-# Enable with:    systemctl --user enable --now kernl
-# Status:         systemctl --user status kernl
-# Logs:           journalctl --user -u kernl -f
+# Enable with:    systemctl --user enable --now lifekernl
+# Status:         systemctl --user status lifekernl
+# Logs:           journalctl --user -u lifekernl -f
+#
+# kernl.service, its name before the rename, is a link to this file: a unit
+# enabled under the old name keeps starting.
 
 [Unit]
-Description=Kernl — personal life-management MCP server
-Documentation=https://github.com/fastslack/kernl
+Description=LifeKernl — personal life-management MCP server
+Documentation=https://github.com/fastslack/lifekernl
 # Wait for the network so external LLM/HTTP integrations don't fail
 # during early-boot if the user enables the service to start at login.
 After=network-online.target
@@ -13,19 +16,19 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/kernl
+ExecStart=/usr/bin/lifekernl
 Restart=on-failure
 RestartSec=3s
 
 # Environment overrides — users override per-account via
-# `~/.config/kernl/.env` which the wrapper script sources. Anything
+# `~/.config/lifekernl/.env` which the wrapper script sources. Anything
 # set here is a hard override (lower precedence is harder to reason about
 # than higher).
 Environment=NODE_ENV=production
 
 # Resource caps — generous enough for embeddings + transformers but bounded
 # so a runaway agent loop can't OOM the desktop. Override per-user via:
-#   systemctl --user edit kernl
+#   systemctl --user edit lifekernl
 MemoryHigh=2G
 MemoryMax=3G
 TasksMax=2048

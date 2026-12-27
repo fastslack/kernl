@@ -1,4 +1,4 @@
-import { type SqliteDb, tableExists } from "@kernl/extension-sdk";
+import { type SqliteDb, tableExists } from "@lifekernl/extension-sdk";
 
 export interface DashboardGoals {
   kpis: { total: number; active: number; completed: number; avgProgress: number };

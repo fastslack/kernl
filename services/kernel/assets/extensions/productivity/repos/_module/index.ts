@@ -1,4 +1,4 @@
-import { defineModule, dashboardChannel } from "@kernl/extension-sdk";
+import { defineModule, dashboardChannel } from "@lifekernl/extension-sdk";
 import { reposMigrations } from "./migrations/001_repos.js";
 import { repoAccessMigrations } from "./migrations/002_repo_access.js";
 import { RepoService } from "./service.js";

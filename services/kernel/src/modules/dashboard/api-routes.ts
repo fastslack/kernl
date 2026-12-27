@@ -63,34 +63,38 @@ export function registerDashboardRoutes(
     const mem = process.memoryUsage();
 
     const lines: string[] = [
-      "# HELP kernl_uptime_seconds Server uptime in seconds",
-      "# TYPE kernl_uptime_seconds gauge",
-      `kernl_uptime_seconds ${uptime.toFixed(1)}`,
+      "# HELP lifekernl_uptime_seconds Server uptime in seconds",
+      "# TYPE lifekernl_uptime_seconds gauge",
+      `lifekernl_uptime_seconds ${uptime.toFixed(1)}`,
       "",
-      "# HELP kernl_memory_rss_bytes Resident set size in bytes",
-      "# TYPE kernl_memory_rss_bytes gauge",
-      `kernl_memory_rss_bytes ${mem.rss}`,
+      "# HELP lifekernl_memory_rss_bytes Resident set size in bytes",
+      "# TYPE lifekernl_memory_rss_bytes gauge",
+      `lifekernl_memory_rss_bytes ${mem.rss}`,
       "",
-      "# HELP kernl_memory_heap_used_bytes Heap used in bytes",
-      "# TYPE kernl_memory_heap_used_bytes gauge",
-      `kernl_memory_heap_used_bytes ${mem.heapUsed}`,
+      "# HELP lifekernl_memory_heap_used_bytes Heap used in bytes",
+      "# TYPE lifekernl_memory_heap_used_bytes gauge",
+      `lifekernl_memory_heap_used_bytes ${mem.heapUsed}`,
       "",
-      "# HELP kernl_graph_available Active graph driver status (1 = ready for cypher)",
-      "# TYPE kernl_graph_available gauge",
-      `kernl_graph_available ${getGraph()?.capabilities.cypher ? 1 : 0}`,
+      "# HELP lifekernl_graph_available Active graph driver status (1 = ready for cypher)",
+      "# TYPE lifekernl_graph_available gauge",
+      `lifekernl_graph_available ${getGraph()?.capabilities.cypher ? 1 : 0}`,
     ];
 
     // Module-level counts (graceful if tables don't exist)
     try {
       const taskCount = (db.prepare("SELECT COUNT(*) as c FROM tasks").get() as {c: number}).c;
-      lines.push("", "# HELP kernl_tasks_total Total tasks", "# TYPE kernl_tasks_total gauge", `kernl_tasks_total ${taskCount}`);
+      lines.push("", "# HELP lifekernl_tasks_total Total tasks", "# TYPE lifekernl_tasks_total gauge", `lifekernl_tasks_total ${taskCount}`);
 
       const contactCount = (db.prepare("SELECT COUNT(*) as c FROM contacts").get() as {c: number}).c;
-      lines.push("", "# HELP kernl_contacts_total Total contacts", "# TYPE kernl_contacts_total gauge", `kernl_contacts_total ${contactCount}`);
+      lines.push("", "# HELP lifekernl_contacts_total Total contacts", "# TYPE lifekernl_contacts_total gauge", `lifekernl_contacts_total ${contactCount}`);
 
       const reminderCount = (db.prepare("SELECT COUNT(*) as c FROM reminders WHERE status='active'").get() as {c: number}).c;
-      lines.push("", "# HELP kernl_reminders_active Active reminders", "# TYPE kernl_reminders_active gauge", `kernl_reminders_active ${reminderCount}`);
+      lines.push("", "# HELP lifekernl_reminders_active Active reminders", "# TYPE lifekernl_reminders_active gauge", `lifekernl_reminders_active ${reminderCount}`);
     } catch { /* tables may not exist */ }
+
+    // The same series under the names from before the rename, so existing
+    // scrape rules and dashboards keep their history. Deprecated.
+    lines.push("", ...lines.map((l) => l.replace(/\blifekernl_/g, "kernl_").replace(/^(# HELP \S+) /, "$1 (deprecated name) ")));
 
     res.writeHead(200, { "Content-Type": "text/plain; version=0.0.4; charset=utf-8" });
     res.end(lines.join("\n") + "\n");

@@ -11,7 +11,7 @@
  * read. Without the projects tables (a bare test db) nothing is reserved.
  */
 
-import type { SqliteDb } from "@kernl/extension-sdk";
+import type { SqliteDb } from "@lifekernl/extension-sdk";
 import { parseForgeProject } from "./read.js";
 
 export type ConnectionLinkKind = "github_connection" | "gitlab_connection";

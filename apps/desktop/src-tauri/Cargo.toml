@@ -1,8 +1,8 @@
 [package]
 name = "kernl-desktop"
 version = "0.1.0"
-description = "Kernl Desktop App"
-authors = ["Kernl"]
+description = "LifeKernl Desktop App"
+authors = ["LifeKernl"]
 edition = "2021"
 
 [lib]

@@ -11,7 +11,7 @@
  * items list read `search` over one road and `q` over the other.
  */
 
-import { HttpError, pickArgs, type Operation } from "@kernl/extension-sdk";
+import { HttpError, pickArgs, type Operation } from "@lifekernl/extension-sdk";
 import type { RssRegistryService } from "./service.js";
 import type { FeedStatus, UpdateFrequency } from "./types.js";
 

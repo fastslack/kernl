@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type ExtensibleModule, defineModule, log } from "@kernl/extension-sdk";
+import { type ExtensibleModule, defineModule, log } from "@lifekernl/extension-sdk";
 import { apiRegistryMigrations } from "./migrations/001_api_registry.js";
 import { ApiRegistryService } from "./service.js";
 import { apiRegistryTools } from "./tools.js";

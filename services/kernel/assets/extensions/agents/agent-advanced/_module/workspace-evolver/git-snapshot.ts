@@ -6,7 +6,7 @@
  * sandbox image we ship and because diff/merge are useful affordances when
  * a human reviews what an agent changed.
  *
- * Identity: commits are authored as "Kernl <evolver@kernl.local>".
+ * Identity: commits are authored as "LifeKernl <evolver@kernl.local>".
  * This is intentional — the commits are kernel artefacts, not the user's.
  */
 
@@ -14,13 +14,13 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { mkdir, writeFile, access } from "node:fs/promises";
 import { resolve, join, dirname } from "node:path";
-import { isoNow } from "@kernl/extension-sdk";
+import { isoNow } from "@lifekernl/extension-sdk";
 import type { WorkspaceSnapshot } from "./types.js";
 
 const execFileAsync = promisify(execFile);
 
 const GIT_TIMEOUT_MS = 30_000;
-const COMMIT_AUTHOR_NAME = "Kernl";
+const COMMIT_AUTHOR_NAME = "LifeKernl";
 const COMMIT_AUTHOR_EMAIL = "evolver@kernl.local";
 
 async function git(workspaceDir: string, args: string[]): Promise<{ stdout: string; stderr: string }> {
@@ -33,7 +33,7 @@ async function git(workspaceDir: string, args: string[]): Promise<{ stdout: stri
     if ((err as NodeJS.ErrnoException).code === "ENOENT") {
       throw new Error(
         "git is not installed or not on PATH. Workspace evolution snapshots and reverts every cycle with git — " +
-        "install Git (on Windows: https://git-scm.com/download/win) and restart Kernl.",
+        "install Git (on Windows: https://git-scm.com/download/win) and restart LifeKernl.",
       );
     }
     throw err;

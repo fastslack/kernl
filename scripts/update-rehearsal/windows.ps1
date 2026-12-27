@@ -11,7 +11,7 @@
     1. install the baseline (.msi through msiexec, or the .zip unpacked)
     2. point api.github.com and github.com at fake-github.ts (hosts file and a
        throwaway CA), which offers the candidate as the latest release
-    3. start Kernl through start.bat, as the Start Menu shortcut does
+    3. start LifeKernl through start.bat, as the Start Menu shortcut does
     4. GET /api/update/status?fresh=1  -> the candidate must be offered
     5. POST /api/update/apply          -> 202, the kernel exits
     6. wait until the kernel answers again and reports the candidate version
@@ -43,6 +43,8 @@ $Evidence = Join-Path $Work "evidence"
 New-Item -ItemType Directory -Force -Path $Work, $Evidence | Out-Null
 $HostsFile = "$env:SystemRoot\System32\drivers\etc\hosts"
 $HostsMark = "# kernl-update-rehearsal"
+# The Kernl names: the install under test may predate the rename, a later one
+# keeps using the folders it finds, and a new one leaves junctions there.
 $DataDir = Join-Path $env:LOCALAPPDATA "Kernl"
 $ConfigDir = Join-Path $env:APPDATA "Kernl"
 $KernlLog = Join-Path $Evidence "kernl-start.log"
@@ -196,8 +198,8 @@ try {
     "killed" | Set-Content (Join-Path $Evidence "probe-detached.txt")
   }
 
-  # ── 3. Kernl, started the way the shortcut starts it ──────────────────────
-  Step "Point the installed Kernl at the fake release and start it"
+  # ── 3. LifeKernl, started the way the shortcut starts it ──────────────────────
+  Step "Point the installed LifeKernl at the fake release and start it"
   New-Item -ItemType Directory -Force -Path $ConfigDir | Out-Null
   $envFile = Join-Path $ConfigDir ".env"
   $example = Join-Path $InstallDir "env.example"
@@ -295,10 +297,10 @@ try {
   if ($Kind -eq "msi") {
     $keys = "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*",
             "HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*"
-    $entries = @(Get-ItemProperty $keys -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like "Kernl*" })
+    $entries = @(Get-ItemProperty $keys -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -match "^(Life)?Kernl" })
     $entries | Select-Object DisplayName, DisplayVersion, InstallLocation, PSChildName |
       Format-Table -AutoSize | Out-String | Tee-Object -FilePath (Join-Path $Evidence "installed-products.txt")
-    if ($entries.Count -ne 1) { Fail "$($entries.Count) Kernl entries in Programs and Features, expected exactly 1" }
+    if ($entries.Count -ne 1) { Fail "$($entries.Count) LifeKernl entries in Programs and Features, expected exactly 1" }
     $msiVersion = ($Version -split "-")[0]
     if (-not "$($entries[0].DisplayVersion)".StartsWith($msiVersion)) {
       Fail "Programs and Features lists $($entries[0].DisplayVersion), expected $msiVersion"
@@ -336,7 +338,7 @@ try {
     Get-ChildItem -Force (Split-Path $InstallDir) -ErrorAction SilentlyContinue | Format-Table Mode, Name, LastWriteTime -AutoSize |
       Out-String | Set-Content (Join-Path $Evidence "install-parent-final.txt")
     Get-ItemProperty "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*", "HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*" -ErrorAction SilentlyContinue |
-      Where-Object { $_.DisplayName -like "Kernl*" } | Select-Object DisplayName, DisplayVersion, PSChildName |
+      Where-Object { $_.DisplayName -match "^(Life)?Kernl" } | Select-Object DisplayName, DisplayVersion, PSChildName |
       Format-Table -AutoSize | Out-String | Set-Content (Join-Path $Evidence "installed-products-final.txt")
   }
   # The helper and its log live in a staging folder under TEMP or next to the

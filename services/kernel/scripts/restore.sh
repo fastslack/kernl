@@ -1,7 +1,7 @@
 #!/bin/bash
-# Kernl Restore — restore a backup archive produced by scripts/backup.sh.
+# LifeKernl Restore — restore a backup archive produced by scripts/backup.sh.
 #
-#   Docker:  bash restore.sh <backup.zip> --docker /path/to/kernl-repo [--yes]
+#   Docker:  bash restore.sh <backup.zip> --docker /path/to/lifekernl-repo [--yes]
 #   Native:  bash restore.sh <backup.zip> --native /path/to/data-dir   [--yes]
 #
 # This is a thin wrapper: every archive carries its own `restore.sh`, and that
@@ -28,13 +28,13 @@ die() { echo "ERROR: $*" >&2; exit 1; }
 usage() {
   cat >&2 <<'USAGE'
 Usage:
-  restore.sh <backup.zip> --docker <kernl-repo-dir> [--yes]
+  restore.sh <backup.zip> --docker <lifekernl-repo-dir> [--yes]
   restore.sh <backup.zip> --native <data-dir>       [--yes]
 
   --docker   the docker-compose.yml stack; restores into the kernel container's
              /app/data volume, stopping the kernel first.
   --native   a package or source install; <data-dir> is the directory that
-             holds kernel.db (e.g. ~/.local/share/kernl/data).
+             holds kernel.db (e.g. ~/.local/share/lifekernl/data).
   --yes      skip the confirmation prompt (for cron / automation).
 USAGE
   exit 1
@@ -60,7 +60,7 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-echo "=== Kernl Restore ==="
+echo "=== LifeKernl Restore ==="
 echo "Archive: $ZIP"
 echo ""
 

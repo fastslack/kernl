@@ -5,7 +5,7 @@ import { runCommunityUpdates } from "./community-update.js";
 import type { CommunityProvider } from "./catalog/community-provider.js";
 
 /**
- * Store auto-update — checks the Kernl store catalog for newer versions of
+ * Store auto-update — checks the LifeKernl store catalog for newer versions of
  * already-installed, licensed extensions and applies them in place via
  * `runStoreUpdates` (Task 4 engine). Gated on `config.store.autoUpdate`
  * (default true); free users (no license JWT) are a strict no-op inside
@@ -22,7 +22,7 @@ export function storeAutoUpdate(ctx: BuiltinHandlerContext): BuiltinHandler {
     const storeOff = process.env.KERNEL_STORE_DISABLED === "1";
 
     // Revocations run whatever the auto-update setting says: they take away
-    // what Kernl no longer vouches for, which is not an update.
+    // what LifeKernl no longer vouches for, which is not an update.
     const community: string[] = [];
     const extensionService = getExtensionService?.() ?? null;
     if (extensionService && !storeOff) {
@@ -59,7 +59,7 @@ export function storeAutoUpdate(ctx: BuiltinHandlerContext): BuiltinHandler {
         try {
           await ctx.notifier.send({
             title: "Extensions updated",
-            body: `${done.map((r) => `${r.slug}: ${r.from} → ${r.to}`).join("\n")}\nThe new versions run the next time Kernl starts — restart it from Settings → About.`,
+            body: `${done.map((r) => `${r.slug}: ${r.from} → ${r.to}`).join("\n")}\nThe new versions run the next time LifeKernl starts — restart it from Settings → About.`,
           });
         } catch { /* non-fatal */ }
       }
@@ -89,7 +89,7 @@ export function storeAutoUpdate(ctx: BuiltinHandlerContext): BuiltinHandler {
       try {
         await ctx.notifier.send({
           title: "Extensions updated",
-          body: `${lines.join("\n")}\nThe new versions run the next time Kernl starts — restart it from Settings → About.`,
+          body: `${lines.join("\n")}\nThe new versions run the next time LifeKernl starts — restart it from Settings → About.`,
         });
       } catch { /* non-fatal */ }
     }

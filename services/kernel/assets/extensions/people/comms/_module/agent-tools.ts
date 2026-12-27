@@ -19,7 +19,7 @@
  * remain for back-compat — agents that already reference them keep working.
  */
 import { z } from "zod";
-import { type ToolDefinition, bareAddress, defineTool, errorResult, structuredResult, textResult, wrapExternal } from "@kernl/extension-sdk";
+import { type ToolDefinition, bareAddress, defineTool, errorResult, structuredResult, textResult, wrapExternal } from "@lifekernl/extension-sdk";
 import type { CommsService } from "./service.js";
 import type { Communication } from "./types.js";
 
@@ -125,7 +125,7 @@ const EmailSendOutput = z.object({
 function buildEmailSend(service: CommsService): ToolDefinition {
   return defineTool({
     name: "kernel_email_send",
-    // Publishes/sends outside Kernl — project runs draft through the outbox instead.
+    // Publishes/sends outside LifeKernl — project runs draft through the outbox instead.
     outbound: true,
     description:
       "Compose and send an email in ONE call. Replaces the legacy create→send 2-step. " +

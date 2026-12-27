@@ -3,11 +3,11 @@
   "id": "com.kernl.finance-suite",
   "slug": "finance-suite",
   "name": "Finance Suite",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "type": "suite",
   "built_in": true,
   "description": "Finance overview and subscriptions tracker.",
-  "author": "Kernl",
+  "author": "LifeKernl",
   "license": "Apache-2.0",
   "category": "finance",
   "frontend": {

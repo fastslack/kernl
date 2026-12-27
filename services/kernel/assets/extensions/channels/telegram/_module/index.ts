@@ -1,4 +1,4 @@
-import { notificationChannelModule } from "@kernl/extension-sdk";
+import { notificationChannelModule } from "@lifekernl/extension-sdk";
 import { TelegramProvider } from "./telegram-provider.js";
 
 /**

@@ -54,7 +54,7 @@ const MODELS_TTL_MS = 6 * 60 * 60 * 1000;
 
 /**
  * The access token of the session the dashboard sign-in created (the CLI
- * keeps it in Kernl's config dir), while it is still valid. Without this the
+ * keeps it in LifeKernl's config dir), while it is still valid. Without this the
  * catalogue was only asked when someone had pasted a setup-token, so every
  * browser sign-in saw the hardcoded floor — no Opus 5.5, no Sonnet 5.5.
  */
@@ -78,7 +78,7 @@ export function sessionAccessToken(dir: string = claudeConfigDir(), now: number 
  * by the CLI on every run). On macOS the CLI keeps its OAuth token in the
  * Keychain, not in `.credentials.json`, so `sessionAccessToken` finds nothing
  * there and the public models endpoint is never asked: this file is how a
- * desktop sign-in still learns about a model released after Kernl was built.
+ * desktop sign-in still learns about a model released after LifeKernl was built.
  *
  * The newest file wins. Main-section models come before the overflow ones, as
  * the CLI orders them. Any surprise in the format answers empty, never throws.

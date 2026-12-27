@@ -1,4 +1,4 @@
-import { defineModule } from "@kernl/extension-sdk";
+import { defineModule } from "@lifekernl/extension-sdk";
 import { travelMigrations } from "./migrations/001_travel.js";
 import { TravelService } from "./service.js";
 import { travelTools } from "./tools.js";

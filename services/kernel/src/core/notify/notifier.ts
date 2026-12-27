@@ -151,7 +151,7 @@ export class Notifier {
           results[id] = await provider.sendTest();
         } else {
           results[id] = await provider.sendNotification({
-            title: `Kernl — ${provider.name} test`,
+            title: `LifeKernl — ${provider.name} test`,
             body: `${provider.name} notification channel working!`,
           });
         }

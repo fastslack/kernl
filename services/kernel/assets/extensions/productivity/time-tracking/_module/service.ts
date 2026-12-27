@@ -1,4 +1,4 @@
-import { type SqliteDb, type GraphDriver, newId, isoNow } from "@kernl/extension-sdk";
+import { type SqliteDb, type GraphDriver, newId, isoNow } from "@lifekernl/extension-sdk";
 import type { TimeEntry } from "./types.js";
 
 export class TimeTrackingService {

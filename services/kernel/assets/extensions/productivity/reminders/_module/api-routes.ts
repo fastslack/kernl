@@ -3,7 +3,7 @@
  * fallback of the `reminders.*` RPC actions (both roads run the same
  * function; see operations.ts).
  */
-import { HttpError, type KernelHttpServer, type EventBus } from "@kernl/extension-sdk";
+import { HttpError, type KernelHttpServer, type EventBus } from "@lifekernl/extension-sdk";
 import type { ReminderService } from "./service.js";
 import { reminderOperations } from "./operations.js";
 

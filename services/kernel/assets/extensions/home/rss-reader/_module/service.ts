@@ -1,4 +1,4 @@
-import { type SqliteDb, isoNow } from "@kernl/extension-sdk";
+import { type SqliteDb, isoNow } from "@lifekernl/extension-sdk";
 
 export interface ReaderState {
   item_id: string;

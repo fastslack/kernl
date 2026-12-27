@@ -3,11 +3,11 @@
   "id": "com.kernl.llm.xiaomi",
   "slug": "xiaomi",
   "name": "Xiaomi MiMo",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "type": "llm-provider",
   "category": "ai",
   "description": "MiMo models by Xiaomi.",
-  "author": "Kernl",
+  "author": "LifeKernl",
   "license": "MIT",
   "logo": "/api/extensions/brand/xiaomi.svg",
   "permissions": [

@@ -79,7 +79,7 @@ const nl: Dict = {
 
   // ── Suggestions and sources ────────────────────────────────────
   "suggest.title": "Voorgestelde taken",
-  "suggest.sub": "Kernl haalde ze uit je mail. Heb je er iets aan, voeg ze toe aan je taken; zo niet, wijs ze af.",
+  "suggest.sub": "LifeKernl haalde ze uit je mail. Heb je er iets aan, voeg ze toe aan je taken; zo niet, wijs ze af.",
   "suggest.empty": "Geen voorgestelde taken.",
   "suggest.accept": "Toevoegen",
   "suggest.dismiss": "Afwijzen",
@@ -122,7 +122,7 @@ const nl: Dict = {
   "drawer.inbox.yes": "Ja",
   "drawer.inbox.no": "Niet meer",
   "drawer.accept.hint": "Het komt op je takenlijst en het volgende voorstel opent.",
-  "drawer.lead": "Kernl las een mail van {from}:",
+  "drawer.lead": "LifeKernl las een mail van {from}:",
   "drawer.lead.someone": "iemand",
   "drawer.lead.found": "en vond dit:",
   "drawer.lead.due": "Daarom stelt het deze taak voor, met als deadline {due}.",

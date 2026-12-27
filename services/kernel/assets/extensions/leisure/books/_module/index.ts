@@ -1,4 +1,4 @@
-import { type ExtensibleModule, defineModule } from "@kernl/extension-sdk";
+import { type ExtensibleModule, defineModule } from "@lifekernl/extension-sdk";
 import { booksMigrations } from "./migrations/001_books.js";
 import { BooksService } from "./service.js";
 import { registerBooksRoutes } from "./api-routes.js";

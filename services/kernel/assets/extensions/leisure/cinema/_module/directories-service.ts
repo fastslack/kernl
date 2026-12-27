@@ -17,7 +17,7 @@
  * when the local catalog hasn't ingested some items yet.
  */
 
-import { type SqliteDb, type PatchColumn, newId, isoNow, buildPatch, jsonArray } from "@kernl/extension-sdk";
+import { type SqliteDb, type PatchColumn, newId, isoNow, buildPatch, jsonArray } from "@lifekernl/extension-sdk";
 
 /**
  * `friends` is the lane that never touches a public relay: those directories

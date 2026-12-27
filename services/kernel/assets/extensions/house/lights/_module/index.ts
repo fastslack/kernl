@@ -2,7 +2,7 @@
  * Lights module - Control LED devices via WLED, Tasmota, etc.
  */
 
-import { type ExtensibleModule, defineModule } from "@kernl/extension-sdk";
+import { type ExtensibleModule, defineModule } from "@lifekernl/extension-sdk";
 import { lightsMigrations } from "./migrations/001_lights.js";
 import { LightsService } from "./service.js";
 import { lightsTools } from "./tools.js";

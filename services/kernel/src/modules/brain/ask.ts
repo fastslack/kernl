@@ -1,7 +1,7 @@
 /**
- * "What do I know about X?" — one question over every memory Kernl keeps.
+ * "What do I know about X?" — one question over every memory LifeKernl keeps.
  *
- * Kernl remembers in several places, each searched its own way until now:
+ * LifeKernl remembers in several places, each searched its own way until now:
  *   - brain items      (SQLite: embeddings of tasks, notes, contacts, mail…)
  *   - chat memories    (graph `:Memory`, one per chat message, plus SQLite FTS)
  *   - agent learnings  (graph `:AgentLearning`, vector + full-text indexes)
@@ -33,7 +33,7 @@ import { fulltextSearchClause, runVectorSearch } from "../../sdk/graph-vectors.j
 /**
  * Entity names, titles and subjects, plus `search_fold`: the same text without
  * accents. Relate's full-text index does not fold them (Lucia ≠ Lucía), and
- * its index takes no analyzer option, so Kernl keeps the folded copy itself.
+ * its index takes no analyzer option, so LifeKernl keeps the folded copy itself.
  * v2 added that property; the first index (v1) is dropped on the way.
  */
 export const ENTITY_TEXT_INDEX = "kernl_entity_text_v2";

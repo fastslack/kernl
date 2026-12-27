@@ -236,7 +236,7 @@ export interface ExtensionSettingsField {
   default?: string;
   /**
    * Where the dashboard takes the choices from, for a `string` field.
-   * `email_accounts`: a picker over the mail accounts configured in Kernl
+   * `email_accounts`: a picker over the mail accounts configured in LifeKernl
    * (plus free addresses); the value stays a comma-separated address list.
    */
   source?: ExtensionSettingSource;
@@ -398,7 +398,7 @@ export interface InstalledExtension {
   /** Who vouches for the installed copy. See ExtensionTrust. */
   trust: ExtensionTrust;
   /**
-   * Why the kernel, not the user, disabled it: "revoked" when Kernl took the
+   * Why the kernel, not the user, disabled it: "revoked" when LifeKernl took the
    * installed version back. Empty otherwise. Optional only because rows built
    * in memory before their insert do not carry it; every row read back does.
    */
@@ -412,9 +412,9 @@ export type DisabledReason = "" | "revoked";
 /**
  * Who vouches for an installed extension:
  *   • official   — shipped with the kernel, or a bundle carrying a valid
- *                  vendor signature (built by Kernl).
+ *                  vendor signature (built by LifeKernl).
  *   • reviewed   — a third-party bundle with a valid marketplace review
- *                  signature: Kernl reviewed exactly this version.
+ *                  signature: LifeKernl reviewed exactly this version.
  *   • unverified — anything else (git, local folder, unsigned bundle).
  *
  * Describes the CURRENT copy: an update without a review signature takes a

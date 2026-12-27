@@ -52,7 +52,7 @@ describe("ProjectsService", () => {
 
   it("assigns a project to an office N:M with settings", () => {
     const p = svc.create({ slug: "acme", name: "Acme", brief: BRIEF });
-    const q = svc.create({ slug: "kernl", name: "Kernl", brief: BRIEF });
+    const q = svc.create({ slug: "kernl", name: "LifeKernl", brief: BRIEF });
     const flow = agents.createFlow({ name: "Ventas" });
     svc.assignOffice(flow.id, p.id, { settings: { countries: ["AR"] } });
     svc.assignOffice(flow.id, q.id);

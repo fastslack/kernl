@@ -1,4 +1,4 @@
-import { type SqliteDb, tableExists } from "@kernl/extension-sdk";
+import { type SqliteDb, tableExists } from "@lifekernl/extension-sdk";
 
 export function queryRepos(db: SqliteDb): unknown {
   if (!tableExists(db, "repos")) return null;

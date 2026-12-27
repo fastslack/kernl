@@ -81,7 +81,7 @@ function interpolate(
 }
 
 /**
- * BCP 47 tag for dates and numbers in a UI locale: the regional variant Kernl
+ * BCP 47 tag for dates and numbers in a UI locale: the regional variant LifeKernl
  * writes in. Use as `toLocaleDateString(bcp47($locale), …)` so a page's dates
  * follow the same language as its copy. An unknown locale is passed through.
  */

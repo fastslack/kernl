@@ -9,7 +9,7 @@
  * CHECK constraints unvalidated. Now each one calls the service.
  */
 
-import { HttpError, pickArgs, rpcActionsFrom, type RpcAction } from "@kernl/extension-sdk";
+import { HttpError, pickArgs, rpcActionsFrom, type RpcAction } from "@lifekernl/extension-sdk";
 import type { LearningService } from "./service.js";
 import type { HighlightType, ResourceStatus, ResourceType } from "./types.js";
 

@@ -11,7 +11,7 @@ import {
   limitArg,
   bareAddress,
   wrapExternal,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 import type { GoogleAuth } from "./auth.js";
 import type { GoogleClient } from "./google-client.js";
 import type { CrmService } from "../../../people/crm/_module/service.js";
@@ -62,7 +62,7 @@ export function googleSyncTools(
         try {
           const authUrl = await auth.startCallbackServer();
           return textResult(
-            `Open this URL in your browser to authorize Kernl:\n\n${authUrl}\n\nWaiting for callback on localhost...`,
+            `Open this URL in your browser to authorize LifeKernl:\n\n${authUrl}\n\nWaiting for callback on localhost...`,
           );
         } catch (err) {
           return errorResult(`Auth failed: ${String(err)}`);

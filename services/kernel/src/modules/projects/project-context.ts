@@ -35,7 +35,7 @@ export function buildProjectContext(svc: ProjectsService, flowId: string, projec
       ? `Linked resources: ${links.map((l) => `${l.kind}=${l.ref_id}`).join(", ")}. Use only these accounts for this project.`
       : `No accounts are linked to this project yet.`,
     ``,
-    `Anything that leaves Kernl (posts, emails, messages) must go through kernel_outbox_propose as a draft. You cannot publish or send directly while working for a project.`,
+    `Anything that leaves LifeKernl (posts, emails, messages) must go through kernel_outbox_propose as a draft. You cannot publish or send directly while working for a project.`,
   ];
   return { block: lines.join("\n"), homeDir };
 }

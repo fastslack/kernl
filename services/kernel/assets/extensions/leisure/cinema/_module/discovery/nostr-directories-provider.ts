@@ -18,8 +18,8 @@
  */
 
 import type { Event as NostrEvent } from "nostr-tools/core";
-import { log } from "@kernl/extension-sdk";
-import { NostrIdentity, NostrRelayPool } from "@kernl/extension-sdk/nostr";
+import { log } from "@lifekernl/extension-sdk";
+import { NostrIdentity, NostrRelayPool } from "@lifekernl/extension-sdk/nostr";
 import type {
   CinemaDirectory,
   DirectoryItem,
@@ -191,7 +191,7 @@ export class NostrDirectoriesProvider {
         ["t", "mtwcinema-directory"],
         ["d", `${D_TAG_PREFIX}${directory.id}`],
         ["e", dirEventId],
-        ["client", "Kernl/cinema-directories"],
+        ["client", "LifeKernl/cinema-directories"],
       ],
       content: lines.join("\n"),
     });

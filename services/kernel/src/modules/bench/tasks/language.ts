@@ -18,7 +18,7 @@ const words = (t: string) => t.trim().split(/\s+/).filter(Boolean).length;
 export const languageTasks: BenchTask[] = [
   {
     ...base, id: "language/mensaje-con-reglas", title: "Un mensaje con siete reglas",
-    system: "Sos el asistente de Kernl. Escribí exactamente el mensaje pedido, sin comillas ni comentarios antes o después.",
+    system: "Sos el asistente de LifeKernl. Escribí exactamente el mensaje pedido, sin comillas ni comentarios antes o después.",
     prompt:
       "Escribile a Sofía (cliente) un mensaje de WhatsApp. Reglas: español rioplatense con voseo; 60 palabras como máximo; tiene que " +
       "nombrar el pedido #4821, que la entrega pasa al jueves 15 y que le hacemos un 10 % de descuento por la demora; sin signos de " +

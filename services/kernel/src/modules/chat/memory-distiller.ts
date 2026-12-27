@@ -156,7 +156,7 @@ export class MemoryDistiller {
 
   /**
    * Search facts across all episodes — simple LIKE for now. The dashboard
-   * uses this to surface "things Kernl remembers about you" by category.
+   * uses this to surface "things LifeKernl remembers about you" by category.
    */
   search(category: string | null, limit = 50): DistilledFact[] {
     const where = category ? "WHERE category = ?" : "";

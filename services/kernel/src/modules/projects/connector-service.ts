@@ -15,7 +15,7 @@ type Institution = SnapshotV1["institutions"][number];
 type WaitlistEntry = SnapshotV1["waitlist"][number];
 
 /**
- * A project's data in Kernl: pulled from its snapshot endpoint every 6 hours
+ * A project's data in LifeKernl: pulled from its snapshot endpoint every 6 hours
  * and pushed by its signed webhooks. Stores a local copy (project_records),
  * turns admins and waitlist entries into CRM leads of the project, and
  * emits `project:<event>` with the project_id so office triggers run for it.

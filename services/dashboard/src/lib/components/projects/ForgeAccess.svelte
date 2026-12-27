@@ -68,7 +68,7 @@
     await rpcPost(`${f.id}.connections.check`, { id: ref, project_id: projectId });
   }, $t('projects.forge.notice.tested', { forge: f.label, project: projectName }));
 
-  /** Same connection, new token: Kernl tries it first and keeps the old one if it fails. */
+  /** Same connection, new token: LifeKernl tries it first and keeps the old one if it fails. */
   const rotate = (f: (typeof FORGES)[number], ref: string) => act(f.id, async () => {
     await rpcPost(`${f.id}.connections.rotate`, { id: ref, project_id: projectId, token: form.token.trim() });
     open = '';

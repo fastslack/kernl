@@ -61,7 +61,7 @@ const header = (schema: string, name: string, description: string, kind: "agent"
   name: redact(name),
   version: "1.0.0",
   description: redact(description ?? ""),
-  author: "Kernl",
+  author: "LifeKernl",
   icon,
   category: kind,
   tags: [kind],
@@ -140,7 +140,7 @@ type OfficeFile = z.infer<typeof officeFile>;
 
 /**
  * What a tool can do to the owner, worst first. `sends` is never granted: the
- * agent drafts for approval instead. `missing`: this Kernl does not have it.
+ * agent drafts for approval instead. `missing`: this LifeKernl does not have it.
  */
 export type ToolRisk = "sends" | "system" | "colleagues" | "private" | "ordinary" | "missing";
 

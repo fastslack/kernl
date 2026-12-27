@@ -11,7 +11,7 @@ export default function createSkill() {
     name: "Task Prioritizer",
     description: "Analyzes backlog and re-prioritizes tasks based on deadlines, context, and workload",
     version: "2.0.0",
-    author: "Kernl",
+    author: "LifeKernl",
     icon: "⚡",
     category: "productivity",
     permissions: ["read:tasks", "write:tasks", "notifications"],

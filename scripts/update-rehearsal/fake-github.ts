@@ -1,7 +1,7 @@
 /**
  * A stand-in for GitHub's release endpoints, for rehearsing an in-app update.
  *
- * An installed Kernl asks one place whether a newer version exists:
+ * An installed LifeKernl asks one place whether a newer version exists:
  * `https://api.github.com/repos/<repo>/releases/latest`. Only the repo can be
  * changed (KERNEL_UPDATE_REPO); the host cannot. So a rehearsal that must not
  * publish anything real points that host, and github.com, at this server

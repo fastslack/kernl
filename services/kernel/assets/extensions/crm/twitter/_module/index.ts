@@ -1,4 +1,4 @@
-import { type ExtensibleModule, defineModule, dashboardChannel, registerOutboxChannel, log } from "@kernl/extension-sdk";
+import { type ExtensibleModule, defineModule, dashboardChannel, registerOutboxChannel, log } from "@lifekernl/extension-sdk";
 import { twitterMigrations } from "./migrations.js";
 import { TwitterService } from "./service.js";
 import { TwitterPublisher } from "./publisher.js";
@@ -20,7 +20,7 @@ export function pickPublishAccount(accounts: TwitterAccountRow[], preferred = pr
   const want = preferred.trim().replace(/^@/, "").toLowerCase();
   if (want) return usable.find((a) => a.handle.replace(/^@/, "").toLowerCase() === want) ?? { error: `no active X account @${want} with API keys` };
   if (usable.length === 1) return usable[0];
-  if (!usable.length) return { error: "no active X account with API keys: add one in Kernl → X (Twitter)" };
+  if (!usable.length) return { error: "no active X account with API keys: add one in LifeKernl → X (Twitter)" };
   const brand = usable.filter((a) => a.role === "brand");
   return brand.length === 1 ? brand[0] : { error: `${usable.length} X accounts could post: set TWITTER_PUBLISH_ACCOUNT to the handle to use` };
 }

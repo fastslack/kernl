@@ -8,7 +8,7 @@
  * find it via `import()`.
  */
 
-import { type ExtensibleModule, defineModule } from "@kernl/extension-sdk";
+import { type ExtensibleModule, defineModule } from "@lifekernl/extension-sdk";
 import { fsCommanderMigrations } from "./migrations.js";
 import { FsCommanderService } from "./service.js";
 import { filesystemCommanderTools } from "./tools.js";

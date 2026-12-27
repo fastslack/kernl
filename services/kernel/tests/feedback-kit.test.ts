@@ -11,7 +11,7 @@ function fakeHost(answers: { confirm?: boolean; ask?: string | null } = {}) {
     dismiss: () => {},
     confirm: async () => answers.confirm ?? true,
     ask: async () => (answers.ask === undefined ? "x" : answers.ask),
-    labels: () => ({ undo: "Deshacer", retry: "Retry", cancel: "Cancel", confirm: "Confirm", showDetail: "Show details", hideDetail: "Hide details", restarting: "Kernl is restarting…", typeToConfirm: "Type {name} to confirm", somethingWrong: "Something went wrong" }),
+    labels: () => ({ undo: "Deshacer", retry: "Retry", cancel: "Cancel", confirm: "Confirm", showDetail: "Show details", hideDetail: "Hide details", restarting: "LifeKernl is restarting…", typeToConfirm: "Type {name} to confirm", somethingWrong: "Something went wrong" }),
   };
   return { host, toasts };
 }

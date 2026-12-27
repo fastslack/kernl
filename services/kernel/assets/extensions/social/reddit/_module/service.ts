@@ -1,4 +1,4 @@
-import { type SqliteDb, newId, isoNow } from "@kernl/extension-sdk";
+import { type SqliteDb, newId, isoNow } from "@lifekernl/extension-sdk";
 import type { RedditAccountRow, RedditPostRow } from "./types.js";
 
 const REDDIT_OAUTH = "https://www.reddit.com/api/v1/access_token";

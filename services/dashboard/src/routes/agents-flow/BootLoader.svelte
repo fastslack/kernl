@@ -34,7 +34,7 @@
         <span class="boot-blip boot-blip-3"></span>
       </div>
       <div class="boot-info">
-        <div class="boot-title"><span>Kernl</span></div>
+        <div class="boot-title"><span>LifeKernl</span></div>
         <div class="boot-sub">H&middot;Q&nbsp;&nbsp;T A C T I C A L&nbsp;&nbsp;U P L I N K</div>
         {#if bootError || dataError}
           <div class="boot-err" role="alert">

@@ -10,7 +10,7 @@
  *   data/update-result.json    written by the helper: a result code
  *   data/update-last.json      what the UI is shown afterwards
  *
- * Before this, nothing came back from a helper. The dashboard said "Kernl is
+ * Before this, nothing came back from a helper. The dashboard said "LifeKernl is
  * restarting" forever, whether the update landed, failed at a UAC prompt, or
  * left no kernel running at all.
  */
@@ -98,7 +98,7 @@ export function startDetached(
 // ── Probes ──────────────────────────────────────────────────────────────────
 
 /**
- * Does this directory hold a packaged Kernl? The Windows packages are flat, so
+ * Does this directory hold a packaged LifeKernl? The Windows packages are flat, so
  * the path alone cannot tell; these two files are what stage-payload.sh puts
  * there and what the MSI smoke test looks for.
  */
@@ -184,6 +184,14 @@ export interface InstallInfo {
   hint?: string;
 }
 
+/**
+ * The launcher at the root of a Linux tarball: `lifekernl`, or `kernl` in one
+ * from before the rename. Null for a tarball older than both.
+ */
+export function launcherIn(root: string): string | null {
+  return ["lifekernl", "kernl"].find((name) => existsSync(join(root, name))) ?? null;
+}
+
 let installCache: Promise<InstallInfo> | null = null;
 
 /**
@@ -241,7 +249,7 @@ async function describe(): Promise<InstallInfo> {
       kind,
       target: null,
       canApply: false,
-      reason: "Kernl is running in a container. The image is what gets updated, not the files inside it.",
+      reason: "LifeKernl is running in a container. The image is what gets updated, not the files inside it.",
       hint: dockerUpdateHint(await ownComposeLabels(), { neo4j: !!process.env.NEO4J_URI }),
     };
   }
@@ -285,12 +293,12 @@ async function describe(): Promise<InstallInfo> {
       target,
       canApply: false,
       reason:
-        `Kernl is keeping its data inside the folder an update replaces (${process.cwd()}), ` +
+        `LifeKernl is keeping its data inside the folder an update replaces (${process.cwd()}), ` +
         "so updating would delete it.",
       hint:
         kind === "linux-portable"
-          ? `mkdir -p ~/.local/share/kernl && mv "${join(process.cwd(), "data")}" ~/.local/share/kernl/ — then start Kernl with ${join(target, "kernl")}`
-          : "Start Kernl with its launcher (start.bat or the app), which keeps data in your user folder, then update.",
+          ? `mkdir -p ~/.local/share/kernl && mv "${join(process.cwd(), "data")}" ~/.local/share/kernl/ — then start LifeKernl with ${join(target, "kernl")}`
+          : "Start LifeKernl with its launcher (start.bat or the app), which keeps data in your user folder, then update.",
     };
   }
 
@@ -345,7 +353,7 @@ export function recordAttempt(attempt: UpdateAttempt): void {
 export function describeUpdateCode(code: string | undefined): string {
   switch (code) {
     case "kernel-did-not-exit":
-      return "Kernl did not close within a minute, so nothing was replaced.";
+      return "LifeKernl did not close within a minute, so nothing was replaced.";
     case "move-aside":
       return "The previous copy could not be moved aside — a file in it was still in use, or this account cannot write there. Nothing was replaced.";
     case "move-in":
@@ -353,14 +361,14 @@ export function describeUpdateCode(code: string | undefined): string {
     case "new-version-did-not-start":
       return "The new version did not start within five minutes, so the previous one was started instead. If the new version had already upgraded the database, the previous one may not open it — install the new version by hand from the releases page.";
     case "rollback-failed":
-      return "The new version did not start, and the previous copy could not be put back. Reinstall Kernl from the releases page; your data is untouched.";
+      return "The new version did not start, and the previous copy could not be put back. Reinstall LifeKernl from the releases page; your data is untouched.";
     case "uac-declined":
       return "The Windows administrator prompt was declined, so the installer did not run.";
     case "no-result":
-      return "The update never reported back, and Kernl is still on the previous version.";
+      return "The update never reported back, and LifeKernl is still on the previous version.";
     default:
       if (code?.startsWith("msiexec-")) {
-        return `The Windows installer failed (exit code ${code.slice("msiexec-".length)}). Kernl was started again on the previous version.`;
+        return `The Windows installer failed (exit code ${code.slice("msiexec-".length)}). LifeKernl was started again on the previous version.`;
       }
       return code ? `The update failed (${code}).` : "The update failed.";
   }

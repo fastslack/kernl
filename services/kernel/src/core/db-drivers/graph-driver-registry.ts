@@ -190,7 +190,7 @@ export class GraphDriverRegistry {
           version: "1.0.0",
           type: "db-driver",
           description: `Built-in graph driver: ${driver.name}`,
-          author: "Kernl",
+          author: "LifeKernl",
           license: "MIT",
           category: "database",
           db: {

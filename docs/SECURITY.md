@@ -1,6 +1,6 @@
 # Security Policy
 
-Kernl is a self-hosted personal/small-team kernel that handles sensitive
+LifeKernl is a self-hosted personal/small-team kernel that handles sensitive
 data — contacts, communications, finance, credentials vault, and integration
 tokens. We take security reports seriously and appreciate responsible
 disclosure.
@@ -22,11 +22,11 @@ branch. Older releases are not patched retroactively.
 Instead, report privately through one of:
 
 1. **GitHub Security Advisories** (preferred) — use the
-   [**Report a vulnerability**](https://github.com/fastslack/kernl/security/advisories/new)
+   [**Report a vulnerability**](https://github.com/fastslack/lifekernl/security/advisories/new)
    button on the Security tab. This keeps the report private until a fix
    is published.
 2. **Email** — `fastslack@gmail.com` with the subject line
-   `[Kernl security]`. Encrypt with the maintainer's public key if you
+   `[LifeKernl security]`. Encrypt with the maintainer's public key if you
    have it.
 
 Please include:
@@ -68,7 +68,7 @@ Out of scope:
 
 ## Security Measures
 
-Kernl implements the following security measures:
+LifeKernl implements the following security measures:
 
 - **API Authentication**: Bearer token required for all API endpoints (`KERNEL_AUTH_TOKEN`)
 - **WebSocket Authentication**: Token required on connection

@@ -189,7 +189,7 @@ export async function loadExtensions(args: {
   }
 
   // 3c. Revoked community versions are disabled BEFORE anything loads, so a
-  //     version Kernl took back never runs again. Short timeout: offline, the
+  //     version LifeKernl took back never runs again. Short timeout: offline, the
   //     last list the store sent applies instead. No request at all when no
   //     reviewed extension is installed. Notifications go out without being
   //     awaited — channels may still be starting.

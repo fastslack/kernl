@@ -1,4 +1,4 @@
-import { log } from "@kernl/extension-sdk";
+import { log } from "@lifekernl/extension-sdk";
 import type { RssRegistryService } from "./service.js";
 
 /**

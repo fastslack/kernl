@@ -3,7 +3,7 @@ import {
   agePolicy,
   defineModule,
   runMigrations,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 import { googleSyncMigrations } from "./migrations/001_google_sync.js";
 import { fullSyncMigrations } from "./migrations/002_full_sync.js";
 import { emailTriageMigrations } from "./migrations/003_email_triage.js";

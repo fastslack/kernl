@@ -105,7 +105,7 @@ export const NAV_GROUPS: NavGroup[] = [
 		// Los items con `parent` quedan fuera de la barra de grupo por el
 		// filtro de `subViews` en +layout.svelte y los recoge `railViewsFor`.
 		views: [
-			// First, so the System icon lands here: how this Kernl is doing, and a way into every part of it.
+			// First, so the System icon lands here: how this LifeKernl is doing, and a way into every part of it.
 			{ id: 'control', label: 'Overview', icon: '💚', order: 5 },
 			{ id: 'settings', label: 'Settings', icon: '⚙️', order: 10 },
 			{ id: 'system', label: 'System', icon: '🖥️', order: 20 },

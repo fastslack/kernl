@@ -1,5 +1,5 @@
 <!--
-  KernlFixPanel — the "Que lo arregle Claude Code" block of an open Kernl bug.
+  KernlFixPanel — the "Que lo arregle Claude Code" block of an open LifeKernl bug.
 
   The kernel runs the fixer agent on an isolated worktree and branch
   (kernl-bugs-fix.ts); this block starts it, follows it while it runs

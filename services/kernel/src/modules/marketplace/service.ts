@@ -156,7 +156,7 @@ export class MarketplaceService {
     ).run(
       id, input.type, input.slug, input.name,
       input.description ?? "", input.long_description ?? "",
-      input.version ?? "1.0.0", input.author ?? "Kernl",
+      input.version ?? "1.0.0", input.author ?? "LifeKernl",
       input.author_url ?? "", input.icon ?? "",
       input.category ?? "utility", JSON.stringify(input.tags ?? []),
       input.license ?? "MIT", input.price_cents ?? 0,

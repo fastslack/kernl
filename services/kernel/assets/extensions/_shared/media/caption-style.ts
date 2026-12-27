@@ -47,7 +47,7 @@ export const DEFAULT_CAPTION_STYLE: CaptionStyle = {
 
 const STORAGE_KEY = "kernl.captionStyle";
 
-/** Read the viewer's saved preference. Shared across every Kernl player. */
+/** Read the viewer's saved preference. Shared across every LifeKernl player. */
 export function loadCaptionStyle(): CaptionStyle {
   if (typeof window === "undefined") return { ...DEFAULT_CAPTION_STYLE };
   try {

@@ -11,7 +11,7 @@ import {
   shellCommand,
   getRequestContext,
   limitArg,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 import type { RepoService } from "./service.js";
 import { RepoService as RepoServiceClass } from "./service.js";
 import type { Repo } from "./types.js";

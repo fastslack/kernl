@@ -36,7 +36,7 @@ export interface FeedbackHost {
 
 const EN: FeedbackLabels = {
   undo: "Undo", retry: "Retry", cancel: "Cancel", confirm: "Confirm", showDetail: "Show details",
-  hideDetail: "Hide details", restarting: "Kernl is restarting…", typeToConfirm: "Type {name} to confirm",
+  hideDetail: "Hide details", restarting: "LifeKernl is restarting…", typeToConfirm: "Type {name} to confirm",
   somethingWrong: "Something went wrong",
 };
 

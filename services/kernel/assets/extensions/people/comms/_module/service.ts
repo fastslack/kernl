@@ -14,8 +14,8 @@ import {
   decrypt,
   encryptIfNeeded,
   isEncrypted,
-} from "@kernl/extension-sdk";
-import { sanitizeUserHtml } from "@kernl/extension-sdk/html";
+} from "@lifekernl/extension-sdk";
+import { sanitizeUserHtml } from "@lifekernl/extension-sdk/html";
 import { GoogleClient } from "../../../integration/google-sync/_module/google-client.js";
 import type { GoogleAuth } from "../../../integration/google-sync/_module/auth.js";
 import type {

@@ -10,7 +10,7 @@
  * (including "do not contact") runs again at send time: the draft may have
  * been approved days after it was proposed.
  */
-import { registerOutboxChannel, log, type OutboxChannelHandler, type SqliteDb } from "@kernl/extension-sdk";
+import { registerOutboxChannel, log, type OutboxChannelHandler, type SqliteDb } from "@lifekernl/extension-sdk";
 import type { CommsService } from "./service.js";
 import { isDoNotContact, samePhone, whatsappNumber } from "./dnc.js";
 import { unsubscribeToken } from "./unsubscribe.js";

@@ -1,4 +1,4 @@
-import { type SqliteDb, type GraphDriver, unwindInBatches, newId, isoNow } from "@kernl/extension-sdk";
+import { type SqliteDb, type GraphDriver, unwindInBatches, newId, isoNow } from "@lifekernl/extension-sdk";
 import type { Goal, KeyResult, GoalType, GoalStatus } from "./types.js";
 
 export class GoalsService {

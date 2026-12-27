@@ -22,7 +22,7 @@ FROM nginx:1.31.9-alpine
 
 # Fallback content por si el volumen no se monta — lleva un index básico.
 RUN mkdir -p /usr/share/nginx/html && \
-    echo '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Kernl — dashboard not built</title></head><body style="font-family:monospace;background:#07080C;color:#E0E2EA;padding:40px;line-height:1.6"><h1>Dashboard not built</h1><p>Run <code>cd dashboard &amp;&amp; bun run build</code> on the host, then refresh.</p></body></html>' > /usr/share/nginx/html/index.html
+    echo '<!DOCTYPE html><html><head><meta charset="utf-8"><title>LifeKernl — dashboard not built</title></head><body style="font-family:monospace;background:#07080C;color:#E0E2EA;padding:40px;line-height:1.6"><h1>Dashboard not built</h1><p>Run <code>cd dashboard &amp;&amp; bun run build</code> on the host, then refresh.</p></body></html>' > /usr/share/nginx/html/index.html
 
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 

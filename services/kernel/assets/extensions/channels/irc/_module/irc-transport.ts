@@ -22,7 +22,7 @@ import {
   type ChannelMessageHandler,
   type ChannelStatus,
   type ChannelResponse,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 import { IrcClient } from "./server/client.js";
 import { IrcServer, type InboundEvent } from "./server/ircd.js";
 
@@ -69,7 +69,7 @@ function ensureServerCert(cfg: IrcTransportConfig): { cert: string; key: string 
           "(the /ws/irc WebSocket gateway still works). To enable it, paste a PEM certificate and key into " +
           `the IRC channel settings (tlsCert / tlsKey), or put server-cert.pem and server-key.pem in ${cfg.dataDir}` +
           (process.platform === "win32"
-            ? ". Alternatively install OpenSSL for Windows, make sure openssl.exe is on PATH, and restart Kernl to have a self-signed pair generated."
+            ? ". Alternatively install OpenSSL for Windows, make sure openssl.exe is on PATH, and restart LifeKernl to have a self-signed pair generated."
             : "."),
         );
         return null;

@@ -2,7 +2,7 @@
 /**
  * WhatsApp Sync Script (Node.js standalone)
  * 
- * Connects to WhatsApp via Baileys, stores messages in Kernl's SQLite DB.
+ * Connects to WhatsApp via Baileys, stores messages in LifeKernl's SQLite DB.
  * 
  * Usage:
  *   node scripts/whatsapp-sync.mjs                    # QR code pairing

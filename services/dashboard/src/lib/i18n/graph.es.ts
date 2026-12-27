@@ -3,7 +3,7 @@ import type { GraphKey } from "./graph.en.js";
 // Exactly the keys of graph.en.ts: a missing or extra key is a compile error.
 const es: Record<GraphKey, string> = {
   "graph.title": "Grafo",
-  "graph.sub": "Explorá lo que guarda el grafo de Kernl: elegí una etiqueta o buscá, tocá un nodo para leerlo y usá Expandir para traer a sus vecinos.",
+  "graph.sub": "Explorá lo que guarda el grafo de LifeKernl: elegí una etiqueta o buscá, tocá un nodo para leerlo y usá Expandir para traer a sus vecinos.",
   "graph.search.placeholder": "Buscá un nombre o un título…",
   "graph.search.button": "Buscar",
   "graph.search.aria": "Buscar en el grafo",

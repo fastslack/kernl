@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build a Windows MSI installer for Kernl using WiX 3.x.
+# Build a Windows MSI installer for LifeKernl using WiX 3.x.
 #
 # Runs ON Windows (in CI via windows-latest runner), or on Linux/Mac with
 # wixl from the msitools project (sudo dnf install msitools).

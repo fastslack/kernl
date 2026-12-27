@@ -21,7 +21,7 @@
  * break message posting.
  */
 
-import { byLang, log, isoNow, type EventBus, type KernelConfig } from "@kernl/extension-sdk";
+import { byLang, log, isoNow, type EventBus, type KernelConfig } from "@lifekernl/extension-sdk";
 import type { AgentService } from "../../../../../src/modules/agents/service.js";
 import type { AgentExecutor } from "../../../../../src/modules/agents/executor.js";
 import { resolveAgentLanguage } from "../../../../../src/modules/agents/i18n.js";

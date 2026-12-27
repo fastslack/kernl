@@ -1,7 +1,7 @@
 /**
  * Claude Code runs on the user's own Claude subscription, through the
- * official CLI. Kernl does not sign anyone in and does not keep their token:
- * the CLI holds its session, Kernl only checks that it exists.
+ * official CLI. LifeKernl does not sign anyone in and does not keep their token:
+ * the CLI holds its session, LifeKernl only checks that it exists.
  *
  * Earlier versions stored a token from an in-app sign-in. That token is still
  * honoured so nobody loses service on upgrade, and deleted the moment the CLI

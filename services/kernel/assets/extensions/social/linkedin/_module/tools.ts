@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { type ToolDefinition, defineTool, defineToolNoInput, textResult, errorResult, limitArg } from "@kernl/extension-sdk";
+import { type ToolDefinition, defineTool, defineToolNoInput, textResult, errorResult, limitArg } from "@lifekernl/extension-sdk";
 import type { LinkedInService } from "./service.js";
 
 export function linkedinTools(service: LinkedInService): ToolDefinition[] {
@@ -9,7 +9,7 @@ export function linkedinTools(service: LinkedInService): ToolDefinition[] {
     defineTool({
       name: "kernel_linkedin_add_account",
       description:
-        "Add a LinkedIn account from an access token you already have. The usual way to connect is the operator's Kernl → LinkedIn page (Connect with LinkedIn, the OAuth consent page); use this only with a token from OAuth Token Tools (scopes: openid, profile, w_member_social). URN can be left blank if you'll run kernel_linkedin_me to backfill.",
+        "Add a LinkedIn account from an access token you already have. The usual way to connect is the operator's LifeKernl → LinkedIn page (Connect with LinkedIn, the OAuth consent page); use this only with a token from OAuth Token Tools (scopes: openid, profile, w_member_social). URN can be left blank if you'll run kernel_linkedin_me to backfill.",
       schema: z.object({
         urn: z.string().describe("LinkedIn URN (e.g. 'urn:li:person:xyz' or just 'xyz' — kernel will prefix) — empty string OK, fetched via /userinfo"),
         display_name: z.string().optional(),
@@ -44,7 +44,7 @@ export function linkedinTools(service: LinkedInService): ToolDefinition[] {
 
     defineTool({
       name: "kernel_linkedin_delete_account",
-      description: "Remove a LinkedIn account from Kernl.",
+      description: "Remove a LinkedIn account from LifeKernl.",
       schema: z.object({ account_id: z.string() }),
       handler: async ({ account_id }) => {
         return service.deleteAccount(account_id)
@@ -83,7 +83,7 @@ export function linkedinTools(service: LinkedInService): ToolDefinition[] {
 
     defineTool({
       name: "kernel_linkedin_post_text",
-      // Publishes/sends outside Kernl — project runs draft through the outbox instead.
+      // Publishes/sends outside LifeKernl — project runs draft through the outbox instead.
       outbound: true,
       description:
         "Publish a text post (optionally with an article link card) to LinkedIn. The post is published immediately as PUBLIC by default — change 'visibility' to CONNECTIONS or LOGGED_IN for narrower reach.",
@@ -105,7 +105,7 @@ export function linkedinTools(service: LinkedInService): ToolDefinition[] {
 
     defineTool({
       name: "kernel_linkedin_post_image",
-      // Publishes/sends outside Kernl — project runs draft through the outbox instead.
+      // Publishes/sends outside LifeKernl — project runs draft through the outbox instead.
       outbound: true,
       description:
         "Publish a post with an image attachment. Image must exist locally — provide absolute path. JPEG/PNG up to ~5MB recommended.",
@@ -125,7 +125,7 @@ export function linkedinTools(service: LinkedInService): ToolDefinition[] {
 
     defineTool({
       name: "kernel_linkedin_list_posts",
-      description: "List LinkedIn posts tracked in Kernl.",
+      description: "List LinkedIn posts tracked in LifeKernl.",
       schema: z.object({
         account_id: z.string().optional(),
         status: z.enum(["draft", "scheduled", "published", "failed"]).optional(),
@@ -145,7 +145,7 @@ export function linkedinTools(service: LinkedInService): ToolDefinition[] {
     defineTool({
       name: "kernel_linkedin_delete_post",
       description:
-        "Remove a post entry from Kernl's database. NOTE: this does NOT delete the post on LinkedIn — only from the local log.",
+        "Remove a post entry from LifeKernl's database. NOTE: this does NOT delete the post on LinkedIn — only from the local log.",
       schema: z.object({ post_id: z.string() }),
       handler: async ({ post_id }) => {
         return service.deletePost(post_id)

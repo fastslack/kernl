@@ -21,7 +21,7 @@
  * index reported — so callers and the UI read them as before.
  */
 
-import type { SqliteDb } from "@kernl/extension-sdk";
+import type { SqliteDb } from "@lifekernl/extension-sdk";
 
 export interface VectorHit {
   identifier: string;

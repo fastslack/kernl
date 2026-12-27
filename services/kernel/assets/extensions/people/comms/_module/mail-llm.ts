@@ -10,7 +10,7 @@
  * stopping it.
  */
 
-import { llm, createPinnedLlmClient, log, type SqliteDb, type KernelConfig } from "@kernl/extension-sdk";
+import { llm, createPinnedLlmClient, log, type SqliteDb, type KernelConfig } from "@lifekernl/extension-sdk";
 
 export const MAIL_LLM_PROVIDER_KEY = "comms.llm.provider";
 export const MAIL_LLM_MODEL_KEY = "comms.llm.model";

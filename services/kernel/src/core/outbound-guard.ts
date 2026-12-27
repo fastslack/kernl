@@ -1,9 +1,9 @@
 /**
- * Last line of the "nothing leaves Kernl without approval" rule: every
+ * Last line of the "nothing leaves LifeKernl without approval" rule: every
  * `tools/call` that reaches the kernel's MCP dispatch from an agent run is
  * checked here. A run must draft (kernel_outbox_propose) instead of calling a
  * tool that publishes or sends when (a) it works for a project, (b) the tool
- * reaches the social network or other Kernl instances, (c) egress is strict, or
+ * reaches the social network or other LifeKernl instances, (c) egress is strict, or
  * (d) its agent was imported from a file.
  * Native runs never even see these tools (executor filter); this covers Claude
  * Code agents and any other MCP caller.
@@ -28,7 +28,7 @@ export function setDraftsOnlyLookup(fn: ((runId: string) => boolean) | null): vo
   draftsOnly = fn;
 }
 
-/** Tools that reach other people's Kernl instances or the social network. */
+/** Tools that reach other people's LifeKernl instances or the social network. */
 export const NETWORK_TOOL_RE = /^kernel_(social|mesh|net|federation)_/;
 
 export function isNetworkEgressTool(tool: { name: string; outbound?: boolean }): boolean {
@@ -49,7 +49,7 @@ export function mustDraft(tool: { name: string; outbound?: boolean }, projectId:
 /** Calls to another instance's tools are never available to agent runs. */
 export function peerCallRefusal(ctx: KernelRequestContext): string | null {
   if (!ctx.callerRunId) return null;
-  return "Refused: agent runs cannot call tools on other Kernl instances. There is no draft for this action: ask the user to do it.";
+  return "Refused: agent runs cannot call tools on other LifeKernl instances. There is no draft for this action: ask the user to do it.";
 }
 
 /** Network tools whose post/reply can be drafted as a `social_post` outbox item. */
@@ -75,7 +75,7 @@ export function outboundRefusal(tool: { name: string; outbound?: boolean }, ctx:
   const why = projectId
     ? "this run works for a project"
     : network ? "agents never publish to the network directly" : imported ? "this agent was imported from a file, so it only drafts" : "strict egress mode is on";
-  return `Refused: ${tool.name} publishes or sends outside Kernl, and ${why}. ${refusalAdvice(tool.name, network)}`;
+  return `Refused: ${tool.name} publishes or sends outside LifeKernl, and ${why}. ${refusalAdvice(tool.name, network)}`;
 }
 
 /** Names that look like sending — treated as outbound even without the flag. */

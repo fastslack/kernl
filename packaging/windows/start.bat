@@ -1,21 +1,30 @@
 @echo off
-REM Kernl launcher — runs the kernel from this folder, anchors per-user
+REM LifeKernl launcher — runs the kernel from this folder, anchors per-user
 REM state under %LOCALAPPDATA%, opens the dashboard once it's responsive.
 setlocal enabledelayedexpansion
 
 set APP_DIR=%~dp0
-set DATA_DIR=%LOCALAPPDATA%\Kernl
-set CONFIG_DIR=%APPDATA%\Kernl
+
+REM An install from before the rename keeps its Kernl folders: nothing is moved.
+REM A new one gets LifeKernl, with Kernl as a junction to it, for whatever still
+REM looks there. A LifeKernl without a database never hides a Kernl with one.
+set "DATA_DIR=%LOCALAPPDATA%\LifeKernl"
+if not exist "%LOCALAPPDATA%\LifeKernl\data\kernel.db" if exist "%LOCALAPPDATA%\Kernl\data\kernel.db" set "DATA_DIR=%LOCALAPPDATA%\Kernl"
+if not exist "%LOCALAPPDATA%\LifeKernl\" if exist "%LOCALAPPDATA%\Kernl\" set "DATA_DIR=%LOCALAPPDATA%\Kernl"
+set "CONFIG_DIR=%APPDATA%\LifeKernl"
+if not exist "%APPDATA%\LifeKernl\.env" if exist "%APPDATA%\Kernl\.env" set "CONFIG_DIR=%APPDATA%\Kernl"
 
 if not exist "%DATA_DIR%\data" mkdir "%DATA_DIR%\data"
 if not exist "%DATA_DIR%\logs" mkdir "%DATA_DIR%\logs"
 if not exist "%CONFIG_DIR%"    mkdir "%CONFIG_DIR%"
+if not exist "%LOCALAPPDATA%\Kernl\" mklink /J "%LOCALAPPDATA%\Kernl" "%DATA_DIR%" >nul 2>&1
+if not exist "%APPDATA%\Kernl\" mklink /J "%APPDATA%\Kernl" "%CONFIG_DIR%" >nul 2>&1
 
 REM First-run: copy the env template into the user's config dir.
 if not exist "%CONFIG_DIR%\.env" (
   if exist "%APP_DIR%env.example" (
     copy "%APP_DIR%env.example" "%CONFIG_DIR%\.env" >nul
-    echo kernl: created default config at %CONFIG_DIR%\.env
+    echo lifekernl: created default config at %CONFIG_DIR%\.env
   )
 )
 
@@ -66,12 +75,12 @@ REM kernel supervises them over named pipes (src/core/bootstrap/sidecars.ts);
 REM these turn on its side of both links. Absent from a package built without
 REM the binaries, in which case nothing changes.
 if exist "%APP_DIR%bin\mtw-server\mtw-server.exe" if exist "%APP_DIR%bin\whatsapp-bridge\whatsapp-bridge.exe" (
-  set "KERNL_BINARY_INSTALL=1"
+  set "LIFEKERNL_BINARY_INSTALL=1"
   set "BRIDGE_ENABLED=true"
   set "RUST_BRIDGE_ENABLED=true"
   set "KERNEL_URL=ws://127.0.0.1:7741/ws"
-  set "KERNL_APP_DIR=%APP_DIR%"
-  set "KERNL_DATA_DIR=%DATA_DIR%"
+  set "LIFEKERNL_APP_DIR=%APP_DIR%"
+  set "LIFEKERNL_DATA_DIR=%DATA_DIR%"
 )
 
 REM Foreground: run the kernel. Console window stays open so the user
@@ -131,6 +140,6 @@ if exist "%DATA_DIR%\data\.kernel-auth-token" (
   type "%DATA_DIR%\data\.kernel-auth-token"
   exit /b 0
 )
-echo kernl: no token yet - it is generated on the first boot. 1>&2
-echo kernl: run start.bat once, then re-run this. 1>&2
+echo lifekernl: no token yet - it is generated on the first boot. 1>&2
+echo lifekernl: run start.bat once, then re-run this. 1>&2
 exit /b 1

@@ -22,9 +22,9 @@ To print it:
 
 | Install | Command |
 |---------|---------|
-| Linux (.deb/.rpm) | `kernl token` |
-| macOS (.app) | `/Applications/Kernl.app/Contents/MacOS/kernl token` |
-| Windows (.msi/.zip) | `type %LOCALAPPDATA%\Kernl\data\.kernel-auth-token` |
+| Linux (.deb/.rpm) | `lifekernl token` |
+| macOS (.app) | `/Applications/LifeKernl.app/Contents/MacOS/lifekernl token` |
+| Windows (.msi/.zip) | `type %LOCALAPPDATA%\LifeKernl\data\.kernel-auth-token` |
 | Docker | `docker compose exec kernel cat /app/data/.kernel-auth-token` |
 | From source | `cat data/.kernel-auth-token` |
 
@@ -36,10 +36,14 @@ Data dirs per platform:
 
 | Platform | `<data dir>` |
 |----------|--------------|
-| Linux | `~/.local/share/kernl/data` |
-| macOS | `~/Library/Application Support/Kernl/data` |
-| Windows | `%LOCALAPPDATA%\Kernl\data` |
+| Linux | `~/.local/share/lifekernl/data` |
+| macOS | `~/Library/Application Support/LifeKernl/data` |
+| Windows | `%LOCALAPPDATA%\LifeKernl\data` |
 | Docker | `/app/data` (inside the container) |
+
+An install from before Kernl was renamed keeps its folder, called `kernl` (`Kernl` on
+macOS and Windows), and its command and app names keep working; see
+[MIGRATION.md](../MIGRATION.md).
 
 Exempt: `/api/health`, `/api/metrics`, `/api/auth/verify`.
 

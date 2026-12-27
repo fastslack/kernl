@@ -7,7 +7,7 @@ import {
   newId,
   isoNow,
   log,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 import type { ShoppingService } from "../../../../home/shopping/_module/service.js";
 
 export function mapTakeoutPlace(feature: TakeoutFeature) {

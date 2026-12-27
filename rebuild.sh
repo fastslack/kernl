@@ -67,13 +67,16 @@ docker compose version >/dev/null 2>&1 || die "docker compose v2 requerido"
 
 # Compose no recuerda overlays al recrear servicios. Recuperarlos del container
 # evita quitar silenciosamente los mounts del host durante un rebuild normal.
+# Proyecto: entorno, después .env; sin nada, el nombre anterior al cambio de marca.
+PROJECT="${LIFEKERNL_PROJECT:-$(sed -n 's/^LIFEKERNL_PROJECT=\([A-Za-z0-9_-]*\).*/\1/p' .env 2>/dev/null | tail -1)}"
+PROJECT="${PROJECT:-kernl-public}"
 COMPOSE=(docker compose)
 COMPOSE_FILES=()
 if [[ ${COMPOSE_FILE+x} ]]; then
   [[ -n "$COMPOSE_FILE" ]] || die "COMPOSE_FILE está vacío"
   IFS="${COMPOSE_PATH_SEPARATOR:-:}" read -r -a COMPOSE_FILES <<< "$COMPOSE_FILE"
 else
-  if compose_files_label="$(docker inspect --format '{{ index .Config.Labels "com.docker.compose.project.config_files" }}' kernl-public-kernel 2>/dev/null)"; then
+  if compose_files_label="$(docker inspect --format '{{ index .Config.Labels "com.docker.compose.project.config_files" }}' "$PROJECT-kernel" 2>/dev/null)"; then
     [[ -n "$compose_files_label" && "$compose_files_label" != '<no value>' ]] \
       || die "el kernel existente no tiene el label config_files; indicá COMPOSE_FILE"
     IFS=',' read -r -a COMPOSE_FILES <<< "$compose_files_label"
@@ -126,7 +129,7 @@ step "Levantando containers"
 # 502. Reiniciamos siempre que se haya tocado el kernel (o el dashboard mismo).
 if rebuilds_kernel; then
   step "Reiniciando dashboard (refresh de DNS de nginx → kernel)"
-  docker restart kernl-public-dashboard >/dev/null 2>&1 || warn "no pude reiniciar el dashboard (¿está corriendo?)"
+  docker restart "$PROJECT-dashboard" >/dev/null 2>&1 || warn "no pude reiniciar el dashboard (¿está corriendo?)"
 fi
 
 # ── 5) Esperar health ───────────────────────────────────────────────

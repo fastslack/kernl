@@ -1,7 +1,7 @@
 {
-  "name": "@kernl/sdk",
+  "name": "@lifekernl/sdk",
   "version": "1.0.0",
-  "description": "The stable API for writing Kernl extensions: modules, tools, results, logging and migrations.",
+  "description": "The stable API for writing LifeKernl extensions: modules, tools, results, logging and migrations.",
   "license": "Apache-2.0",
   "type": "module",
   "sideEffects": false,
@@ -15,8 +15,8 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/fastslack/kernl.git",
+    "url": "https://github.com/fastslack/lifekernl.git",
     "directory": "services/kernel/packages/sdk"
   },
-  "keywords": ["kernl", "extension", "sdk"]
+  "keywords": ["lifekernl", "kernl", "extension", "sdk"]
 }

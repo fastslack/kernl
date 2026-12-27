@@ -37,7 +37,7 @@
  * Nothing here is scheduled. The demo only ever runs when somebody asks for it.
  */
 
-import { log, sleep, type EventBus, type KernelLanguage } from "@kernl/extension-sdk";
+import { log, sleep, type EventBus, type KernelLanguage } from "@lifekernl/extension-sdk";
 import type { AgentService } from "../../../../../src/modules/agents/service.js";
 import type { Agent, AgentFlow } from "../../../../../src/modules/agents/types.js";
 import type { BuiltinHandler } from "../../../../../src/modules/agents/builtin-handlers.js";

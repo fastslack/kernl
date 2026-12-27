@@ -10,9 +10,10 @@
  * now. An extension that needs a different entry can still ship its own
  * `_wrapper/entry.ts`, and it wins.
  *
- * Set KERNL_REBUILD_ALL=1 to bypass the per-bundle cache.
+ * Set LIFEKERNL_REBUILD_ALL=1 to bypass the per-bundle cache.
  */
 
+import { brandEnv } from "../src/sdk/brand-env.js";
 import { readdirSync, existsSync, statSync, readFileSync, writeFileSync, cpSync } from "node:fs";
 import { delimiter, resolve } from "node:path";
 import { mkdirSync, rmSync } from "node:fs";
@@ -112,7 +113,7 @@ function collectFrontendDirs(root: string, depthRemaining = 3): string[] {
 
 async function buildMany(dirs: string[], build: (dir: string) => Promise<void>) {
   const queue = dirs.values();
-  const jobs = Math.min(8, Math.max(1, Math.floor(Number(process.env.KERNL_BUILD_JOBS) || 2)));
+  const jobs = Math.min(8, Math.max(1, Math.floor(Number(brandEnv("BUILD_JOBS")) || 2)));
   await Promise.all(Array.from({ length: jobs }, async () => {
     for (const dir of queue) await build(dir);
   }));
@@ -121,7 +122,7 @@ async function buildMany(dirs: string[], build: (dir: string) => Promise<void>) 
 async function compile(args: string[], cwd: string, inputs?: string) {
   const proc = Bun.spawn(["bun", ...args], {
     cwd, stdout: "ignore", stderr: "inherit",
-    env: { ...process.env, KERNL_BUILD_INPUTS: inputs },
+    env: { ...process.env, LIFEKERNL_BUILD_INPUTS: inputs },
   });
   if (await proc.exited !== 0) throw new Error("bundle compilation failed");
 }
@@ -449,9 +450,9 @@ async function main() {
 
   // Also reads the emitted bundles: any kernel file outside src/sdk/ inlined
   // into one is a copy of kernel state travelling with that extension.
-  // KERNL_BOUNDARY_BASELINES adds baselines (path-delimited) after the
+  // LIFEKERNL_BOUNDARY_BASELINES adds baselines (path-delimited) after the
   // kernel's own — a repo overlaying its extensions keeps its list there.
-  const extraBaselines = (process.env.KERNL_BOUNDARY_BASELINES ?? "").split(delimiter).filter(Boolean);
+  const extraBaselines = (brandEnv("BOUNDARY_BASELINES") ?? "").split(delimiter).filter(Boolean);
   const boundaryProblems = checkExtensionBoundary({
     root: EXT_DIR,
     baselines: [resolve(ROOT, "scripts/extension-boundary-baseline.json"), ...extraBaselines],

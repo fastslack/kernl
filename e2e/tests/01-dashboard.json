@@ -4,7 +4,7 @@
     "actions": [
       { "$use": "goto-view", "params": { "path": "/home" } },
       {
-        "comment": "Was `.sidebar-logo` asserted to read 'MTW'. That element is gone — app.css still carries the orphan rule, but no component renders it. The brand mark now lives in the header as an <img alt=\"Kernl\">, and the product is Kernl, not MTW.",
+        "comment": "Was `.sidebar-logo` asserted to read 'MTW'. That element is gone — app.css still carries the orphan rule, but no component renders it. The brand mark now lives in the header as an <img alt=\"LifeKernl\">, and the product is LifeKernl, not MTW.",
         "type": "assert_visible",
         "selector": ".header-logo-img"
       },
@@ -18,7 +18,7 @@
       { "type": "assert_visible", "selector": ".nav-item" },
       { "type": "screenshot", "value": "home-loaded" }
     ],
-    "expect": "The dashboard should be fully loaded, showing a 'Good [time]' greeting, the Kernl mascot logo in the header, and navigation items in the sidebar"
+    "expect": "The dashboard should be fully loaded, showing a 'Good [time]' greeting, the LifeKernl mascot logo in the header, and navigation items in the sidebar"
   },
   {
     "name": "KPI cards are rendered on home view",

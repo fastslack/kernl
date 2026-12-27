@@ -5,7 +5,7 @@
  * and `@handle`). The post is recorded in twitter_posts, so the nightly
  * metrics sync covers it like any other post of the account.
  */
-import type { OutboxChannelHandler } from "@kernl/extension-sdk";
+import type { OutboxChannelHandler } from "@lifekernl/extension-sdk";
 import type { TwitterService } from "./service.js";
 import type { TwitterPublisher } from "./publisher.js";
 

@@ -130,7 +130,7 @@ export function investigatorDefinition(
   const lead = chain[0];
   const onClaudeCode = !!lead && CLAUDE_CODE_PROVIDERS.has(lead.provider);
   return {
-    name: "Kernl Investigator",
+    name: "LifeKernl Investigator",
     description: byLang(language, {
       es: "Investiga las preguntas escaladas antes de opinar: lee el issue, el MR, el código y git. Solo lectura. Lo lanza «¿Qué contestaría la IA?» en la tarjeta de la pregunta.",
       en: "Investigates escalated questions before giving an opinion: reads the issue, the MR, the code and git. Read-only. Started by \"What would the AI answer?\" on the question card.",

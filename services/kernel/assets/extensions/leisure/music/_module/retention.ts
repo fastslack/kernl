@@ -14,7 +14,7 @@
  */
 
 import { MUSIC_CATALOG_POLICY, CATALOG_CAP_OPTIONS } from "./catalog-cap.js";
-import type { RetentionPolicy, RetentionRunContext, SqliteDb } from "@kernl/extension-sdk";
+import type { RetentionPolicy, RetentionRunContext, SqliteDb } from "@lifekernl/extension-sdk";
 import { ArchiveCatalog } from "../../_lib/archive-catalog/index.js";
 
 const ELIGIBLE_WHERE = `

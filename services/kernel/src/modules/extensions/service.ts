@@ -919,7 +919,7 @@ export class ExtensionService {
     }
 
     this.setStatus(id, "active");
-    // Turning a revoked version back on is the user's call, not Kernl's: it
+    // Turning a revoked version back on is the user's call, not LifeKernl's: it
     // runs from here on as unverified, and is not disabled again for the
     // same revocation.
     if (row.disabled_reason === "revoked") {
@@ -930,7 +930,7 @@ export class ExtensionService {
             WHERE id = ?`,
         )
         .run(id);
-      log.warn(`Extension ${row.slug} ${row.version} re-enabled by the user after Kernl revoked it — now unverified`);
+      log.warn(`Extension ${row.slug} ${row.version} re-enabled by the user after LifeKernl revoked it — now unverified`);
     }
     log.info(`Extension enabled: ${row.slug} (${row.type})`);
 
@@ -957,7 +957,7 @@ export class ExtensionService {
   }
 
   /**
-   * Disable an installed version because Kernl revoked it. Nothing is deleted:
+   * Disable an installed version because LifeKernl revoked it. Nothing is deleted:
    * files, settings and data stay, and the user can turn it back on (as
    * unverified) or update to a version that was not revoked.
    */
@@ -970,7 +970,7 @@ export class ExtensionService {
           WHERE id = ?`,
       )
       .run(detail, isoNow(), id);
-    log.warn(`Extension ${row.slug} ${row.version} disabled: revoked by Kernl${detail ? ` (${detail})` : ""}`);
+    log.warn(`Extension ${row.slug} ${row.version} disabled: revoked by LifeKernl${detail ? ` (${detail})` : ""}`);
   }
 
   /** Forget a revocation — the installed version changed to one that was not revoked. */

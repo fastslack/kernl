@@ -35,7 +35,7 @@ beforeEach(() => {
   service = new AgentService(db, new EventBus());
   bugs = new KernlBugService(db, "a".repeat(64));
   created = 0;
-  const fetchFn = (async () => { created++; return new Response(JSON.stringify({ html_url: "https://github.com/fastslack/kernl/issues/5", number: 5 }), { status: 201 }); }) as unknown as typeof fetch;
+  const fetchFn = (async () => { created++; return new Response(JSON.stringify({ html_url: "https://github.com/fastslack/lifekernl/issues/5", number: 5 }), { status: 201 }); }) as unknown as typeof fetch;
   const fs = fakeServer();
   registerKernlBugRoutes(fs.server as any, { bugs, service, fetchFn });
   call = fs.call;
@@ -43,7 +43,7 @@ beforeEach(() => {
 
 describe("kernl bug routes", () => {
   it("serves settings without being taken for an :id", async () => {
-    expect(await call("GET", "/api/kernl/bugs/settings")).toEqual({ repo: "fastslack/kernl", token_set: false });
+    expect(await call("GET", "/api/kernl/bugs/settings")).toEqual({ repo: "fastslack/lifekernl", token_set: false });
   });
 
   it("reports a failed run, previews and publishes it once", async () => {
@@ -59,7 +59,7 @@ describe("kernl bug routes", () => {
     await expect(call("POST", `/api/kernl/bugs/${bug.id}/publish`)).rejects.toThrow(/No GitHub token/);
     await call("PUT", "/api/kernl/bugs/settings", { token: "ghp_x" });
     const pub = await call("POST", `/api/kernl/bugs/${bug.id}/publish`);
-    expect(pub.bug).toMatchObject({ status: "published", issue_url: "https://github.com/fastslack/kernl/issues/5" });
+    expect(pub.bug).toMatchObject({ status: "published", issue_url: "https://github.com/fastslack/lifekernl/issues/5" });
     await expect(call("POST", `/api/kernl/bugs/${bug.id}/publish`)).rejects.toThrow(/already published/);
     expect(created).toBe(1);
   });
@@ -79,7 +79,7 @@ describe("kernl bug routes · review fixes", () => {
     const b2 = new KernlBugService(db, "a".repeat(64));
     b2.setSettings({ token: "ghp_x" });
     let n = 0;
-    const slow = (async () => { n++; await new Promise((r) => setTimeout(r, 30)); return new Response(JSON.stringify({ html_url: "https://github.com/fastslack/kernl/issues/9", number: 9 }), { status: 201 }); }) as unknown as typeof fetch;
+    const slow = (async () => { n++; await new Promise((r) => setTimeout(r, 30)); return new Response(JSON.stringify({ html_url: "https://github.com/fastslack/lifekernl/issues/9", number: 9 }), { status: 201 }); }) as unknown as typeof fetch;
     const fs = fakeServer();
     registerKernlBugRoutes(fs.server as any, { bugs: b2, service: svc, fetchFn: slow });
     const { bug } = b2.report({ title: "t", error: "e", source: "operator" });

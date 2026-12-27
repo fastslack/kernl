@@ -199,7 +199,7 @@ RUN mkdir -p /opt/whisper \
 # ── Production ────────────────────────────────────────
 FROM oven/bun:1.4.5-slim
 
-LABEL org.opencontainers.image.title="Kernl API"
+LABEL org.opencontainers.image.title="LifeKernl API"
 LABEL org.opencontainers.image.description="Personal Life Management Server — API + MCP"
 
 WORKDIR /app
@@ -251,7 +251,7 @@ COPY --from=whisper /opt/whisper /opt/whisper
 # point at their own CUDA build without touching the image.
 ENV WHISPERCPP_BIN=/opt/whisper/whisper-cli
 
-# Piper, the voice Kernl answers with (src/voice/tts.ts). The upstream release
+# Piper, the voice LifeKernl answers with (src/voice/tts.ts). The upstream release
 # carries its own espeak-ng data and onnxruntime beside the binary, so it is
 # self-contained. Voices are NOT baked in (the Spanish one is 110 MB): they
 # download into the data volume on first use and survive a recreate.

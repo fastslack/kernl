@@ -3,10 +3,10 @@
   "id": "com.kernl.tasks",
   "slug": "tasks",
   "name": "Tasks",
-  "version": "1.2.3",
+  "version": "1.2.4",
   "type": "module",
   "description": "Core task management — todos, due dates, dependencies.",
-  "author": "Kernl",
+  "author": "LifeKernl",
   "license": "Apache-2.0",
   "category": "productivity",
   "tags": [

@@ -74,7 +74,7 @@ async function fetchMetadata(identifier: string): Promise<ArchiveMetadataRespons
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
     const r = await fetch(`https://archive.org/metadata/${encodeURIComponent(identifier)}`, {
-      headers: { "user-agent": "Kernl/cinema-subs-discovery" },
+      headers: { "user-agent": "LifeKernl/cinema-subs-discovery" },
       signal: controller.signal,
       redirect: "follow",
     });

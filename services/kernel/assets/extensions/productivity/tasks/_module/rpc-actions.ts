@@ -3,7 +3,7 @@
  * Each one is an operation shared with its HTTP route; see operations.ts.
  */
 
-import { rpcActionsFrom, type RpcAction, type EventBus } from "@kernl/extension-sdk";
+import { rpcActionsFrom, type RpcAction, type EventBus } from "@lifekernl/extension-sdk";
 import type { TaskService } from "./service.js";
 import { taskOperations } from "./operations.js";
 

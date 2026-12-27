@@ -1,6 +1,6 @@
 const en = {
   "graph.title": "Graph",
-  "graph.sub": "Explore what Kernl's graph holds: pick a label or search, click a node to read it, Expand to bring its neighbours in.",
+  "graph.sub": "Explore what LifeKernl's graph holds: pick a label or search, click a node to read it, Expand to bring its neighbours in.",
   "graph.search.placeholder": "Search a name or title…",
   "graph.search.button": "Search",
   "graph.search.aria": "Search the graph",

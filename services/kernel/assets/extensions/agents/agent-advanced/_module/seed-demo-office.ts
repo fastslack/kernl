@@ -19,7 +19,7 @@
  *     manager, cross-office) on every roundup, drawing an orange beam.
  */
 
-import { type SqliteDb, type EventBus, isoNow, log } from "@kernl/extension-sdk";
+import { type SqliteDb, type EventBus, isoNow, log } from "@lifekernl/extension-sdk";
 import type { AgentService } from "../../../../../src/modules/agents/service.js";
 import type { AgentExecutor } from "../../../../../src/modules/agents/executor.js";
 import type { Agent, AgentFlow } from "../../../../../src/modules/agents/types.js";

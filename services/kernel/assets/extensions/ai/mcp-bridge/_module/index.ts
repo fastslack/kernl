@@ -19,7 +19,7 @@ import {
   type RpcAction,
   log,
   runMigrations,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 import { parseMcpBridgeServers } from "./types.js";
 import { mcpMigrations } from "./migrations/001_mcp.js";
 import { McpStore } from "./store.js";

@@ -55,7 +55,7 @@ export async function getStatus(deps: CommandDeps): Promise<OrchestratorResponse
   ).get(today()) as { c: number }).c;
 
   return {
-    text: `📊 *Kernl Status*\n\n` +
+    text: `📊 *LifeKernl Status*\n\n` +
       `• Tasks pending: ${taskCount}${dueTodayTasks > 0 ? ` (${dueTodayTasks} due today)` : ""}\n` +
       `• Active reminders: ${reminderCount}${overdueReminders > 0 ? ` (⚠️ ${overdueReminders} overdue)` : ""}\n` +
       `• Contacts: ${contactCount}\n` +

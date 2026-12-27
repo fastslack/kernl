@@ -20,7 +20,7 @@ import {
   log,
   formatCents,
   kernelTimezone,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 
 export interface EventListenerDeps {
   events: EventBus;

@@ -117,7 +117,7 @@ export class Orchestrator {
     this.commands = [
       { pattern: /^\/start$/i, description: "Welcome message",
         handler: async (_args, ctx) => ({
-          text: `👋 *Kernl* connected!\n\nYour user ID: \`${ctx.userId}\`\nChat ID: \`${ctx.chatId}\`\n\nUse /help to see available commands, or just send a message in natural language!`,
+          text: `👋 *LifeKernl* connected!\n\nYour user ID: \`${ctx.userId}\`\nChat ID: \`${ctx.chatId}\`\n\nUse /help to see available commands, or just send a message in natural language!`,
         }),
       },
       { pattern: /^\/help$/i, description: "Show available commands",

@@ -3,7 +3,7 @@
  * attached document (07/11: a ferry e-ticket). At most three PDFs, each under MAX_PDF_ATTACHMENT_BYTES; one that
  * fails to download or to parse is skipped. The joined text is capped so a long invoice does not crowd the mail out.
  */
-import type { GmailMessagePart } from "@kernl/extension-sdk";
+import type { GmailMessagePart } from "@lifekernl/extension-sdk";
 import { pdfAttachmentRefs } from "../../../../people/comms/_module/gmail-helpers.js";
 
 const GMAIL_MESSAGES_URL = "https://gmail.googleapis.com/gmail/v1/users/me/messages";

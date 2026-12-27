@@ -3,7 +3,7 @@
   "name": "Stale Contacts Monitor",
   "description": "Monitors contacts you haven't interacted with, surfaces follow-ups, and provides relationship health scores",
   "version": "2.0.0",
-  "author": "Kernl",
+  "author": "LifeKernl",
   "icon": "👤",
   "category": "productivity",
   "main": "index.js",

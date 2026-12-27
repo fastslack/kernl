@@ -16,7 +16,7 @@ import {
   localDate,
   isoNow,
   log,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 
 import type { CommsService } from "./service.js";
 import { FETCH_BATCH, FETCH_POLL_MINUTES, writeFetchStatus } from "./fetch-status.js";

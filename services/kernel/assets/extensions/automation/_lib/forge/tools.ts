@@ -10,7 +10,7 @@ import {
   textResult,
   errorResult,
   type ToolDefinition,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 import type { ForgeConnectionRow } from "./connections.js";
 
 export interface ForgeToolsSpec<C extends ForgeConnectionRow, S extends z.ZodTypeAny> {

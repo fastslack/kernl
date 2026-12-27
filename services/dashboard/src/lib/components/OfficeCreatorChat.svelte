@@ -67,7 +67,7 @@
   /** Tool policy for the claude_code provider. It reaches the kernel over MCP,
    *  so it gets the full kernel_agents_* surface — writes included. */
   function claudeCodeInstructions(name: string): string {
-    return `You are ${name} — the top of the Kernl agent organization. You're talking to the human (the user) in a free-form conversation.
+    return `You are ${name} — the top of the LifeKernl agent organization. You're talking to the human (the user) in a free-form conversation.
 
 CRITICAL TOOL POLICY:
 - For ANY question about agents, flows, runs, schedules, executions, errors, status: use the kernel MCP tools (mcp__kernel__kernel_agents_*). Those are the ONLY source of truth for this system.
@@ -106,7 +106,7 @@ Offices:
    *  land, so this version names what actually exists and says plainly what
    *  the model cannot do, rather than letting it discover that mid-task. */
   function bridgeInstructions(name: string): string {
-    return `You are ${name} — the top of the Kernl agent organization. You're talking to the human (the user) in a free-form conversation.
+    return `You are ${name} — the top of the LifeKernl agent organization. You're talking to the human (the user) in a free-form conversation.
 
 CRITICAL TOOL POLICY:
 - For questions about agents, use the kernel tools: kernel_agents_list, kernel_agents_status, kernel_agents_directory. Those are the ONLY source of truth for this system.

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { type ToolDefinition, defineTool, defineToolNoInput, textResult, errorResult, limitArg, wrapExternal } from "@kernl/extension-sdk";
+import { type ToolDefinition, defineTool, defineToolNoInput, textResult, errorResult, limitArg, wrapExternal } from "@lifekernl/extension-sdk";
 import type { TwitterService } from "./service.js";
 
 export function twitterTools(service: TwitterService): ToolDefinition[] {
@@ -254,7 +254,7 @@ export function twitterTools(service: TwitterService): ToolDefinition[] {
 
     defineTool({
       name: "kernel_twitter_create_post",
-      // Publishes/sends outside Kernl — project runs draft through the outbox instead.
+      // Publishes/sends outside LifeKernl — project runs draft through the outbox instead.
       outbound: true,
       description:
         "Create a draft or queued X/Twitter post. Posts can be tweets, replies, threads, or quotes. Use 'queued' status for posts awaiting approval. Campaign metadata fields (format, signal_target, phase, campaign_anchor) are used by the Algorithm Auditor and Engagement Tracker.",
@@ -365,7 +365,7 @@ export function twitterTools(service: TwitterService): ToolDefinition[] {
 
     defineTool({
       name: "kernel_twitter_approve",
-      // Publishes/sends outside Kernl — project runs draft through the outbox instead.
+      // Publishes/sends outside LifeKernl — project runs draft through the outbox instead.
       outbound: true,
       description:
         "Approve a queued or draft post, changing its status to 'approved'. Approved posts are ready for publishing.",
@@ -480,7 +480,7 @@ export function twitterTools(service: TwitterService): ToolDefinition[] {
 
     defineTool({
       name: "kernel_twitter_reply_mention",
-      // Publishes/sends outside Kernl — project runs draft through the outbox instead.
+      // Publishes/sends outside LifeKernl — project runs draft through the outbox instead.
       outbound: true,
       description:
         "Create a reply post for a mention. Links the reply to the mention and marks the mention as replied.",

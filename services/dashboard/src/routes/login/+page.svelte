@@ -21,15 +21,16 @@
    * is only actionable if you already know which directory to stand in. On a
    * desktop install nobody does: the data dir is buried under
    * %LOCALAPPDATA% or ~/Library/Application Support, and neither is anywhere
-   * the user has been. These are absolute, and the Linux and macOS ones are the
-   * `token` subcommand the launcher scripts now expose.
+   * the user has been. These work from anywhere. Linux has the launcher's
+   * `token` subcommand on PATH; on Windows and macOS the folder is LifeKernl, or
+   * the Kernl of an install made before the rename, so both are tried.
    *
    * Not translated: they are commands to type, not prose.
    */
   const TOKEN_HINTS = [
-    { id: 'windows', label: 'Windows', cmd: 'type %LOCALAPPDATA%\\Kernl\\data\\.kernel-auth-token' },
-    { id: 'macos',   label: 'macOS',   cmd: '/Applications/Kernl.app/Contents/MacOS/kernl token' },
-    { id: 'linux',   label: 'Linux',   cmd: 'kernl token' },
+    { id: 'windows', label: 'Windows', cmd: 'cd /d %LOCALAPPDATA% & type LifeKernl\\data\\.kernel-auth-token 2>nul || type Kernl\\data\\.kernel-auth-token' },
+    { id: 'macos',   label: 'macOS',   cmd: '(cd ~/Library/Application\\ Support; cat LifeKernl/data/.kernel-auth-token 2>/dev/null || cat Kernl/data/.kernel-auth-token)' },
+    { id: 'linux',   label: 'Linux',   cmd: 'lifekernl token' },
     { id: 'docker',  label: 'Docker',  cmd: 'docker compose exec kernel cat /app/data/.kernel-auth-token' },
   ] as const;
 
@@ -106,13 +107,13 @@
   }
 </script>
 
-<svelte:head><title>Kernl · login</title></svelte:head>
+<svelte:head><title>LifeKernl · login</title></svelte:head>
 
 <main class="login-shell">
   <div class="login-card">
     <header>
       <div class="header-row">
-        <h1>Kernl</h1>
+        <h1>LifeKernl</h1>
         <LangToggle variant="minimal" />
       </div>
       <p class="dim">{$t('login.subtitle')}</p>

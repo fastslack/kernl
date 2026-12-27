@@ -8,7 +8,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { basename } from "node:path";
-import type { KernelHttpServer, SqliteDb, EventBus } from "@kernl/extension-sdk";
+import type { KernelHttpServer, SqliteDb, EventBus } from "@lifekernl/extension-sdk";
 import type { CommsService } from "./service.js";
 import { commsOperations } from "./dashboard-operations.js";
 

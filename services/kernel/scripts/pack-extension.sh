@@ -74,7 +74,7 @@ else
   "version": "${VERSION}",
   "type": "module",
   "description": "Auto-packaged from src/modules/${SLUG}",
-  "author": "Kernl",
+  "author": "LifeKernl",
   "license": "MIT",
   "category": "feature",
   "backend": {

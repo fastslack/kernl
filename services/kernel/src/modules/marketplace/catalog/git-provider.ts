@@ -3,9 +3,9 @@
  * and exposes its skills/extensions as catalog items.
  *
  * Discovery walks the clone for these markers (in priority order):
- *   1. extension.json    — canonical Kernl extension layout
+ *   1. extension.json    — canonical LifeKernl extension layout
  *   2. SKILL.md          — Anthropic Claude Code skill (yaml frontmatter)
- *   3. SKILL.json        — legacy Kernl skill layout
+ *   3. SKILL.json        — legacy LifeKernl skill layout
  *
  * Folders without a marker can still hold `<name>-SKILL.md` files, several
  * skills side by side (forks such as claude-for-legal-argentina). Each one is

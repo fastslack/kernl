@@ -18,7 +18,7 @@
  * makes a connection usable without restarting the kernel.
  */
 
-import { log, type ToolDefinition } from "@kernl/extension-sdk";
+import { log, type ToolDefinition } from "@lifekernl/extension-sdk";
 import { connectMcpServer, type McpBridgeConnection } from "./client.js";
 import { createRefreshTokenProvider, ReauthRequiredError } from "./oauth.js";
 import type { McpStore, McpServerRow } from "./store.js";

@@ -90,7 +90,7 @@
           <span class="addr-copy">{copied ? 'copied ✓' : 'copy'}</span>
         </button>
         {#if tor.external}
-          <p class="line warn">This Tor was not started by Kernl, so what its onion serves is not controlled from here.</p>
+          <p class="line warn">This Tor was not started by LifeKernl, so what its onion serves is not controlled from here.</p>
         {/if}
       {:else if mode === 'starting'}
         <p class="line">Building a circuit through the Tor network…</p>
@@ -113,7 +113,7 @@
 
   <!-- ── The path a friend's request travels ──────────────────── -->
   {#if mode === 'up' || mode === 'starting'}
-    <div class="path" aria-label="Three Tor relays between a friend and this Kernl">
+    <div class="path" aria-label="Three Tor relays between a friend and this LifeKernl">
       <span class="node end">friend</span>
       {#each [1, 2, 3] as i}
         <span class="wire" class:lit={hops >= i}></span>
@@ -122,7 +122,7 @@
         </span>
       {/each}
       <span class="wire" class:lit={hops >= 3}></span>
-      <span class="node end self">this Kernl</span>
+      <span class="node end self">this LifeKernl</span>
     </div>
   {/if}
 
@@ -272,7 +272,7 @@
     flex: 1; height: 2px; min-width: 14px; border-radius: 2px;
     background: var(--surface-3, #2a2e42); transition: background 0.4s;
   }
-  /* Lit wires carry packets: a dashed gradient sliding toward this Kernl. */
+  /* Lit wires carry packets: a dashed gradient sliding toward this LifeKernl. */
   .wire.lit {
     background:
       repeating-linear-gradient(90deg, var(--hue) 0 6px, transparent 6px 16px),

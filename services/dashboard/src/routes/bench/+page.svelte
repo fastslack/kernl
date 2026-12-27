@@ -1,6 +1,6 @@
 <script lang="ts">
   /*
-    Model Bench — compares every configured model on Kernl's own kinds of work.
+    Model Bench — compares every configured model on LifeKernl's own kinds of work.
     One screen: the four answers ("which do I use?"), the ranking with its side
     metrics, the category heatmap, quality against cost, every task with its
     attempts, and the history across runs. While a run is going, the button

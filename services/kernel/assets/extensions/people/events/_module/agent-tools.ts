@@ -16,7 +16,7 @@
  * `[legacy]` nudges in their description.
  */
 import { z } from "zod";
-import { type ToolDefinition, defineTool, errorResult, structuredResult, textResult, localDate, localParts } from "@kernl/extension-sdk";
+import { type ToolDefinition, defineTool, errorResult, structuredResult, textResult, localDate, localParts } from "@lifekernl/extension-sdk";
 import type { EventsService } from "./service.js";
 import type { EventWithSummary, EventAttendee } from "./types.js";
 

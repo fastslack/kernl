@@ -12,7 +12,7 @@
  */
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import type { GraphDriver } from "@kernl/extension-sdk";
+import type { GraphDriver } from "@lifekernl/extension-sdk";
 
 const execFileAsync = promisify(execFile);
 

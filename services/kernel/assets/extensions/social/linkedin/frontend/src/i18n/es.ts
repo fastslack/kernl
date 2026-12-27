@@ -26,11 +26,11 @@ const es: Dict = {
   "connect.secret": "Primary Client Secret",
   "connect.secret.placeholder": "Pestaña Auth → Primary Client Secret",
   "connect.https":
-    "LinkedIn pide URLs de redirección https; http solo funciona para localhost. Si este Kernl no es accesible en la URL de arriba, conectá igual y pegá la dirección en la que te deja LinkedIn.",
+    "LinkedIn pide URLs de redirección https; http solo funciona para localhost. Si este LifeKernl no es accesible en la URL de arriba, conectá igual y pegá la dirección en la que te deja LinkedIn.",
   "connect.saveapp": "Guardar app",
   "connect.saving": "Guardando…",
   "connect.consent":
-    "LinkedIn muestra su página de consentimiento para tu app y te manda de vuelta acá. Kernl pide <code>openid</code>, <code>profile</code> y <code>w_member_social</code>: quién sos y publicar en tu nombre. No se publica nada sin tu aprobación en el outbox o en Promo Studio.",
+    "LinkedIn muestra su página de consentimiento para tu app y te manda de vuelta acá. LifeKernl pide <code>openid</code>, <code>profile</code> y <code>w_member_social</code>: quién sos y publicar en tu nombre. No se publica nada sin tu aprobación en el outbox o en Promo Studio.",
   "connect.app": "App: {id}",
   "connect.oauth": "Conectar con LinkedIn",
   "connect.opening": "Abriendo…",

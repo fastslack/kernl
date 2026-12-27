@@ -1,8 +1,9 @@
 /**
- * Wiring for the Kernl fixer: the agent it runs (kept in kernl_bug_settings by
+ * Wiring for the LifeKernl fixer: the agent it runs (kept in kernl_bug_settings by
  * id), how a run starts, and the run-completed listener that hands the result
  * to KernlFixService. See kernl-bugs-fix.ts for the safety layers.
  */
+import { brandEnv } from "../../sdk/brand-env.js";
 import type { SqliteDb } from "../../core/db/sqlite.js";
 import type { EventBus } from "../../core/event-bus.js";
 import { log } from "../../core/logger.js";
@@ -37,8 +38,8 @@ export function createKernlFixer(deps: {
       let agent = readId() ? service.getAgent(readId()) : undefined;
       if (!agent) {
         agent = service.createAgent({
-          name: "Kernl Fixer",
-          description: "Fixes a Kernl bug report in its own worktree, isolated in the Docker sandbox. Started from the Kernl tab of the chief's office.",
+          name: "LifeKernl Fixer",
+          description: "Fixes a LifeKernl bug report in its own worktree, isolated in the Docker sandbox. Started from the LifeKernl tab of the chief's office.",
           allowed_tools: FIXER_TOOLS,
           denied_tools: FIXER_DENIED,
           variables,
@@ -65,10 +66,10 @@ export function createKernlFixer(deps: {
   };
 
   const fixes = new KernlFixService(db, agents, {
-    repo: env.KERNL_REPO_PATH ?? "",
-    root: env.KERNL_FIX_ROOT ?? "",
+    repo: brandEnv("REPO_PATH", env) ?? "",
+    root: brandEnv("FIX_ROOT", env) ?? "",
   });
-  const titleOf = (bugId: string) => bugs.get(bugId)?.title ?? "Kernl fix";
+  const titleOf = (bugId: string) => bugs.get(bugId)?.title ?? "LifeKernl fix";
 
   events.on("agent:flow:run_completed", (payload) => {
     const runId = (payload as { run_id?: unknown })?.run_id;
@@ -79,8 +80,8 @@ export function createKernlFixer(deps: {
     const ok = (payload as { status?: unknown }).status === "completed";
     void fixes.finish(row.bug_id, { ok, result: run?.result ?? "", error: run?.error ?? String((payload as { error?: unknown }).error ?? "") }, titleOf(row.bug_id))
       .then((f) => { if (f) events.emit("data.changed", { module: "agents", action: "kernl_fix_finished", bug_id: f.bug_id, status: f.status }); })
-      .catch((e) => log.warn(`Kernl fixer: finishing run ${runId} failed: ${(e as Error).message}`));
+      .catch((e) => log.warn(`LifeKernl fixer: finishing run ${runId} failed: ${(e as Error).message}`));
   });
-  void fixes.sweep(titleOf).catch((e) => log.warn(`Kernl fixer: startup sweep failed: ${(e as Error).message}`));
+  void fixes.sweep(titleOf).catch((e) => log.warn(`LifeKernl fixer: startup sweep failed: ${(e as Error).message}`));
   return fixes;
 }

@@ -7,7 +7,7 @@ import {
   log,
   buildPatch,
   type PatchColumn,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 import { randomBytes } from "node:crypto";
 import type {
   ExternalAgent,
