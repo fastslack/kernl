@@ -74,7 +74,11 @@ install -m 0755 "$RPM_FILES_DIR/kernl-alias.sh"    "$DATA_ROOT/usr/bin/kernl"
 install -m 0644 "$RPM_FILES_DIR/lifekernl.service" "$DATA_ROOT/usr/lib/systemd/user/lifekernl.service"
 ln -s lifekernl.service "$DATA_ROOT/usr/lib/systemd/user/kernl.service"
 install -m 0644 "$RPM_FILES_DIR/kernl.desktop" "$DATA_ROOT/usr/share/applications/kernl.desktop"
-install -m 0644 "$RPM_FILES_DIR/env.example"       "$DATA_ROOT/etc/kernl/env.example"
+# The template under /etc is byte for byte the one of 0.6.1, old name and all, and
+# so is the sudoers file: dpkg asks what to do with a config file that both the
+# admin and the package changed, and the update button of 0.6.1 has nobody to
+# answer. The launcher writes the new name into each user's copy.
+install -m 0644 "$RPM_FILES_DIR/env.etc.example"   "$DATA_ROOT/etc/kernl/env.example"
 
 # Passwordless upgrade from the update button: a root-owned script and the one
 # sudoers line that lets the kernel's account run it (see the script's header).

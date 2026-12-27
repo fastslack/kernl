@@ -216,6 +216,21 @@ describe("names the updater of 0.6.1 and earlier depends on", () => {
     }
   });
 
+  it("the config files dpkg guards are the ones 0.6.1 installed, so an unattended upgrade asks nothing", () => {
+    const sha = (f: string) => new Bun.CryptoHasher("sha256").update(readFileSync(join(PACKAGING, "rpm/files", f))).digest("hex");
+    expect(sha("env.etc.example")).toBe("28920ebcaa21f74413a8ea95391daf614864f86aa0671a87b25cb8c651345f6e");
+    expect(sha("kernl-update.sudoers")).toBe("d9504bb10ebc1519b828353872028830c4d0429f2ae0aaf78b015cd5a0946344");
+    expect(readFileSync(join(PACKAGING, "deb/build-deb.sh"), "utf8")).toContain("env.etc.example");
+    expect(readFileSync(join(PACKAGING, "rpm/build-rpm.sh"), "utf8")).toContain("env.etc.example");
+  });
+
+  it("a new user's copy of that template carries the new name, and nothing else changes", () => {
+    const launcher = readFileSync(join(PACKAGING, "rpm/files/lifekernl.sh"), "utf8");
+    const exprs = [...launcher.matchAll(/-e '([^']+)'/g)].flatMap((m) => ["-e", m[1]!]);
+    const out = spawnSync("sed", [...exprs, join(PACKAGING, "rpm/files/env.etc.example")], { encoding: "utf8" }).stdout;
+    expect(out).toBe(readFileSync(join(PACKAGING, "rpm/files/env.example"), "utf8"));
+  });
+
   it("the MSI upgrades the one already installed", () => {
     const wxs = read("windows/product.wxs");
     expect(wxs).toContain('UpgradeCode="A8C5F2E1-7B9D-4F8A-B0E6-3D4F5A6B7C8D"');

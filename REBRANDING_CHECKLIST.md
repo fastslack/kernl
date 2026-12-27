@@ -54,5 +54,6 @@
 
 ## Release and deployment
 - [ ] Merge, choose the version, `scripts/release.sh` (4)
-- [ ] Update from 0.6.1 on macOS, Windows, deb, rpm, tarball and Docker
+- [x] Update from 0.6.1: macOS (Apple Silicon) and deb
+- [ ] Update from 0.6.1: macOS (Intel), Windows, rpm, tarball and Docker
 - [ ] Update our own servers through `scripts/lifekernl.sh update`

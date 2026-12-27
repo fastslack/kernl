@@ -101,15 +101,18 @@ No schema change, no migration added, no applied migration edited.
 | Paid extensions | pass, except 5 Studio tests that fail the same way without the rename (the local ffmpeg has no `drawtext`) |
 | Upgrade from pre-rename code and back, same data | tasks, extensions, token and key intact; 34 of 34 edited agent prompts kept |
 | rpm built, installed; systemd alias; volume copy | pass, in containers |
+| macOS app (Apple Silicon) | built; signed ad hoc and packed in a DMG as CI does; upgrade from the 0.6.1 app, clean install, and stepping aside for a copy already running all pass |
+| In-app update, macOS | the released 0.6.1 app updated itself to this build and kept its data |
+| deb | built; upgrade from the released 0.6.1, clean install and removal pass on Debian 12, also through 0.6.1's own updater |
 | `install.sh`, tarball path | fresh, upgrade and pre-rename install pass, in a container |
 
 New tests: `brand-env.test.ts` (precedence, folders), `packaging-launchers.test.ts`
 (runs the real launchers, and pins the names 0.6.1 depends on), and new cases in
 `update-platform.test.ts` and `install-sh-release.test.ts`.
 
-**Not tested:** the deb, macOS app and MSI were not built, `start.bat` and
-`install.ps1` were not run, and no real 0.6.1 package was updated through the app.
-CI has not run on this branch.
+**Not tested:** the MSI was not built, `start.bat` and `install.ps1` were not run,
+nor the Intel macOS app, nor a build signed and notarized with the real
+certificate.
 
 ## Remaining uses of the old name
 
@@ -127,6 +130,12 @@ changed and still show it.
 run from source, or with `docker-compose.full.yml`, accepted as real. Both are now
 commented out, so the kernel generates its own. The changelog says how to check
 an existing `.env`.
+
+Testing the deb found a fault of this branch, now fixed: it had changed two
+configuration files that `dpkg` guards. Where an admin had edited one, or deleted
+the sudoers file, the update button of 0.6.1 failed and left the package half
+configured. Both files are again byte for byte those of 0.6.1, a test keeps them
+so, and the updater now keeps edited files without asking.
 
 ## Risks
 

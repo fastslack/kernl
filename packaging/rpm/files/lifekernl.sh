@@ -39,7 +39,9 @@ link_legacy "$CONFIG_DIR"
 # Per-user .env — defaults to the system template on first run, then the
 # user owns it. Idempotent; never overwrites an existing file.
 if [ ! -f "$CONFIG_DIR/.env" ] && [ -f /etc/kernl/env.example ]; then
-  cp /etc/kernl/env.example "$CONFIG_DIR/.env"
+  # The packaged template keeps the text it had before the rename (build-deb.sh).
+  sed -e '1,8s/^# Kernl —/# LifeKernl —/' -e '1,8s#~/.config/kernl/#~/.config/lifekernl/#' \
+      -e '1,8s/restart kernl$/restart lifekernl/' /etc/kernl/env.example > "$CONFIG_DIR/.env"
   echo "lifekernl: created default config at $CONFIG_DIR/.env" >&2
 fi
 

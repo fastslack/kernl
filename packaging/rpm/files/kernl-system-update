@@ -117,9 +117,12 @@ echo "kernl-system-update: upgrading kernl $OLD -> $NEW" >&2
 if [ "$FMT" = deb ]; then
   export DEBIAN_FRONTEND=noninteractive
   if command -v apt-get >/dev/null 2>&1; then
-    apt-get install -y "$FILE" >&2 || die 12 "apt-get failed"
+    # Nobody is here to answer a question about a config file the admin edited:
+    # keep theirs.
+    apt-get install -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold "$FILE" >&2 \
+      || die 12 "apt-get failed"
   else
-    dpkg -i "$FILE" >&2 || die 12 "dpkg failed"
+    dpkg --force-confdef --force-confold -i "$FILE" >&2 || die 12 "dpkg failed"
   fi
 else
   if command -v dnf >/dev/null 2>&1; then
