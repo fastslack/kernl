@@ -6,7 +6,9 @@ import {
   makeSignClickable, addOfficeOffLine, paintOfficePower, addWall, addWallWithDoor,
 } from './_shared.js';
 import { getWhiteboardTexture } from '../textures.js';
-import { furnishingMaterial, furnishRoom, plankFloorMaterial, RoomPieces, shadedFloor, type DoorDir } from './room-decor.js';
+import { furnishRoom, officeFurnishingMaterial, plankFloorMaterial, RoomPieces, rugSize, shadedFloor, type DoorDir } from './room-decor.js';
+import { plainUv, rugSet } from './rugs.js';
+import { setRugWear } from './rug-wear.js';
 
 /** Build rooms — 4 walls with door on the wall facing the corridor.
  *  `counts` (keyed like `rooms`, i.e. flow id) enriches the door sign with
@@ -30,7 +32,9 @@ export function buildRooms(
   const wallDark = new rt.THREE.MeshStandardMaterial({ color: WALL_DARK, roughness: 0.85, metalness: 0 });
   // One floor and one furnishing material for every office: the rug carries each office's colour.
   const floorMat = plankFloorMaterial();
-  const decorMat = furnishingMaterial();
+  const rugs = rugSet([...rooms].map(([id, r]) => ({ id, ...rugSize(r.w, r.d), color: r.color })));
+  setRugWear([...rooms].map(([id, r]) => ({ id, cx: r.cx, cz: r.cz, ...rugSize(r.w, r.d) })), rugs);
+  const decorMat = officeFurnishingMaterial(rugs);
   const shadeMat = new rt.THREE.MeshStandardMaterial({
     color: 0xffeedd, emissive: new rt.THREE.Color(0xffeedd), emissiveIntensity: 0.5,
     roughness: 0.4, transparent: true, opacity: 0.85,
@@ -51,7 +55,7 @@ export function buildRooms(
     let mark = 0;
     const dd = (room as any).doorDir || (room.side === 1 ? 'top' : 'bottom');
     const col = new rt.THREE.Color(color);
-    const pieces = new RoomPieces();
+    const pieces = new RoomPieces(rugs);
     const variant = roomIdx;
 
     // ── Plank floor, darker along the walls (vertex shade: no texture per office, no extra draw) ──
@@ -133,9 +137,10 @@ export function buildRooms(
     g.add(lampGlowDisc);
 
     // ── Rug, plants, the piece against the side wall: one mesh with the frame and the lamp above ──
-    furnishRoom(pieces, w, d, dd as DoorDir, color, variant);
+    furnishRoom(pieces, w, d, dd as DoorDir, color, variant, undefined, rugs.cells.get(roomKey));
     const furnishings = pieces.mesh(decorMat);
     furnishings.userData.officeRug = true;
+    furnishings.userData.rugPlain = { ...plainUv(rugs.size), color };
     furnishings.position.set(cx, 0, cz);
     g.add(furnishings);
 

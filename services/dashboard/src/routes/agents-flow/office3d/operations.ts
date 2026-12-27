@@ -105,19 +105,25 @@ export function styleRooms(root: any, preview: boolean, lots: boolean) {
   root.traverse((o: any) => {
     if (o.userData.lotMarkers && o.isMesh) o.visible = !preview || lots;
     if (!o.userData.officeRug || !!o.userData.originalRug === preview) return;
-    const { position, color } = o.geometry.attributes;
+    const { position, color, uv } = o.geometry.attributes, plain = o.userData.rugPlain;
     if (preview) {
       o.userData.originalRug = color.array.slice();
+      if (plain) o.userData.originalRugUv = uv.array.slice();
       const slate = new rt.THREE.Color(0x394955);
       for (let i = 0; i < position.count; i++) {
         if (Math.abs(position.getY(i) - 0.03) > 0.0001) continue;
-        const c = new rt.THREE.Color().fromBufferAttribute(color, i).lerp(slate, 0.87);
+        // An office's own rug is a picture: show the plain wool of its colour instead.
+        const c = plain ? new rt.THREE.Color(plain.color) : new rt.THREE.Color().fromBufferAttribute(color, i);
+        c.lerp(slate, 0.87);
         color.setXYZ(i, c.r, c.g, c.b);
+        if (plain) uv.setXY(i, plain.u, plain.v);
       }
     } else {
       color.array.set(o.userData.originalRug);
       delete o.userData.originalRug;
+      if (plain) { uv.array.set(o.userData.originalRugUv); delete o.userData.originalRugUv; }
     }
+    if (plain) uv.needsUpdate = true;
     color.needsUpdate = true;
   });
 }

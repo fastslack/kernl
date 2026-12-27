@@ -7,6 +7,7 @@
 import { isNight } from '../look.js';
 import { LIT, shining } from '../glow.js';
 import { dayTexture, WEAVE_PLAIN, WEAVE_TILE } from '../day-textures.js';
+import { plainUv, wearRugs, type RugCell, type RugSet } from './rugs.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { rt } from '../runtime.js';
 import { getPlankFloorTexture, PLANK_TILE, scaleUV } from '../textures.js';
@@ -72,6 +73,9 @@ export function toRoom(door: DoorDir, w: number, d: number, a: number, b: number
   }
 }
 
+/** The rug that fills a room of `w` by `d`. */
+export const rugSize = (w: number, d: number) => ({ w: Math.max(1, w - 3.4), d: Math.max(1, d - 3.4) });
+
 /** Everything hugs the walls: the desks keep the middle of the room, the door and the lamp's corner stay clear. */
 export function roomDecorLayout(w: number, d: number, door: DoorDir, variant: number): RoomDecorLayout {
   const alongZ = door === 'left' || door === 'right';
@@ -88,7 +92,7 @@ export function roomDecorLayout(w: number, d: number, door: DoorDir, variant: nu
     const deep = DEEP[kind];
     piece = { kind, deep, len: Math.min(4.2, Math.max(2.2, B * 0.36)), a: A / 2 - WALL_FACE - deep / 2, b: B * 0.52 };
   }
-  return { door, A, B, plants, piece, rug: { w: Math.max(1, w - 3.4), d: Math.max(1, d - 3.4) } };
+  return { door, A, B, plants, piece, rug: rugSize(w, d) };
 }
 
 /** The gap the door leaves in its wall, jambs included. */
@@ -108,11 +112,22 @@ export function furnishingMaterial(): any {
   }), 'room');
 }
 
+/** The same for the offices, whose rugs are pictures of their own (rugs.ts). */
+export function officeFurnishingMaterial(rugs: RugSet): any {
+  const m = furnishingMaterial();
+  m.map = rugs.map;
+  return wearRugs(m, rugs);
+}
+
 const hex = (c: string | number) => new rt.THREE.Color(c);
 
 /** Geometries of one office, each painted its colour; `mesh()` merges them. */
 export class RoomPieces {
   private list: any[] = [];
+  /** Where the material's picture is plain white. */
+  private plain: { u: number; v: number };
+
+  constructor(private rugs?: RugSet) { this.plain = rugs ? plainUv(rugs.size) : WEAVE_PLAIN; }
 
   add(color: any, geoIn: any, x = 0, y = 0, z = 0, woven = false): void {
     const T = rt.THREE;
@@ -125,7 +140,7 @@ export class RoomPieces {
     const uv = geo.attributes.uv, pos = geo.attributes.position;
     for (let i = 0; i < n; i++) {
       if (woven) uv.setXY(i, (pos.getX(i) + x) / WEAVE_TILE, (pos.getZ(i) + z) / WEAVE_TILE);
-      else uv.setXY(i, WEAVE_PLAIN.u, WEAVE_PLAIN.v);
+      else uv.setXY(i, this.plain.u, this.plain.v);
     }
     geo.translate(x, y, z);
     this.list.push(geo);
@@ -141,6 +156,14 @@ export class RoomPieces {
     const g = new rt.THREE.PlaneGeometry(w, d);
     g.rotateX(-Math.PI / 2);
     this.add(color, g, x, y, z, woven);
+  }
+  /** An office's own rug, from its place in the picture. */
+  rug(cell: RugCell, w: number, d: number, y: number): void {
+    const g = new rt.THREE.PlaneGeometry(w, d);
+    g.rotateX(-Math.PI / 2);
+    this.add(hex(0xffffff), g, 0, y, 0);
+    const uv = this.list[this.list.length - 1].attributes.uv, pos = this.list[this.list.length - 1].attributes.position, size = this.rugs!.size;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, (cell.x + (pos.getX(i) / w + 0.5) * cell.w) / size, (cell.y + (pos.getZ(i) / d + 0.5) * cell.d) / size);
   }
   mesh(mat: any): any {
     const merged = mergeGeometries(this.list, false);
@@ -273,6 +296,8 @@ export function furnishRoom(
   p: RoomPieces, w: number, d: number, door: DoorDir, color: string, variant: number,
   /** A rug of this size at the centre instead of one that fills the room. */
   rug?: { w: number; d: number },
+  /** Its rug's place in the picture of the offices' rugs. */
+  cell?: RugCell,
 ): void {
   const T = rt.THREE;
   const layout = roomDecorLayout(w, d, door, variant);
@@ -282,7 +307,8 @@ export function furnishRoom(
   const RUG_Y = 0.03;
   const { w: rw, d: rd } = rug ?? layout.rug;
   const base = new T.Color(color);
-  dayRug(p, rw, rd, RUG_Y, base);
+  if (cell) p.rug(cell, rw, rd, RUG_Y);
+  else dayRug(p, rw, rd, RUG_Y, base);
   dayWalls(p, w, d, door, rand);
   for (const pl of layout.plants) dayPlant(p, pl, rand);
 

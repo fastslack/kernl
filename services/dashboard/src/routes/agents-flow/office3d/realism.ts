@@ -27,6 +27,7 @@ let explicitRealism = false;
 export function setSoftwareRendering(enabled: boolean): void {
   software = enabled;
 }
+export const softwareRendering = (): boolean => software;
 
 /** Whether the photographic layer is active. Reads ?realism= once and persists it. */
 export function realismEnabled(): boolean {

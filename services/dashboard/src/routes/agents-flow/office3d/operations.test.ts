@@ -44,3 +44,19 @@ test('switching back restores the original rug, trim and building lots', () => {
   styleRooms(root, false, false);
   expect(colors.array).toEqual(original);
 });
+
+test('an office with a rug of its own shows plain wool in the preview, and gets its rug back', () => {
+  setRuntime(THREE);
+  const rug = new THREE.Mesh(new THREE.BufferGeometry()), g = rug.geometry;
+  rug.userData.officeRug = true;
+  rug.userData.rugPlain = { u: 0.25, v: 0.25, color: '#ff0000' };
+  g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0.03, 0, 0, 1, 0], 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute([1, 1, 1, 1, 1, 1], 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute([0.75, 0.5, 0.125, 0.125], 2));
+  styleRooms(rug, true, false);
+  expect([...g.attributes.uv.array]).toEqual([0.25, 0.25, 0.125, 0.125]);
+  expect(g.attributes.color.array[0]).toBeLessThan(0.5);
+  styleRooms(rug, false, false);
+  expect([...g.attributes.uv.array]).toEqual([0.75, 0.5, 0.125, 0.125]);
+  expect([...g.attributes.color.array]).toEqual([1, 1, 1, 1, 1, 1]);
+});
