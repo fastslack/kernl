@@ -3,7 +3,7 @@
  * notes the scrapers leave and promotes the best to #job-curated.
  */
 
-import { readHandlerVars, safeQuery } from "@kernl/extension-sdk";
+import { readHandlerVars, safeQuery } from "@lifekernl/extension-sdk";
 import { parseCsv, type JobHandler, type JobHunterContext } from "./context.js";
 
 // ── Deterministic curator (no LLM) ────────────────────────────

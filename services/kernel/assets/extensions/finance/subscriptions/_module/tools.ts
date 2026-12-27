@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { type ToolDefinition, defineTool, defineToolNoInput, textResult, errorResult } from "@kernl/extension-sdk";
+import { type ToolDefinition, defineTool, defineToolNoInput, textResult, errorResult } from "@lifekernl/extension-sdk";
 import type { SubscriptionService } from "./service.js";
 import { formatCents } from "./helpers.js";
 

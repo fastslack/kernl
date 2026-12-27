@@ -1,4 +1,4 @@
-import { type SqliteDb, tableExists, today, daysFromNow } from "@kernl/extension-sdk";
+import { type SqliteDb, tableExists, today, daysFromNow } from "@lifekernl/extension-sdk";
 
 // ── Types ────────────────────────────────────────────
 

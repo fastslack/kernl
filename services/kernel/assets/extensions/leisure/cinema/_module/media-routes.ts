@@ -10,7 +10,7 @@ import {
   probeMediaTool,
   extractErrorMessage,
   sleep,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 import { parseSubs, encodeVtt, langName } from "./subtitles.js";
 import {
   translateBatch,
@@ -182,7 +182,7 @@ async function probeDurationWithRetry(
   const { spawn } = await import("node:child_process");
   const args = [
     "-v", "error",
-    "-user_agent", `Kernl/${ua}`,
+    "-user_agent", `LifeKernl/${ua}`,
     // ffprobe-specific HTTP retry/timeout — analogous to ffmpeg's
     // -reconnect flags. icy_metadata=0 avoids hangs on stations that
     // send Shoutcast metadata; rw_timeout caps any single read at 10s
@@ -262,7 +262,7 @@ async function probeMediaInfo(parsed: URL, ua: string): Promise<ProbeInfo> {
   const { spawn } = await import("node:child_process");
   const args = [
     "-v", "error",
-    "-user_agent", `Kernl/${ua}`,
+    "-user_agent", `LifeKernl/${ua}`,
     "-reconnect", "1",
     "-reconnect_streamed", "1",
     "-reconnect_delay_max", "5",
@@ -625,7 +625,7 @@ export function registerCinemaMediaRoutes(
       const guard = await guardOutboundUrl(target);
       if (!guard.ok) return server.json(res, 400, { error: guard.reason });
       const parsed = guard.parsed;
-      const fwd: Record<string, string> = { "user-agent": "Kernl/torrent-webseed-proxy" };
+      const fwd: Record<string, string> = { "user-agent": "LifeKernl/torrent-webseed-proxy" };
       const range = req.headers["range"];
       if (typeof range === "string") fwd["range"] = range;
       // Clients abandon these constantly and by design: the browser seeks, a
@@ -815,7 +815,7 @@ export function registerCinemaMediaRoutes(
         "-reconnect_on_http_error", "4xx,5xx",
         "-reconnect_delay_max", "30",
         "-rw_timeout", "30000000",
-        "-user_agent", "Kernl/torrent-transcode",
+        "-user_agent", "LifeKernl/torrent-transcode",
         // Through our own webseed proxy, never straight at the origin.
         // ffmpeg's libavformat HTTP client cannot follow archive.org's
         // SSL/302 redirect chain: it takes an HTTP 500, keeps the partial
@@ -928,7 +928,7 @@ export function registerCinemaMediaRoutes(
     const id = query.get("id") ?? "";
     if (!id) throw new HttpError(400, "id is required");
     const r = await fetch(`https://archive.org/metadata/${encodeURIComponent(id)}`, {
-      headers: { "user-agent": "Kernl/archive-importer" },
+      headers: { "user-agent": "LifeKernl/archive-importer" },
       redirect: "follow",
     });
     if (!r.ok) throw new HttpError(r.status, `upstream ${r.status}`);
@@ -1109,7 +1109,7 @@ export function registerCinemaMediaRoutes(
       // Fetch SRT (server-side, no CORS). When `fetchTarget` is a loopback
       // /api/... URL it goes through the kernel's auth gate, so we forward
       // KERNEL_AUTH_TOKEN as a Bearer header.
-      const selfAuthHeaders: Record<string, string> = { "user-agent": "Kernl/translate-srt" };
+      const selfAuthHeaders: Record<string, string> = { "user-agent": "LifeKernl/translate-srt" };
       const selfToken = process.env.KERNEL_AUTH_TOKEN ?? "";
       if (selfToken && /^https?:\/\/(?:localhost|127\.0\.0\.1)/i.test(fetchTarget)) {
         selfAuthHeaders["authorization"] = `Bearer ${selfToken}`;
@@ -2055,7 +2055,7 @@ export async function searchArchive(q: ImportArchiveQuery): Promise<ArchiveSearc
 
   const url = `https://archive.org/advancedsearch.php?${params.toString()}`;
   const r = await fetch(url, {
-    headers: { "user-agent": "Kernl/archive-importer" },
+    headers: { "user-agent": "LifeKernl/archive-importer" },
     redirect: "follow",
   });
   if (!r.ok) throw new Error(`archive.org search ${r.status}`);

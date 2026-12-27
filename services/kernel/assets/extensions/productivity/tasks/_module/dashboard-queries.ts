@@ -5,7 +5,7 @@ import {
   today,
   daysFromNow,
   dayStart,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 
 export interface DashboardTasks {
   kpis: {

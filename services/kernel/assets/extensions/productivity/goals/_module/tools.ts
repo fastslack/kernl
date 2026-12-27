@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { type ToolDefinition, defineTool, textResult, errorResult } from "@kernl/extension-sdk";
+import { type ToolDefinition, defineTool, textResult, errorResult } from "@lifekernl/extension-sdk";
 import type { GoalsService } from "./service.js";
 
 export function goalsTools(service: GoalsService): ToolDefinition[] {

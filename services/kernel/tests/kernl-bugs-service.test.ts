@@ -52,14 +52,14 @@ describe("KernlBugService status and settings", () => {
   it("updates and publishes", () => {
     const { bug } = bugs.report({ title: "t", error: "e", source: "operator" });
     expect(bugs.update(bug.id, { status: "dismissed" })?.status).toBe("dismissed");
-    const pub = bugs.markPublished(bug.id, "https://github.com/fastslack/kernl/issues/7");
-    expect(pub).toMatchObject({ status: "published", issue_url: "https://github.com/fastslack/kernl/issues/7" });
+    const pub = bugs.markPublished(bug.id, "https://github.com/fastslack/lifekernl/issues/7");
+    expect(pub).toMatchObject({ status: "published", issue_url: "https://github.com/fastslack/lifekernl/issues/7" });
     expect(pub?.published_at).toBeTruthy();
     expect(bugs.list("published")).toHaveLength(1);
   });
 
   it("seals the token and never returns it", () => {
-    expect(bugs.getSettings()).toEqual({ repo: "fastslack/kernl", token_set: false });
+    expect(bugs.getSettings()).toEqual({ repo: "fastslack/lifekernl", token_set: false });
     expect(bugs.setSettings({ token: "ghp_secret123", repo: "me/fork" })).toEqual({ repo: "me/fork", token_set: true });
     const raw = db.query("SELECT value FROM kernl_bug_settings WHERE key = 'token'").get() as { value: string };
     expect(raw.value).not.toContain("ghp_secret123");

@@ -1,4 +1,4 @@
-import { type ExtensibleModule, type ModuleContext, type RpcAction, defineModule, registerOutboxChannel, log } from "@kernl/extension-sdk";
+import { type ExtensibleModule, type ModuleContext, type RpcAction, defineModule, registerOutboxChannel, log } from "@lifekernl/extension-sdk";
 import { resolve } from "node:path";
 import { CALLBACK_PATH, consentError, parseConsentReply } from "./oauth.js";
 import { linkedinChannel, linkedinAccountsView } from "./outbox-channel.js";
@@ -47,9 +47,9 @@ export async function renewAndNotify(svc: LinkedInService, notify: (n: { title: 
   for (const d of done) {
     const who = d.account.display_name || "LinkedIn";
     if (d.action === "refreshed") log.info(`linkedin: renewed the token of ${who}`);
-    else if (d.action === "warn") void notify({ title: `LinkedIn: reconnect ${who} this week`, body: `Its access token expires on ${d.account.token_expires_at?.slice(0, 10)}. Open Kernl → LinkedIn and click Reconnect; posts, including Promo Studio's, stop when it expires.`, priority: "normal" });
-    else if (d.action === "expired") void notify({ title: `LinkedIn: ${who} is disconnected`, body: "Its access token expired, so nothing posts to LinkedIn. Open Kernl → LinkedIn and click Reconnect.", priority: "high" });
-    else void notify({ title: `LinkedIn: could not renew ${who}`, body: `${d.error ?? "LinkedIn refused the refresh"}. Open Kernl → LinkedIn and click Reconnect before ${d.account.token_expires_at?.slice(0, 10)}.`, priority: "high" });
+    else if (d.action === "warn") void notify({ title: `LinkedIn: reconnect ${who} this week`, body: `Its access token expires on ${d.account.token_expires_at?.slice(0, 10)}. Open LifeKernl → LinkedIn and click Reconnect; posts, including Promo Studio's, stop when it expires.`, priority: "normal" });
+    else if (d.action === "expired") void notify({ title: `LinkedIn: ${who} is disconnected`, body: "Its access token expired, so nothing posts to LinkedIn. Open LifeKernl → LinkedIn and click Reconnect.", priority: "high" });
+    else void notify({ title: `LinkedIn: could not renew ${who}`, body: `${d.error ?? "LinkedIn refused the refresh"}. Open LifeKernl → LinkedIn and click Reconnect before ${d.account.token_expires_at?.slice(0, 10)}.`, priority: "high" });
   }
   return done.length;
 }
@@ -78,7 +78,7 @@ export function linkedinRpcActions(svc: LinkedInService): RpcAction[] {
     // The consent page's address; the page sends the browser there.
     { name: "linkedin.authUrl", handler: async () => svc.startConnect() },
     {
-      // When LinkedIn's redirect cannot reach this Kernl: the operator pastes the address they landed on.
+      // When LinkedIn's redirect cannot reach this LifeKernl: the operator pastes the address they landed on.
       name: "linkedin.exchange",
       handler: async (a) => {
         const reply = parseConsentReply(str(a.reply));

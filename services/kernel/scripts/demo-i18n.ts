@@ -415,10 +415,10 @@ assert(ccNl.includes("toegewezen cwd") && ccNl.includes("`mcp__kernel__`"), "cla
 // 9) Chat helpers
 console.log("\n[9] Chat helpers (soul fallback + identity)");
 const soulEs = promptChatSoulFallback("es");
-assert(soulEs.includes("asistente de Kernl"), "soul fallback ES");
+assert(soulEs.includes("asistente de LifeKernl"), "soul fallback ES");
 assert(soulEs.includes("herramientas reales"), "soul fallback ES menciona tools reales");
 const soulEn = promptChatSoulFallback("en");
-assert(soulEn.includes("Kernl's assistant"), "soul fallback EN");
+assert(soulEn.includes("LifeKernl's assistant"), "soul fallback EN");
 assert(soulEn.includes("real tools"), "soul fallback EN menciona real tools");
 
 const idEs = promptChatIdentity("es", "claude", " (sonnet-4-6)");
@@ -429,7 +429,7 @@ const idEn = promptChatIdentity("en", "openai", "");
 assert(idEn.startsWith("IDENTITY:"), "identity EN");
 assert(idEn.includes("\"openai\""), "identity EN tiene provider");
 const soulNl = promptChatSoulFallback("nl");
-assert(soulNl.includes("assistent van Kernl") && soulNl.includes("echte tools"), "soul fallback NL");
+assert(soulNl.includes("assistent van LifeKernl") && soulNl.includes("echte tools"), "soul fallback NL");
 const idNl = promptChatIdentity("nl", "claude", " (sonnet-4-6)");
 assert(idNl.startsWith("IDENTITEIT:") && idNl.includes("backend \"claude\" (sonnet-4-6)"), "identity NL tiene provider y model hint");
 

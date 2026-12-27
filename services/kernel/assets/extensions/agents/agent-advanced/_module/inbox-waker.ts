@@ -22,7 +22,7 @@
  * break the caller's postToColleague.
  */
 
-import { log, isoNow, getClaudeModelLimit, isClaudeUsageLimitStop, type EventBus } from "@kernl/extension-sdk";
+import { log, isoNow, getClaudeModelLimit, isClaudeUsageLimitStop, type EventBus } from "@lifekernl/extension-sdk";
 import type { AgentService } from "../../../../../src/modules/agents/service.js";
 import type { AgentExecutor } from "../../../../../src/modules/agents/executor.js";
 import type { Agent, AgentOfficeInboxMessage } from "../../../../../src/modules/agents/types.js";

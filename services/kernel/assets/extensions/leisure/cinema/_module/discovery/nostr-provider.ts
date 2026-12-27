@@ -19,8 +19,8 @@
  */
 
 import type { Event as NostrEvent } from "nostr-tools/core";
-import { log } from "@kernl/extension-sdk";
-import { NostrIdentity, NostrRelayPool } from "@kernl/extension-sdk/nostr";
+import { log } from "@lifekernl/extension-sdk";
+import { NostrIdentity, NostrRelayPool } from "@lifekernl/extension-sdk/nostr";
 import {
   ProviderNotPublishableError,
   type PublishInput,
@@ -199,7 +199,7 @@ export class NostrSubsProvider implements SubsDiscoveryProvider {
         ["webseed", input.webseedUrl],
         ["sha256", input.sha256],
         ["size", String(input.sizeBytes)],
-        ["client", "Kernl/cinema-subs"],
+        ["client", "LifeKernl/cinema-subs"],
       ],
       content: input.content,
     });

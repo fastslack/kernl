@@ -226,7 +226,7 @@ export interface SharedOffice {
 	[key: string]: unknown;
 }
 
-/** Worst first. `missing`: this Kernl does not have the tool, so it is left out. */
+/** Worst first. `missing`: this LifeKernl does not have the tool, so it is left out. */
 export type ToolRisk = 'sends' | 'system' | 'colleagues' | 'private' | 'ordinary' | 'missing';
 export interface ReviewTool { name: string; description: string; risk: ToolRisk; agents: string[] }
 export interface OfficeReview {

@@ -10,7 +10,7 @@
  * and api-routes.ts binds each entry to its path.
  */
 
-import { HttpError, pickArgs, type Operation, type EventBus } from "@kernl/extension-sdk";
+import { HttpError, pickArgs, type Operation, type EventBus } from "@lifekernl/extension-sdk";
 import type { TaskService } from "./service.js";
 import type { Task } from "./types.js";
 

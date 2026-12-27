@@ -1,5 +1,5 @@
-import type { GmailMessagePart } from "@kernl/extension-sdk";
-import { sanitizeUserHtml } from "@kernl/extension-sdk/html";
+import type { GmailMessagePart } from "@lifekernl/extension-sdk";
+import { sanitizeUserHtml } from "@lifekernl/extension-sdk/html";
 import type { CommMetadata } from "./types.js";
 
 /**

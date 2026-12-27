@@ -298,10 +298,10 @@
     return started;
   })();
   // The Resolver "runs" while the host engine is resolving an issue (even when it isn't
-  // a Kernl agent_run) → so the 3D world animates it as the one fixing the code.
+  // a LifeKernl agent_run) → so the 3D world animates it as the one fixing the code.
   $: hostResolverId = hostCurrent ? (agents.find(a => a.name === 'Resolver')?.id ?? null) : null;
   // The Deployer "runs" while a deploy is in flight on the host (approve-fix/batch), even
-  // when it isn't a Kernl agent_run → so the 3D world animates it when you deploy.
+  // when it isn't a LifeKernl agent_run → so the 3D world animates it when you deploy.
   $: hostDeployerId = hostDeploying ? (agents.find(a => a.name === 'Deployer')?.id ?? null) : null;
   // What each working agent is on, for the WORKING list: the goal of its open
   // run, from the live run_started when this tab saw it, else from the poll.
@@ -874,7 +874,7 @@
 </script>
 
 <svelte:head>
-  <title>Agent Flow — Kernl</title>
+  <title>Agent Flow — LifeKernl</title>
 </svelte:head>
 
 <svelte:window on:keydown={onShortcut} />

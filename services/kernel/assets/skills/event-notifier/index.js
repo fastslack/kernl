@@ -11,7 +11,7 @@ export default function createSkill() {
     name: "Event Notifier",
     description: "Format event notifications, track pending RSVPs, and generate attendance reports",
     version: "2.0.0",
-    author: "Kernl",
+    author: "LifeKernl",
     icon: "📣",
     category: "events",
     permissions: ["read:events", "read:contacts", "notifications"],

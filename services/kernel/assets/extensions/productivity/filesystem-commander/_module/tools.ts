@@ -7,7 +7,7 @@
 
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { type ToolDefinition, defineTool, defineToolNoInput, textResult, errorResult } from "@kernl/extension-sdk";
+import { type ToolDefinition, defineTool, defineToolNoInput, textResult, errorResult } from "@lifekernl/extension-sdk";
 import type { FsCommanderService } from "./service.js";
 import type { FsEntry } from "./types.js";
 import type { FsProvider } from "./providers/provider.js";

@@ -11,7 +11,7 @@
 
 import { spawn } from "node:child_process";
 import { resolve } from "node:path";
-import { shellCommand } from "@kernl/extension-sdk";
+import { shellCommand } from "@lifekernl/extension-sdk";
 import type { WorkspacePolicy, EvaluationResult } from "./types.js";
 
 export async function runEvaluation(

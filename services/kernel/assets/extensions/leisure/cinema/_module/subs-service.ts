@@ -11,7 +11,7 @@
  * services share the same `sqlite` handle.
  */
 
-import { type SqliteDb, newId, isoNow, safeJson } from "@kernl/extension-sdk";
+import { type SqliteDb, newId, isoNow, safeJson } from "@lifekernl/extension-sdk";
 import type { SubAnnouncement } from "./discovery/provider.js";
 
 export interface LocalSub {

@@ -5,7 +5,7 @@
  * out of HTTP: it needs the WS path with the sibling services wired in, or
  * the MCP tool `kernel_email_approve`.
  */
-import { HttpError, type KernelHttpServer } from "@kernl/extension-sdk";
+import { HttpError, type KernelHttpServer } from "@lifekernl/extension-sdk";
 import type { EmailAnalysisService } from "./email-analysis-service.js";
 import { emailSuggestionOperations } from "./dashboard-operations.js";
 

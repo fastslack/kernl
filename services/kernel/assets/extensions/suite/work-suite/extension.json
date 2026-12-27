@@ -3,11 +3,11 @@
   "id": "com.kernl.work-suite",
   "slug": "work-suite",
   "name": "Work Suite",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "type": "suite",
   "built_in": true,
   "description": "Planner tab. Tasks and reminders are answered from the Bandeja (inbox).",
-  "author": "Kernl",
+  "author": "LifeKernl",
   "license": "Apache-2.0",
   "category": "productivity",
   "frontend": {

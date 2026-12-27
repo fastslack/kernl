@@ -2,7 +2,7 @@
  * HTTP routes owned by the api-registry module. Browse, search, test,
  * configure API keys, and discover external APIs by intent.
  */
-import { HttpError, type KernelHttpServer } from "@kernl/extension-sdk";
+import { HttpError, type KernelHttpServer } from "@lifekernl/extension-sdk";
 import type { ApiRegistryService } from "./service.js";
 import { apiRegistryOperations } from "./dashboard-rpc-actions.js";
 

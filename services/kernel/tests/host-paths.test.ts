@@ -65,8 +65,8 @@ describe("hostPathReachable in a container", () => {
     const r = docker("/home/someone/projects/repo");
     expect(r.ok).toBe(false);
     if (!r.ok) {
-      expect(r.reason).toContain("Kernl corre en Docker y no ve /home/someone/projects/repo");
-      expect(r.reason).toContain("KERNL_PROJECTS_ROOT");
+      expect(r.reason).toContain("LifeKernl corre en Docker y no ve /home/someone/projects/repo");
+      expect(r.reason).toContain("LIFEKERNL_PROJECTS_ROOT");
       expect(r.reason).toContain("docker-compose.host.yml");
     }
   });

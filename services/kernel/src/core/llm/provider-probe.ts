@@ -1,7 +1,7 @@
 /**
- * "Does this provider work for Kernl?" for one provider, right now.
+ * "Does this provider work for LifeKernl?" for one provider, right now.
  *
- * Kernl's agents are a model plus tools, so the test is a real request that
+ * LifeKernl's agents are a model plus tools, so the test is a real request that
  * carries one trivial tool and requires the model to call it. A provider that
  * answers in prose fails with `no_tools`: the key works, agents would not.
  */

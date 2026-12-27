@@ -10,7 +10,7 @@
  * stdin EOF (MTW_EXIT_ON_STDIN_EOF=1) — the graceful stop Windows lacks.
  *
  * Active only when the launcher says this is a binary install
- * (KERNL_BINARY_INSTALL=1), and only when both binaries are actually there —
+ * (LIFEKERNL_BINARY_INSTALL=1), and only when both binaries are actually there —
  * a package built from a release without the assets falls back to whatever
  * the user runs themselves, exactly as before.
  *
@@ -20,6 +20,7 @@
  * overrides what the user set.
  */
 
+import { brandEnv } from "../../sdk/brand-env.js";
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -106,7 +107,7 @@ export async function startSidecars(opts: {
   const platform = opts.platform ?? process.platform;
   const { appDir, dataDir } = opts;
 
-  if (env.KERNL_BINARY_INSTALL !== "1") return [];
+  if (brandEnv("BINARY_INSTALL", env) !== "1") return [];
 
   const exe = platform === "win32" ? ".exe" : "";
   const serverBin = path.join(appDir, "bin", "mtw-server", `mtw-server${exe}`);
@@ -225,10 +226,10 @@ export async function startSidecars(opts: {
  * launchers cd into the data dir before exec, so cwd is the data dir.
  */
 export function resolveSidecarDirs(env: NodeJS.ProcessEnv = process.env): { appDir: string; dataDir: string } {
-  let appDir = env.KERNL_APP_DIR;
+  let appDir = brandEnv("APP_DIR", env);
   if (!appDir) {
     const exeDir = path.dirname(process.execPath);
     appDir = path.basename(exeDir) === "bin" ? path.dirname(exeDir) : exeDir;
   }
-  return { appDir, dataDir: env.KERNL_DATA_DIR ?? process.cwd() };
+  return { appDir, dataDir: brandEnv("DATA_DIR", env) ?? process.cwd() };
 }

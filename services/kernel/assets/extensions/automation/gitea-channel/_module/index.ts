@@ -1,4 +1,4 @@
-import { defineModule } from "@kernl/extension-sdk";
+import { defineModule } from "@lifekernl/extension-sdk";
 import { giteaChannelMigrations } from "./migrations.js";
 import { GiteaConnectionsService } from "./connections-service.js";
 import { GiteaRepoProvider } from "./provider.js";

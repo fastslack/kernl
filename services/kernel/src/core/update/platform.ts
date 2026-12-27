@@ -54,7 +54,10 @@ function escapeForRegex(s: string): string {
  * Case is deliberate in `expected` and irrelevant in `pattern`: the release
  * publishes macOS artefacts as `Kernl-*` (APP_NAME) and linux/windows ones as
  * `kernl-*` ($NAME in stage-payload.sh), and both spellings are intentional.
- * Matching is what keeps this code from having to care which is which.
+ * Matching is what keeps this code from having to care which is which. The
+ * patterns also take a `lifekernl` prefix: releases keep publishing `kernl`
+ * names while installs whose updater knows only those are around, and this is
+ * what lets a later release change them.
  *
  * A package install is not here: which package it needs depends on whether
  * dpkg or rpm owns it, see `packageAssetSpec`.
@@ -71,7 +74,7 @@ export function assetSpecFor(
     case "macos-app":
       return {
         expected: `Kernl-${version}-${cpu}-macos.tar.gz`,
-        pattern: new RegExp(`^kernl-${v}-${cpu}-macos\\.tar\\.gz$`, "i"),
+        pattern: new RegExp(`^(?:life)?kernl-${v}-${cpu}-macos\\.tar\\.gz$`, "i"),
       };
     // Windows names carry -setup / -portable since 0.6.0. The 0.5.2 updater
     // matched kernl-<v>-windows-x64.msi / .zip and its helper hangs before it
@@ -80,17 +83,17 @@ export function assetSpecFor(
     case "windows-msi":
       return {
         expected: `kernl-${version}-windows-${cpu}-setup.msi`,
-        pattern: new RegExp(`^kernl-${v}-windows-${cpu}-setup\\.msi$`, "i"),
+        pattern: new RegExp(`^(?:life)?kernl-${v}-windows-${cpu}-setup\\.msi$`, "i"),
       };
     case "windows-dir":
       return {
         expected: `kernl-${version}-windows-${cpu}-portable.zip`,
-        pattern: new RegExp(`^kernl-${v}-windows-${cpu}-portable\\.zip$`, "i"),
+        pattern: new RegExp(`^(?:life)?kernl-${v}-windows-${cpu}-portable\\.zip$`, "i"),
       };
     case "linux-portable":
       return {
         expected: `Kernl-${version}-${cpu}-linux.tar.gz`,
-        pattern: new RegExp(`^kernl-${v}-${cpu}-linux\\.tar\\.gz$`, "i"),
+        pattern: new RegExp(`^(?:life)?kernl-${v}-${cpu}-linux\\.tar\\.gz$`, "i"),
       };
     default:
       // linux-package picks its package by format, and docker/unknown are
@@ -115,11 +118,11 @@ export function packageAssetSpec(version: string, format: PackageFormat, arch: s
   return format === "rpm"
     ? {
         expected: `kernl-${version}-1.x86_64.rpm`,
-        pattern: new RegExp(`^kernl-${v}-\\d+\\.x86_64\\.rpm$`, "i"),
+        pattern: new RegExp(`^(?:life)?kernl-${v}-\\d+\\.x86_64\\.rpm$`, "i"),
       }
     : {
         expected: `kernl_${version}-1_amd64.deb`,
-        pattern: new RegExp(`^kernl_${v}-\\d+_amd64\\.deb$`, "i"),
+        pattern: new RegExp(`^(?:life)?kernl_${v}-\\d+_amd64\\.deb$`, "i"),
       };
 }
 
@@ -169,7 +172,7 @@ export function installKind(
   platform: string,
   opts: {
     packaged?: boolean;
-    /** Any Kernl marker in the registry (HKLM or HKCU) — see install.ts. */
+    /** Any LifeKernl marker in the registry (HKLM or HKCU) — see install.ts. */
     installerRegistered?: boolean;
     /** INSTALLDIR as the MSI recorded it under HKLM, when it did. */
     msiInstallDir?: string | null;
@@ -210,7 +213,7 @@ export function installKind(
     // `/opt` has to be the ROOT of the path, not a directory that happens to
     // be called that inside a home folder. A copy under `/opt/kernl` belongs
     // to dpkg or rpm.
-    if (parts[0] === "opt" && parts[1] === "kernl") return "linux-package";
+    if (parts[0] === "opt" && (parts[1] === "kernl" || parts[1] === "lifekernl")) return "linux-package";
     return looksPackaged ? "linux-portable" : "unknown";
   }
 
@@ -251,21 +254,21 @@ export function macUpdateBlocker(
   if (bundle.includes("/AppTranslocation/")) {
     return {
       reason:
-        "macOS is running Kernl from a temporary read-only copy, because it was opened " +
+        "macOS is running LifeKernl from a temporary read-only copy, because it was opened " +
         "straight from Downloads. There is nothing there an update could replace.",
-      useInstead: "Move Kernl.app into /Applications, open it from there, then update.",
+      useInstead: "Move LifeKernl.app into /Applications, open it from there, then update.",
     };
   }
   if (bundle.startsWith("/Volumes/")) {
     return {
-      reason: "Kernl is running from its disk image, which is read-only.",
-      useInstead: "Drag Kernl.app into /Applications, open it from there, then update.",
+      reason: "LifeKernl is running from its disk image, which is read-only.",
+      useInstead: "Drag LifeKernl.app into /Applications, open it from there, then update.",
     };
   }
   if (!access.parentWritable || !access.bundleWritable) {
     const parent = `/${segments(bundle).slice(0, -1).join("/")}`;
     return {
-      reason: `This account cannot replace apps in ${parent}, so the update would fail after Kernl had already closed.`,
+      reason: `This account cannot replace apps in ${parent}, so the update would fail after LifeKernl had already closed.`,
       useInstead:
         "Update from an administrator account, or re-run install.sh, which asks for the password.",
     };
@@ -330,7 +333,7 @@ export function usesInstaller(kind: InstallKind): boolean {
 }
 
 /**
- * The command that starts Kernl again once the swap is done.
+ * The command that starts LifeKernl again once the swap is done.
  *
  * This was the install root itself, for every platform. On macOS `open` on a
  * bundle is right; everywhere else it named a DIRECTORY, so Windows ran
@@ -338,14 +341,16 @@ export function usesInstaller(kind: InstallKind): boolean {
  * to execute a directory.
  *
  * Windows has `start.bat`, the documented entry point that sets up
- * %LOCALAPPDATA% first. The Linux tarball ships `kernl`, a launcher that moves
+ * %LOCALAPPDATA% first. The Linux tarball ships `lifekernl` (`kernl` before the
+ * rename), a launcher that moves
  * into ~/.local/share/kernl before starting; a tarball from before it existed
- * has only the bundled runtime to run, which is what `launcher: false` gives.
+ * has only the bundled runtime to run, which is what no
+ * `launcher` gives.
  */
 export function relaunchCommandFor(
   root: string,
   kind: InstallKind,
-  opts: { launcher?: boolean } = {},
+  opts: { launcher?: string | null } = {},
 ): string[] | null {
   switch (kind) {
     case "macos-app":
@@ -354,7 +359,7 @@ export function relaunchCommandFor(
       return [`${root}\\start.bat`];
     case "linux-portable":
       return opts.launcher
-        ? [`${root}/kernl`]
+        ? [`${root}/${opts.launcher}`]
         : [`${root}/bin/bun`, `${root}/bin/mcp-server.js`];
     case "windows-msi":
       // An upgrade keeps INSTALLDIR, so the entry point the Start Menu
@@ -375,7 +380,7 @@ export function relaunchCommandFor(
  * UAC — so a package upgrade stays inside the app without a terminal. When
  * there is no pkexec, `argv` is null and `manual` is the exact command, naming
  * the file already downloaded and verified. This used to suggest
- * `apt upgrade kernl`, which does nothing: no repository publishes Kernl, and
+ * `apt upgrade kernl`, which does nothing: no repository publishes LifeKernl, and
  * install.sh installs the downloaded file directly.
  */
 export function packageInstallPlan(
@@ -507,8 +512,8 @@ export const DOCKER_UPDATE_HINT =
  * because the overrides read their variables from that directory's .env.
  * Without labels (not started by compose) the generic line is all there is.
  *
- * The stack scripts/kernl.sh manages (project kernl-public, with host.yml) is
- * told to run `scripts/kernl.sh update` instead: same pull and build, but the
+ * The stack scripts/lifekernl.sh manages (either project name, with host.yml) is
+ * told to run `scripts/lifekernl.sh update` instead: same pull and build, but the
  * kernel is recreated through the script's door — offices paused and running
  * agent runs given time to finish — and with the compose files it picks.
  */
@@ -530,8 +535,8 @@ export function dockerUpdateHint(
   const dir = labels?.["com.docker.compose.project.working_dir"]?.trim() ?? "";
   if (files.length === 0 || !dir) return DOCKER_UPDATE_HINT;
   const quote = (p: string) => (/^[\w@%+=:,./-]+$/.test(p) ? p : `'${p.replace(/'/g, "'\\''")}'`);
-  if (labels?.["com.docker.compose.project"] === "kernl-public" && files.some((f) => /docker-compose\.host\.yml$/.test(f))) {
-    return `cd ${quote(dir)} && scripts/kernl.sh update`;
+  if (["lifekernl", "kernl-public"].includes(labels?.["com.docker.compose.project"] ?? "") && files.some((f) => /docker-compose\.host\.yml$/.test(f))) {
+    return `cd ${quote(dir)} && scripts/lifekernl.sh update`;
   }
   const prefix = dir.endsWith("/") ? dir : `${dir}/`;
   const fileArgs = files

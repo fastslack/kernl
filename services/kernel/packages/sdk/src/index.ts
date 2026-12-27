@@ -1,5 +1,5 @@
 /**
- * @kernl/sdk — the stable API for Kernl extensions.
+ * @lifekernl/sdk — the stable API for LifeKernl extensions.
  *
  * Everything exported here keeps its shape for as long as `SDK_MAJOR` stays
  * the same. The package has no dependency on the kernel: the pieces that need

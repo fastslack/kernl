@@ -86,7 +86,7 @@ export interface LicenseService {
   clear(): Promise<void>;
   /**
    * Re-read from disk and re-verify. Use when the user pastes a key into
-   * the dashboard, or after a manual `kernl license set` CLI call.
+   * the dashboard, or after a manual `lifekernl license set` CLI call.
    */
   refresh(): Promise<LicenseStatusReport>;
 }

@@ -2,7 +2,7 @@
  * Core-owned Nostr identity persistence: the INSTANCE key.
  *
  * The instance key and the Social persona key are different keys by design.
- * The instance key signs what this Kernl installation says as an installation
+ * The instance key signs what this LifeKernl installation says as an installation
  * (peering descriptors, friend-to-friend auth, the Social presence beacon,
  * cinema subtitle announcements, and cinema directories when Social is not
  * installed — with Social they go out under the persona). The persona key belongs to the paid `social` extension and

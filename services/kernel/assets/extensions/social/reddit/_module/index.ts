@@ -1,4 +1,4 @@
-import { type ExtensibleModule, defineModule } from "@kernl/extension-sdk";
+import { type ExtensibleModule, defineModule } from "@lifekernl/extension-sdk";
 import { redditMigrations } from "./migrations/001_reddit.js";
 import { RedditService } from "./service.js";
 import { redditTools } from "./tools.js";

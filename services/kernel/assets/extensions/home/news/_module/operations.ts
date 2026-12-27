@@ -14,7 +14,7 @@
  * disagreed, the fuller behaviour won and the HTTP body shape was kept.
  */
 
-import { HttpError, pickArgs, log, type Operation, type EventBus } from "@kernl/extension-sdk";
+import { HttpError, pickArgs, log, type Operation, type EventBus } from "@lifekernl/extension-sdk";
 import type { NewsService } from "./news-service.js";
 
 export function newsOperations(newsService: NewsService | null, events?: EventBus | null): Record<string, Operation> {

@@ -1,7 +1,7 @@
 /**
  * Speech-to-text.
  *
- * Three engines behind one call. whisper.cpp runs locally on the binary Kernl
+ * Three engines behind one call. whisper.cpp runs locally on the binary LifeKernl
  * already ships for Cinema and reuses its models; Groq and OpenAI are the
  * cloud fallbacks for a machine without it. `auto` walks them in that order
  * and keeps going past an engine that fails, so a missing binary or an
@@ -36,9 +36,9 @@ export const MIN_VOICED_FRAMES = 5;
  * (voseo) so "armame" is not heard as "tearme".
  */
 const DEFAULT_PROMPTS: Record<string, string> = {
-  es: "Conversación con el Chief, el asistente de Kernl. ¿Qué tenés para hoy? Armame la agenda.",
-  en: "A conversation with the Chief, Kernl's assistant. What's on for today? Set up my agenda.",
-  nl: "Een gesprek met de Chief, de assistent van Kernl. Wat staat er vandaag op het programma? Zet mijn agenda in elkaar.",
+  es: "Conversación con el Chief, el asistente de LifeKernl. ¿Qué tenés para hoy? Armame la agenda.",
+  en: "A conversation with the Chief, LifeKernl's assistant. What's on for today? Set up my agenda.",
+  nl: "Een gesprek met de Chief, de assistent van LifeKernl. Wat staat er vandaag op het programma? Zet mijn agenda in elkaar.",
 };
 
 const AUTO_ORDER: SttEngine[] = ["whispercpp", "groq", "openai"];

@@ -3,10 +3,10 @@
   "id": "com.kernl.daily-digest",
   "slug": "daily-digest",
   "name": "Daily Digest",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "type": "module",
   "description": "Scheduled evening (tomorrow preview) + morning (today) digests of your tasks, events and reminders, pushed to Telegram/WhatsApp with a dashboard fallback. Europe/Amsterdam time, deterministic (no LLM).",
-  "author": "Kernl",
+  "author": "LifeKernl",
   "license": "Apache-2.0",
   "category": "automation",
   "tags": [

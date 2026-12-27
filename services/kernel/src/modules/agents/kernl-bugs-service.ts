@@ -1,5 +1,5 @@
 /**
- * Kernl's own bugs, as the chief or the operator files them. Local first:
+ * LifeKernl's own bugs, as the chief or the operator files them. Local first:
  * a report is published (kernl-bugs-routes.ts) only when the operator says so.
  * Every text field is redacted before it is stored; the same failure seen
  * again folds into its report (fingerprint), and a chief diagnosis of a run the
@@ -22,7 +22,7 @@ export interface BugInput {
   context?: Record<string, unknown>; source: "chief" | "operator"; run_id?: string; agent_id?: string;
 }
 
-const DEFAULT_REPO = "fastslack/kernl";
+const DEFAULT_REPO = "fastslack/lifekernl";
 const now = () => new Date().toISOString();
 const clean = (s: string | undefined, max = 20_000) => redactForReport(String(s ?? "")).trim().slice(0, max);
 const redactDeep = (v: unknown): unknown =>
@@ -43,7 +43,7 @@ export class KernlBugService {
   constructor(private readonly db: SqliteDb, private readonly encryptionKey: string) {}
 
   report(input: BugInput): { bug: KernlBug; repeat: boolean } {
-    const title = clean(input.title, 120) || "Untitled Kernl bug";
+    const title = clean(input.title, 120) || "Untitled LifeKernl bug";
     const area = clean(input.area, 80);
     const diagnosis = clean(input.diagnosis);
     const repro = clean(input.repro);

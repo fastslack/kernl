@@ -12,7 +12,7 @@ import {
   log,
   gateToolList,
   getProviderConfig,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 import { registerCommsChannels } from "./outbox-channels.js";
 import { applyUnsubscribe } from "./unsubscribe.js";
 import { commsMigrations } from "./migrations.js";

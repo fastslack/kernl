@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { ImapFlow } from "imapflow";
 import nodemailer from "nodemailer";
-import { log } from "@kernl/extension-sdk";
+import { log } from "@lifekernl/extension-sdk";
 import type { InboxMessage } from "../types.js";
 import type { EmailProvider, MoveRef, MoveResult, ProviderCapabilities, SendEmailOptions, SendResult } from "./types.js";
 import { stripHtml } from "../gmail-helpers.js";

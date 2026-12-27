@@ -1,6 +1,6 @@
 <script lang="ts">
   /*
-    Sistema → Resumen. The landing of the System group: how this Kernl is
+    Sistema → Resumen. The landing of the System group: how this LifeKernl is
     doing, in one screen — its pulse and the checks behind it, the license,
     the numbers that matter across the whole configuration, and a way into
     every part of it. Everything here is read from routes the rest of the
@@ -245,7 +245,7 @@
     <a class="lic" href="/settings?section=license" class:off={license && license.status !== 'valid'}>
       <span class="lic-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={I.key} /></svg></span>
       <span class="lic-k">{$t('sh.license')}</span>
-      <b class="lic-v">{license ? (license.isPro ? 'Kernl Pro' : 'Kernl') : '—'}</b>
+      <b class="lic-v">{license ? (license.isPro ? 'LifeKernl Pro' : 'LifeKernl') : '—'}</b>
       <span class="lic-s">
         {#if license?.status === 'valid'}{$t('sh.licValid')}{#if daysLeft !== null} · {$t('sh.daysLeft', { n: daysLeft })}{/if}{:else if license}{$t('sh.licInvalid')}{/if}
       </span>

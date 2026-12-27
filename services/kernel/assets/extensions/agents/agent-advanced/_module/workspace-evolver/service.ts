@@ -18,7 +18,7 @@
  */
 
 import { resolve } from "node:path";
-import { log, isoNow, type EventBus } from "@kernl/extension-sdk";
+import { log, isoNow, type EventBus } from "@lifekernl/extension-sdk";
 import type { AgentService } from "../../../../../../src/modules/agents/service.js";
 import type { AgentExecutor } from "../../../../../../src/modules/agents/executor.js";
 import type { WorkspaceService } from "../workspace-service.js";

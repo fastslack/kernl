@@ -56,7 +56,7 @@ export async function notifyRetirements(
   }
   if (!due.length) return;
   const ok = await send({
-    title: "Revisá los modelos de Kernl",
+    title: "Revisá los modelos de LifeKernl",
     body: [...due.map(d => d.text), "Configuración → AI → Modelos → Cambiar modelo"].join("\n"),
   });
   if (ok) for (const d of due)

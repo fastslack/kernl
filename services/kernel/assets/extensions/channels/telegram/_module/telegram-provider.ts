@@ -7,7 +7,7 @@ import {
   type ProviderStatus,
   type ProviderCapability,
   type ConfigField,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 import { TelegramTransport } from "./telegram-transport.js";
 
 /**
@@ -127,7 +127,7 @@ export class TelegramProvider implements NotificationProvider {
 
   async sendTest(): Promise<boolean> {
     return this.sendNotification({
-      title: "Kernl — Telegram test",
+      title: "LifeKernl — Telegram test",
       body: "Telegram notification channel working!",
     });
   }

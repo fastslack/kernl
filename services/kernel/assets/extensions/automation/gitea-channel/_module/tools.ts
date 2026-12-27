@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { ToolDefinition } from "@kernl/extension-sdk";
+import type { ToolDefinition } from "@lifekernl/extension-sdk";
 import { forgeConnectionTools } from "../../_lib/forge/index.js";
 import type { GiteaConnectionsService } from "./connections-service.js";
 import type { GiteaRepoProvider } from "./provider.js";

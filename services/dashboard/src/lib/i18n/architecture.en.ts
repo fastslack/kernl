@@ -1,7 +1,7 @@
 // Strings of the 3D architecture page (routes/architecture). Module, tool,
 // event and dependency names come from the API and are shown as they are.
 const en = {
-  "arch.title": "Kernl City",
+  "arch.title": "LifeKernl City",
   "arch.stat.modules.one": "{n} module",
   "arch.stat.modules.other": "{n} modules",
   "arch.stat.tools.one": "{n} tool",

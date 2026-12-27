@@ -1,4 +1,4 @@
-import { type SqliteDb, type KernelConfig, type PatchColumn, newId, isoNow, buildPatch } from "@kernl/extension-sdk";
+import { type SqliteDb, type KernelConfig, type PatchColumn, newId, isoNow, buildPatch } from "@lifekernl/extension-sdk";
 import type {
   TwitterAccountRow,
   TwitterPostRow,

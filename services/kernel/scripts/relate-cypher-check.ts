@@ -17,7 +17,7 @@
  *
  * Needs only `@relate/relate` and `typescript`.
  *
- * Kernl uses it as its own test (tests/cypher-corpus.test.ts): every graph
+ * LifeKernl uses it as its own test (tests/cypher-corpus.test.ts): every graph
  * statement in the kernel and its extensions must keep planning on Relate.
  * Point it at any other repository to see how far that one is from moving.
  */

@@ -1,4 +1,4 @@
-import { type SqliteDb, localDate, addDays, dayStart } from "@kernl/extension-sdk";
+import { type SqliteDb, localDate, addDays, dayStart } from "@lifekernl/extension-sdk";
 
 export interface DailySummary {
   tasksDone: number;

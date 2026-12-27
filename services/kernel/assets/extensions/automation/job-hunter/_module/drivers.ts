@@ -12,7 +12,7 @@
  * contribute the run closures.
  */
 
-import type { AgentDriver } from "@kernl/extension-sdk";
+import type { AgentDriver } from "@lifekernl/extension-sdk";
 import type { JobHandler, JobHunterContext } from "./context.js";
 import { createJobScraperHandler } from "./scrapers.js";
 import { PLATFORMS } from "./platforms.js";

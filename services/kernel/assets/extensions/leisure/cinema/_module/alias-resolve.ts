@@ -34,7 +34,7 @@
  * candidates, so the whole contribution can be withdrawn in one statement.
  */
 
-import { log, type SqliteDb } from "@kernl/extension-sdk";
+import { log, type SqliteDb } from "@lifekernl/extension-sdk";
 import { extractYear, normalizeTitle, titleSimilarity } from "./title-norm.js";
 import { MATCHER_VERSION, REVIEW_FLOOR, yearFactor } from "./canonical/matcher.js";
 

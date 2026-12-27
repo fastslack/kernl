@@ -1,5 +1,5 @@
 /**
- * `kernl-ext init <name> --publisher <handle>`: a working extension, named by
+ * `lifekernl-ext init <name> --publisher <handle>`: a working extension, named by
  * the store's rules, with one table and two tools to start from.
  */
 
@@ -55,7 +55,7 @@ export function scaffoldFiles(opts: InitOptions): Record<string, string> {
   };
 
   const moduleSource = `import { z } from "zod";
-import { defineModule, defineTool, json, log } from "@kernl/sdk";
+import { defineModule, defineTool, json, log } from "@lifekernl/sdk";
 
 /**
  * The kernel calls this factory when the extension is enabled. Everything the
@@ -113,14 +113,14 @@ export default function createModule() {
     private: true,
     type: "module",
     scripts: {
-      pack: "kernl-ext pack",
-      dev: "kernl-ext dev",
-      release: "kernl-ext publish",
+      pack: "lifekernl-ext pack",
+      dev: "lifekernl-ext dev",
+      release: "lifekernl-ext publish",
       typecheck: "tsc --noEmit",
     },
     devDependencies: {
-      "@kernl/create-extension": "^1.0.0",
-      "@kernl/sdk": "^1.0.0",
+      "@lifekernl/create-extension": "^1.0.0",
+      "@lifekernl/sdk": "^1.0.0",
       "@types/bun": "^1.2.0",
       typescript: "^5.6.0",
       zod: "^4.6.7",
@@ -148,18 +148,18 @@ ${manifest.description}
 
 \`\`\`bash
 bun install
-bun run dev        # pack and install into the Kernl running on this machine
+bun run dev        # pack and install into the LifeKernl running on this machine
 \`\`\`
 
-\`kernl-ext dev\` installs the extension as **unverified**. Set \`KERNL_URL\` and
-\`KERNL_TOKEN\` if your kernel is not on http://localhost:3086 or needs a token.
+\`lifekernl-ext dev\` installs the extension as **unverified**. Set \`LIFEKERNL_URL\` and
+\`LIFEKERNL_TOKEN\` if your kernel is not on http://localhost:3086 or needs a token.
 
 ## Publish
 
 \`\`\`bash
-kernl-ext keygen ${opts.publisher}   # once: then paste the public key in the developer portal
+lifekernl-ext keygen ${opts.publisher}   # once: then paste the public key in the developer portal
 bun run pack                 # dist/${slug}-0.1.0.kernl, signed
-bun run release              # upload and send to review (needs KERNL_PUBLISHER_TOKEN)
+bun run release              # upload and send to review (needs LIFEKERNL_PUBLISHER_TOKEN)
 \`\`\`
 
 Every permission you declare in \`extension.json\` is shown to the user before

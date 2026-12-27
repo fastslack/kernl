@@ -8,7 +8,7 @@
  * invoked directly rather than looped.
  */
 
-import { log, type SqliteDb } from "@kernl/extension-sdk";
+import { log, type SqliteDb } from "@lifekernl/extension-sdk";
 import { DEFAULT_RESOLVE_BATCH, proposeBatch } from "./alias-resolve.js";
 
 const ENTITY = "resolve";

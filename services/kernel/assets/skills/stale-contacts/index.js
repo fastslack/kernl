@@ -11,7 +11,7 @@ export default function createSkill() {
     name: "Stale Contacts Monitor",
     description: "Surfaces contacts you haven't interacted with recently, with relationship health scores",
     version: "2.0.0",
-    author: "Kernl",
+    author: "LifeKernl",
     icon: "👤",
     category: "productivity",
     permissions: ["read:contacts", "notifications"],

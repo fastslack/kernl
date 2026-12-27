@@ -14,7 +14,7 @@
  */
 
 import { z } from "zod";
-import { defineTool, textResult, errorResult, type ToolDefinition } from "@kernl/extension-sdk";
+import { defineTool, textResult, errorResult, type ToolDefinition } from "@lifekernl/extension-sdk";
 import type { AgentService } from "../../../../../../src/modules/agents/service.js";
 import type { AgentExecutor } from "../../../../../../src/modules/agents/executor.js";
 import type { WorkspaceEvolverService } from "./service.js";

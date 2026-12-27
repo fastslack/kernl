@@ -27,13 +27,13 @@ describe("Claude Code transition", () => {
     expect(applyClaudeCodeTransition({ hasCliSession: () => false })).toBe("none");
   });
 
-  it("the login command points the CLI at Kernl's config dir", () => {
+  it("the login command points the CLI at LifeKernl's config dir", () => {
     // The binary is passed in: resolving it from the machine's own
     // node_modules would make this assert whatever the checkout happens to
     // have. Which binary gets chosen is llm-claude-cli-path.test.ts's job.
     const env = { XDG_CONFIG_HOME: "/app/data/xdg" } as NodeJS.ProcessEnv;
-    expect(claudeCodeLoginCommand(env, true, "claude")).toBe(`docker compose exec kernel sh -c 'CLAUDE_CONFIG_DIR="/app/data/xdg/kernl/claude" claude'`);
-    expect(claudeCodeLoginCommand(env, false, "claude")).toBe(`CLAUDE_CONFIG_DIR="/app/data/xdg/kernl/claude" claude`);
+    expect(claudeCodeLoginCommand(env, true, "claude")).toBe(`docker compose exec kernel sh -c 'CLAUDE_CONFIG_DIR="/app/data/xdg/lifekernl/claude" claude'`);
+    expect(claudeCodeLoginCommand(env, false, "claude")).toBe(`CLAUDE_CONFIG_DIR="/app/data/xdg/lifekernl/claude" claude`);
   });
 
   it("resets the memoised SDK provider exactly when it deletes a stored token", () => {

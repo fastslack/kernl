@@ -31,7 +31,7 @@ import {
   log,
   mediaToolBin,
   mediaToolError,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 
 export type ConvertJobState = "running" | "ready" | "error" | "interrupted";
 

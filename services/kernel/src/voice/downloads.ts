@@ -100,10 +100,11 @@ const PIPER_RELEASE = "https://github.com/rhasspy/piper/releases/download/2023.1
  * Our own Piper builds, for hosts upstream has none for. Built by
  * .github/workflows/piper-binaries.yml with packaging/piper/build-piper.sh and
  * published as release assets of this tag; `-1` is our first rebuild of
- * upstream 2023.11.14-2, not a new upstream version.
+ * upstream 2023.11.14-2, not a new upstream version. The repository's earlier
+ * name on purpose: GitHub redirects it, and the build predates the rename.
  */
-const KERNL_PIPER_TAG = "piper-v2023.11.14-2-1";
-const KERNL_PIPER_RELEASE = `https://github.com/fastslack/kernl/releases/download/${KERNL_PIPER_TAG}`;
+const PIPER_BUILD_TAG = "piper-v2023.11.14-2-1";
+const PIPER_BUILD_RELEASE = `https://github.com/fastslack/kernl/releases/download/${PIPER_BUILD_TAG}`;
 
 /** The upstream archive for this host, or null when there is none. */
 export function piperArchiveName(platform = process.platform, arch = process.arch): string | null {
@@ -127,7 +128,7 @@ export function piperArchiveUrl(platform = process.platform, arch = process.arch
   if (override) return override;
   const archive = piperArchiveName(platform, arch);
   if (!archive) return null;
-  return `${archive.startsWith("piper-") ? KERNL_PIPER_RELEASE : PIPER_RELEASE}/${archive}`;
+  return `${archive.startsWith("piper-") ? PIPER_BUILD_RELEASE : PIPER_RELEASE}/${archive}`;
 }
 
 /** Where the downloaded binary sits (the archive unpacks into `piper/`). */
@@ -273,7 +274,7 @@ export function ensurePiperBinary(): Promise<string> {
 
 // ── Piper voices ────────────────────────────────────────────────────────
 
-/** Voices worth offering by default, one per language Kernl speaks. */
+/** Voices worth offering by default, one per language LifeKernl speaks. */
 export const DEFAULT_PIPER_VOICES: Record<string, string> = {
   es: "es_AR-daniela-high",
   en: "en_US-lessac-medium",

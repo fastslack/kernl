@@ -109,7 +109,7 @@ function buildTools(
     defineToolNoInput({
       name: "kernel_store_browse",
       description:
-        "List the paid extensions available in the Kernl store and show which ones your current license already unlocks. Read-only.",
+        "List the paid extensions available in the LifeKernl store and show which ones your current license already unlocks. Read-only.",
       outputSchema: z.unknown(),
       tags: ["store", "extensions", "license"],
       cost: { tokens_p50: 0, usd_p50: 0, latency_p50_ms: 300, reversible: true, cacheable: true },
@@ -131,13 +131,13 @@ function buildTools(
         const footer = anyOwned
           ? "\n\nInstall an unlocked one with `kernel_store_install { slug }`."
           : "\n\nGet a license at https://lifekernl.com/pricing, then install with `kernel_store_install { slug }`.";
-        return textResult(`### Kernl store\n\n${lines.join("\n")}${footer}`);
+        return textResult(`### LifeKernl store\n\n${lines.join("\n")}${footer}`);
       },
     }),
     defineTool({
       name: "kernel_store_install",
       description:
-        "Download and install a paid extension from the Kernl store. Requires a license that includes the extension; the license authenticates the download. Installs the signed .kernl and activates it if entitled.",
+        "Download and install a paid extension from the LifeKernl store. Requires a license that includes the extension; the license authenticates the download. Installs the signed .kernl and activates it if entitled.",
       schema: z.object({
         slug: z.string().min(1).describe("Extension slug, e.g. 'trading' (see kernel_store_browse)"),
       }),
@@ -178,8 +178,8 @@ function buildTools(
             );
           }
           const next = result.installed.status === "active"
-            ? "It loads the next time Kernl starts (Settings → About → Restart Kernl)."
-            : "Activate it with `kernel_extensions_activate`; it loads the next time Kernl starts (Settings → About → Restart Kernl).";
+            ? "It loads the next time LifeKernl starts (Settings → About → Restart LifeKernl)."
+            : "Activate it with `kernel_extensions_activate`; it loads the next time LifeKernl starts (Settings → About → Restart LifeKernl).";
           return textResult(`✅ Installed **${result.installed.slug}** from the store. ${next}`);
         } catch (e) {
           // The store's own messages are precise (401 no/expired license, 403
@@ -191,7 +191,7 @@ function buildTools(
     defineToolNoInput({
       name: "kernel_store_update",
       description:
-        "Check the Kernl store for newer versions of your installed, licensed extensions and apply them in place. " +
+        "Check the LifeKernl store for newer versions of your installed, licensed extensions and apply them in place. " +
         "Only touches extensions you've already installed and your license covers — never installs anything new. " +
         "Free (no license) is a no-op. Manual trigger; nothing runs automatically.",
       outputSchema: z.unknown(),

@@ -192,9 +192,9 @@ export class CubeSandboxDriver extends BuiltinSandboxDriver implements SandboxDr
     const claudeCli = opts.hostBinaries?.claudeCli
       ?? process.env.HOST_CLAUDE_CLI
       ?? join(hostHome, ".local/bin/claude");
-    // The session is Kernl's own (the AI connections sign-in), never the
+    // The session is LifeKernl's own (the AI connections sign-in), never the
     // operator's host ~/.claude: a sandboxed agent must not keep running on a
-    // subscription Kernl says is disconnected. Explicit overrides still win.
+    // subscription LifeKernl says is disconnected. Explicit overrides still win.
     const session = sandboxSessionSources(opts.claudeAccountId, opts.hostBinaries);
 
     const hostWorkspace = opts.workspace.hostPath || kernelPathToHost(opts.workspace.kernelPath);
@@ -218,7 +218,7 @@ export class CubeSandboxDriver extends BuiltinSandboxDriver implements SandboxDr
     // with a rename, which can pull it out from under the mount mid-start.
     const jsonCopy = session.json ? writeSandboxClaudeJson(session.json, resolve(WRAPPER_DIR, `${opts.runId}-claude.json`)) : null;
     const jsonSrc = jsonCopy ? kernelPathToHost(jsonCopy) : (session.jsonIsOverride ? session.json : null);
-    // Kernl's own session goes in as a copy without the refresh token (see ../claude-session.ts).
+    // LifeKernl's own session goes in as a copy without the refresh token (see ../claude-session.ts).
     const credsCopy = session.credsIsOverride || !session.creds
       ? null
       : await prepareSandboxCredentials(session.creds, resolve(WRAPPER_DIR, `${opts.runId}-credentials.json`), opts.claudeAccountId);

@@ -28,7 +28,7 @@ describe('time track', () => {
     const g = noFilter();
     g.query = 'ACTION 30';
     expect(ticks.filter((t) => passes(t, g)).map((t) => t.label)).toEqual(['action 30']);
-    // A fact ending lives in the "Kernl learns" lane.
+    // A fact ending lives in the "LifeKernl learns" lane.
     const h = noFilter(); h.lanes = new Set(['learned']);
     expect(ticks.filter((t) => passes(t, h)).length).toBe(2);
   });

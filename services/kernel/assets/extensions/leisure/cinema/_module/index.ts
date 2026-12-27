@@ -20,7 +20,7 @@
  * lazily on each request via getter closures.
  */
 
-import { NostrIdentity, type NostrRelayPool } from "@kernl/extension-sdk/nostr";
+import { NostrIdentity, type NostrRelayPool } from "@lifekernl/extension-sdk/nostr";
 import {
   type DashboardDescriptor,
   type ExtensibleModule,
@@ -33,7 +33,7 @@ import {
   type AgentDriver,
   type RetentionPolicy,
   log,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 import { cinemaMigrations } from "./migrations/001_cinema_titles.js";
 import { CinemaService } from "./service.js";
 import { CinemaSubsService } from "./subs-service.js";

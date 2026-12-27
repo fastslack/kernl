@@ -2,7 +2,7 @@
  * office-packs module — an office's knowledge as a file, and a reviewed way in.
  *
  *   * `kernel_office_pack_export` — the office's lessons as JSON or Markdown
- *     (sorted, redacted), to keep in git or hand to another Kernl.
+ *     (sorted, redacted), to keep in git or hand to another LifeKernl.
  *   * `kernel_office_pack_import` — stage a pack's lessons for review; nothing
  *     reaches an agent yet.
  *   * `kernel_office_pack_review` — list staged lessons, accept or reject them.

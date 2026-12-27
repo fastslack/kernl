@@ -1,7 +1,7 @@
 /**
  * Forwarding of `peer:<short>:<remote_name>` tool calls to a trusted peer.
  *
- * Agent runs never get to call another Kernl instance, and whatever a peer
+ * Agent runs never get to call another LifeKernl instance, and whatever a peer
  * answers is text from outside: each text part is wrapped as external content
  * before it reaches a model. The peer's `_meta` (its signed receipt) is left
  * untouched.

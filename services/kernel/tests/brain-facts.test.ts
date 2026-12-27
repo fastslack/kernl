@@ -45,7 +45,7 @@ describe("facts", () => {
     expect(facts.query({ subject: "me" }).map((f) => f.object)).toEqual(["1980-04-03"]);
     // On any date, the corrected value is what was true…
     expect(facts.query({ subject: "me", asOf: "2000-01-01" }).map((f) => f.object)).toEqual(["1980-04-03"]);
-    // …but before the correction Kernl believed the other one.
+    // …but before the correction LifeKernl believed the other one.
     expect(facts.query({ subject: "me", asOf: "2000-01-01", knownAt: before }).map((f) => f.object)).toEqual(["1980-03-04"]);
   });
 

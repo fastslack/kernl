@@ -13,7 +13,7 @@
     "actions": [
       { "$use": "goto-dashboard" },
       {
-        "comment": "`.sidebar-logo` reading 'MTW' is gone — the brand mark is a header <img alt=\"Kernl\"> now, and the product is Kernl.",
+        "comment": "`.sidebar-logo` reading 'MTW' is gone — the brand mark is a header <img alt=\"LifeKernl\"> now, and the product is LifeKernl.",
         "type": "assert_visible",
         "selector": ".header-logo-img"
       },

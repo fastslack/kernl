@@ -66,7 +66,7 @@ export interface ToolDefinition {
    */
   permission?: string;
   /**
-   * Publishes or sends something outside Kernl (post, email, message, upload).
+   * Publishes or sends something outside LifeKernl (post, email, message, upload).
    * Runs that work for a project never get these — they draft through
    * kernel_outbox_propose and a human approves. See src/modules/projects.
    */

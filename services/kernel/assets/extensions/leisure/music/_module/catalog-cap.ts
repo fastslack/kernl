@@ -5,7 +5,7 @@
  * applies from the next pass. 0 = no limit (the ingester then falls back to
  * ARCHIVE_INGEST_MAX_ROWS).
  */
-import { retentionCap, type SqliteDb } from "@kernl/extension-sdk";
+import { retentionCap, type SqliteDb } from "@lifekernl/extension-sdk";
 
 export const MUSIC_CATALOG_POLICY = "music.catalog-untouched";
 

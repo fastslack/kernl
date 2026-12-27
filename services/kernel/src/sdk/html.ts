@@ -1,5 +1,5 @@
 /**
- * @kernl/extension-sdk/html — HTML sanitizing.
+ * @lifekernl/extension-sdk/html — HTML sanitizing.
  *
  * Kept off the main entry on purpose: sanitize-html brings postcss and a DOM
  * serializer, ~420 KB. An extension that loads part of itself lazily makes bun

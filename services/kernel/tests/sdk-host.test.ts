@@ -31,7 +31,7 @@ describe("extension host", () => {
 
     expect(peering()).toBeNull();
     expect(getRequestContext()).toEqual({ callerAgentId: "", callerRunId: "", callerDepth: 0 });
-    expect(() => llm()).toThrow("Kernl host not installed: llm() only works inside a running kernel");
+    expect(() => llm()).toThrow("LifeKernl host not installed: llm() only works inside a running kernel");
   });
 
   it("exposes the instance identity of the running peering service", () => {

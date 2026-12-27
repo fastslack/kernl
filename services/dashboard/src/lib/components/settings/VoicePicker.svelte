@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Choose the voice Kernl speaks with: a grid of the voices the kernel
+   * Choose the voice LifeKernl speaks with: a grid of the voices the kernel
    * offers for the speaking engine in use, filterable by gender, each with a
    * ▶ to hear it before choosing. Binds the VOICE_TTS_VOICE value; "" means
    * the engine's default for the configured language.

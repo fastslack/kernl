@@ -18,6 +18,11 @@
     "composite": false,
     "isolatedModules": true,
     "paths": {
+      "@lifekernl/extension-sdk": ["./src/sdk/index.ts"],
+      "@lifekernl/extension-sdk/html": ["./src/sdk/html.ts"],
+      "@lifekernl/extension-sdk/pdf": ["./src/sdk/pdf.ts"],
+      "@lifekernl/extension-sdk/nostr": ["./src/sdk/nostr.ts"],
+      "@lifekernl/extension-sdk/social": ["./src/sdk/social.ts"],
       "@kernl/extension-sdk": ["./src/sdk/index.ts"],
       "@kernl/extension-sdk/html": ["./src/sdk/html.ts"],
       "@kernl/extension-sdk/pdf": ["./src/sdk/pdf.ts"],

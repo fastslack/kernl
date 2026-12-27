@@ -3,7 +3,7 @@
  * that delegates all computation to the Rust mtwRequest bridge.
  *
  * The Rust side runs the same formulas but ~50x faster (no GC, SIMD, etc.).
- * This adapter converts between the Rust response format and the Kernl
+ * This adapter converts between the Rust response format and the LifeKernl
  * FormulaResult interface so callers don't need to know which backend is active.
  *
  * Usage:
@@ -30,7 +30,7 @@ export class RustFormulaRegistry {
 
   /**
    * Compute all formulas via Rust and return results in the standard
-   * Kernl FormulaResult format.
+   * LifeKernl FormulaResult format.
    *
    * Drop-in replacement for FormulaRegistry.computeAll().
    */
@@ -54,7 +54,7 @@ export class RustFormulaRegistry {
       params: context?.params,
     }) as RustFormulaResponse;
 
-    // Convert Rust response to Kernl FormulaResult Map
+    // Convert Rust response to LifeKernl FormulaResult Map
     const results = new Map<string, FormulaResult>();
 
     for (const [id, r] of Object.entries(rustResult.results)) {

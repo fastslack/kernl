@@ -315,7 +315,7 @@ const integritySchema = z.object({
   public_key: z.string().optional(),
   /**
    * The author's Ed25519 signature, base64, over
-   * `{"publisher","sha256","slug","v":1,"version"}` (`kernl-ext pack` writes
+   * `{"publisher","sha256","slug","v":1,"version"}` (`lifekernl-ext pack` writes
    * it). The store checks it at upload; the kernel only carries it.
    */
   publisher_signature: z.string().optional(),
@@ -374,7 +374,7 @@ export const extensionManifestSchema = z.object({
 
   kernel_min: semverSchema.optional(),
   /**
-   * Major version of `@kernl/extension-sdk` the backend was built against.
+   * Major version of `@lifekernl/extension-sdk` the backend was built against.
    * Required for anything with a backend, but enforced by `sdk-compat.ts` at
    * build, install and load — where the refusal can say "rebuild it" — rather
    * than here, where an old manifest would fail as an opaque parse error.

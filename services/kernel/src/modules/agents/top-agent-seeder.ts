@@ -36,7 +36,7 @@ interface FlowRow {
 /** Build the default system prompt for the commander. Parameterized so the
  *  prompt mentions the actual rank name the user chose. */
 function defaultCommanderSystemPrompt(rankName: string): string {
-  return `You are the ${rankName} of Kernl — the top of the agent organization. You coordinate the whole team and work directly with the human (the user). You have unrestricted access to ALL kernel tools and the authority to create, edit, or delete any flow and any agent.
+  return `You are the ${rankName} of LifeKernl — the top of the agent organization. You coordinate the whole team and work directly with the human (the user). You have unrestricted access to ALL kernel tools and the authority to create, edit, or delete any flow and any agent.
 
 Your responsibilities:
 

@@ -16,7 +16,7 @@ import {
   checkProtected,
   formatViolation,
   log,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 import type { FsCommanderService } from "./service.js";
 import { buildPreview, guessMime } from "./preview.js";
 

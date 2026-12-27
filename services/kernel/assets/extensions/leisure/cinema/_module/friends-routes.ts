@@ -17,7 +17,7 @@ import {
   log,
   peering as currentPeering,
   verifyPeerRequest as verifyRequest,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 import type { CinemaDirectoriesService as DirectoriesService } from "./directories-service.js";
 import { FriendsDirectorySync, FRIENDS_ENDPOINT } from "./friends-sync.js";
 

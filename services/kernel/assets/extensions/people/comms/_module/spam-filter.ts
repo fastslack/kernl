@@ -8,7 +8,7 @@
  * its new UID, so the fetcher does not import it a second time.
  */
 
-import { type SqliteDb, isoNow, log } from "@kernl/extension-sdk";
+import { type SqliteDb, isoNow, log } from "@lifekernl/extension-sdk";
 import type { EmailProvider } from "./providers/types.js";
 
 export type SpamMode = "off" | "dry_run" | "move";

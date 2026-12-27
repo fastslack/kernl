@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Graph explorer: look at Kernl's graph. Pick a label or search, click a
+   * Graph explorer: look at LifeKernl's graph. Pick a label or search, click a
    * node to see its properties, double-click (or "Expand") to pull in its
    * neighbours. Reads /api/graph/* (kernel graph-query module).
    */

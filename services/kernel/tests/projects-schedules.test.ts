@@ -38,7 +38,7 @@ describe("per_project schedules", () => {
 
   it("clones the template once per active project and removes on unassign/pause", () => {
     const h = projects.create({ slug: "acme", name: "Acme", brief }).id;
-    const k = projects.create({ slug: "kernl", name: "Kernl", brief }).id;
+    const k = projects.create({ slug: "kernl", name: "LifeKernl", brief }).id;
     projects.assignOffice(flowId, h);
     projects.assignOffice(flowId, k);
     projects.assignOffice(flowId, k);

@@ -338,7 +338,7 @@ export async function fetchArticle(url: string): Promise<ExtractedArticle | null
       signal: AbortSignal.timeout(TIMEOUT_MS),
       headers: {
         // Some publishers serve a stub to unknown agents.
-        "User-Agent": "Mozilla/5.0 (compatible; KernlReader/1.0)",
+        "User-Agent": "Mozilla/5.0 (compatible; LifeKernlReader/1.0)",
         Accept: "text/html,application/xhtml+xml",
       },
       redirect: "follow",

@@ -119,7 +119,7 @@ describe("what differs per platform", () => {
 
   it("waits for the kernel through Windows PowerShell by full path, never tasklist | find", () => {
     // Started detached, tasklist prints nothing: piped into find it hung
-    // forever (0.5.2 left Kernl closed), and Git for Windows' GNU find on PATH
+    // forever (0.5.2 left LifeKernl closed), and Git for Windows' GNU find on PATH
     // ended the wait at once. See helper-wait-probe.ps1.
     for (const kind of ["windows-dir", "windows-msi"] as const) {
       const script = helperFor(kind, { ...args, installer: "C:\\tmp\\kernl.msi" });
@@ -192,7 +192,7 @@ describe("the MSI helper", () => {
     }
   });
 
-  it("starts Kernl again once the installer is done", () => {
+  it("starts LifeKernl again once the installer is done", () => {
     expect(script).toContain('start "" "C:\\Program Files\\Kernl\\start.bat"');
   });
 });
@@ -208,7 +208,7 @@ describe("every way out of a swap", () => {
   for (const kind of SWAP_KINDS) {
     const script = helperFor(kind, withResult);
 
-    it(`${kind}: starts Kernl again when the old copy cannot be moved aside`, () => {
+    it(`${kind}: starts LifeKernl again when the old copy cannot be moved aside`, () => {
       // The kernel has already exited by now. A helper that just stopped here
       // left the user with no application running.
       const tail = script.slice(script.indexOf("move-aside"));

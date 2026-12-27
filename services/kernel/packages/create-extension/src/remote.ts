@@ -1,6 +1,6 @@
 /**
  * The two servers the CLI talks to: the store's developer API (`publish`)
- * and the Kernl kernel on the author's machine (`dev`).
+ * and the LifeKernl kernel on the author's machine (`dev`).
  */
 
 import { readFile } from "node:fs/promises";
@@ -97,7 +97,7 @@ export async function installIntoKernel(opts: {
 
   const probe = await f(`${base}/api/extensions/item/${encodeURIComponent(opts.slug)}`, { headers: auth });
   if (probe.status === 401 || probe.status === 403) {
-    throw new Error(`the kernel at ${base} refused the request (${probe.status}) — set KERNL_TOKEN to its KERNEL_AUTH_TOKEN`);
+    throw new Error(`the kernel at ${base} refused the request (${probe.status}) — set LIFEKERNL_TOKEN to its KERNEL_AUTH_TOKEN`);
   }
   if (!probe.ok && probe.status !== 404) {
     throw new Error(`the kernel at ${base} answered ${probe.status} when asked for ${opts.slug}`);

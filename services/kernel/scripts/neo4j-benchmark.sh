@@ -1,5 +1,5 @@
 #!/bin/bash
-# Neo4j Benchmark for Kernl
+# Neo4j Benchmark for LifeKernl
 # Usage: bash neo4j-benchmark.sh [label]
 
 LABEL="${1:-baseline}"

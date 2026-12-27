@@ -21,7 +21,7 @@
  * both (`{ ...comm, ok, comm }`), so neither road's reader breaks.
  */
 
-import { HttpError, isHttpError, pickArgs, type Operation, type EventBus } from "@kernl/extension-sdk";
+import { HttpError, isHttpError, pickArgs, type Operation, type EventBus } from "@lifekernl/extension-sdk";
 import type { CommsService } from "./service.js";
 import type { EmailAnalysisService } from "./email-analysis-service.js";
 import type { CommChannel, CommDirection, CommStatus } from "./types.js";

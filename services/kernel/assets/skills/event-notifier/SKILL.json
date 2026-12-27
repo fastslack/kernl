@@ -3,7 +3,7 @@
   "name": "Event Notifier",
   "description": "Format event notifications, track pending RSVPs, and generate attendance reports for Telegram/WhatsApp/Mattermost",
   "version": "2.0.0",
-  "author": "Kernl",
+  "author": "LifeKernl",
   "icon": "📣",
   "category": "events",
   "main": "index.js",

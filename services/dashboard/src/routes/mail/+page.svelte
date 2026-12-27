@@ -94,7 +94,7 @@
   }
   // Per-account download status — drives the banner that explains an empty
   // or half-downloaded mailbox. Polled fast while a download is moving; when
-  // Kernl gains mail, the list reloads so messages appear as they land.
+  // LifeKernl gains mail, the list reloads so messages appear as they land.
   let syncReport: SyncReport | null = null;
   let syncTimer: ReturnType<typeof setTimeout> | null = null;
   let lastStored = -1;

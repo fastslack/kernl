@@ -6,7 +6,7 @@
  * A suggestion is not on the calendar until the operator takes it.
  */
 
-import { type CalendarSource, safeAll, localDateOf, localParts } from "@kernl/extension-sdk";
+import { type CalendarSource, safeAll, localDateOf, localParts } from "@lifekernl/extension-sdk";
 
 const COLOR = "#5B9BF7";
 const DONE_COLOR = "#4CC38A";

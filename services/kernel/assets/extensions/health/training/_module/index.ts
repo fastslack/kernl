@@ -1,4 +1,4 @@
-import { defineModule, dashboardChannel, type EventBus } from "@kernl/extension-sdk";
+import { defineModule, dashboardChannel, type EventBus } from "@lifekernl/extension-sdk";
 import { trainingMigrations } from "./migrations/001_training.js";
 import { TrainingService } from "./service.js";
 import { trainingTools } from "./tools.js";

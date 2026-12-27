@@ -1,7 +1,7 @@
 import { readFile, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { homedir } from "node:os";
-import { type SqliteDb, newId, isoNow, isPathInside } from "@kernl/extension-sdk";
+import { type SqliteDb, newId, isoNow, isPathInside } from "@lifekernl/extension-sdk";
 import type { SecurityScan, SecurityFinding, ScanKind, ScanRule, Severity } from "./types.js";
 import {
   SECRET_RULES,

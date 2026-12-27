@@ -68,7 +68,7 @@ describe("checkForUpdate", () => {
     // Unauthenticated api.github.com allows 60 requests an hour per IP, shared
     // by everyone behind the same NAT, and asks callers to say who they are.
     const h = githubHeaders();
-    expect(h["User-Agent"]).toContain("Kernl");
+    expect(h["User-Agent"]).toContain("LifeKernl");
     expect(h.Accept).toContain("github");
   });
 
@@ -81,7 +81,7 @@ describe("checkForUpdate", () => {
     expect(s.updateAvailable).toBe(true);
     expect(s.url).toBe("https://example/releases/v99");
     expect(s.checkedAt).not.toBeNull();
-    expect(fetchImpl.calls[0]?.headers?.["User-Agent"]).toContain("Kernl");
+    expect(fetchImpl.calls[0]?.headers?.["User-Agent"]).toContain("LifeKernl");
   });
 
   it("caches a good answer instead of asking again", async () => {

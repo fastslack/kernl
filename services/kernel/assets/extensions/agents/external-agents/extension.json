@@ -3,10 +3,10 @@
   "id": "com.kernl.external-agents",
   "slug": "external-agents",
   "name": "External Agents",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "type": "module",
   "description": "Registry for external agents (Telegram bots, scrapers, IoT devices) with heartbeat and alert tracking.",
-  "author": "Kernl",
+  "author": "LifeKernl",
   "license": "Apache-2.0",
   "category": "ai",
   "tags": [

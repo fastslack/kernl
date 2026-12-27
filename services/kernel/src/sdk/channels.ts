@@ -199,7 +199,7 @@ implements NotificationProvider {
 
   async sendTest(): Promise<boolean> {
     return this.sendNotification({
-      title: `Kernl — ${this.name} test`,
+      title: `LifeKernl — ${this.name} test`,
       body: `${this.name} notification channel working!`,
     });
   }

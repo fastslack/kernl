@@ -9,7 +9,7 @@
  * dashboard as a fallback. No LLM — pure SQL summaries of the user's own
  * tasks/events/reminders.
  */
-import { type SqliteDb, defineModule, log } from "@kernl/extension-sdk";
+import { type SqliteDb, defineModule, log } from "@lifekernl/extension-sdk";
 import { dailyDigestMigrations } from "./migrations.js";
 import { DailyDigestScheduler, type DigestKind } from "./scheduler.js";
 import { buildEveningDigest, buildMorningDigest } from "./digest-service.js";

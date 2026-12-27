@@ -7,7 +7,7 @@ import {
   type ProviderStatus,
   type ProviderCapability,
   type ConfigField,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 
 export interface StoredNotification {
   id: string;
@@ -100,7 +100,7 @@ export class DashboardProvider implements NotificationProvider {
 
   async sendTest(): Promise<boolean> {
     return this.sendNotification({
-      title: "Kernl — Dashboard test",
+      title: "LifeKernl — Dashboard test",
       body: "Dashboard notification channel working!",
     });
   }

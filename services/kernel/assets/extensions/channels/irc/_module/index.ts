@@ -1,5 +1,5 @@
 import { resolve } from "node:path";
-import { type ModuleContext, agePolicy, defineModule, log } from "@kernl/extension-sdk";
+import { type ModuleContext, agePolicy, defineModule, log } from "@lifekernl/extension-sdk";
 import { allIrcMigrations } from "./migrations/index.js";
 import { IrcStore } from "./store.js";
 import { UpstreamStore } from "./upstream/store.js";
@@ -128,9 +128,9 @@ export function createIrcModule() {
         tlsPort: 6697,
         wsPath: "/ws/irc",
         serverName: "irc.kernl",
-        networkName: "Kernl",
+        networkName: "LifeKernl",
         botNick: "kernel",
-        motd: "Welcome to the Kernl IRC network.",
+        motd: "Welcome to the LifeKernl IRC network.",
         // Default OFF so a fresh activation is testable immediately (TLS is
         // still mandatory). Turn on + set saslPassword (or wire the vault
         // verifier) / requireClientCert for production hardening.

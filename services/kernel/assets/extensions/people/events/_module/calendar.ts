@@ -5,7 +5,7 @@
  * `queryCalendar`).
  */
 
-import { type CalendarSource, safeAll, localParts, localDateOf, dayStart } from "@kernl/extension-sdk";
+import { type CalendarSource, safeAll, localParts, localDateOf, dayStart } from "@lifekernl/extension-sdk";
 
 export const eventsCalendarSource: CalendarSource = {
   id: "events",

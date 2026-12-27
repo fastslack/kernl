@@ -93,7 +93,7 @@ describe.skipIf(!relateClientInstalled())("facts in the built-in graph", () => {
     const f = offline.assert({ subject: "Person:p1", predicate: "likes", object: "tea", validFrom: "2026-10-01" });
     const row = offline.get(f.fact.id)!;
     const facts = new FactStore(db as never, () => g);
-    // What an older Kernl left: text times, and the same fact twice — one copy linked, one not.
+    // What an older LifeKernl left: text times, and the same fact twice — one copy linked, one not.
     await g.run(
       `CREATE (a:Fact {id: $id, subject: $s, predicate: 'likes', valid_from: $vf, recorded_at: $ra}),
               (:Fact {id: $id, subject: $s, predicate: 'likes', valid_from: $vf, recorded_at: $ra})

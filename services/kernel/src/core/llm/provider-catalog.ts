@@ -1,5 +1,5 @@
 /**
- * Everything Kernl knows about each LLM provider, in one place.
+ * Everything LifeKernl knows about each LLM provider, in one place.
  *
  * Base URLs, default models and "where do I get a key" used to be written by
  * hand in three files (the registry provider, the chat adapter and the llm()

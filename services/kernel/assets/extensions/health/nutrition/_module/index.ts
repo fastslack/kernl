@@ -1,4 +1,4 @@
-import { defineModule, dashboardChannel } from "@kernl/extension-sdk";
+import { defineModule, dashboardChannel } from "@lifekernl/extension-sdk";
 import { nutritionMigrations } from "./migrations/001_nutrition.js";
 import { NutritionService } from "./service.js";
 import { nutritionTools } from "./tools.js";

@@ -1,6 +1,6 @@
 /**
  * The knowledge pack format: what an office learned, as a file a person can
- * read, diff in git and review before another Kernl takes it in.
+ * read, diff in git and review before another LifeKernl takes it in.
  *
  * Two spellings of the same thing, both importable:
  *   - JSON  — { format: "kernl-office-pack", version: 1, office, agents: [{ name, learnings }] }
@@ -146,7 +146,7 @@ function parseMarkdown(t: string): unknown {
 function validate(raw: unknown): Pack {
   const r = raw as Partial<Pack> & { agents?: unknown };
   if (!r || typeof r !== "object" || r.format !== PACK_FORMAT) throw new Error(`Not a knowledge pack (format must be "${PACK_FORMAT}").`);
-  if (r.version !== PACK_VERSION) throw new Error(`Pack version ${String(r.version)} is not supported (this Kernl reads version ${PACK_VERSION}).`);
+  if (r.version !== PACK_VERSION) throw new Error(`Pack version ${String(r.version)} is not supported (this LifeKernl reads version ${PACK_VERSION}).`);
   if (!Array.isArray(r.agents)) throw new Error("The pack has no agents list.");
   let count = 0;
   const agents: Pack["agents"] = [];

@@ -1,4 +1,4 @@
-import { log, type SqliteDb, type KernelConfig, type SystemRegistry, localDate } from "@kernl/extension-sdk";
+import { log, type SqliteDb, type KernelConfig, type SystemRegistry, localDate } from "@lifekernl/extension-sdk";
 import { queryDailySummary, queryHabits, queryWaterIntake, queryMoodLog } from "./life-queries.js";
 
 // ── Module-level caches ───────────────────────

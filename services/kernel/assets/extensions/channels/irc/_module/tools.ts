@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { type ToolDefinition, defineTool, defineToolNoInput, textResult, errorResult, limitArg, wrapExternal } from "@kernl/extension-sdk";
+import { type ToolDefinition, defineTool, defineToolNoInput, textResult, errorResult, limitArg, wrapExternal } from "@lifekernl/extension-sdk";
 import type { IrcServer } from "./server/ircd.js";
 import type { IrcStore } from "./store.js";
 import type { ChannelBridge } from "./bridge/channel-bridge.js";
@@ -55,7 +55,7 @@ export function ircTools(deps: {
     }),
     defineTool({
       name: "kernel_irc_say",
-      // Publishes/sends outside Kernl — project runs draft through the outbox instead.
+      // Publishes/sends outside LifeKernl — project runs draft through the outbox instead.
       outbound: true,
       description: "Post a message into an IRC channel as the kernel service user.",
       schema: z.object({
@@ -73,7 +73,7 @@ export function ircTools(deps: {
     }),
     defineTool({
       name: "kernel_irc_broadcast",
-      // Publishes/sends outside Kernl — project runs draft through the outbox instead.
+      // Publishes/sends outside LifeKernl — project runs draft through the outbox instead.
       outbound: true,
       description: "Broadcast a NOTICE to every IRC channel.",
       schema: z.object({ text: z.string() }),

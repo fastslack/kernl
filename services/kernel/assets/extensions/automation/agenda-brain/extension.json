@@ -3,10 +3,10 @@
   "id": "com.kernl.agenda-brain",
   "slug": "agenda-brain",
   "name": "Agenda Brain",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "type": "module",
   "description": "Deterministic morning (08:00) and evening (23:00) task-priority briefs pushed via Telegram, using Europe/Amsterdam time. Scores open tasks by urgency, due-date proximity, and event alignment — no LLM.",
-  "author": "Kernl",
+  "author": "LifeKernl",
   "license": "Apache-2.0",
   "category": "automation",
   "tags": [

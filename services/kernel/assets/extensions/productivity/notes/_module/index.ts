@@ -1,4 +1,4 @@
-import { defineModule, dashboardChannel } from "@kernl/extension-sdk";
+import { defineModule, dashboardChannel } from "@lifekernl/extension-sdk";
 import { notesMigrations } from "./migrations/001_notes.js";
 import { NotesService } from "./service.js";
 import { notesTools } from "./tools.js";

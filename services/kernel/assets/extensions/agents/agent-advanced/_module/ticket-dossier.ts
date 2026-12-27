@@ -1,5 +1,5 @@
 /**
- * Ticket dossiers — what an office already knows about each ticket, kept by Kernl and handed back to every run
+ * Ticket dossiers — what an office already knows about each ticket, kept by LifeKernl and handed back to every run
  * that works on it again.
  *
  * Office agents come back to the same ticket many times (a fix, QA's objections, a failed job, the fix again) and
@@ -97,7 +97,7 @@ export class TicketDossiers {
     if (!found.length) return "";
     return [
       "## What your office already knows about these tickets",
-      "Kept by Kernl from the office's earlier runs on them. Start from it: do not re-read or re-explore what it already covers (the issue, the files, the cause, what was tried). " +
+      "Kept by LifeKernl from the office's earlier runs on them. Start from it: do not re-read or re-explore what it already covers (the issue, the files, the cause, what was tried). " +
         "Check only what may have changed since: new letters, the merge request's state, a job's result. If something in it is wrong, say so in your result and it gets corrected.",
       ...found.map((d) => `### ${d.ref} — ${d.runs} run${d.runs === 1 ? "" : "s"}, updated ${d.updated_at.slice(0, 16).replace("T", " ")} UTC\n${d.content.trim()}`),
     ].join("\n\n");

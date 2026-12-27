@@ -44,7 +44,7 @@ const translations: Record<string, Record<string, string>> = {
  *  (KernelConfig.language). */
 export const locale = writable<Locale>("en");
 
-/** BCP 47 tag for dates and numbers in a UI locale: the regional variant Kernl writes in. */
+/** BCP 47 tag for dates and numbers in a UI locale: the regional variant LifeKernl writes in. */
 const BCP47: Record<string, string> = { en: "en-US", es: "es-AR", nl: "nl-NL" };
 export function bcp47(loc: string): string {
   return BCP47[loc] ?? loc;

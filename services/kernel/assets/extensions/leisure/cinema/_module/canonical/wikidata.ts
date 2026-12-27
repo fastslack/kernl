@@ -20,7 +20,7 @@
  * distributable extension cannot honour.
  */
 
-import { log, type SqliteDb } from "@kernl/extension-sdk";
+import { log, type SqliteDb } from "@lifekernl/extension-sdk";
 import { normalizeTitle } from "../title-norm.js";
 import { MAX_YEAR_DELTA } from "./matcher.js";
 
@@ -31,7 +31,7 @@ const ENDPOINT = "https://query.wikidata.org/sparql";
  * route; anonymous scripted traffic gets blocked. This identifies the tool
  * and the project rather than impersonating a browser.
  */
-const USER_AGENT = "Kernl-cinema/1.0 (https://github.com/kernl; canonical-corpus-sync)";
+const USER_AGENT = "LifeKernl-cinema/1.0 (https://github.com/kernl; canonical-corpus-sync)";
 
 /** WDQS caps queries at 60s. Give the transport a little more than that. */
 const REQUEST_TIMEOUT_MS = 75_000;

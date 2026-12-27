@@ -33,33 +33,33 @@ describe("GitHubIssues", () => {
 
   it("creates an issue with the token and returns its url", async () => {
     const seen: Array<{ url: string; init: RequestInit }> = [];
-    const gh = new GitHubIssues("ghp_x", "fastslack/kernl", fake(201, { html_url: "https://github.com/fastslack/kernl/issues/12", number: 12 }, seen));
+    const gh = new GitHubIssues("ghp_x", "fastslack/lifekernl", fake(201, { html_url: "https://github.com/fastslack/lifekernl/issues/12", number: 12 }, seen));
     const r = await gh.createIssue({ title: "t", body: "b", labels: ["bug"] });
-    expect(r).toEqual({ url: "https://github.com/fastslack/kernl/issues/12", number: 12 });
-    expect(seen[0].url).toBe("https://api.github.com/repos/fastslack/kernl/issues");
+    expect(r).toEqual({ url: "https://github.com/fastslack/lifekernl/issues/12", number: 12 });
+    expect(seen[0].url).toBe("https://api.github.com/repos/fastslack/lifekernl/issues");
     expect((seen[0].init.headers as Record<string, string>).Authorization).toBe("Bearer ghp_x");
     expect(JSON.parse(String(seen[0].init.body))).toEqual({ title: "t", body: "b", labels: ["bug"] });
   });
 
   it("comments on the issue number taken from its url", async () => {
     const seen: Array<{ url: string; init: RequestInit }> = [];
-    const gh = new GitHubIssues("ghp_x", "fastslack/kernl", fake(201, {}, seen));
-    await gh.addComment("https://github.com/fastslack/kernl/issues/12", "again");
-    expect(seen[0].url).toBe("https://api.github.com/repos/fastslack/kernl/issues/12/comments");
+    const gh = new GitHubIssues("ghp_x", "fastslack/lifekernl", fake(201, {}, seen));
+    await gh.addComment("https://github.com/fastslack/lifekernl/issues/12", "again");
+    expect(seen[0].url).toBe("https://api.github.com/repos/fastslack/lifekernl/issues/12/comments");
   });
 
   it.each([
     [401, /rejected the token/],
-    [403, /cannot write issues in fastslack\/kernl/],
+    [403, /cannot write issues in fastslack\/lifekernl/],
     [404, /not found or not visible/],
     [422, /GitHub refused the issue/],
   ])("maps %i to a readable error", async (status, msg) => {
-    const gh = new GitHubIssues("ghp_x", "fastslack/kernl", fake(status, { message: "nope" }, []));
+    const gh = new GitHubIssues("ghp_x", "fastslack/lifekernl", fake(status, { message: "nope" }, []));
     await expect(gh.createIssue({ title: "t", body: "b", labels: [] })).rejects.toThrow(msg);
   });
 
   it("refuses to run without a token", async () => {
-    await expect(new GitHubIssues("", "fastslack/kernl").createIssue({ title: "t", body: "b", labels: [] }))
+    await expect(new GitHubIssues("", "fastslack/lifekernl").createIssue({ title: "t", body: "b", labels: [] }))
       .rejects.toThrow(/No GitHub token/);
   });
 });

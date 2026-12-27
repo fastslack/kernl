@@ -164,7 +164,7 @@ export class SandboxDriverRegistry {
           version: "1.0.0",
           type: "sandbox-driver",
           description: `Built-in sandbox driver: ${driver.name}`,
-          author: "Kernl",
+          author: "LifeKernl",
           license: "MIT",
           category: "sandbox",
         };

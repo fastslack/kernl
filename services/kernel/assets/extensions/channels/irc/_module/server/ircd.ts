@@ -8,7 +8,7 @@
  * multi-prefix, CHATHISTORY) and the +E (E2E) channel mode whose payloads the
  * server stores/relays as ciphertext.
  */
-import { newId, isoNow, log } from "@kernl/extension-sdk";
+import { newId, isoNow, log } from "@lifekernl/extension-sdk";
 import type { IrcStore } from "../store.js";
 import { SaslAuthenticator, decodePlain } from "../security/sasl.js";
 import { IrcClient } from "./client.js";
@@ -236,9 +236,9 @@ export class IrcServer {
 
     const sn = this.cfg.serverName;
     client.numeric(sn, RPL.WELCOME, `Welcome to the ${this.cfg.networkName} IRC Network ${client.mask()}`);
-    client.numeric(sn, RPL.YOURHOST, `Your host is ${sn}, running Kernl-ircd`);
+    client.numeric(sn, RPL.YOURHOST, `Your host is ${sn}, running LifeKernl-ircd`);
     client.numeric(sn, RPL.CREATED, `This server was created ${this.createdAt}`);
-    client.numeric(sn, RPL.MYINFO, sn, "Kernl-ircd", "ioswx", "obntmilkE");
+    client.numeric(sn, RPL.MYINFO, sn, "LifeKernl-ircd", "ioswx", "obntmilkE");
     for (const tok of this.isupportTokens()) {
       client.numeric(sn, RPL.ISUPPORT, ...tok, "are supported by this server");
     }
@@ -619,7 +619,7 @@ export class IrcServer {
       return;
     }
     client.numeric(sn, RPL.WHOISUSER, t.nick, t.user || "~" + t.nick, t.host, "*", t.realname || (t.isAgent ? "kernel agent" : ""));
-    client.numeric(sn, RPL.WHOISSERVER, t.nick, sn, "Kernl");
+    client.numeric(sn, RPL.WHOISSERVER, t.nick, sn, "LifeKernl");
     if (t.account) client.numeric(sn, RPL.WHOISACCOUNT, t.nick, t.account, "is logged in as");
     const chans = [...this.channels.values()].filter((c) => c.members.has(t.id)).map((c) => c.name);
     if (chans.length) client.numeric(sn, RPL.WHOISCHANNELS, t.nick, chans.join(" "));

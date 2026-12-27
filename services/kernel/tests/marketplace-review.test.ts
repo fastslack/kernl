@@ -70,7 +70,7 @@ describe("review signature crypto (Ed25519)", () => {
     expect(await verifyReviewSignature(widened, { r1: publicKey })).toBe(false);
   });
 
-  it("fails against the embedded keys when signed by a key Kernl does not hold", async () => {
+  it("fails against the embedded keys when signed by a key LifeKernl does not hold", async () => {
     const { privateKey } = keypair();
     expect(await verifyReviewSignature(await signReviewPayload(payload, privateKey, "r1"))).toBe(false);
     // Reusing a real key_id does not help: the signature must come from its private half.

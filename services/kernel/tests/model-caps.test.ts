@@ -55,7 +55,7 @@ describe("merging the sources", () => {
     const db = new Database(":memory:");
     storeLiteLlmToolSupport(db as never, "openai", new Map([["gpt-5.6", true], ["chat-latest", true]]));
     observeToolSupport(db as never, "openai", "chat-latest", false);
-    // A later LiteLLM refresh must not undo what this Kernl saw.
+    // A later LiteLLM refresh must not undo what this LifeKernl saw.
     storeLiteLlmToolSupport(db as never, "openai", new Map([["chat-latest", true]]));
     const v = toolSupportFor(db as never, "openai", ["gpt-5.6", "chat-latest", "babbage-002", "gpt-unknown"]);
     expect(v.get("gpt-5.6")).toBe(true);

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# restart.sh — Kill all Kernl processes (including Docker) and restart cleanly
+# restart.sh — Kill all LifeKernl processes (including Docker) and restart cleanly
 set -e
 
 PORT="${DASHBOARD_PORT:-3086}"
-echo "[restart] Killing all Kernl processes..."
+echo "[restart] Killing all LifeKernl processes..."
 
 # Stop Docker container if it's hogging the port
 CONTAINER=$(docker ps -q --filter "publish=$PORT" 2>/dev/null || true)
@@ -34,9 +34,9 @@ if ss -tlnp sport = :"$PORT" 2>/dev/null | grep -q LISTEN; then
   echo "[restart] Using port $PORT instead"
 fi
 
-echo "[restart] Starting Kernl on port $PORT..."
+echo "[restart] Starting LifeKernl on port $PORT..."
 cd "$(dirname "$0")/.."
-DASHBOARD_PORT="$PORT" MCP_TRANSPORT=http nohup bun bin/mcp-server.ts > /tmp/kernl.log 2>&1 &
+DASHBOARD_PORT="$PORT" MCP_TRANSPORT=http nohup bun bin/mcp-server.ts > /tmp/lifekernl.log 2>&1 &
 SERVER_PID=$!
 echo "[restart] Server PID: $SERVER_PID"
 
@@ -52,6 +52,6 @@ for i in $(seq 1 20); do
   sleep 1
 done
 
-echo "[restart] ERROR: Server didn't start in 20s. Check /tmp/kernl.log"
-tail -10 /tmp/kernl.log
+echo "[restart] ERROR: Server didn't start in 20s. Check /tmp/lifekernl.log"
+tail -10 /tmp/lifekernl.log
 exit 1

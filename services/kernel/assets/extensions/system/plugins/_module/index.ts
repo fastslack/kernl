@@ -4,7 +4,7 @@ import {
   type KernelHttpServer,
   type ModuleContext,
   defineModule,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 import { pluginsMigrations } from "./migrations/001_plugins.js";
 import { PluginManagerService } from "./service.js";
 import { pluginsTools } from "./tools.js";

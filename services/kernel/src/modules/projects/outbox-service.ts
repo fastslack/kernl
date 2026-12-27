@@ -17,7 +17,7 @@ function normalizeWhen(v: string | null | undefined): string | null | undefined 
 const toItem = (r: Row): OutboxItem => ({ ...r, payload: JSON.parse(r.payload || "{}") as unknown });
 
 /**
- * Drafts that leave Kernl only after a human approves them. Core orchestrates;
+ * Drafts that leave LifeKernl only after a human approves them. Core orchestrates;
  * each channel's handler (registered by its extension) validates, previews and
  * sends. Sending claims the row first (approved → sending in one UPDATE) so a
  * double approve or a tick racing an approve can never publish twice. Nothing

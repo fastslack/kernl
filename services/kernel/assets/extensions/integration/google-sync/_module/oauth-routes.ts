@@ -8,7 +8,7 @@
  * POST /api/google/revoke       — Revoke stored tokens
  */
 
-import { type KernelHttpServer, type KernelConfig, type SqliteDb, log, projects } from "@kernl/extension-sdk";
+import { type KernelHttpServer, type KernelConfig, type SqliteDb, log, projects } from "@lifekernl/extension-sdk";
 import { GoogleAuth } from "./auth.js";
 import { googleSyncOperations } from "./dashboard-rpc-actions.js";
 import { returnTarget } from "./return-to.js";

@@ -1,4 +1,4 @@
-// Kernl's base page: the office look (dashboard/src/lib/styles/office-look.css)
+// LifeKernl's base page: the office look (dashboard/src/lib/styles/office-look.css)
 // as components. Import from '$shared/components/page' in dashboard routes,
 // extension pages and kernl-pro pages; DirectoryStrip is its strip with the
 // KPIs given as data.

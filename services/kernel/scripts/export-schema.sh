@@ -1,5 +1,5 @@
 #!/bin/bash
-# Export Kernl SQLite schema
+# Export LifeKernl SQLite schema
 # Usage: ./scripts/export-schema.sh [db-path] [output-path]
 
 DB="${1:-./data/kernel.db}"
@@ -11,7 +11,7 @@ if [ ! -f "$DB" ]; then
   exit 1
 fi
 
-echo "-- Kernl SQLite Schema (exported $(date -Iseconds))" > "$OUT"
+echo "-- LifeKernl SQLite Schema (exported $(date -Iseconds))" > "$OUT"
 echo "-- Database: $DB" >> "$OUT"
 echo "" >> "$OUT"
 

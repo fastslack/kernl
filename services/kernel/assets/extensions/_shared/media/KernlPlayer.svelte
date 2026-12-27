@@ -370,7 +370,7 @@
 
         {#if pending}
           <!-- ── Which model translates ──────────────────────────────
-               Five that Kernl picked from Settings → AI, best first, each
+               Five that LifeKernl picked from Settings → AI, best first, each
                with why and what it costs for this film. -->
           <section class="kp-pick" aria-label={tr('pick.title', { lang: langName(pending.to, locale) })}>
             <h3 class="kp-pick-title">{tr('pick.title', { lang: langName(pending.to, locale) })}</h3>

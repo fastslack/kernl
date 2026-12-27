@@ -17,7 +17,7 @@
  * kernel's own port is not published, so reach it through the dashboard's
  * nginx on 3086, which proxies /api:
  *
- *   T=$(docker exec kernl-public-kernel cat /app/data/.kernel-auth-token)
+ *   T=$(docker exec lifekernl-kernel cat /app/data/.kernel-auth-token)
  *   KERNEL_URL=http://127.0.0.1:3086 KERNEL_AUTH_TOKEN="$T" \
  *   MCP_BRIDGE_SERVERS='<same JSON as kernl/.env>' \
  *     bun run scripts/grant-mcp-tools.ts --server upwork --agent Scout --dry-run

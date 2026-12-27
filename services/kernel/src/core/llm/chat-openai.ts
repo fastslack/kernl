@@ -226,7 +226,7 @@ export function parseResponsesResult(data: unknown, model: string): ChatCompleti
 }
 
 /**
- * OpenAI's own API changed two request parameters under Kernl's feet:
+ * OpenAI's own API changed two request parameters under LifeKernl's feet:
  *
  *   - `max_tokens` is refused by the reasoning models (GPT-5, o1/o3/o4…):
  *     "Unsupported parameter: 'max_tokens' … Use 'max_completion_tokens'".

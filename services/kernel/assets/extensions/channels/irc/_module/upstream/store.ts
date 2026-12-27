@@ -13,7 +13,7 @@ import {
   encryptSecrets,
   decryptSecrets,
   log,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 
 export interface UpstreamRow {
   id: string;

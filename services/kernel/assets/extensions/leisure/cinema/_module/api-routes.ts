@@ -27,8 +27,8 @@ import {
   type SqliteDb,
   clampInt,
   extractErrorMessage,
-} from "@kernl/extension-sdk";
-import type { NostrIdentity } from "@kernl/extension-sdk/nostr";
+} from "@lifekernl/extension-sdk";
+import type { NostrIdentity } from "@lifekernl/extension-sdk/nostr";
 import type { CinemaService } from "./service.js";
 import type { CinemaSubsService, PublisherTrust } from "./subs-service.js";
 import type { DiscoveryRegistry } from "./discovery/registry.js";
@@ -753,7 +753,7 @@ export function registerCinemaRoutes(
     let raw: string;
     try {
       const r = await fetch(guard.parsed.toString(), {
-        headers: { "user-agent": "Kernl/cinema-subs-download" },
+        headers: { "user-agent": "LifeKernl/cinema-subs-download" },
         signal: controller.signal,
         redirect: "follow",
       });

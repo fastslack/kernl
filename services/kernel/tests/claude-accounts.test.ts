@@ -38,8 +38,8 @@ function session(id: string) {
 
 describe("claude accounts", () => {
   test("account dirs", () => {
-    expect(claudeAccountDir("default", env).endsWith("/kernl/claude")).toBe(true);
-    expect(claudeAccountDir("b1", env).endsWith("/kernl/claude-accounts/b1")).toBe(true);
+    expect(claudeAccountDir("default", env).endsWith("/lifekernl/claude")).toBe(true);
+    expect(claudeAccountDir("b1", env).endsWith("/lifekernl/claude-accounts/b1")).toBe(true);
   });
 
   test("no resolver: single default account and legacy config dir", () => {

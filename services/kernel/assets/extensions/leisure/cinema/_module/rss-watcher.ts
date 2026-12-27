@@ -15,7 +15,7 @@
  * one from looking "stale".
  */
 
-import { log } from "@kernl/extension-sdk";
+import { log } from "@lifekernl/extension-sdk";
 import type { CinemaService } from "./service.js";
 import type { ArchiveScrapeRow } from "./types.js";
 import { CINEMA_COLLECTIONS } from "./ingester.js";
@@ -144,7 +144,7 @@ async function fetchRssIdentifiers(collection: string): Promise<string[]> {
   const timer = setTimeout(() => ctrl.abort(), RSS_TIMEOUT_MS);
   try {
     const r = await fetch(url, {
-      headers: { "user-agent": "Kernl/cinema-rss-watcher" },
+      headers: { "user-agent": "LifeKernl/cinema-rss-watcher" },
       signal: ctrl.signal,
       redirect: "follow",
     });
@@ -209,7 +209,7 @@ async function scrapeByIdentifiers(ids: string[]): Promise<ArchiveScrapeRow[]> {
     const timer = setTimeout(() => ctrl.abort(), SCRAPE_TIMEOUT_MS);
     try {
       const r = await fetch(url, {
-        headers: { "user-agent": "Kernl/cinema-rss-watcher" },
+        headers: { "user-agent": "LifeKernl/cinema-rss-watcher" },
         signal: ctrl.signal,
         redirect: "follow",
       });

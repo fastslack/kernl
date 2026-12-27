@@ -4,7 +4,7 @@
  * factory is also exported here for direct use in tests.
  */
 
-import { defineModule, type KernelModule } from "@kernl/extension-sdk";
+import { defineModule, type KernelModule } from "@lifekernl/extension-sdk";
 import { googleFlightsMigrations } from "./migrations.js";
 import { GoogleFlightsService } from "./service.js";
 import { googleFlightsTools } from "./tools.js";

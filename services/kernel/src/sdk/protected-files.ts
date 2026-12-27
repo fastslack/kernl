@@ -2,7 +2,7 @@
  * Protected files — paths that LLM-driven agents and dashboard editors
  * must never overwrite.
  *
- * Two real attack surfaces in Kernl:
+ * Two real attack surfaces in LifeKernl:
  *   1. `kernel_workspace_write` — gives agents file-write power inside their
  *      workspace. If the workspace ever escapes to the kernel root (or a
  *      future workspace points there), this list is the last line of defence.

@@ -1,7 +1,7 @@
 /**
  * Licensed-store HTTP client.
  *
- * Talks to the Kernl download store (default https://issuer.lifekernl.com):
+ * Talks to the LifeKernl download store (default https://issuer.lifekernl.com):
  *   • GET  /store/catalog             — what paid extensions exist, with prices
  *   • GET  /store/download?slug=…     — the signed .kernl, gated by the license
  *                                       JWT sent as `Authorization: Bearer …`

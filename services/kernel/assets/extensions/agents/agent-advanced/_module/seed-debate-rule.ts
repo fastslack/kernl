@@ -19,7 +19,7 @@
  * Idempotent: skips agents already on the current version of the block.
  */
 
-import { type SqliteDb, log, isoNow } from "@kernl/extension-sdk";
+import { type SqliteDb, log, isoNow } from "@lifekernl/extension-sdk";
 
 export const DEBATE_RULE_START = "<!-- debate-rule:start -->";
 export const DEBATE_RULE_END = "<!-- debate-rule:end -->";

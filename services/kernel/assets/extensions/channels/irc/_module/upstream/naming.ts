@@ -45,7 +45,7 @@ export function toLocalTarget(network: string, target: string): string {
 
 /**
  * Parse a local buffer name back into its upstream parts, or null when the
- * name is a native Kernl target (no network suffix).
+ * name is a native LifeKernl target (no network suffix).
  */
 export function parseLocalTarget(local: string): LocalTarget | null {
   if (!local) return null;

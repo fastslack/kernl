@@ -2,7 +2,7 @@
  * AgendaBrainScheduler — polls every minute and fires morning (08:00) and
  * evening (23:00) briefs in Europe/Amsterdam time, idempotent across restarts.
  */
-import { type SqliteDb, type Notifier, type SystemRegistry, log } from "@kernl/extension-sdk";
+import { type SqliteDb, type Notifier, type SystemRegistry, log } from "@lifekernl/extension-sdk";
 import { planToday } from './brain-service.js';
 import { buildBrief, alreadySent, recordSent } from './brief.js';
 

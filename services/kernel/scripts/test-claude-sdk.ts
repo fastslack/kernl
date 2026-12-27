@@ -5,7 +5,7 @@
  * automáticamente a las credenciales OAuth que dejó `claude login` en
  * `~/.claude.json`. Es el mismo mecanismo que usa tu CLI de Claude Code.
  *
- * MCP: conecta al servidor HTTP MCP que expone tu propio Kernl en
+ * MCP: conecta al servidor HTTP MCP que expone tu propio LifeKernl en
  * `http://localhost:3086/mcp` (levantálo con `npm run dev` antes de correr
  * este script). Si preferís otro servidor, cambiá `mcpServers` abajo.
  *
@@ -53,7 +53,7 @@ const goal = `
 Objetivo: Probar el Claude Agent SDK con un MCP conectado.
 
 Pasos:
-1. Usá la tool 'mcp__mtw__mtw_server_health' para chequear que mi kernel Kernl esté vivo.
+1. Usá la tool 'mcp__mtw__mtw_server_health' para chequear que mi kernel LifeKernl esté vivo.
 2. Si el kernel responde, usá 'mcp__mtw__mtw_agents_list' para listar mis agentes.
 3. Devolvé un resumen breve: estado del kernel + cantidad de agentes + 3 nombres de agentes si los hay.
 

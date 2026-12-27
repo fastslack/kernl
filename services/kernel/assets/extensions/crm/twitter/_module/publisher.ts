@@ -1,4 +1,4 @@
-import { log, type EventBus, type SystemRegistry } from "@kernl/extension-sdk";
+import { log, type EventBus, type SystemRegistry } from "@lifekernl/extension-sdk";
 import type { TwitterService } from "./service.js";
 import type { TwitterAccountRow, TwitterPostRow } from "./types.js";
 import { SOCIAL_PUBLISH_RESULT } from "./social-publish.js";

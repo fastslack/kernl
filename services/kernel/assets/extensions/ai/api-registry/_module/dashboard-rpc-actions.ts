@@ -7,7 +7,7 @@
  * HTTP when the bridge is down, so both roads have to answer alike.
  */
 
-import { HttpError, pickArgs, rpcActionsFrom, type Operation, type RpcAction } from "@kernl/extension-sdk";
+import { HttpError, pickArgs, rpcActionsFrom, type Operation, type RpcAction } from "@lifekernl/extension-sdk";
 import type { ApiRegistryService } from "./service.js";
 
 export interface ApiRegistryDashboardRpcDeps {

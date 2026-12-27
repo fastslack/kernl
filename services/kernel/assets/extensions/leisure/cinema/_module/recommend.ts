@@ -18,7 +18,7 @@
  * on their own. Vectors come from the SQLite store (vector-store.ts).
  */
 
-import { log, type SqliteDb, type EmbeddingsClient } from "@kernl/extension-sdk";
+import { log, type SqliteDb, type EmbeddingsClient } from "@lifekernl/extension-sdk";
 import type { CinemaVectorStore } from "./vector-store.js";
 
 /**

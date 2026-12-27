@@ -1,6 +1,6 @@
 /**
  * Agents the system cannot run without, and so can never be switched off:
- * the Chief (the holder of the top rank — question triage, Kernl bugs and the
+ * the Chief (the holder of the top rank — question triage, LifeKernl bugs and the
  * auto-pause alerts all go through it, and `getTopAgent` stops finding it
  * once it is inactive), the monitor that notices other agents went down, the
  * Agent Factory, and data retention.

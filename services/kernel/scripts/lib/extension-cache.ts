@@ -1,3 +1,4 @@
+import { brandEnv } from "../../src/sdk/brand-env.js";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -40,7 +41,7 @@ export function bundleCache(root: string, dir: string, kind: "frontend" | "backe
   return {
     meta,
     fresh() {
-      if (process.env.KERNL_REBUILD_ALL === "1") return false;
+      if (brandEnv("REBUILD_ALL") === "1") return false;
       try {
         const { inputs, digest } = JSON.parse(readFileSync(cache, "utf8"));
         return digest === fingerprint(inputs);

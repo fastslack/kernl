@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { defineTool, defineToolNoInput, textResult, errorResult, type ToolDefinition, limitArg } from "@kernl/extension-sdk";
+import { defineTool, defineToolNoInput, textResult, errorResult, type ToolDefinition, limitArg } from "@lifekernl/extension-sdk";
 import type { LearningService } from "./service.js";
 
 export function learningTools(svc: LearningService): ToolDefinition[] {

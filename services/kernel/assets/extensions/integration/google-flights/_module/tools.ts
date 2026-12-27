@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { defineTool, textResult, type ToolDefinition } from "@kernl/extension-sdk";
+import { defineTool, textResult, type ToolDefinition } from "@lifekernl/extension-sdk";
 import type { GoogleFlightsService, SimpleSearchInput } from "./service.js";
 import type { FlightLeg, FlightResult } from "./types.js";
 

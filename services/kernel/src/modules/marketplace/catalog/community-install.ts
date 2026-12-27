@@ -102,7 +102,7 @@ export async function installCommunityItem(args: CommunityInstallArgs): Promise<
     }
     const updated = (await extensionService.update(dl.path, item.origin.source, { reviewSignature: dl.reviewSignature }))
       .extension;
-    // Kernl disabled the old version, not the user: a reviewed replacement
+    // LifeKernl disabled the old version, not the user: a reviewed replacement
     // brings it back.
     if (installed.disabled_reason === "revoked") {
       extensionService.clearRevocation(installed.id);

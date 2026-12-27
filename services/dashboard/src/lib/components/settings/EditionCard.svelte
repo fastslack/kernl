@@ -1,5 +1,5 @@
 <script lang="ts">
-  /** Settings: which edition this Kernl runs as, and switching it (add-only). */
+  /** Settings: which edition this LifeKernl runs as, and switching it (add-only). */
   import { onMount } from 'svelte';
   import { t } from '$lib/i18n/index.js';
   import { restartKernl, updating } from '$lib/update.js';

@@ -132,7 +132,7 @@ async function main(): Promise<void> {
 
   const { migrate, skipped } = planAgentMigration(agents, { minTurns });
 
-  console.log(`\nKernl — move agents to the Claude Code executor  (floor: ${minTurns} turns)`);
+  console.log(`\nLifeKernl — move agents to the Claude Code executor  (floor: ${minTurns} turns)`);
   console.log(`${agents.length} agents · ${migrate.length} to change · ${skipped.length} left alone\n`);
 
   for (const s of skipped) console.log(`  ·  ${s.name.padEnd(28)} skip — ${s.reason}`);

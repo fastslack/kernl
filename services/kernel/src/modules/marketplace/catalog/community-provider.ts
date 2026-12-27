@@ -1,5 +1,5 @@
 /**
- * CommunityProvider — third-party extensions that Kernl reviewed.
+ * CommunityProvider — third-party extensions that LifeKernl reviewed.
  *
  * Fetches the store's community catalog (`/store/community/catalog`) and
  * emits one free, "available" item per listed extension, carrying the

@@ -229,7 +229,7 @@ function seedFinance(): void {
     { desc: "Coffee — Stooker",       amount: -480,    category: "meals"   },
     { desc: "Consulting — Acme Co",   amount: 250000,  category: "income"  },
     { desc: "Gym membership",         amount: -7500,   category: "fitness" },
-    { desc: "Domain — github.com/fastslack/kernl", amount: -1200,   category: "infra"   },
+    { desc: "Domain — github.com/fastslack/lifekernl", amount: -1200,   category: "infra"   },
   ];
 
   for (const tx of txs) {

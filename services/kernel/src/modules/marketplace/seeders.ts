@@ -295,7 +295,7 @@ export function seedBundledItems(db: SqliteDb, skillStatuses?: Record<string, st
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       newId(), ext.type, ext.slug, ext.name, ext.description, "2.0.0",
-      "Kernl", ext.icon, ext.category, JSON.stringify(ext.tags),
+      "LifeKernl", ext.icon, ext.category, JSON.stringify(ext.tags),
       "bundled", status, 1, 1, now, now,
     );
   }
@@ -327,7 +327,7 @@ export function seedDefaultThemes(db: SqliteDb): void {
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       itemId, "theme", theme.slug, theme.name, theme.description, "1.0.0",
-      "Kernl", theme.icon, "appearance", JSON.stringify(["theme", "appearance"]),
+      "LifeKernl", theme.icon, "appearance", JSON.stringify(["theme", "appearance"]),
       "bundled", theme.isDefault ? "active" : "available", 1, 1, now, now,
     );
 
@@ -456,7 +456,7 @@ export function seedBundledChannels(db: SqliteDb): void {
       `INSERT INTO marketplace_items
        (id, type, slug, name, description, version, author, icon, category, tags,
         source_type, status, verified, featured, created_at, updated_at)
-       VALUES (?, 'channel', ?, ?, ?, '1.0.0', 'Kernl', ?, ?, ?,
+       VALUES (?, 'channel', ?, ?, ?, '1.0.0', 'LifeKernl', ?, ?, ?,
                'bundled', ?, 1, 0, ?, ?)`,
     ).run(
       newId(), ch.slug, ch.name, ch.description, ch.icon,
@@ -509,7 +509,7 @@ export function migrateEnvToChannelConfig(
   if (config.mattermost?.webhookUrl) {
     migrate("mattermost", {
       webhookUrl: config.mattermost.webhookUrl,
-      username: config.mattermost.username || "Kernl",
+      username: config.mattermost.username || "LifeKernl",
       channelId: config.mattermost.channelId || "",
       iconUrl: config.mattermost.iconUrl || "",
     }, true);

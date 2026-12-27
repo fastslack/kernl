@@ -1,4 +1,4 @@
-import { type ExtensibleModule, defineModule, normalizeInstants } from "@kernl/extension-sdk";
+import { type ExtensibleModule, defineModule, normalizeInstants } from "@lifekernl/extension-sdk";
 import { eventsMigrations } from "./migrations/001_events.js";
 import { EventsService } from "./service.js";
 import { eventsTools } from "./tools.js";

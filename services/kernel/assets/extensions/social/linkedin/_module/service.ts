@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import { basename } from "node:path";
-import { type SqliteDb, newId, isoNow } from "@kernl/extension-sdk";
+import { type SqliteDb, newId, isoNow } from "@lifekernl/extension-sdk";
 import type { LinkedInAccountRow, LinkedInApp, LinkedInPostRow } from "./types.js";
 import { STATE_TTL_MS, authorizeUrl, checkRedirectUri, readTokenReply, renewAction, type TokenReply } from "./oauth.js";
 
@@ -115,12 +115,12 @@ export class LinkedInService {
     const acc = this.getAccount(accountId);
     if (!acc) throw new Error("Account not found");
     if (!acc.refresh_token) {
-      throw new Error("This LinkedIn account has no refresh token: reconnect it in Kernl → LinkedIn");
+      throw new Error("This LinkedIn account has no refresh token: reconnect it in LifeKernl → LinkedIn");
     }
     const app = this.getApp();
     const client_id = acc.client_id || app?.client_id || "";
     const client_secret = acc.client_secret || app?.client_secret || "";
-    if (!client_id || !client_secret) throw new Error("No LinkedIn app credentials to refresh with: save them in Kernl → LinkedIn");
+    if (!client_id || !client_secret) throw new Error("No LinkedIn app credentials to refresh with: save them in LifeKernl → LinkedIn");
 
     const res = await this.http(LI_OAUTH_TOKEN, {
       method: "POST",

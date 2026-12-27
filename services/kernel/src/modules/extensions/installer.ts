@@ -42,7 +42,7 @@ export interface InstallerDeps {
   llmProviderRegistry: LlmProviderRegistryLike | null;
   /** Resolver for live module lifecycle — used to unload `module` extensions on uninstall. */
   moduleRegistry?: ModuleRegistryLike | null;
-  /** Tell the user, wherever they get Kernl's notices. */
+  /** Tell the user, wherever they get LifeKernl's notices. */
   notify?: (notice: { title: string; body: string }) => void;
   language?: KernelLanguage;
 }

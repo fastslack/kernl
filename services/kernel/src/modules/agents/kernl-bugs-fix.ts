@@ -1,11 +1,11 @@
 /**
- * "Que lo arregle Claude Code": a Kernl bug report handed to a coding agent.
+ * "Que lo arregle Claude Code": a LifeKernl bug report handed to a coding agent.
  *
- * Several sessions work on the kernl repo at once, so nothing here may touch
+ * Several sessions work on the LifeKernl repo at once, so nothing here may touch
  * its working tree. The layers that keep it that way:
  *
  *  1. Mounts: the kernel sees the working tree read-only; only `<repo>/.git`
- *     and the fix root (`KERNL_FIX_ROOT`) are writable.
+ *     and the fix root (`LIFEKERNL_FIX_ROOT`) are writable.
  *  2. Each fix gets its own `git worktree` under the fix root, on its own
  *     branch `fix/kernl-<id>` cut from the repo's HEAD.
  *  3. The agent runs in the Docker sandbox with only that worktree mounted.
@@ -72,7 +72,7 @@ const short = (id: string) => id.replace(/[^a-z0-9]/gi, "").slice(0, 8).toLowerC
 /** The brief the fixer agent receives. Plain text: the report fields are already redacted. */
 export function buildFixGoal(bug: Pick<KernlBug, "id" | "title" | "area" | "diagnosis" | "repro">): string {
   return [
-    `Fix this bug in Kernl. The repository is checked out in your working directory (/workspace).`,
+    `Fix this bug in LifeKernl. The repository is checked out in your working directory (/workspace).`,
     ``,
     `Bug: ${bug.title}`,
     bug.area ? `Area: ${bug.area}` : "",
@@ -104,13 +104,13 @@ export class KernlFixService {
   preflight(): FixPreflight {
     const { repo, root } = this.opts;
     const reasons: string[] = [];
-    if (!repo) reasons.push("KERNL_REPO_PATH is not set: the kernel does not know where the kernl repo is.");
+    if (!repo) reasons.push("LIFEKERNL_REPO_PATH is not set: the kernel does not know where the LifeKernl repo is.");
     else if (!existsSync(join(repo, ".git")) || !statSync(join(repo, ".git")).isDirectory()) reasons.push(`${repo} is not a git repository the kernel can see.`);
     else {
       try { accessSync(join(repo, ".git"), constants.W_OK); }
       catch { reasons.push(`${repo}/.git is read-only for the kernel: mount it writable (docker-compose.host.yml).`); }
     }
-    if (!root) reasons.push("KERNL_FIX_ROOT is not set: there is nowhere to put the fix worktrees.");
+    if (!root) reasons.push("LIFEKERNL_FIX_ROOT is not set: there is nowhere to put the fix worktrees.");
     else {
       try { mkdirSync(root, { recursive: true }); accessSync(root, constants.W_OK); }
       catch { reasons.push(`${root} is not writable for the kernel.`); }
@@ -206,7 +206,7 @@ export class KernlFixService {
       }
       const branch = (await this.git(fix.worktree, ["branch", "--show-current"])).trim();
       if (branch !== fix.branch) throw new Error(`The worktree is on "${branch}", not on ${fix.branch}: nothing committed.`);
-      const author = this.opts.author ?? { name: "Kernl Fixer", email: "fixer@kernl.local" };
+      const author = this.opts.author ?? { name: "LifeKernl Fixer", email: "fixer@kernl.local" };
       const env = {
         GIT_AUTHOR_NAME: author.name, GIT_AUTHOR_EMAIL: author.email,
         GIT_COMMITTER_NAME: author.name, GIT_COMMITTER_EMAIL: author.email,

@@ -670,7 +670,7 @@
   let controlsHideTimer: ReturnType<typeof setTimeout> | null = null;
   // ── Caption styling — now shared with /tv and /torrents ──────────
   // The store lives in $shared/media/caption-style, so a viewer's font/size/
-  // colour choice follows them across every Kernl player instead of being
+  // colour choice follows them across every LifeKernl player instead of being
   // remembered only here. The individual `caption*` names below are kept as
   // views onto that object so the existing settings markup is untouched.
   const CAPTION_FAMILIES = SHARED_FAMILIES;
@@ -1596,7 +1596,7 @@
   function toggleSemanticMode() { runSearch(); }
 </script>
 
-<svelte:head><title>cinema — Kernl</title></svelte:head>
+<svelte:head><title>cinema — LifeKernl</title></svelte:head>
 
 <div class="page" bind:this={scrollEl} on:scroll={onPageScroll}>
   <HeaderChrome

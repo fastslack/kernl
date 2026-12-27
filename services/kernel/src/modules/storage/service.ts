@@ -527,7 +527,7 @@ export class StorageService {
     const started = Date.now();
     const script = `
       const { Database } = require("bun:sqlite");
-      const db = new Database(process.env.KERNL_VACUUM_DB);
+      const db = new Database(process.env.LIFEKERNL_VACUUM_DB);
       db.run("PRAGMA busy_timeout = 60000");
       db.run("PRAGMA temp_store = FILE");
       db.run("VACUUM");
@@ -537,7 +537,7 @@ export class StorageService {
     const proc = Bun.spawn([process.execPath, "-e", script], {
       env: {
         ...process.env,
-        KERNL_VACUUM_DB: this.dbPath,
+        LIFEKERNL_VACUUM_DB: this.dbPath,
         // Temp copy next to the DB, not in the container's small /tmp.
         SQLITE_TMPDIR: dirname(this.dbPath),
       },

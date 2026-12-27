@@ -3,7 +3,7 @@
  * the bouncer (persistent channels/memberships), CHATHISTORY scrollback,
  * CertFP, bans and E2E key distribution.
  */
-import { type SqliteDb, newId, isoNow } from "@kernl/extension-sdk";
+import { type SqliteDb, newId, isoNow } from "@lifekernl/extension-sdk";
 
 export interface IrcAccountRow {
   id: string;

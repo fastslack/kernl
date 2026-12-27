@@ -1,4 +1,4 @@
-import { type ExtensibleModule, defineModule } from "@kernl/extension-sdk";
+import { type ExtensibleModule, defineModule } from "@lifekernl/extension-sdk";
 import { externalAgentsMigrations } from "./migrations.js";
 import { ExternalAgentService } from "./service.js";
 import { externalAgentTools } from "./tools.js";

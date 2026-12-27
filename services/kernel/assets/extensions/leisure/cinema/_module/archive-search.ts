@@ -199,7 +199,7 @@ export async function searchArchive(q: RemoteSearchQuery): Promise<RemoteSearchR
   params.set("page", String(page));
 
   const res = await fetch(`${ENDPOINT}?${params.toString()}`, {
-    headers: { "user-agent": "Kernl/cinema-search" },
+    headers: { "user-agent": "LifeKernl/cinema-search" },
     redirect: "follow",
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });

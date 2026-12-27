@@ -35,9 +35,9 @@ function lockedResult(moduleName: string, feature: string): ToolResult {
     isError: true,
     content: [{
       type: "text",
-      text: `🔒 The ${moduleName} module requires Kernl Pro.\n\n` +
+      text: `🔒 The ${moduleName} module requires LifeKernl Pro.\n\n` +
             `Get a license at ${UPGRADE_URL} (${feature}).\n` +
-            `Once you have a license JWT, save it at ~/.config/kernl/license.jwt ` +
+            `Once you have a license JWT, save it at ~/.config/lifekernl/license.jwt ` +
             `or set it via the dashboard at /settings/license, then restart the kernel.`,
     }],
   };

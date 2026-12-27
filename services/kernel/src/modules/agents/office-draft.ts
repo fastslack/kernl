@@ -51,7 +51,7 @@ export class DraftError extends Error {
 export function draftSystemPrompt(language: KernelLanguage): string {
   const human = byLang(language, { es: "Spanish", en: "English", nl: "Dutch" });
   return [
-    'You design a team of AI agents (an "office") for Kernl from the operator\'s description.',
+    'You design a team of AI agents (an "office") for LifeKernl from the operator\'s description.',
     "Reply with ONE JSON object and nothing else, shaped like:",
     `{"name": string (max 40 chars), "description": string, "kind": one of ${JSON.stringify(FLOW_KINDS)},`,
     ' "agents": [{"name": string (max 32 chars), "role": "manager" | "worker", "description": string (one line),',

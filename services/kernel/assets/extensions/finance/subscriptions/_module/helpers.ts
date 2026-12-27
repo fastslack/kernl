@@ -1,6 +1,6 @@
 import type { BillingCycle } from "./types.js";
 
-import { formatCents } from "@kernl/extension-sdk";
+import { formatCents } from "@lifekernl/extension-sdk";
 export { formatCents };
 
 /** Advance a date by one billing cycle */

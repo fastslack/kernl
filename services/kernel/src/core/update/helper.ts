@@ -18,7 +18,7 @@
  *   · It checks the move that parks the old copy. Unchecked, a failure there
  *     let the NEXT move drop the new tree INSIDE the old install — `move` into
  *     an existing directory moves into it.
- *   · Every way out starts Kernl again. A failed helper used to just exit, and
+ *   · Every way out starts LifeKernl again. A failed helper used to just exit, and
  *     since the kernel had already quit the app simply disappeared.
  *   · Every way out writes what happened to `resultFile`, as a code the next
  *     kernel turns into a sentence for the UI. Codes rather than prose because
@@ -38,7 +38,7 @@ export interface HelperArgs {
   target: string;
   /** Where the old copy is parked while the swap happens. */
   backup: string;
-  /** Command + arguments that start Kernl again. Empty to start nothing. */
+  /** Command + arguments that start LifeKernl again. Empty to start nothing. */
   relaunch: string[];
   /** For an installer-driven upgrade: the package to hand to the OS. */
   installer?: string;
@@ -77,7 +77,7 @@ function quoted(parts: string[]): string {
 
 function posixPreamble(a: HelperArgs): string {
   return `#!/bin/sh
-# Written by Kernl to finish an update${a.version ? ` to ${a.version}` : ""}. Safe to delete.
+# Written by LifeKernl to finish an update${a.version ? ` to ${a.version}` : ""}. Safe to delete.
 set -u
 
 RESULT="${a.resultFile ?? ""}"
@@ -241,7 +241,7 @@ ${cleanup}`;
  *
  * The wait asks PowerShell, NOT `tasklist | find`. Started detached, as
  * install.ts starts this script, tasklist prints nothing: piped into find it
- * hung on the first try (0.5.2 sat there forever with Kernl closed), and
+ * hung on the first try (0.5.2 sat there forever with LifeKernl closed), and
  * written to a file it read as "already gone" while the kernel still ran.
  * Measured on a Windows runner by scripts/update-rehearsal/helper-wait-probe.ps1.
  * Exit 0 means gone; anything else, PowerShell failing to start included,
@@ -250,7 +250,7 @@ ${cleanup}`;
  */
 function windowsPreamble(a: HelperArgs, next: string): string {
   return `@echo off
-REM Written by Kernl to finish an update${a.version ? ` to ${a.version}` : ""}. Safe to delete.
+REM Written by LifeKernl to finish an update${a.version ? ` to ${a.version}` : ""}. Safe to delete.
 setlocal EnableExtensions
 set "SYS=%SystemRoot%\\System32"
 set "RESULT=${a.resultFile ?? ""}"

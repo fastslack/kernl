@@ -15,7 +15,7 @@
  * wide would be rude to infrastructure the project depends on.
  */
 
-import { log, type SqliteDb } from "@kernl/extension-sdk";
+import { log, type SqliteDb } from "@lifekernl/extension-sdk";
 import {
   probeItem,
   recordFacts,

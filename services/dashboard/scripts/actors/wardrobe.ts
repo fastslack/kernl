@@ -250,7 +250,7 @@ export class Dress {
     this.pieces.push({ pos, nor, idx, ink: inks, bend, tint: o.tint, gloss: o.gloss ?? 0.5, far: o.far, distant: o.distant }); return this;
   }
 
-  /** Kernl's own robot: the logo's head, lit visor and sprout, on somebody who dresses for work. The chief is its captain. */
+  /** LifeKernl's own robot: the logo's head, lit visor and sprout, on somebody who dresses for work. The chief is its captain. */
   kernl(chief = false): this {
     const h = this.hip, S = this.sho, head = this.b.fixed(J.head), cyan: Rgb = [0.03, 0.72, 0.68], dark = hex(0x14162c), gold = hex(0xe9b645);
     const blend = (a: Rgb, b: Rgb, t: number): Rgb => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)], deep = hex(0x2a2d6e), blue = hex(0x5a57ad), violet = hex(0xa89bea), sea = hex(0x3a8db4);

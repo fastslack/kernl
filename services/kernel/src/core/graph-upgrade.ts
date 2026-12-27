@@ -37,13 +37,14 @@
  * graph this machine cannot hold stays on Neo4j and is not tried again on
  * every boot, only once the machine (or an explicit cap) gives it more room.
  *
- * Opt-outs: KERNL_GRAPH_UPGRADE=off skips the whole step; KERNL_KEEP_NEO4J=1
+ * Opt-outs: LIFEKERNL_GRAPH_UPGRADE=off skips the whole step; LIFEKERNL_KEEP_NEO4J=1
  * keeps an install on Neo4j (it needs Graph Data Science, say). Without the
  * Relate client (an unsupported platform) nothing changes.
  *
  * What happened is kept in SQLite (`kernl_upgrades`, one row per step), so a
  * step that is done is never repeated and one that failed is retried.
  */
+import { brandEnv } from "../sdk/brand-env.js";
 import { existsSync, readFileSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { totalmem } from "node:os";
 import { log } from "./logger.js";
@@ -317,7 +318,7 @@ async function copyNeo4jIntoRelate(
 /** Decide and do the upgrade. Never throws: a kernel that cannot upgrade boots as it was. */
 export async function upgradeGraphOnBoot(reg: GraphDriverRegistry, db: SqliteDb, opts: UpgradeOptions = {}): Promise<UpgradeRecord | null> {
   try {
-    if ((process.env.KERNL_GRAPH_UPGRADE ?? "").toLowerCase() === "off") return null;
+    if ((brandEnv("GRAPH_UPGRADE") ?? "").toLowerCase() === "off") return null;
     const relateAvailable = (opts.relateAvailable ?? relateClientInstalled)();
     const active = reg.getActiveRowSlug();
     const prev = readUpgrade(db);
@@ -354,7 +355,7 @@ export async function upgradeGraphOnBoot(reg: GraphDriverRegistry, db: SqliteDb,
       const src = await (opts.locate ?? findNeo4j)(neo4jCandidates(reg));
       const holds = src ? await (opts.hasData ?? neo4jHasData)(src) : false;
       if (src && holds) return await copy(src, `${from}+neo4j`, /* keepOnFailure */ from);
-      if (!src && (process.env.NEO4J_URI ?? "").trim() && process.env.KERNL_KEEP_NEO4J !== "1") {
+      if (!src && (process.env.NEO4J_URI ?? "").trim() && brandEnv("KEEP_NEO4J") !== "1") {
         reg.markActive("relate");
         writeUpgrade(db, {
           state: "pending-import", from: `${from}+neo4j`, attempts: (prev?.attempts ?? 0) + 1,
@@ -371,8 +372,8 @@ export async function upgradeGraphOnBoot(reg: GraphDriverRegistry, db: SqliteDb,
     }
 
     if (active !== "neo4j") return prev; // a graph driver from an extension: the user chose it
-    if (process.env.KERNL_KEEP_NEO4J === "1") {
-      writeUpgrade(db, { state: "skipped", from: "neo4j", detail: "KERNL_KEEP_NEO4J=1", attempts: prev?.attempts ?? 0 });
+    if (brandEnv("KEEP_NEO4J") === "1") {
+      writeUpgrade(db, { state: "skipped", from: "neo4j", detail: "LIFEKERNL_KEEP_NEO4J=1", attempts: prev?.attempts ?? 0 });
       return readUpgrade(db);
     }
 

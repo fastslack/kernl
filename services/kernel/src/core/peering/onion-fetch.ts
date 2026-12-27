@@ -132,7 +132,7 @@ export async function onionFetch(
   const method = (init?.method ?? "GET").toUpperCase();
   const headers: Record<string, string> = {
     host: target.host,
-    // Both ends are Kernl and the payloads are small; closing after the
+    // Both ends are LifeKernl and the payloads are small; closing after the
     // response is what makes "body until EOF" a valid fallback below.
     connection: "close",
     "accept-encoding": "identity",
@@ -179,7 +179,7 @@ function requestBodyBytes(body: RequestInit["body"] | undefined): Buffer | undef
  * Written by hand because Bun's `node:http` ignores `createConnection` and
  * tries to dial the target itself, which for an .onion can only ever fail.
  * The surface needed here is small and fully under our control: both ends are
- * Kernl instances exchanging JSON, plus file-lane parts (up to 8 MiB) going up.
+ * LifeKernl instances exchanging JSON, plus file-lane parts (up to 8 MiB) going up.
  */
 function speakHttp(
   socket: Socket,

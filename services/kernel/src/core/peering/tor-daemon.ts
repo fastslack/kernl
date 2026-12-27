@@ -137,7 +137,7 @@ export class TorDaemon {
       .run(
         TOR_SETTING_KEY,
         on ? "1" : "0",
-        "Runs a Tor onion service so friends reach this Kernl from any network. Switched from the Friends page.",
+        "Runs a Tor onion service so friends reach this LifeKernl from any network. Switched from the Friends page.",
         new Date().toISOString(),
       );
     return this.reconcile();
@@ -159,14 +159,14 @@ export class TorDaemon {
       this.setState(detectTor({ dataDir: this.opts.baseDir }).available ? "up" : "error", 100,
         detectTor({ dataDir: this.opts.baseDir }).available
           ? ""
-          : `A tor is already running on port ${this.httpPort}, but it publishes no onion address for this Kernl.`);
+          : `A tor is already running on port ${this.httpPort}, but it publishes no onion address for this LifeKernl.`);
       return;
     }
     this.external = false;
 
     const bin = (this.opts.findBinary ?? findTorBinary)();
     if (!bin) {
-      this.setState("missing", 0, "This install has no Tor. Update Kernl to a version that bundles it.");
+      this.setState("missing", 0, "This install has no Tor. Update LifeKernl to a version that bundles it.");
       return;
     }
 

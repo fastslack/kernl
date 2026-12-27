@@ -1,4 +1,4 @@
-import { type SqliteDb, log, newId, isoNow } from "@kernl/extension-sdk";
+import { type SqliteDb, log, newId, isoNow } from "@lifekernl/extension-sdk";
 
 // ── Seed X/Twitter Agents ─────────────────────────────────
 // Pre-configured agents for automated X content management.

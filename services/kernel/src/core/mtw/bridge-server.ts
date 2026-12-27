@@ -10,7 +10,7 @@
  * Request:  { id: string, tool: string, args: object }
  * Response: { id: string, result?: object, error?: string }
  *
- * Kernl keeps working exactly as before — this is additive.
+ * LifeKernl keeps working exactly as before — this is additive.
  */
 
 import { createServer, Socket, type Server } from "node:net";

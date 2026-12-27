@@ -31,7 +31,7 @@ import {
   type KernelConfig,
   type KernelLanguage,
   EXTERNAL_CONTENT_NOTICE,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 import type { ChatLlmProvider } from "../../../../../src/modules/chat/llm-adapter.js";
 import type { AgentService } from "../../../../../src/modules/agents/service.js";
 import type { Agent } from "../../../../../src/modules/agents/types.js";

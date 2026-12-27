@@ -8,7 +8,7 @@
  * so "activity" here is everything except those.
  */
 
-import type { KernelHttpServer, SqliteDb } from "@kernl/extension-sdk";
+import type { KernelHttpServer, SqliteDb } from "@lifekernl/extension-sdk";
 import type { UpstreamManager } from "./upstream/manager.js";
 
 const NOT_KERNEL_NOTICE = "NOT (sender = 'kernel' AND kind = 'NOTICE') AND deleted_at IS NULL";

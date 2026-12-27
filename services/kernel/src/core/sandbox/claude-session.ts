@@ -2,11 +2,11 @@
  * The Claude session a sandboxed agent runs on — a copy that cannot kill the
  * original.
  *
- * Sandboxes used to get Kernl's `.credentials.json` copied verbatim into a
+ * Sandboxes used to get LifeKernl's `.credentials.json` copied verbatim into a
  * throwaway container. When the access token expired mid-run, the CLI inside
  * refreshed it: the OAuth server rotates the refresh token on every refresh,
  * so the new pair lived only in the container and died with it, while
- * Kernl's file kept a refresh token the server had already retired. The next
+ * LifeKernl's file kept a refresh token the server had already retired. The next
  * kernel-side call tried that token, was refused, and the CLI blanked both
  * tokens — every agent then failed "OAuth session expired and could not be
  * refreshed" until someone signed in again (2026-10-08, 2026-10-14).
@@ -101,11 +101,11 @@ export function needsRefresh(o: OauthBlock | undefined, now: number, minMs: numb
 const inFlight = new Map<string, Promise<void>>();
 
 /**
- * Refresh Kernl's session in place when it would expire during a run.
+ * Refresh LifeKernl's session in place when it would expire during a run.
  *
  * The CLI refreshes only a token it sees as expired, so the file is marked
  * expired and one minimal call made through the kernel's own claude-code link
- * — the CLI then refreshes in Kernl's config dir, under its own lock, and
+ * — the CLI then refreshes in LifeKernl's config dir, under its own lock, and
  * writes the new pair where everyone reads it. Concurrent launches share one
  * refresh. Never throws: a failed refresh leaves the run to fail on its own,
  * and the original session intact.
@@ -172,7 +172,7 @@ export async function pingClaudeCode(accountId?: string): Promise<void> {
 
 /**
  * The credentials a sandbox mounts: refreshed first if they would expire
- * mid-run, then copied without the refresh token. Null when Kernl has no session.
+ * mid-run, then copied without the refresh token. Null when LifeKernl has no session.
  */
 export async function prepareSandboxCredentials(src: string, dest: string, accountId?: string): Promise<string | null> {
   await ensureFreshClaudeSession({ credsPath: src, ping: () => pingClaudeCode(accountId) });

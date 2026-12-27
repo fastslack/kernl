@@ -374,7 +374,7 @@
                   <span class="mp-opt-uses" title="{n} {n === 1 ? 'llamada' : 'llamadas'} con este modelo">{fmtUses(n)}</span>
                 {/if}
                 {#if unverifiedTools(r, needsFor(s.p))}
-                  <span class="mp-opt-unv" title="Not verified: Kernl has no evidence yet that this model can call tools. It is confirmed the first time it does.">?</span>
+                  <span class="mp-opt-unv" title="Not verified: LifeKernl has no evidence yet that this model can call tools. It is confirmed the first time it does.">?</span>
                 {/if}
                 {#if $prices.get(priceKey(s.p.slug, r.id))}
                   {@const pr = $prices.get(priceKey(s.p.slug, r.id))}

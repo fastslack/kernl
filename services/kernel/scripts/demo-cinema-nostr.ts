@@ -65,7 +65,7 @@ async function main(): Promise<void> {
       ["size", "0"],
       ["magnet", fakeMagnet],
       ["webseed", fakeWebseed],
-      ["client", "Kernl/cinema-probe"],
+      ["client", "LifeKernl/cinema-probe"],
     ],
     content: "probe — Spanish subs announcement for an imaginary movie",
   });

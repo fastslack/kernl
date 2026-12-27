@@ -172,7 +172,7 @@ export class LlmProviderRegistry {
           version: "1.0.0",
           type: "llm-provider",
           description: `Built-in LLM provider: ${provider.name}`,
-          author: "Kernl",
+          author: "LifeKernl",
           license: "MIT",
           category: "ai",
           built_in: true,

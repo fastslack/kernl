@@ -99,7 +99,7 @@
         {
           "type": "assert_text",
           "selector": "body",
-          "text": "Bundled with Kernl"
+          "text": "Bundled with LifeKernl"
         },
         {
           "type": "screenshot",

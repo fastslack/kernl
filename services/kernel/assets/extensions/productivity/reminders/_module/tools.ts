@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { type ToolDefinition, type Notifier, defineTool, defineToolNoInput, textResult, errorResult } from "@kernl/extension-sdk";
+import { type ToolDefinition, type Notifier, defineTool, defineToolNoInput, textResult, errorResult } from "@lifekernl/extension-sdk";
 import type { ReminderService } from "./service.js";
 
 export function reminderTools(

@@ -9,7 +9,7 @@
  * Used by `chat/llm-adapter.ts` (resolveProvider) and `core/llm-client.ts`
  * (chain ordering) to pick the best available provider per call instead of
  * walking a static fallback list. Inspired by aiden's `providers/router.ts`,
- * adapted to Kernl's slug-based naming.
+ * adapted to LifeKernl's slug-based naming.
  *
  * Per-provider rate-limit windows are tuned to actual reset characteristics
  * (Groq resets in seconds, Gemini in ~90s). A flat "exhausted until tomorrow"

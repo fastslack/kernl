@@ -160,7 +160,7 @@ describe("talking to the store and the kernel", () => {
 
   it("says what to set when the kernel wants a token", async () => {
     const { f } = fakeFetch([[401, { error: "unauthorized" }]]);
-    await expect(installIntoKernel({ kernelUrl: "http://k.test", bundlePath: bundle, slug: "acme-notes", fetchImpl: f })).rejects.toThrow(/KERNL_TOKEN/);
+    await expect(installIntoKernel({ kernelUrl: "http://k.test", bundlePath: bundle, slug: "acme-notes", fetchImpl: f })).rejects.toThrow(/LIFEKERNL_TOKEN/);
   });
 });
 
@@ -169,19 +169,19 @@ describe("main", () => {
     const lines: string[] = [];
     const out = { log: (s: string) => lines.push(s), error: (s: string) => lines.push(s) } as unknown as Console;
     expect(await main([], out)).toBe(1);
-    expect(lines.join("\n")).toContain("kernl-ext");
+    expect(lines.join("\n")).toContain("lifekernl-ext");
   });
 
   it("refuses publish without a token before packing anything", async () => {
     const lines: string[] = [];
     const out = { log: (s: string) => lines.push(s), error: (s: string) => lines.push(s) } as unknown as Console;
-    const saved = process.env.KERNL_PUBLISHER_TOKEN;
-    delete process.env.KERNL_PUBLISHER_TOKEN;
+    const saved = process.env.LIFEKERNL_PUBLISHER_TOKEN;
+    delete process.env.LIFEKERNL_PUBLISHER_TOKEN;
     try {
       expect(await main(["publish", "/nonexistent"], out)).toBe(1);
       expect(lines.join("\n")).toMatch(/personal token/);
     } finally {
-      if (saved !== undefined) process.env.KERNL_PUBLISHER_TOKEN = saved;
+      if (saved !== undefined) process.env.LIFEKERNL_PUBLISHER_TOKEN = saved;
     }
   });
 

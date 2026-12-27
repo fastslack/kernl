@@ -28,7 +28,7 @@ describe("createRun project gate", () => {
     otherAgentId = agents.createAgent({ name: "Scout", flow_id: flowId }).id;
     const brief = { value_prop: "v", audience: "a" };
     acme = projects.create({ slug: "acme", name: "Acme", brief }).id;
-    kernl = projects.create({ slug: "kernl", name: "Kernl", brief }).id;
+    kernl = projects.create({ slug: "kernl", name: "LifeKernl", brief }).id;
     projects.assignOffice(flowId, acme);
   });
   afterEach(() => { db.close(); rmSync(root, { recursive: true, force: true }); });
@@ -55,9 +55,9 @@ describe("createRun project gate", () => {
     projects.assignOffice(flowId, kernl);
     expect(ask(bare.id)).toBeNull();
     const scoped = agents.createRun({ agent_id: agentId, goal: "x", project_id: kernl });
-    expect(ask(scoped.id)).toEqual({ id: kernl, name: "Kernl" });
+    expect(ask(scoped.id)).toEqual({ id: kernl, name: "LifeKernl" });
     projects.assignOffice(flowId, acme, { active: false });
-    expect(ask(bare.id)).toEqual({ id: kernl, name: "Kernl" });
+    expect(ask(bare.id)).toEqual({ id: kernl, name: "LifeKernl" });
     expect(agents.projectOfQuestion({ run_id: "", flow_id: "" })).toBeNull();
     agents.setProjectGate(null);
     expect(ask(bare.id)).toBeNull();

@@ -1,4 +1,4 @@
-import { defineModule, dashboardChannel } from "@kernl/extension-sdk";
+import { defineModule, dashboardChannel } from "@lifekernl/extension-sdk";
 import { financeMigrations } from "./migrations/001_finance.js";
 import { FinanceService } from "./service.js";
 import { financeTools } from "./tools.js";

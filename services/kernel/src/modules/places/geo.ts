@@ -84,7 +84,7 @@ export function nominatimGeocoder(opts: { baseUrl?: string; fetchImpl?: typeof f
       if (wait > 0) await new Promise((r) => setTimeout(r, wait));
       last = Date.now();
       const url = `${base}/search?format=jsonv2&limit=1&q=${encodeURIComponent(text)}`;
-      const res = await f(url, { headers: { "User-Agent": "Kernl/1 (personal assistant)", Accept: "application/json" } });
+      const res = await f(url, { headers: { "User-Agent": "LifeKernl/1 (personal assistant)", Accept: "application/json" } });
       if (!res.ok) throw new Error(`geocoder answered ${res.status}`);
       const rows = (await res.json()) as Array<{ lat: string; lon: string; display_name?: string }>;
       const hit = rows[0];

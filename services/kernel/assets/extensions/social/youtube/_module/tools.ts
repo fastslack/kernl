@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { type ToolDefinition, defineTool, defineToolNoInput, textResult, errorResult, limitArg } from "@kernl/extension-sdk";
+import { type ToolDefinition, defineTool, defineToolNoInput, textResult, errorResult, limitArg } from "@lifekernl/extension-sdk";
 import type { YouTubeService } from "./service.js";
 
 export function youtubeTools(service: YouTubeService): ToolDefinition[] {
@@ -42,7 +42,7 @@ export function youtubeTools(service: YouTubeService): ToolDefinition[] {
 
     defineTool({
       name: "kernel_youtube_delete_account",
-      description: "Remove a YouTube account from Kernl.",
+      description: "Remove a YouTube account from LifeKernl.",
       schema: z.object({ account_id: z.string() }),
       handler: async ({ account_id }) => {
         return service.deleteAccount(account_id)
@@ -67,7 +67,7 @@ export function youtubeTools(service: YouTubeService): ToolDefinition[] {
 
     defineTool({
       name: "kernel_youtube_upload",
-      // Publishes/sends outside Kernl — project runs draft through the outbox instead.
+      // Publishes/sends outside LifeKernl — project runs draft through the outbox instead.
       outbound: true,
       description:
         "Upload a video file to YouTube. The file must exist locally — provide an absolute path. Uses resumable upload (single-shot). Privacy defaults to 'private' for safety; change to 'public' or 'unlisted' explicitly.",
@@ -90,7 +90,7 @@ export function youtubeTools(service: YouTubeService): ToolDefinition[] {
 
     defineTool({
       name: "kernel_youtube_update_video",
-      // Publishes/sends outside Kernl — project runs draft through the outbox instead.
+      // Publishes/sends outside LifeKernl — project runs draft through the outbox instead.
       outbound: true,
       description:
         "Update title / description / tags / privacy of an already-uploaded video on YouTube.",
@@ -111,7 +111,7 @@ export function youtubeTools(service: YouTubeService): ToolDefinition[] {
 
     defineTool({
       name: "kernel_youtube_list_videos",
-      description: "List videos tracked in Kernl.",
+      description: "List videos tracked in LifeKernl.",
       schema: z.object({
         account_id: z.string().optional(),
         status: z.enum(["draft", "uploading", "uploaded", "failed"]).optional(),

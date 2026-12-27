@@ -3,10 +3,10 @@
   "id": "com.kernl.reddit",
   "slug": "reddit",
   "name": "Reddit",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "type": "module",
   "description": "Reddit account management + post submission + feed reading via OAuth2 (script app).",
-  "author": "Kernl",
+  "author": "LifeKernl",
   "license": "Apache-2.0",
   "category": "social",
   "tags": [

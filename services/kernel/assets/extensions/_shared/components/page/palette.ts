@@ -1,5 +1,5 @@
 /**
- * The page palette of Kernl's base design (the office look): tile, chip and
+ * The page palette of LifeKernl's base design (the office look): tile, chip and
  * status colors. One place, so every page picks its accents from the same set.
  */
 export const PALETTE = {

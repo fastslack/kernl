@@ -89,7 +89,7 @@
             const mr = await fetch(`/api/llm-providers/${encodeURIComponent(p.slug)}/models`);
             if (mr.ok) {
               const mb = await mr.json();
-              // The chat runs Kernl's tools: a model known not to call them is not offered.
+              // The chat runs LifeKernl's tools: a model known not to call them is not offered.
               models = usableModels(modelEntries(mb.models), { tools: p.slug !== 'claude-code' });
               hidden = Number(mb.nonChatHidden ?? 0) || 0;
               nonChat = Array.isArray(mb.nonChatModels) ? mb.nonChatModels : [];

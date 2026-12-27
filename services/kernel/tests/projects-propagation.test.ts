@@ -154,7 +154,7 @@ describe("agents.run operation (dashboard Run now) and projects", () => {
     const flowId = agents.createFlow({ name: "Ventas" }).id;
     const agentId = agents.createAgent({ name: "Closer", flow_id: flowId }).id;
     const h = projects.create({ slug: "acme", name: "Acme", brief: { value_prop: "v", audience: "a" } }).id;
-    projects.create({ slug: "kernl", name: "Kernl", brief: { value_prop: "v", audience: "a" } });
+    projects.create({ slug: "kernl", name: "LifeKernl", brief: { value_prop: "v", audience: "a" } });
     projects.assignOffice(flowId, h);
     const executor = { execute: async () => ({ status: "completed", result: "", error: "", steps_count: 0, tokens_used: 0 }) } as never;
     const ops = agentOperations({ service: agents, executor, events });

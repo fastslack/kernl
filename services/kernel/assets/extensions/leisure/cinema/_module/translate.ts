@@ -17,7 +17,7 @@
  * even when the user picked "llm" and the chain ended up picking Grok).
  */
 
-import { log, llm, createPinnedLlmClient, loadTransformers } from "@kernl/extension-sdk";
+import { log, llm, createPinnedLlmClient, loadTransformers } from "@lifekernl/extension-sdk";
 import { nllbCode } from "./subtitles.js";
 
 export type TranslateEngine = "nllb" | "llm";

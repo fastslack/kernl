@@ -20,7 +20,7 @@
  * queries arrive in ES.
  */
 
-import { log, llm } from "@kernl/extension-sdk";
+import { log, llm } from "@lifekernl/extension-sdk";
 import type { CinemaService } from "./service.js";
 import type { CinemaTitle } from "./types.js";
 

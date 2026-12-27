@@ -19,7 +19,7 @@ import {
   type SqliteDb,
   type Notifier,
   safeQueryOne,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 import type { GoogleSyncService } from "./sync-service.js";
 
 export interface GoogleSyncDriverDeps {

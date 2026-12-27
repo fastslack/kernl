@@ -1,5 +1,5 @@
 /**
- * What Kernl says about itself on public relays: nothing until a friend is
+ * What LifeKernl says about itself on public relays: nothing until a friend is
  * trusted, never the machine's name or a local address in the clear, and
  * withdrawn when the last friend goes. No sockets — the pool is a stand-in.
  */

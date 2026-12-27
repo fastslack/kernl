@@ -112,7 +112,7 @@ const es: Dict = {
   "account.displayname": "Nombre visible",
   "account.displayname.placeholder": "Mi cuenta",
   "account.hint":
-    "developer.x.com → Apps → tu app → <strong>Keys and tokens</strong>. Kernl usa las claves OAuth 1.0a de abajo, no el Client ID / Client Secret de OAuth 2.0. Poné los permisos de la app en <strong>Read and write</strong> antes de generar el Access Token.",
+    "developer.x.com → Apps → tu app → <strong>Keys and tokens</strong>. LifeKernl usa las claves OAuth 1.0a de abajo, no el Client ID / Client Secret de OAuth 2.0. Poné los permisos de la app en <strong>Read and write</strong> antes de generar el Access Token.",
   "account.consumer": "Consumer Keys",
   "account.apikey": "API Key",
   "account.apisecret": "API Key Secret",

@@ -1,6 +1,6 @@
 {
   "mcpServers": {
-    "kernl": {
+    "lifekernl": {
       "type": "streamable-http",
       "url": "http://localhost:3086/mcp"
     },

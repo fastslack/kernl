@@ -1,5 +1,5 @@
 /**
- * The instance descriptor — how one Kernl tells another where it can be
+ * The instance descriptor — how one LifeKernl tells another where it can be
  * reached right now.
  *
  * The identity is the instance's Nostr key; the URL is only where it happens
@@ -53,7 +53,7 @@ export interface InstanceDescriptor {
 }
 
 /** What the published form says instead of the machine's name. */
-export const PUBLIC_NAME = "Kernl";
+export const PUBLIC_NAME = "LifeKernl";
 /** Keeps the event under what relays accept (64 KB is common). */
 export const MAX_SEALED = 60;
 
@@ -108,7 +108,7 @@ export function publicDescriptor(full: InstanceDescriptor, secretKey: Uint8Array
 
 /**
  * A friend's verified descriptor with the part sealed for us opened. Without
- * one (an older Kernl, or they do not trust us yet) it comes back as it is.
+ * one (an older LifeKernl, or they do not trust us yet) it comes back as it is.
  */
 export function openSealed(descriptor: InstanceDescriptor, secretKey: Uint8Array): InstanceDescriptor {
   const { sealed, ...open } = descriptor;

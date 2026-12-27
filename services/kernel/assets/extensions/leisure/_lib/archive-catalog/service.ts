@@ -14,7 +14,7 @@
  *   - light catalog stats (countAll)
  */
 
-import { type SqliteDb, type PatchColumn, isoNow, newId, buildPatch, jsonArray } from "@kernl/extension-sdk";
+import { type SqliteDb, type PatchColumn, isoNow, newId, buildPatch, jsonArray } from "@lifekernl/extension-sdk";
 import type {
   ArchiveScrapeRow,
   CatalogListFilter,

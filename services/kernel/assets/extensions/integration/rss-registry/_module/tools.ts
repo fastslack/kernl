@@ -7,7 +7,7 @@ import {
   RankingService,
   limitArg,
   wrapExternal,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 import type { RssRegistryService } from "./service.js";
 import type { RssItemWithFeed } from "./types.js";
 

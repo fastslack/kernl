@@ -4,7 +4,7 @@ import {
   newId,
   isoNow,
   log,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 import type { GoogleClient } from "../google-client.js";
 
 const CALENDAR_API_URL = "https://www.googleapis.com/calendar/v3/calendars/primary/events";

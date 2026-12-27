@@ -2,7 +2,7 @@
  * HTTP API routes for lights dashboard
  */
 
-import { HttpError, type KernelHttpServer, log } from "@kernl/extension-sdk";
+import { HttpError, type KernelHttpServer, log } from "@lifekernl/extension-sdk";
 import type { LightsService } from "./service.js";
 
 export function registerLightsRoutes(

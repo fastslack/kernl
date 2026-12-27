@@ -1,4 +1,4 @@
-import { defineModule } from "@kernl/extension-sdk";
+import { defineModule } from "@lifekernl/extension-sdk";
 import { learningMigrations } from "./migrations/001_learning.js";
 import { LearningService } from "./service.js";
 import { learningTools } from "./tools.js";

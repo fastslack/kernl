@@ -1,14 +1,15 @@
 #!/usr/bin/env bun
 /**
- * kernl-ext — make, pack, try and publish Kernl extensions.
+ * lifekernl-ext — make, pack, try and publish LifeKernl extensions.
  *
- *   kernl-ext init <name> --publisher <handle>
- *   kernl-ext keygen <handle> [--force]
- *   kernl-ext pack [dir] [--out <dir>] [--key <path>]
- *   kernl-ext publish [dir] [--token <t>] [--store <url>] [--no-submit]
- *   kernl-ext dev [dir] [--kernel <url>] [--token <t>]
+ *   lifekernl-ext init <name> --publisher <handle>
+ *   lifekernl-ext keygen <handle> [--force]
+ *   lifekernl-ext pack [dir] [--out <dir>] [--key <path>]
+ *   lifekernl-ext publish [dir] [--token <t>] [--store <url>] [--no-submit]
+ *   lifekernl-ext dev [dir] [--kernel <url>] [--token <t>]
  */
 
+import { brandEnv } from "./env.js";
 import { existsSync } from "node:fs";
 import { relative } from "node:path";
 import { init } from "./init.js";
@@ -17,20 +18,20 @@ import { DEFAULT_KERNEL_URL, DEFAULT_STORE_URL, installIntoKernel, submitVersion
 import { generatePublisherKey, keyPaths } from "./signing.js";
 import { handleProblem } from "./manifest.js";
 
-const USAGE = `kernl-ext — make, pack, try and publish Kernl extensions
+const USAGE = `lifekernl-ext — make, pack, try and publish LifeKernl extensions
 
   init <name> --publisher <handle>   New extension in ./<handle>-<name>
-  keygen <handle> [--force]          Signing key pair in ~/.config/kernl/publisher/
+  keygen <handle> [--force]          Signing key pair in ~/.config/lifekernl/publisher/
   pack [dir] [--out <dir>]           Build, sign and write dist/<slug>-<version>.kernl
   publish [dir] [--no-submit]        Pack, upload to the store and send to review
-  dev [dir]                          Pack unsigned and install into the local Kernl
+  dev [dir]                          Pack unsigned and install into the local LifeKernl
 
 Environment:
-  KERNL_PUBLISHER        default --publisher for init
-  KERNL_PUBLISHER_TOKEN  personal token from the developer portal (publish)
-  KERNL_STORE_URL        store (default ${DEFAULT_STORE_URL})
-  KERNL_URL              local kernel for dev (default ${DEFAULT_KERNEL_URL})
-  KERNL_TOKEN            that kernel's KERNEL_AUTH_TOKEN, if it has one
+  LIFEKERNL_PUBLISHER        default --publisher for init
+  LIFEKERNL_PUBLISHER_TOKEN  personal token from the developer portal (publish)
+  LIFEKERNL_STORE_URL        store (default ${DEFAULT_STORE_URL})
+  LIFEKERNL_URL              local kernel for dev (default ${DEFAULT_KERNEL_URL})
+  LIFEKERNL_TOKEN            that kernel's KERNEL_AUTH_TOKEN, if it has one
 `;
 
 interface Parsed {
@@ -77,15 +78,15 @@ export async function main(argv: string[], out = console): Promise<number> {
   switch (command) {
     case "init": {
       const name = positional[0];
-      const publisher = str(flags.publisher) ?? process.env.KERNL_PUBLISHER;
+      const publisher = str(flags.publisher) ?? brandEnv("PUBLISHER");
       if (!name || !publisher) {
-        out.error("usage: kernl-ext init <name> --publisher <handle>");
+        out.error("usage: lifekernl-ext init <name> --publisher <handle>");
         return 1;
       }
       const dir = await init({ name, publisher, description: str(flags.description), author: str(flags.author) });
       out.log(`Created ${shown(dir)}\n\n  cd ${shown(dir)}\n  bun install\n  bun run dev`);
       if (!existsSync(keyPaths(publisher).privateKey)) {
-        out.log(`\nBefore publishing: kernl-ext keygen ${publisher}`);
+        out.log(`\nBefore publishing: lifekernl-ext keygen ${publisher}`);
       }
       return 0;
     }
@@ -93,7 +94,7 @@ export async function main(argv: string[], out = console): Promise<number> {
     case "keygen": {
       const handle = positional[0];
       if (!handle) {
-        out.error("usage: kernl-ext keygen <handle> [--force]");
+        out.error("usage: lifekernl-ext keygen <handle> [--force]");
         return 1;
       }
       const hp = handleProblem(handle);
@@ -113,12 +114,12 @@ export async function main(argv: string[], out = console): Promise<number> {
     }
 
     case "publish": {
-      const token = str(flags.token) ?? process.env.KERNL_PUBLISHER_TOKEN;
+      const token = str(flags.token) ?? brandEnv("PUBLISHER_TOKEN");
       if (!token) {
-        out.error("publish needs your personal token: --token or KERNL_PUBLISHER_TOKEN (create one in the developer portal)");
+        out.error("publish needs your personal token: --token or LIFEKERNL_PUBLISHER_TOKEN (create one in the developer portal)");
         return 1;
       }
-      const storeUrl = str(flags.store) ?? process.env.KERNL_STORE_URL ?? DEFAULT_STORE_URL;
+      const storeUrl = str(flags.store) ?? brandEnv("STORE_URL") ?? DEFAULT_STORE_URL;
       const r = await pack({ dir: positional[0] ?? ".", outDir: str(flags.out), keyPath: str(flags.key) });
       out.log(`Packed ${describePack(r)}`);
       const up = await uploadVersion({ storeUrl, token, bundlePath: r.bundlePath });
@@ -146,15 +147,15 @@ export async function main(argv: string[], out = console): Promise<number> {
     }
 
     case "dev": {
-      const kernelUrl = str(flags.kernel) ?? process.env.KERNL_URL ?? DEFAULT_KERNEL_URL;
-      const token = str(flags.token) ?? process.env.KERNL_TOKEN;
+      const kernelUrl = str(flags.kernel) ?? brandEnv("URL") ?? DEFAULT_KERNEL_URL;
+      const token = str(flags.token) ?? brandEnv("TOKEN");
       const r = await pack({ dir: positional[0] ?? ".", outDir: str(flags.out), sign: false });
       out.log(`Packed ${describePack(r)}`);
       const done = await installIntoKernel({ kernelUrl, token, bundlePath: r.bundlePath, slug: r.manifest.slug });
       out.log(
         done.action === "installed"
           ? `Installed ${r.manifest.slug} into ${kernelUrl} as unverified.`
-          : `Updated ${r.manifest.slug} in ${kernelUrl}. Restart Kernl to load the new code.`,
+          : `Updated ${r.manifest.slug} in ${kernelUrl}. Restart LifeKernl to load the new code.`,
       );
       return 0;
     }

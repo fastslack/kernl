@@ -22,7 +22,7 @@ import {
   type ProviderStatus,
   type ProviderCapability,
   type ConfigField,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 import type {
   MtwConnection,
   MtwMessage,
@@ -344,7 +344,7 @@ export class WhatsAppProvider implements NotificationProvider {
 
   async sendTest(): Promise<boolean> {
     return this.sendNotification({
-      title: "Kernl — WhatsApp test",
+      title: "LifeKernl — WhatsApp test",
       body: "WhatsApp notification channel working via mtwRequest!",
     });
   }

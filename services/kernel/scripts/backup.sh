@@ -1,5 +1,5 @@
 #!/bin/bash
-# Kernl Backup — a consistent snapshot of the live database, secrets and config.
+# LifeKernl Backup — a consistent snapshot of the live database, secrets and config.
 #
 # Usage: ./scripts/backup.sh [output-path]
 #
@@ -46,11 +46,15 @@
 
 set -euo pipefail
 
+# The KERNL_* variables this script hands to the kernel keep their old prefix:
+# the kernel it runs may be an installed one from before the rename, which
+# reads only that name. A newer kernel reads both.
+
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
 REPO_ROOT="$(cd "$PROJECT_DIR/../.." && pwd)"
 TIMESTAMP=$(date +%Y%m%d-%H%M%S)
-OUTPUT="${1:-$HOME/kernl-backup-$TIMESTAMP.zip}"
+OUTPUT="${1:-$HOME/lifekernl-backup-$TIMESTAMP.zip}"
 
 MODE="${KERNEL_BACKUP_MODE:-auto}"
 SKIP_NEO4J="${KERNEL_BACKUP_SKIP_NEO4J:-0}"
@@ -142,17 +146,19 @@ NATIVE_DATA_DIR="${KERNEL_BACKUP_DATA_DIR:-$PROJECT_DIR/data}"
 # A packaged install keeps its data in the user's profile, not next to this
 # script: look there when the source tree's data dir has no database.
 if [ -z "${KERNEL_BACKUP_DATA_DIR:-}" ] && [ ! -f "$NATIVE_DATA_DIR/kernel.db" ]; then
-  for d in "${KERNL_DATA_DIR:-}" "$HOME/Library/Application Support/Kernl/data" \
-           "${XDG_DATA_HOME:-$HOME/.local/share}/kernl/data"; do
+  for d in "${LIFEKERNL_DATA_DIR:-${KERNL_DATA_DIR:-}}" \
+           "$HOME/Library/Application Support/LifeKernl/data" "$HOME/Library/Application Support/Kernl/data" \
+           "${XDG_DATA_HOME:-$HOME/.local/share}/lifekernl/data" "${XDG_DATA_HOME:-$HOME/.local/share}/kernl/data"; do
     if [ -n "$d" ] && [ -f "$d/kernel.db" ]; then NATIVE_DATA_DIR="$d"; break; fi
   done
 fi
 
 # The runtime for native mode. A source checkout has bun on PATH and its
 # kernel at bin/mcp-server.ts; a packaged install ships both inside the app
-# (macOS: Kernl.app/Contents/Resources; deb/rpm: /opt/kernl/bin), where PATH
-# does not reach. KERNL_BUN / KERNL_APP_DIR point at another copy.
+# (macOS: LifeKernl.app/Contents/Resources; deb/rpm: /opt/kernl/bin), where PATH
+# does not reach. LIFEKERNL_BUN / LIFEKERNL_APP_DIR point at another copy.
 BUN=""
+BUN_OVERRIDE="${LIFEKERNL_BUN:-${KERNL_BUN:-}}"
 KERNEL_ENTRY=""
 KERNEL_DIR=""
 resolve_native_runtime() {
@@ -162,18 +168,20 @@ resolve_native_runtime() {
     BUN="$(command -v bun)"; KERNEL_ENTRY="bin/mcp-server.ts"; KERNEL_DIR="$PROJECT_DIR"
     return 0
   fi
-  for dir in "${KERNL_APP_DIR:-}" "/Applications/Kernl.app/Contents/Resources" \
-             "$HOME/Applications/Kernl.app/Contents/Resources" "/opt/kernl/bin"; do
+  for dir in "${LIFEKERNL_APP_DIR:-${KERNL_APP_DIR:-}}" \
+             "/Applications/LifeKernl.app/Contents/Resources" "/Applications/Kernl.app/Contents/Resources" \
+             "$HOME/Applications/LifeKernl.app/Contents/Resources" "$HOME/Applications/Kernl.app/Contents/Resources" \
+             "/opt/kernl/bin"; do
     if [ -n "$dir" ] && [ -x "$dir/bun" ] && [ -f "$dir/mcp-server.js" ]; then
-      BUN="${KERNL_BUN:-$dir/bun}"; KERNEL_ENTRY="mcp-server.js"; KERNEL_DIR="$dir"
+      BUN="${BUN_OVERRIDE:-$dir/bun}"; KERNEL_ENTRY="mcp-server.js"; KERNEL_DIR="$dir"
       return 0
     fi
   done
-  if [ -n "${KERNL_BUN:-}" ] || command -v bun >/dev/null 2>&1; then
-    BUN="${KERNL_BUN:-$(command -v bun)}"; KERNEL_ENTRY="bin/mcp-server.ts"; KERNEL_DIR="$PROJECT_DIR"
+  if [ -n "$BUN_OVERRIDE" ] || command -v bun >/dev/null 2>&1; then
+    BUN="${BUN_OVERRIDE:-$(command -v bun)}"; KERNEL_ENTRY="bin/mcp-server.ts"; KERNEL_DIR="$PROJECT_DIR"
     return 0
   fi
-  die "bun not found — neither on PATH nor inside a Kernl app. Point at it with KERNL_BUN=/path/to/bun (and KERNL_APP_DIR for a packaged install)."
+  die "bun not found — neither on PATH nor inside a LifeKernl app. Point at it with LIFEKERNL_BUN=/path/to/bun (and LIFEKERNL_APP_DIR for a packaged install)."
 }
 
 if [ "$MODE" = "auto" ]; then
@@ -186,7 +194,7 @@ if [ "$MODE" = "auto" ]; then
   fi
 fi
 
-echo "=== Kernl Backup ==="
+echo "=== LifeKernl Backup ==="
 echo "Mode:   $MODE"
 echo "Output: $OUTPUT"
 echo ""
@@ -440,9 +448,9 @@ fi
 note "[6/6] Writing the restore script…"
 cat > "$BACKUP/restore.sh" << 'RESTORE'
 #!/bin/bash
-# Kernl Restore.
+# LifeKernl Restore.
 #
-#   Docker:  bash restore.sh --docker /path/to/kernl-repo [--yes]
+#   Docker:  bash restore.sh --docker /path/to/lifekernl-repo [--yes]
 #   Native:  bash restore.sh --native /path/to/data-dir   [--yes]
 #
 # Restoring REPLACES the target database. The kernel must be stopped first:
@@ -475,7 +483,7 @@ case "$MODE" in
 esac
 [ -n "$TARGET" ] || die "usage: restore.sh $MODE <target> [--yes]"
 
-echo "=== Kernl Restore ==="
+echo "=== LifeKernl Restore ==="
 echo "From: $RESTORE_DIR"
 echo "To:   $TARGET ($MODE)"
 echo ""

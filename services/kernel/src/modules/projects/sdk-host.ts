@@ -12,7 +12,7 @@ const info = (p: Project): ProjectInfo => ({
   id: p.id, slug: p.slug, name: p.name, status: p.status, brief: p.brief as unknown as Record<string, unknown>,
 });
 
-/** The projects module as extensions see it through `@kernl/extension-sdk`. */
+/** The projects module as extensions see it through `@lifekernl/extension-sdk`. */
 export function projectsHostFor(
   svc: ProjectsService, outbox: OutboxService, records: RecordsFn,
   accounts?: ProjectAccountsService | null, ofRepo?: (pathOrRemote: string) => string | undefined,
@@ -44,7 +44,7 @@ export function projectsHostFor(
     isGoogleLinkState: (state) => isProjectState(state),
     completeGoogleLink: async (state, code) => {
       const projectId = claimState(state);
-      if (!projectId || !accounts) return { ok: false, error: "El enlace con Google venció o no es de este Kernl: volvé a tocar «Conectar con Google»" };
+      if (!projectId || !accounts) return { ok: false, error: "El enlace con Google venció o no es de este LifeKernl: volvé a tocar «Conectar con Google»" };
       try {
         const { refreshToken, email } = await exchangeCode(code, fetch);
         accounts.linkGoogle(projectId, refreshToken, email);

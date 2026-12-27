@@ -153,6 +153,6 @@ for (const b of bundles) await build({
 
 for (const b of bundles) console.log(`[build-ext-frontend] built ${resolve(extDir, "frontend", b.out)}`);
 
-if (process.env.KERNL_BUILD_INPUTS) {
-  writeFileSync(process.env.KERNL_BUILD_INPUTS, JSON.stringify({ inputs: Object.fromEntries([...inputs].map(p => [p, true])) }));
+if (process.env.LIFEKERNL_BUILD_INPUTS) {
+  writeFileSync(process.env.LIFEKERNL_BUILD_INPUTS, JSON.stringify({ inputs: Object.fromEntries([...inputs].map(p => [p, true])) }));
 }

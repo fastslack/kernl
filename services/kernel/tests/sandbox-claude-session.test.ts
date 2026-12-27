@@ -15,7 +15,7 @@ import { kernlClaudeSessionFiles } from "../src/core/sandbox/drivers/docker-driv
 import { classifyError } from "../src/core/llm/provider-health.js";
 
 // A sandbox that refreshed the session rotated the refresh token away from
-// Kernl's own file, and the next kernel call blanked the session for everyone.
+// LifeKernl's own file, and the next kernel call blanked the session for everyone.
 
 const HOUR = 60 * 60 * 1000;
 const session = (expiresAt: number, refreshToken = "rt-1") => ({
@@ -92,7 +92,7 @@ describe("refresh before a sandbox run", () => {
       credsPath: creds,
       ping: async () => {
         seenExpiry = JSON.parse(readFileSync(creds, "utf-8")).claudeAiOauth.expiresAt;
-        // What the CLI does: a new pair, written where Kernl reads it.
+        // What the CLI does: a new pair, written where LifeKernl reads it.
         writeFileSync(creds, JSON.stringify({ claudeAiOauth: { accessToken: "at-2", refreshToken: "rt-2", expiresAt: Date.now() + 8 * HOUR } }));
       },
     });

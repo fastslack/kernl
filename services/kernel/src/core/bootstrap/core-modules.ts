@@ -168,7 +168,7 @@ export async function initCoreModules(args: {
   // ── Storage (DB size + retention policies collected from every module) ──
   registry.register(createStorageModule(() => registry.allModules()));
 
-  // ── Model Bench (compares the configured models on Kernl's own work; /bench) ──
+  // ── Model Bench (compares the configured models on LifeKernl's own work; /bench) ──
   registry.register(createBenchModule());
 
   // ── Brain (unified semantic memory across modules) ──
@@ -367,7 +367,7 @@ export async function initCoreModules(args: {
     });
     // A bundle reinstall replaces an office agent's schedules → re-clone.
     setOfficeSchedulesChangedHook((flowId) => projectsService.syncOfficeSchedules(flowId));
-    // Extensions reach projects + outbox through @kernl/extension-sdk.
+    // Extensions reach projects + outbox through @lifekernl/extension-sdk.
     const outbox = projectsModule.getOutbox();
     const connector = projectsModule.getConnector();
     if (outbox) {

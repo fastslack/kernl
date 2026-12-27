@@ -186,7 +186,7 @@
 </script>
 
 <svelte:head>
-  <title>{$t('setup.title')} — Kernl</title>
+  <title>{$t('setup.title')} — LifeKernl</title>
 </svelte:head>
 
 <div class="wizard">
@@ -225,7 +225,7 @@
         <circle cx="54" cy="32" r="3" fill="url(#w-glow)"/>
       </svg>
       <div class="brand-text">
-        <b>Kernl</b>
+        <b>LifeKernl</b>
         <span>{$t('setup.brand_tagline')}</span>
       </div>
     </div>

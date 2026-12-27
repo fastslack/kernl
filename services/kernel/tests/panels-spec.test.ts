@@ -34,7 +34,7 @@ describe("parsePanelSpec", () => {
     expect(parsePanelSpec({ ...base, views: [{ ...base.views[0], component: "iframe" }] }, ctx).ok).toBe(false);
     expect(parsePanelSpec({ ...base, sources: { x: { type: "http", url: "http://a" } } }, ctx).ok).toBe(false);
   });
-  it("accepts what an empty view says, linking only inside Kernl", () => {
+  it("accepts what an empty view says, linking only inside LifeKernl", () => {
     const withLink = (href: string) => ({ ...base, views: [{ ...base.views[0], empty: { text: { es: "Nada" }, link: { label: "Ir", href } } }, ...base.views.slice(1)] });
     expect(parsePanelSpec(withLink("/devops?open=engine"), ctx).ok).toBe(true);
     for (const href of ["https://example.com", "//example.com", "/\\example.com", "javascript:alert(1)"]) expect(parsePanelSpec(withLink(href), ctx).ok).toBe(false);

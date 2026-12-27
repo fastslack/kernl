@@ -1,4 +1,4 @@
-import { type ExtensibleModule, defineModule } from "@kernl/extension-sdk";
+import { type ExtensibleModule, defineModule } from "@lifekernl/extension-sdk";
 import { rssReaderMigrations } from "./migrations.js";
 import { RssReaderService } from "./service.js";
 import { registerRssReaderRoutes } from "./api-routes.js";

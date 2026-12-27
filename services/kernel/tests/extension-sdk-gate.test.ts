@@ -18,7 +18,7 @@ function findings(partial: Partial<ExtensionFindings> & { slug: string }): Exten
 describe("extension SDK gate — source", () => {
   it("reports kernel imports, type-only included, and ignores the SDK", () => {
     const source = [
-      `import { newId } from "@kernl/extension-sdk";`,
+      `import { newId } from "@lifekernl/extension-sdk";`,
       `import type { AgentService } from "../../../../src/modules/agents/service.js";`,
       `import { log } from "../../../../src/core/logger.js";`,
       `export { thing } from "../../../src/core/helpers.js";`,

@@ -1,4 +1,4 @@
-import { type SqliteDb, type GraphDriver, type GraphResult, log, safeJson } from "@kernl/extension-sdk";
+import { type SqliteDb, type GraphDriver, type GraphResult, log, safeJson } from "@lifekernl/extension-sdk";
 
 const BATCH_SIZE = 200;
 

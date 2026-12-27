@@ -25,9 +25,9 @@ import { relateClientInstalled, RelateGraphDriver } from "../src/core/db-drivers
 // Needs a Neo4j to read from; skipped without one:
 //   docker run -d --rm --name relate-bench-neo4j -p 127.0.0.1:27687:7687 \
 //     -e NEO4J_AUTH=neo4j/bench-password-1 neo4j:5.22.0
-//   KERNL_TEST_NEO4J=bolt://127.0.0.1:27687 bun test tests/neo4j-to-relate.test.ts
-const URI = process.env.KERNL_TEST_NEO4J ?? "";
-const src: Neo4jSource = { uri: URI, user: "neo4j", password: process.env.KERNL_TEST_NEO4J_PASSWORD ?? "bench-password-1" };
+//   LIFEKERNL_TEST_NEO4J=bolt://127.0.0.1:27687 bun test tests/neo4j-to-relate.test.ts
+const URI = process.env.LIFEKERNL_TEST_NEO4J ?? "";
+const src: Neo4jSource = { uri: URI, user: "neo4j", password: process.env.LIFEKERNL_TEST_NEO4J_PASSWORD ?? "bench-password-1" };
 
 async function seedNeo4j() {
   const d = await connectNeo4j(src);

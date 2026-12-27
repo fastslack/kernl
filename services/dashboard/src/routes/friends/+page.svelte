@@ -1,7 +1,7 @@
 <script lang="ts">
   import { t } from '$lib/i18n';
   /*
-    /friends — the instances this Kernl shares with.
+    /friends — the instances this LifeKernl shares with.
 
     The page is built around one idea: your npub is the thing you hand to
     someone, and their npub is the thing you paste back. Everything else —
@@ -312,7 +312,7 @@
 
   <div class="id-foot">
     <p class="hint">
-      Give this key to someone running Kernl and paste theirs below. Adding is deliberate on
+      Give this key to someone running LifeKernl and paste theirs below. Adding is deliberate on
       both sides — nobody can reach you by asking.
     </p>
     {#if descriptor?.reach?.length}
@@ -363,7 +363,7 @@
     <div class="empty">
       <p class="empty-title">{$t('ui.noInstances')}</p>
       <p class="hint">
-        Two Kernls become friends by exchanging keys: they paste yours, you paste theirs.
+        Two LifeKernls become friends by exchanging keys: they paste yours, you paste theirs.
         After that they can reach each other over the local network, a direct URL, or Tor —
         whichever works — without either of you opening a port.
       </p>

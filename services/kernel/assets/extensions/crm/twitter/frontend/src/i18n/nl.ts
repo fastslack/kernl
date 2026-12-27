@@ -112,7 +112,7 @@ const nl: Dict = {
   "account.displayname": "Weergavenaam",
   "account.displayname.placeholder": "Mijn account",
   "account.hint":
-    "developer.x.com → Apps → jouw app → <strong>Keys and tokens</strong>. Kernl gebruikt de OAuth 1.0a-sleutels hieronder, niet de OAuth 2.0 Client ID / Client Secret. Zet de rechten van de app op <strong>Read and write</strong> voordat je het Access Token genereert.",
+    "developer.x.com → Apps → jouw app → <strong>Keys and tokens</strong>. LifeKernl gebruikt de OAuth 1.0a-sleutels hieronder, niet de OAuth 2.0 Client ID / Client Secret. Zet de rechten van de app op <strong>Read and write</strong> voordat je het Access Token genereert.",
   "account.consumer": "Consumer Keys",
   "account.apikey": "API Key",
   "account.apisecret": "API Key Secret",

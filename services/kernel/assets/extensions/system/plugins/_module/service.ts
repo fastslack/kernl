@@ -8,7 +8,7 @@ import {
   isoNow,
   log,
   renameWithRetry,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 // rename() that rides out the transient EPERM/EBUSY Windows raises while an
 // antivirus or the indexer still holds the freshly cloned/extracted files.
 import type {

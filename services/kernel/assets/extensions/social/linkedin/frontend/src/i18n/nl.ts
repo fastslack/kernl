@@ -26,11 +26,11 @@ const nl: Dict = {
   "connect.secret": "Primary Client Secret",
   "connect.secret.placeholder": "Tabblad Auth → Primary Client Secret",
   "connect.https":
-    "LinkedIn wil https-redirect-URL's; http werkt alleen voor localhost. Is deze Kernl niet bereikbaar op de URL hierboven, verbind dan toch en plak het adres waar LinkedIn je achterlaat.",
+    "LinkedIn wil https-redirect-URL's; http werkt alleen voor localhost. Is deze LifeKernl niet bereikbaar op de URL hierboven, verbind dan toch en plak het adres waar LinkedIn je achterlaat.",
   "connect.saveapp": "App opslaan",
   "connect.saving": "Opslaan…",
   "connect.consent":
-    "LinkedIn toont de toestemmingspagina voor je app en stuurt je hierheen terug. Kernl vraagt om <code>openid</code>, <code>profile</code> en <code>w_member_social</code>: wie je bent en plaatsen namens jou. Er wordt niets geplaatst zonder jouw goedkeuring in de outbox of Promo Studio.",
+    "LinkedIn toont de toestemmingspagina voor je app en stuurt je hierheen terug. LifeKernl vraagt om <code>openid</code>, <code>profile</code> en <code>w_member_social</code>: wie je bent en plaatsen namens jou. Er wordt niets geplaatst zonder jouw goedkeuring in de outbox of Promo Studio.",
   "connect.app": "App: {id}",
   "connect.oauth": "Verbinden met LinkedIn",
   "connect.opening": "Openen…",

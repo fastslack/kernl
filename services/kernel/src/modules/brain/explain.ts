@@ -1,18 +1,18 @@
 /**
- * Why did Kernl act that way? — what it believed at the moment of a
+ * Why did LifeKernl act that way? — what it believed at the moment of a
  * decision, set against what is now known to have been true then.
  *
  * The two timelines of facts.ts make the comparison exact:
  *
- *   believed  facts true at T as Kernl believed them at T (asOf T, knownAt T)
- *   actual    facts true at T as Kernl believes them now  (asOf T)
+ *   believed  facts true at T as LifeKernl believed them at T (asOf T, knownAt T)
+ *   actual    facts true at T as LifeKernl believes them now  (asOf T)
  *
  * Where the two differ, the reason is one of two things, and telling them
  * apart is the point:
  *
- *   late_information  the world had changed, but Kernl only learned it after
+ *   late_information  the world had changed, but LifeKernl only learned it after
  *                     T. The decision was right for what was known.
- *   wrong_belief      what Kernl held was later corrected as a mistake. The
+ *   wrong_belief      what LifeKernl held was later corrected as a mistake. The
  *                     stored fact itself was wrong.
  *
  * Each believed fact carries who wrote it (the provenance record of the call
@@ -54,7 +54,7 @@ export interface Finding {
   verdict: Verdict;
   believed: ExplainedFact[];
   actual: ExplainedFact[];
-  /** When Kernl learned the difference (late_information) or corrected it (wrong_belief). */
+  /** When LifeKernl learned the difference (late_information) or corrected it (wrong_belief). */
   learned_at?: string;
   /** Days between T and learned_at. */
   lag_days?: number;
@@ -168,7 +168,7 @@ export function explainBelief(
     const label = predicate.replace(/_/g, " ");
     const same = bKeys.size === aKeys.size && [...bKeys].every((k) => aKeys.has(k));
     if (same) {
-      return { predicate, verdict: "consistent", believed: b, actual: a, sentence: `${label}: Kernl believed ${list(b)}, and that was right.` };
+      return { predicate, verdict: "consistent", believed: b, actual: a, sentence: `${label}: LifeKernl believed ${list(b)}, and that was right.` };
     }
 
     const origin = (fs: ExplainedFact[]) => {
@@ -187,12 +187,12 @@ export function explainBelief(
         predicate, verdict: "wrong_belief", believed: b, actual: a, learned_at: learned,
         lag_days: Math.max(0, Math.round((Date.parse(learned) - Date.parse(at)) / DAY)),
         sentence:
-          `${label}: on ${when(at)} Kernl believed ${list(b)}${origin(b)}. That was corrected on ` +
+          `${label}: on ${when(at)} LifeKernl believed ${list(b)}${origin(b)}. That was corrected on ` +
           `${when(learned)} to ${list(a)}: the stored fact was wrong.`,
       };
     }
 
-    // Values Kernl did not have yet, and values whose end it did not know yet.
+    // Values LifeKernl did not have yet, and values whose end it did not know yet.
     const learnedTimes = [
       ...a.filter((f) => !bKeys.has(key(f.object))).map((f) => f.recorded_at),
       ...b.filter((f) => !aKeys.has(key(f.object))).map((f) => f.ended_at ?? f.recorded_at),
@@ -203,8 +203,8 @@ export function explainBelief(
     return {
       predicate, verdict: "late_information", believed: b, actual: a, learned_at: learned, lag_days: lag,
       sentence:
-        `${label}: on ${when(at)} Kernl believed ${list(b)}${origin(b)}. In fact it was ${list(a)}` +
-        `${since ? ` since ${when(since)}` : ""}, but Kernl only learned it on ${when(learned)}` +
+        `${label}: on ${when(at)} LifeKernl believed ${list(b)}${origin(b)}. In fact it was ${list(a)}` +
+        `${since ? ` since ${when(since)}` : ""}, but LifeKernl only learned it on ${when(learned)}` +
         `${lag ? `, ${lag} day${lag === 1 ? "" : "s"} later` : ""}. The information was late, not the reasoning.`,
     };
   });
@@ -219,7 +219,7 @@ export function explainBelief(
     );
   }
   for (const f of findings) summary.push(f.sentence);
-  if (findings.length === 0) summary.push(`Kernl held no facts about ${subjectName || subject} at ${when(at)}.`);
+  if (findings.length === 0) summary.push(`LifeKernl held no facts about ${subjectName || subject} at ${when(at)}.`);
 
   return { status: "explained", at, subject, subject_name: subjectName, action, verdict, findings, summary };
 }

@@ -1,13 +1,13 @@
 /**
  * Community marketplace HTTP client.
  *
- * Third-party extensions that Kernl reviewed. Free and unauthenticated — no
+ * Third-party extensions that LifeKernl reviewed. Free and unauthenticated — no
  * license goes out with any of these requests:
  *   • GET /store/community/catalog                 — the latest approved version
  *                                                    of every listed extension
  *   • GET /store/community/download?slug=&version= — its bundle, with the review
  *                                                    signature in a header
- *   • GET /store/community/revoked                 — versions Kernl took back
+ *   • GET /store/community/revoked                 — versions LifeKernl took back
  *
  * The review signature is what makes a download trustworthy, not the
  * transport: ExtensionService refuses a community bundle whose signature does
@@ -46,7 +46,7 @@ export interface CommunityCatalogItem {
   sha256: string;
   size_bytes?: number;
   permissions: string[];
-  /** Epoch ms when Kernl approved this version. */
+  /** Epoch ms when LifeKernl approved this version. */
   reviewed_at?: number | null;
 }
 

@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { HttpError, isHttpError, type KernelHttpServer, type SqliteDb, type EventBus } from "@kernl/extension-sdk";
+import { HttpError, isHttpError, type KernelHttpServer, type SqliteDb, type EventBus } from "@lifekernl/extension-sdk";
 
 export function registerEventsRoutes(
   server: KernelHttpServer,

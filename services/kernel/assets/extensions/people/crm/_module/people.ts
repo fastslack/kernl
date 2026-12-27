@@ -1,7 +1,7 @@
 /**
  * One person, everywhere they show up.
  *
- * Everything Kernl learns about people funnels into CRM contacts — Google
+ * Everything LifeKernl learns about people funnels into CRM contacts — Google
  * contacts, mail senders, WhatsApp, LinkedIn imports — but a contact holds one
  * email and one phone, and the same person arriving twice under different
  * addresses became two contacts. This file adds:
@@ -13,14 +13,14 @@
  *   merge        one contact absorbs another: references in every table,
  *                facts, and graph relationships move over; the absorbed row
  *                is kept as a snapshot (contact_merges)
- *   person 360   what Kernl knows about someone across modules, in one view
+ *   person 360   what LifeKernl knows about someone across modules, in one view
  *
  * Other modules' tables are read and repointed by column name (`contact_id`,
  * `organizer_contact_id`) and every such step is best-effort: a module that
  * is not installed simply has no table.
  */
 
-import { type SqliteDb, type GraphDriver, type GraphRunner, inGraphTransaction, newId, isoNow } from "@kernl/extension-sdk";
+import { type SqliteDb, type GraphDriver, type GraphRunner, inGraphTransaction, newId, isoNow } from "@lifekernl/extension-sdk";
 import type { Contact } from "./types.js";
 
 export type IdentityKind = "email" | "phone" | "linkedin" | "instagram" | "x" | "website";
@@ -317,7 +317,7 @@ export class PeopleService {
       if (n.split(" ").length < 2) continue;
       byName.set(n, [...(byName.get(n) ?? []), c.id]);
     }
-    // Where each person has worked, from the facts Kernl keeps (also past
+    // Where each person has worked, from the facts LifeKernl keeps (also past
     // employers): a new contact whose company is one the other record already
     // moved to is the same person who changed jobs, not a namesake.
     const employers = new Map<string, Set<string>>();
@@ -454,7 +454,7 @@ export class PeopleService {
     return Number(r.records[0]?.get("n") ?? 0);
   }
 
-  /** Everything Kernl knows about one person, across modules. */
+  /** Everything LifeKernl knows about one person, across modules. */
   async person360(contactId: string): Promise<Record<string, unknown> | null> {
     const c = this.db.prepare("SELECT * FROM contacts WHERE id = ?").get(contactId) as Contact | undefined;
     if (!c) return null;

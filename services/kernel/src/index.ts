@@ -1,5 +1,5 @@
 /**
- * Kernl main entry point.
+ * LifeKernl main entry point.
  *
  * The actual bootstrap pipeline lives under `./core/bootstrap/`; this file is
  * intentionally tiny so that `bin/mcp-server.ts` keeps a stable import shape

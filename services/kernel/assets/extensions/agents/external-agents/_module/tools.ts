@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { type ToolDefinition, defineTool, defineToolNoInput, textResult, errorResult, kernelTimezone, limitArg } from "@kernl/extension-sdk";
+import { type ToolDefinition, defineTool, defineToolNoInput, textResult, errorResult, kernelTimezone, limitArg } from "@lifekernl/extension-sdk";
 import type { ExternalAgentService } from "./service.js";
 
 export function externalAgentTools(service: ExternalAgentService): ToolDefinition[] {

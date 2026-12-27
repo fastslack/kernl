@@ -112,7 +112,7 @@ export async function runInboxFetch(
 	const timeoutMs = opts.timeoutMs ?? 180_000;
 
 	const fetcher = pickFetcherAgent(await json(await apiFetchRaw('/api/agents')));
-	if (!fetcher) throw new Error('No IMAP Fetcher agent on this Kernl.');
+	if (!fetcher) throw new Error('No IMAP Fetcher agent on this LifeKernl.');
 	const agentId = fetcher.id;
 	if (fetcher.flow_id) {
 		const flows = await json(await apiFetchRaw('/api/agents/flows')).catch(() => null);

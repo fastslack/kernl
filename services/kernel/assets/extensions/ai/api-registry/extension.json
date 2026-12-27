@@ -3,10 +3,10 @@
   "id": "com.kernl.api-registry",
   "slug": "api-registry",
   "name": "API Registry",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "type": "module",
   "description": "Catalog of external APIs (REST/GraphQL) with auth/key management — used by trading and research.",
-  "author": "Kernl",
+  "author": "LifeKernl",
   "license": "Apache-2.0",
   "category": "ai",
   "tags": [

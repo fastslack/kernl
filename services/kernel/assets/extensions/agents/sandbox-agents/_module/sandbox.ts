@@ -1,4 +1,4 @@
-import { log, isoNow, type ToolDefinition } from "@kernl/extension-sdk";
+import { log, isoNow, type ToolDefinition } from "@lifekernl/extension-sdk";
 import type {
   AgentDescriptor,
   AgentManifest,

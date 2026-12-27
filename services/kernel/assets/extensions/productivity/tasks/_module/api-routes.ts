@@ -6,7 +6,7 @@
  * These are the fallback of the `tasks.*` RPC actions the dashboard calls
  * through rpcOrCall; both roads run the same function (operations.ts).
  */
-import type { KernelHttpServer, EventBus } from "@kernl/extension-sdk";
+import type { KernelHttpServer, EventBus } from "@lifekernl/extension-sdk";
 import type { TaskService } from "./service.js";
 import { taskOperations } from "./operations.js";
 

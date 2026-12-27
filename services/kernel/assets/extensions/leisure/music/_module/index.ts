@@ -3,7 +3,7 @@ import {
   defineModule,
   runMigrations,
   log,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 import { musicCatalogCap } from "./catalog-cap.js";
 import { musicMigrations } from "./migrations/001_music.js";
 import { MusicService } from "./service.js";

@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The time machine of the 3D office. Pick a person: Kernl tells their story
-  // (/api/time-machine/story) — when things changed in the world, when Kernl
+  // The time machine of the 3D office. Pick a person: LifeKernl tells their story
+  // (/api/time-machine/story) — when things changed in the world, when LifeKernl
   // learned them, and every agent run that touched them. Scrub it, or play it:
   //   · the hologram above the office shows the graph as it stood at that
   //     moment (/api/time-machine/at — one Cypher query on Relate), each fact
@@ -390,7 +390,7 @@
       </div>
       <div class="moment">
         <div class="date">{fmt(tick.at)}</div>
-        <div class="label k-{tick.kind}"><span class="kind">{$t(`tm.kind.${tick.kind}`)}</span> {tick.label.replace(/^(In the world|Kernl learns): /, '')}</div>
+        <div class="label k-{tick.kind}"><span class="kind">{$t(`tm.kind.${tick.kind}`)}</span> {tick.label.replace(/^(In the world|LifeKernl learns): /, '')}</div>
         {#if compare && changes}
           <div class="changes">
             {#if changes.length === 0}

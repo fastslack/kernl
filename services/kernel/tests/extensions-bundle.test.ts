@@ -138,7 +138,7 @@ describe("bundle pack/unpack", () => {
 });
 
 // ── Portability ───────────────────────────────────────────────────────
-// Kernl runs on GNU tar (Linux hosts, the Debian kernel image), bsdtar
+// LifeKernl runs on GNU tar (Linux hosts, the Debian kernel image), bsdtar
 // (/usr/bin/tar on macOS) and busybox tar (Alpine images). They do not agree
 // on options, and a GNU-only flag here breaks extension installs on an entire
 // platform — which is exactly what `--no-overwrite-dir` did on macOS.

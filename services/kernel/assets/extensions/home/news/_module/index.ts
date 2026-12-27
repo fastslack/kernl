@@ -4,7 +4,7 @@ import {
   type EventBus,
   defineModule,
   log,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 import { newsMigrations, seedDefaultFeeds } from "./news-migrations.js";
 import { NewsService } from "./news-service.js";
 import { newsDashboardRpcActions } from "./dashboard-rpc-actions.js";

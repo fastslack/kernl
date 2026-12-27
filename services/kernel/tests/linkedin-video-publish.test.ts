@@ -25,7 +25,7 @@ function fakeLinkedIn(opts: { userinfo?: number; processFail?: boolean } = {}) {
     const body = typeof init.body === "string" ? JSON.parse(init.body) : init.body;
     calls.push({ url, method: init.method ?? "GET", headers, body });
     if (url.endsWith("/v2/userinfo")) {
-      return opts.userinfo ? new Response("no", { status: opts.userinfo }) : json({ sub: "abc123", name: "Kernl Founder" });
+      return opts.userinfo ? new Response("no", { status: opts.userinfo }) : json({ sub: "abc123", name: "LifeKernl Founder" });
     }
     if (url.includes("action=initializeUpload")) {
       return json({ value: { video: "urn:li:video:V1", uploadToken: "tok", uploadInstructions: [
@@ -60,7 +60,7 @@ describe("LinkedIn connect", () => {
     const acc = await svc.connect({ access_token: " tok-1 ", expires_in_days: 60 });
     const after = Date.now();
     expect(acc.urn).toBe("urn:li:person:abc123");
-    expect(acc.display_name).toBe("Kernl Founder");
+    expect(acc.display_name).toBe("LifeKernl Founder");
     expect(acc.access_token).toBe("tok-1");
     // The expiry is 60 days from the connect. Measured against a fixed `now`:
     // with the default one, a connect and a check in the same millisecond
@@ -160,7 +160,7 @@ describe("social.publish for linkedin", () => {
     const row = (id: string, name: string, role = "founder") =>
       ({ id, display_name: name, role, status: "active", access_token: "t" }) as never;
     expect(pickPublishAccount([row("1", "Ana")], "")).toMatchObject({ id: "1" });
-    expect(pickPublishAccount([row("1", "Ana"), row("2", "Kernl", "brand")], "")).toMatchObject({ id: "2" });
+    expect(pickPublishAccount([row("1", "Ana"), row("2", "LifeKernl", "brand")], "")).toMatchObject({ id: "2" });
     expect(pickPublishAccount([row("1", "Ana"), row("2", "Bo")], "")).toHaveProperty("error");
     expect(pickPublishAccount([row("1", "Ana"), row("2", "Bo")], "bo")).toMatchObject({ id: "2" });
   });

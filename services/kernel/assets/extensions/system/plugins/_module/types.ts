@@ -7,7 +7,7 @@
  * {
  *   "name": "my-weather-plugin",
  *   "version": "1.0.0",
- *   "description": "Advanced weather panels for Kernl",
+ *   "description": "Advanced weather panels for LifeKernl",
  *   "author": "fastslack",
  *   "license": "MIT",
  *   "kernelVersion": ">=1.0.0",

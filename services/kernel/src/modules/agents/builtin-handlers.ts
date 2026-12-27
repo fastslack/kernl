@@ -560,7 +560,7 @@ export const KERNEL_AGENT_DEFS: Array<{
   // Marketplace
   { handler: "marketplace:sync-repos",  name: "Catalog Repos Sync",     description: "Re-clones every subscribed catalog repo (path C) and refreshes the discovered items count. Notifies when new items appear.", cron: "0 */6 * * *",   flow: "Automations" },
   // Store (paid extensions)
-  { handler: "store:auto-update",  name: "Store Auto-Update",  description: "Checks the Kernl store for newer versions of installed, licensed extensions and applies them in place. Free/no-license is a strict no-op. Notifies when an update lands.", cron: "0 4 * * *",   flow: "Automations" },
+  { handler: "store:auto-update",  name: "Store Auto-Update",  description: "Checks the LifeKernl store for newer versions of installed, licensed extensions and applies them in place. Free/no-license is a strict no-op. Notifies when an update lands.", cron: "0 4 * * *",   flow: "Automations" },
   // Agent self-evolution (Autogenesis-style reflection loop)
   { handler: "evolution:reflect-all",        name: "Reflection Optimizer",       description: "Scans all active agents, runs a reflection cycle on any with enough recent failures, auto-commits winning candidates",     cron: "0 */6 * * *",  flow: "Automations" },
   { handler: "evolution:reflect-workspaces", name: "Workspace Evolver Monitor",  description: "Scans every workspace with .evolve/policy.json, reports head sha and last evolution outcomes. Read-only — does NOT auto-trigger cycles.", cron: "0 */6 * * *", flow: "Automations" },

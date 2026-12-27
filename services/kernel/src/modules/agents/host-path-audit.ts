@@ -51,7 +51,7 @@ export function vetAgentCwdPath(next: unknown, previousRaw?: string | null): str
   const warnings: string[] = [];
   if (!check.writable) {
     const strict = hostPathReachable(cwd, { requireWritable: true });
-    warnings.push(strict.ok ? `${cwd} es de solo lectura para Kernl.` : strict.reason);
+    warnings.push(strict.ok ? `${cwd} es de solo lectura para LifeKernl.` : strict.reason);
   }
   if (!check.exists) {
     warnings.push(`${cwd} no existe todavía: hasta que la crees, el agente trabaja en el workspace de su oficina.`);
@@ -180,7 +180,7 @@ export async function auditHostPaths(deps: HostPathAuditDeps): Promise<HostPathA
   if (fresh.length) {
     try {
       sent = await deps.notify({
-        title: fresh.length === 1 ? "Kernl no ve una carpeta de trabajo" : `Kernl no ve ${fresh.length} carpetas de trabajo`,
+        title: fresh.length === 1 ? "LifeKernl no ve una carpeta de trabajo" : `LifeKernl no ve ${fresh.length} carpetas de trabajo`,
         body: notificationBody(fresh),
         priority: "high",
         source: "agents",

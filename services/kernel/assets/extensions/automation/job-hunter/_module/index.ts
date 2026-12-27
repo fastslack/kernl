@@ -8,7 +8,7 @@
  * agents themselves are created by `scripts/seeds/jobs-office.ts`.
  */
 
-import { defineModule, type ExtensibleModule, type ModuleContext } from "@kernl/extension-sdk";
+import { defineModule, type ExtensibleModule, type ModuleContext } from "@lifekernl/extension-sdk";
 import type { JobHunterContext } from "./context.js";
 import { jobHunterAgentDrivers } from "./drivers.js";
 

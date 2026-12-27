@@ -14,7 +14,7 @@ export interface ProviderModels {
   count: number;
   ok: boolean;
   error?: string;
-  /** Claude Code only: "api", "cli-catalog" (the CLI's own cache) or "fallback" (the list built into Kernl). */
+  /** Claude Code only: "api", "cli-catalog" (the CLI's own cache) or "fallback" (the list built into LifeKernl). */
   source?: string;
 }
 

@@ -1,7 +1,7 @@
 /**
  * Marketplace review signatures — Ed25519 over a canonical JSON payload.
  *
- * When a Kernl reviewer approves a version of a third-party extension, the
+ * When a LifeKernl reviewer approves a version of a third-party extension, the
  * store signs `{publisher, slug, version, sha256, permissions, reviewed_at}`
  * with the review key. The signature travels DETACHED from the bundle (the
  * store returns it next to the download), because writing it into the bundle

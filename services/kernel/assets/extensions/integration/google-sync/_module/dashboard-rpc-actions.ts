@@ -17,7 +17,7 @@ import {
   type SqliteDb,
   type KernelConfig,
   type RpcAction,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 import { GoogleAuth, dashboardRedirectUri } from "./auth.js";
 import { encodeReturnState } from "./return-to.js";
 

@@ -1,4 +1,4 @@
-import { HttpError, type KernelHttpServer, log, safeJson } from "@kernl/extension-sdk";
+import { HttpError, type KernelHttpServer, log, safeJson } from "@lifekernl/extension-sdk";
 import type { ExternalAgentService } from "./service.js";
 import type { AgentReport } from "./types.js";
 

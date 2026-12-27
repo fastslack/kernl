@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { type ToolDefinition, defineTool, errorResult, structuredResult, limitArg } from "@kernl/extension-sdk";
+import { type ToolDefinition, defineTool, errorResult, structuredResult, limitArg } from "@lifekernl/extension-sdk";
 import type { RepoService } from "./service.js";
 import type { CodeGraph } from "./code-graph.js";
 import { callerAgentId, resolveRepoOrError } from "./tools.js";

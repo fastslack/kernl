@@ -113,9 +113,9 @@ export function sign(rawBody: string, secret: string): string {
 
 /** Constant-time check of the X-Kernl-Signature header against the raw body. */
 /**
- * `GET {url}/events?since=<iso8601>`: the same events a project would push by webhook, pulled by Kernl with the
- * snapshot's bearer token. For a Kernl with no public address (no tunnel): nothing has to reach it.
- * `next_since` is the cursor for the next call; without it Kernl keeps the newest `occurred_at` it saw.
+ * `GET {url}/events?since=<iso8601>`: the same events a project would push by webhook, pulled by LifeKernl with the
+ * snapshot's bearer token. For a LifeKernl with no public address (no tunnel): nothing has to reach it.
+ * `next_since` is the cursor for the next call; without it LifeKernl keeps the newest `occurred_at` it saw.
  */
 export const EventsPageSchema = z.object({
   events: z.array(z.unknown()),

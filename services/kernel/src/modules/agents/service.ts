@@ -598,7 +598,7 @@ export class AgentService {
     return agents.map(a => ({ agent: a, rank: ranks.get(a.rank_id) ?? null }));
   }
 
-  /** Edition this Kernl runs as (personal / business); null when not chosen yet. */
+  /** Edition this LifeKernl runs as (personal / business); null when not chosen yet. */
   getEditionMode(): EditionMode | null {
     return readEditionMode(this.db);
   }

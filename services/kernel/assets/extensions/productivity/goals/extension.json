@@ -3,10 +3,10 @@
   "id": "com.kernl.goals",
   "slug": "goals",
   "name": "Goals",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "type": "module",
   "description": "OKRs and key-result tracking.",
-  "author": "Kernl",
+  "author": "LifeKernl",
   "license": "Apache-2.0",
   "category": "productivity",
   "tags": [

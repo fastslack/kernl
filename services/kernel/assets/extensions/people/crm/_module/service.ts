@@ -1,4 +1,4 @@
-import { type SqliteDb, type GraphDriver, unwindInBatches, type PatchColumn, newId, isoNow, buildPatch } from "@kernl/extension-sdk";
+import { type SqliteDb, type GraphDriver, unwindInBatches, type PatchColumn, newId, isoNow, buildPatch } from "@lifekernl/extension-sdk";
 import type { Contact, Interaction, LeadStatus } from "./types.js";
 import { addIdentity, contactByIdentity, syncContactIdentities, type IdentityKind } from "./people.js";
 

@@ -342,7 +342,7 @@ export function registerExtensionsRoutes(
         /**
          * Upgrade the installed extension instead of installing it, as
          * POST /item/:id/update does for a bundle already on the server.
-         * `kernl-ext dev` sends a rebuilt bundle this way; `force` lets it
+         * `lifekernl-ext dev` sends a rebuilt bundle this way; `force` lets it
          * re-apply the same version.
          */
         update?: boolean;

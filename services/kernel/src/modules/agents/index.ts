@@ -95,7 +95,7 @@ export interface AgentsModule extends ExtensibleModule {
   // ── Live accessors used by other stages (http routes, services) ──
   getWorkspaceService(): WorkspaceServiceLike | null;
   getReflectionOptimizer(): ReflectionOptimizerLike | null;
-  /** Kernl's own bug reports (kernl-bugs-service.ts); null before initialize. */
+  /** LifeKernl's own bug reports (kernl-bugs-service.ts); null before initialize. */
   getKernlBugs(): KernlBugService | null;
   getWorkspaceEvolver(): WorkspaceEvolverLike | null;
   getMeetingExecutor(): MeetingExecutorLike | null;
@@ -221,9 +221,9 @@ export function createAgentsModule(): AgentsModule {
         ctx.notifier
           .send({
             title: byLang(lang, {
-              es: "Kernl: la autoevaluación de agentes está fallando",
-              en: "Kernl: agent self-evaluation is failing",
-              nl: "Kernl: de zelfevaluatie van agents mislukt",
+              es: "LifeKernl: la autoevaluación de agentes está fallando",
+              en: "LifeKernl: agent self-evaluation is failing",
+              nl: "LifeKernl: de zelfevaluatie van agents mislukt",
             }),
             body: byLang(lang, {
               es: `${p.streak ?? "Varios"} intentos seguidos fallaron, así que los agentes no están aprendiendo. Último error: ${p.last_error ?? "desconocido"}. Revisá el proveedor de AGENTS_EVAL_PROVIDER.`,
@@ -360,7 +360,7 @@ export function createAgentsModule(): AgentsModule {
       // A question the office already has open (or answered lately) is not filed twice.
       agentService.setQuestionJudge((o) => llm().chatJson(o));
 
-      // Kernl's own bugs, filed by the chief or the operator. The key seals the GitHub token.
+      // LifeKernl's own bugs, filed by the chief or the operator. The key seals the GitHub token.
       kernlBugs = new KernlBugService(ctx.sqlite, ctx.config.encryption.key);
       const bugs = kernlBugs;
 

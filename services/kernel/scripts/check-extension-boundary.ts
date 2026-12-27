@@ -1,7 +1,7 @@
 /**
  * The extension ↔ kernel boundary gate.
  *
- * Extensions may import the kernel only through `@kernl/extension-sdk`. Two
+ * Extensions may import the kernel only through `@lifekernl/extension-sdk`. Two
  * things are checked, because either one alone lets the problem back in:
  *
  *   1. Source: no `…/src/…` import in an extension's TypeScript, type-only
@@ -176,7 +176,7 @@ export function compare(findings: ExtensionFindings[], baseline: Baseline, opts:
         if (allowedSet.has(entry)) continue;
         problems.push(
           kind === "source"
-            ? `${f.slug}: imports ${entry} — import it from "@kernl/extension-sdk", or it is not part of SDK v1`
+            ? `${f.slug}: imports ${entry} — import it from "@lifekernl/extension-sdk", or it is not part of SDK v1`
             : `${f.slug}: bundle carries kernel file ${entry} — something imports kernel runtime code outside the SDK`,
         );
       }

@@ -1,7 +1,7 @@
 import type { Dict } from "$shared/i18n";
 
 const es: Dict = {
-  "page.title": "Suscripciones — Kernl",
+  "page.title": "Suscripciones — LifeKernl",
   "header.title": "Suscripciones",
   "header.sub": "{n} activas · {amount}/mes",
   "header.new": "+ Nueva suscripción",

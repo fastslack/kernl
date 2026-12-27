@@ -1,6 +1,6 @@
 import { readFileSync, statSync } from "node:fs";
 import { basename } from "node:path";
-import { type SqliteDb, newId, isoNow } from "@kernl/extension-sdk";
+import { type SqliteDb, newId, isoNow } from "@lifekernl/extension-sdk";
 import type { YouTubeAccountRow, YouTubeVideoRow } from "./types.js";
 
 const GOOGLE_OAUTH_TOKEN = "https://oauth2.googleapis.com/token";

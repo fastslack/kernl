@@ -1,4 +1,4 @@
-import { type ExtensibleModule, defineModule } from "@kernl/extension-sdk";
+import { type ExtensibleModule, defineModule } from "@lifekernl/extension-sdk";
 import { triageMigrations } from "./migrations.js";
 import { TriageService } from "./service.js";
 import { triageTools } from "./tools.js";

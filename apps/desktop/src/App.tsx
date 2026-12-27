@@ -68,7 +68,7 @@ function App() {
         if (window.__TAURI__) {
           const { sendNotification } = await import("@tauri-apps/plugin-notification");
           await sendNotification({
-            title: "Kernl",
+            title: "LifeKernl",
             body: data.response?.slice(0, 100) || "Message sent",
           });
         }
@@ -100,7 +100,7 @@ function App() {
       <header className="header">
         <h1>
           <span className="logo">K</span>
-          Kernl
+          LifeKernl
         </h1>
         <div className={`status-badge ${connected ? "online" : "offline"}`}>
           <span className="status-dot" />

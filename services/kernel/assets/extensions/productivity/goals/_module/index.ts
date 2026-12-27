@@ -1,4 +1,4 @@
-import { defineModule } from "@kernl/extension-sdk";
+import { defineModule } from "@lifekernl/extension-sdk";
 import { goalsMigrations } from "./migrations/001_goals.js";
 import { GoalsService } from "./service.js";
 import { goalsTools } from "./tools.js";

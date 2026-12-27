@@ -38,7 +38,7 @@ import {
   getRequestContext,
   type ToolDefinition,
   limitArg,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 import { resolve, relative, join, normalize, dirname } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";

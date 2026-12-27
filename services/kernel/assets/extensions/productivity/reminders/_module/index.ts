@@ -1,4 +1,4 @@
-import { type ExtensibleModule, agePolicy, defineModule, normalizeInstants } from "@kernl/extension-sdk";
+import { type ExtensibleModule, agePolicy, defineModule, normalizeInstants } from "@lifekernl/extension-sdk";
 import { remindersMigrations } from "./migrations/001_reminders.js";
 import { ReminderService } from "./service.js";
 import { ReminderScheduler } from "./scheduler.js";

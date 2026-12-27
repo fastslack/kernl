@@ -3,7 +3,7 @@
  * the LLM drafter agent and files the proposal it writes.
  */
 
-import { log, readHandlerVars, safeQuery, safeQueryOne } from "@kernl/extension-sdk";
+import { log, readHandlerVars, safeQuery, safeQueryOne } from "@lifekernl/extension-sdk";
 import { resolve as resolvePath } from "node:path";
 import { mkdir, writeFile } from "node:fs/promises";
 import { parseCsv, type JobHandler, type JobHunterContext } from "./context.js";

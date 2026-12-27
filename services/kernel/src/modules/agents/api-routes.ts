@@ -570,7 +570,7 @@ export function registerAgentRoutes(
   });
 
   // GET /api/agents/learnings/constellation — every lesson as a star placed by
-  // meaning: Relate compares them pairwise by embedding, Kernl projects and groups.
+  // meaning: Relate compares them pairwise by embedding, LifeKernl projects and groups.
   server.route("GET", "/api/agents/learnings/constellation", async () => {
     const graph = service.getExperienceGraph();
     if (!graph?.available) return { stars: [], links: [], groups: [], query_ms: null, pairs: 0, cypher: "", graph: false };

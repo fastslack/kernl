@@ -34,9 +34,9 @@
   export let showMyOfficePanel: boolean;
   /** bind: — the inbox shortcut opens straight on Questions. */
   export let myOfficeTab: 'overview' | 'questions' | 'errors' | 'activity' | 'kernl';
-  /** Kernl bug reports waiting for a decision — the Kernl tab's badge. */
+  /** LifeKernl bug reports waiting for a decision — the LifeKernl tab's badge. */
   let kernlCount = 0;
-  /** Runs filed as Kernl bugs from this panel — the card shows "Reported". */
+  /** Runs filed as LifeKernl bugs from this panel — the card shows "Reported". */
   let reportedRuns = new Set<string>();
   async function reportToKernl(g: ReportGroup, askChief: boolean): Promise<void> {
     const runId = g.reports[0].runId;

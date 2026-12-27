@@ -25,7 +25,7 @@
 import { describe, it, expect } from "bun:test";
 import { assetSpecFor, type InstallKind } from "../src/core/update/platform.js";
 
-/** Assets attached to https://github.com/fastslack/kernl/releases/tag/v0.3.0 */
+/** Assets attached to https://github.com/fastslack/lifekernl/releases/tag/v0.3.0 */
 const V030_ASSETS: readonly string[] = [
   "kernl-0.3.0-1.x86_64.rpm",
   "Kernl-0.3.0-arm64-macos.tar.gz",

@@ -93,7 +93,7 @@ export async function initDrivers(args: {
   }
   const ccState = applyClaudeCodeTransition();
   if (ccState === "legacy-token") {
-    log.warn("Claude Code is still using a token stored by an older Kernl. Sign in with the CLI (Settings → AI) to retire it.");
+    log.warn("Claude Code is still using a token stored by an older LifeKernl. Sign in with the CLI (Settings → AI) to retire it.");
   }
   await llmRegistry.startAll();
 

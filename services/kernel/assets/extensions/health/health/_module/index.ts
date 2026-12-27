@@ -1,4 +1,4 @@
-import { defineModule } from "@kernl/extension-sdk";
+import { defineModule } from "@lifekernl/extension-sdk";
 import { healthMigrations } from "./migrations/001_health.js";
 import { HealthService } from "./service.js";
 import { healthTools } from "./tools.js";

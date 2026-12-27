@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# ── Kernl · macOS Installer ─────────────────────────────────────
+# ── LifeKernl · macOS Installer ─────────────────────────────────────
 # One-shot installer for macOS. Checks every prerequisite, installs
 # what's missing, generates .env with sane defaults, clones the
 # required sibling repo, and brings the full Docker Compose stack up.
@@ -30,7 +30,7 @@ while [[ $# -gt 0 ]]; do
             cat <<EOF
 Usage: $(basename "$0") [OPTIONS]
 
-Installs and starts Kernl on macOS via Docker Compose.
+Installs and starts LifeKernl on macOS via Docker Compose.
 Auto-installs prerequisites (Xcode CLT, Homebrew, container engine)
 and generates .env with sensible defaults. IBKR is disabled.
 
@@ -57,7 +57,7 @@ esac
 cat <<EOF
 
   ${BOLD}┌────────────────────────────────────────┐${NC}
-  ${BOLD}│      Kernl · macOS Installer       │${NC}
+  ${BOLD}│      LifeKernl · macOS Installer       │${NC}
   ${BOLD}│   Personal Life Management Server      │${NC}
   ${BOLD}└────────────────────────────────────────┘${NC}
 
@@ -350,7 +350,7 @@ cat <<EOF
   ${BOLD}MCP client (Claude Desktop / Cursor):${NC}
     ${DIM}{
       "mcpServers": {
-        "kernl": {
+        "lifekernl": {
           "type": "streamable-http",
           "url": "http://localhost:3086/mcp"
         }

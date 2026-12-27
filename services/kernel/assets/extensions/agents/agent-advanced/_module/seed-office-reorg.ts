@@ -14,7 +14,7 @@
  * future seeding re-run resolves the same row. Idempotent.
  */
 
-import { type SqliteDb, log } from "@kernl/extension-sdk";
+import { type SqliteDb, log } from "@lifekernl/extension-sdk";
 import type { AgentService } from "../../../../../src/modules/agents/service.js";
 
 const COMMS_FLOW = {

@@ -10,7 +10,7 @@
  * SQLite error. Now each one calls the service.
  */
 
-import { HttpError, pickArgs, type Operation } from "@kernl/extension-sdk";
+import { HttpError, pickArgs, type Operation } from "@lifekernl/extension-sdk";
 import type { EventsService } from "./service.js";
 import type { EventStatus, EventType, CreateEventInput, UpdateEventInput } from "./types.js";
 

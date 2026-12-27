@@ -1,5 +1,5 @@
 /**
- * The published form of a Kernl bug: a GitHub issue that follows the repo's
+ * The published form of a LifeKernl bug: a GitHub issue that follows the repo's
  * own bug template (.github/ISSUE_TEMPLATE/bug_report.md), and the few REST
  * calls that create it and keep it current.
  */
@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { KernlBug, KernlBugService } from "./kernl-bugs-service.js";
 
-/** Kernl's version, from the kernel package.json next to the running process. */
+/** LifeKernl's version, from the kernel package.json next to the running process. */
 export function kernlVersion(): string {
   if (process.env.npm_package_version) return process.env.npm_package_version;
   for (const p of [join(process.cwd(), "package.json"), join(process.cwd(), "services/kernel/package.json")]) {
@@ -38,7 +38,7 @@ export function renderIssue(bug: KernlBug, env: { version: string }): { title: s
     error || bug.title,
     "",
     "## Environment",
-    `- Kernl: ${env.version}`,
+    `- LifeKernl: ${env.version}`,
     `- Executor: ${String(ctx.executor ?? "unknown")}`,
     `- Model: ${String(ctx.model ?? "unknown")}`,
     "- Docker: yes",
@@ -47,7 +47,7 @@ export function renderIssue(bug: KernlBug, env: { version: string }): { title: s
     fence(logs),
     "",
     "---",
-    `Reported by the Kernl chief · occurrences: ${bug.occurrences} · first seen ${bug.created_at} · last seen ${bug.last_seen_at}`,
+    `Reported by the LifeKernl chief · occurrences: ${bug.occurrences} · first seen ${bug.created_at} · last seen ${bug.last_seen_at}`,
   ].filter((l) => l !== undefined).join("\n");
   return { title: `[Bug] ${bug.title}`, body, labels: ["bug", "reported-by-chief"] };
 }
@@ -60,7 +60,7 @@ export class GitHubIssues {
   ) {}
 
   private async call(path: string, init: { method: string; body?: unknown }): Promise<Record<string, unknown>> {
-    if (!this.token) throw new Error("No GitHub token configured — add one in the chief's office, Kernl tab.");
+    if (!this.token) throw new Error("No GitHub token configured — add one in the chief's office, LifeKernl tab.");
     const res = await this.fetchFn(`https://api.github.com/repos/${this.repo}${path}`, {
       method: init.method,
       headers: {

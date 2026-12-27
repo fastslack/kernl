@@ -3,7 +3,7 @@
  * EventsService. See operations.ts.
  */
 
-import { rpcActionsFrom, type RpcAction } from "@kernl/extension-sdk";
+import { rpcActionsFrom, type RpcAction } from "@lifekernl/extension-sdk";
 import type { EventsService } from "./service.js";
 import { eventOperations } from "./operations.js";
 

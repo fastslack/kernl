@@ -5,7 +5,7 @@
  */
 import { existsSync } from "node:fs";
 import { resolve, sep } from "node:path";
-import type { OutboxChannelHandler } from "@kernl/extension-sdk";
+import type { OutboxChannelHandler } from "@lifekernl/extension-sdk";
 import type { LinkedInService } from "./service.js";
 
 interface LinkedInPayload { text: string; image_path?: string; article_url?: string; article_title?: string }

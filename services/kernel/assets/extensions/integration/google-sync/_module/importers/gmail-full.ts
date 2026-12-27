@@ -6,7 +6,7 @@ import {
   newId,
   isoNow,
   log,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 import type { CrmService } from "../../../../people/crm/_module/service.js";
 import type { GoogleClient } from "../google-client.js";
 import type { Contact } from "../../../../people/crm/_module/types.js";
@@ -19,7 +19,7 @@ const ATTACHMENT_BACKFILL_DAYS = 30;
 
 /** pdf.js is loaded only when a mail really has a PDF to read. */
 async function extractPdf(bytes: Uint8Array): Promise<string> {
-  const { extractPdfText } = await import("@kernl/extension-sdk/pdf");
+  const { extractPdfText } = await import("@lifekernl/extension-sdk/pdf");
   return extractPdfText(bytes);
 }
 

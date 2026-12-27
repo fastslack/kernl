@@ -1,5 +1,5 @@
 /**
- * What may leave the machine in a Kernl bug report, and how two reports are
+ * What may leave the machine in a LifeKernl bug report, and how two reports are
  * recognised as the same bug.
  *
  * Redaction runs on everything the report stores, before it is stored: a

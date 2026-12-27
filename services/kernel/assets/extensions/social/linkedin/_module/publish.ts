@@ -30,7 +30,7 @@ export function pickPublishAccount(accounts: LinkedInAccountRow[], preferred = p
   const want = preferred.trim().toLowerCase();
   if (want) return usable.find((a) => a.id === preferred.trim() || a.display_name.toLowerCase() === want) ?? { error: `no active LinkedIn account "${preferred.trim()}"` };
   if (usable.length === 1) return usable[0];
-  if (!usable.length) return { error: "no LinkedIn account connected: connect one in Kernl → LinkedIn" };
+  if (!usable.length) return { error: "no LinkedIn account connected: connect one in LifeKernl → LinkedIn" };
   const brand = usable.filter((a) => a.role === "brand");
   return brand.length === 1 ? brand[0] : { error: `${usable.length} LinkedIn accounts could post: set LINKEDIN_PUBLISH_ACCOUNT` };
 }
@@ -47,7 +47,7 @@ export async function handlePublishRequest(
   const account = pickPublishAccount(svc.listAccounts());
   if ("error" in account) return answer("failed", { error: account.error });
   const days = tokenDaysLeft(account.token_expires_at);
-  if (days !== null && days < 0) return answer("failed", { error: "the LinkedIn token expired: reconnect the account in Kernl → LinkedIn" });
+  if (days !== null && days < 0) return answer("failed", { error: "the LinkedIn token expired: reconnect the account in LifeKernl → LinkedIn" });
   if (!r.video_path || !existsSync(r.video_path)) return answer("failed", { error: `no video at ${r.video_path}` });
   if ((r.caption ?? "").length > 3000) return answer("failed", { error: `the caption is ${r.caption.length} characters; LinkedIn allows 3000` });
   answer("accepted", { note: account.display_name });

@@ -1,11 +1,11 @@
 /**
  * Revocation of community extensions.
  *
- * Kernl can take back a version it reviewed (`GET /store/community/revoked`).
+ * LifeKernl can take back a version it reviewed (`GET /store/community/revoked`).
  * An installed copy of a revoked version is disabled with
  * `disabled_reason = "revoked"` and the user is told why. Nothing is deleted.
  *
- * Only rows whose trust is "reviewed" are affected: those are the ones Kernl
+ * Only rows whose trust is "reviewed" are affected: those are the ones LifeKernl
  * vouched for. A user who turns a revoked version back on gets it as
  * "unverified" (ExtensionService.enable), so the same revocation does not
  * disable it again.
@@ -108,7 +108,7 @@ export async function checkRevocations(deps: RevocationCheckDeps): Promise<Revoc
     try {
       await deps.notify?.(
         `${row.name} was disabled`,
-        `Kernl revoked version ${row.version} of ${row.name}` +
+        `LifeKernl revoked version ${row.version} of ${row.name}` +
           (entry.reason ? `: ${entry.reason}` : ".") +
           `\nIts data was kept. You can turn it back on in Extensions, where it will run as unverified, ` +
           `or update it once a new version is reviewed.`,

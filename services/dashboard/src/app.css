@@ -1668,7 +1668,7 @@ pre.code-view.md-codeblock:only-child { margin: 0; }
 .k-form :where(input:disabled, select:disabled, textarea:disabled) { opacity: 0.55; cursor: not-allowed; }
 .k-form :where(input[type='checkbox'], input[type='radio']) { width: 16px; height: 16px; accent-color: #22d3ee; cursor: pointer; }
 
-/* ── Selects: one dropdown for all of Kernl ──────────────────────────────────
+/* ── Selects: one dropdown for all of LifeKernl ──────────────────────────────────
    Every single-choice <select> opens the same list as the world's View menu:
    a raised panel, 8×10 rows, the chosen one ticked in teal, <optgroup> labels
    as small-caps section headers. It stays a native <select> — keyboard, forms,

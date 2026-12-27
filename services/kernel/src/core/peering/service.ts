@@ -340,7 +340,7 @@ export class PeeringService {
     const host = hostname().replace(/\.local$/, "");
     // A container hostname is a hex blob; let the operator name the instance,
     // since this string is what a friend sees in their list.
-    const name = this.opts.name || process.env.KERNEL_INSTANCE_NAME || host || "kernl";
+    const name = this.opts.name || process.env.KERNEL_INSTANCE_NAME || host || "lifekernl";
     return buildDescriptor(this.identity, {
       name,
       version: this.opts.version,

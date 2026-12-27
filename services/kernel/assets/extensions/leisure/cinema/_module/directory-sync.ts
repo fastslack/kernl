@@ -1,4 +1,4 @@
-import { log } from "@kernl/extension-sdk";
+import { log } from "@lifekernl/extension-sdk";
 import type { CinemaDirectoriesService } from "./directories-service.js";
 import type { NostrDirectoriesProvider } from "./discovery/nostr-directories-provider.js";
 

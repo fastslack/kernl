@@ -435,7 +435,7 @@ export function registerMarketplaceRoutes(
       name: "kernl",
       source: "kernel-internal",
       type: "http",
-      description: "Local kernel MCP server (every Kernl tool available over HTTP).",
+      description: "Local kernel MCP server (every LifeKernl tool available over HTTP).",
     });
 
     // MCPs from the user's ~/.claude.json (when present)

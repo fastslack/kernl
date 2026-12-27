@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * "How does my mic sound to Kernl?" Record one sentence the same way a
+   * "How does my mic sound to LifeKernl?" Record one sentence the same way a
    * message is recorded, send it through the same transcription, and show
    * what came back: the kernel's own measurements (voice level, background,
    * SNR, clipping), what it understood, and the recording itself to listen to.

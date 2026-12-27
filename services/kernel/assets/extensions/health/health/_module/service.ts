@@ -1,4 +1,4 @@
-import { type SqliteDb, type GraphDriver, newId, isoNow, daysFromNow, localDate } from "@kernl/extension-sdk";
+import { type SqliteDb, type GraphDriver, newId, isoNow, daysFromNow, localDate } from "@lifekernl/extension-sdk";
 import type { HealthMetric, HealthMedication, HealthAppointment, MetricType, MedicationFrequency, AppointmentStatus } from "./types.js";
 
 const DEFAULT_UNITS: Record<string, string> = {

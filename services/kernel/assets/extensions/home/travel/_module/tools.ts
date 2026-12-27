@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { defineTool, textResult, errorResult, type ToolDefinition, formatCents } from "@kernl/extension-sdk";
+import { defineTool, textResult, errorResult, type ToolDefinition, formatCents } from "@lifekernl/extension-sdk";
 import type { TravelService } from "./service.js";
 
 

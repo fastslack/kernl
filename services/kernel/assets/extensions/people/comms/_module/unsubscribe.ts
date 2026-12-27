@@ -21,7 +21,7 @@ export function verifyUnsubscribeToken(token: string, secret: string): string | 
 }
 
 /** Mark the token's contact as do-not-contact. False for an invalid token. */
-export function applyUnsubscribe(db: import("@kernl/extension-sdk").SqliteDb, token: string, secret: string): boolean {
+export function applyUnsubscribe(db: import("@lifekernl/extension-sdk").SqliteDb, token: string, secret: string): boolean {
   const id = verifyUnsubscribeToken(token, secret);
   if (!id) return false;
   try {

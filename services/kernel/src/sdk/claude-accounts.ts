@@ -1,7 +1,7 @@
 /**
  * Claude Code subscription accounts.
  *
- * Kernl can hold several Claude subscriptions and rotate between them when one
+ * LifeKernl can hold several Claude subscriptions and rotate between them when one
  * hits its usage limit. This module is the foundation the rest builds on: where
  * each account keeps its CLI session, which account is "primary", and who is
  * signed in. It deliberately imports nothing from claude-cli.ts (which depends
@@ -12,6 +12,7 @@
  * this module (kernel and extensions) reads the same one.
  */
 
+import { brandConfigDir } from "./brand-env.js";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
@@ -82,8 +83,8 @@ function tokenConfigured(): boolean {
 export function claudeAccountDir(id: string, env: NodeJS.ProcessEnv = process.env): string {
   const xdg = env.XDG_CONFIG_HOME;
   const base = xdg && xdg.length > 0 ? xdg : resolve(homedir(), ".config");
-  if (id === DEFAULT_CLAUDE_ACCOUNT) return resolve(base, "kernl", "claude");
-  return resolve(base, "kernl", "claude-accounts", id);
+  if (id === DEFAULT_CLAUDE_ACCOUNT) return resolve(brandConfigDir(base), "claude");
+  return resolve(brandConfigDir(base), "claude-accounts", id);
 }
 
 /**

@@ -63,7 +63,7 @@ async function main() {
         version,
         type: "module",
         description: `Auto-packaged from src/modules/${slug}`,
-        author: "Kernl",
+        author: "LifeKernl",
         license: "MIT",
         category: "feature",
         backend: hasMigrations

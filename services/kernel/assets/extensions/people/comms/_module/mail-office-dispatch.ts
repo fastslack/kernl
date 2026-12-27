@@ -4,7 +4,7 @@
  * what makes InboxWaker wake the router and the 3D office draw the hand-off.
  */
 
-import { type SqliteDb, isoNow, localDate, dayStart, log } from "@kernl/extension-sdk";
+import { type SqliteDb, isoNow, localDate, dayStart, log } from "@lifekernl/extension-sdk";
 import type { AgendaWriteResult } from "./agenda-writer.js";
 
 export interface AgentsLike {

@@ -491,7 +491,7 @@
     if (!cwdMissing) return info;
     let cwd = '';
     try { cwd = String((typeof agent?.variables === 'string' ? JSON.parse(agent.variables) : agent?.variables)?.__cwd_path__ ?? ''); } catch { /* no vars */ }
-    return { ...info, cwdHint: `${cwd} no está montado en el contenedor de Kernl: el agente trabaja acá` };
+    return { ...info, cwdHint: `${cwd} no está montado en el contenedor de LifeKernl: el agente trabaja acá` };
   }
 
   async function loadWorkspaceFiles() {

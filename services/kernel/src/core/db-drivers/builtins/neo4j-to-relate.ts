@@ -2,7 +2,7 @@
  * Copy a Neo4j graph into a new Relate store — the 0.5.0 upgrade of an install
  * that ran on Neo4j (every Docker install of 0.4.x).
  *
- * SQLite is the system of record for most of what Kernl projects into the
+ * SQLite is the system of record for most of what LifeKernl projects into the
  * graph, and the backfills rebuild it. Not all of it: chat long-term memory
  * (Memory, Episode, Concept — strength, reinforcement, gravity), the CRM's
  * KNOWS edges and the news Article archive live only in the graph. So an
@@ -23,6 +23,7 @@
  * close a store, and the kernel opens this one right after.
  */
 
+import { brandEnv } from "../../../sdk/brand-env.js";
 import neo4j, { type Driver, type Session } from "neo4j-driver";
 import type { RelateModule, RelateConnection } from "./relate-graph-driver.js";
 
@@ -495,12 +496,12 @@ export function runNeo4jImportChild(
     const child = spawn(process.execPath, [entry], {
       env: {
         ...process.env,
-        KERNL_INTERNAL_TASK: NEO4J_IMPORT_TASK,
-        KERNL_N2R_URI: src.uri,
-        KERNL_N2R_USER: src.user,
-        KERNL_N2R_PASSWORD: src.password,
-        KERNL_N2R_DATABASE: src.database ?? "",
-        KERNL_N2R_TO: to,
+        LIFEKERNL_INTERNAL_TASK: NEO4J_IMPORT_TASK,
+        LIFEKERNL_N2R_URI: src.uri,
+        LIFEKERNL_N2R_USER: src.user,
+        LIFEKERNL_N2R_PASSWORD: src.password,
+        LIFEKERNL_N2R_DATABASE: src.database ?? "",
+        LIFEKERNL_N2R_TO: to,
         // The child's environment is real: Relate reads its size cap from it
         // when the store opens (an assignment to process.env in this process
         // does not reach the engine).
@@ -530,15 +531,15 @@ export function runNeo4jImportChild(
   }));
 }
 
-/** The child side: called from the entry point when KERNL_INTERNAL_TASK says so. */
+/** The child side: called from the entry point when LIFEKERNL_INTERNAL_TASK says so. */
 export async function runNeo4jImportTask(): Promise<void> {
   const src: Neo4jSource = {
-    uri: process.env.KERNL_N2R_URI ?? "",
-    user: process.env.KERNL_N2R_USER ?? "",
-    password: process.env.KERNL_N2R_PASSWORD ?? "",
-    database: process.env.KERNL_N2R_DATABASE || undefined,
+    uri: brandEnv("N2R_URI") ?? "",
+    user: brandEnv("N2R_USER") ?? "",
+    password: brandEnv("N2R_PASSWORD") ?? "",
+    database: brandEnv("N2R_DATABASE") || undefined,
   };
-  const to = process.env.KERNL_N2R_TO ?? "";
+  const to = brandEnv("N2R_TO") ?? "";
   // A kernel killed outright cannot stop its child: the child stops itself once
   // it has been reparented.
   const parent = process.ppid;

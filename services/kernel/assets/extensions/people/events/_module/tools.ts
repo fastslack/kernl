@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { type ToolDefinition, defineTool, defineToolNoInput, textResult, errorResult, formatCents, localDateOf, limitArg } from "@kernl/extension-sdk";
+import { type ToolDefinition, defineTool, defineToolNoInput, textResult, errorResult, formatCents, localDateOf, limitArg } from "@lifekernl/extension-sdk";
 import type { EventsService } from "./service.js";
 import type { EventWithSummary, AttendanceSummary } from "./types.js";
 
@@ -242,7 +242,7 @@ export function eventsTools(service: EventsService): ToolDefinition[] {
     // ============================================================
     defineTool({
       name: "kernel_events_invite",
-      // Publishes/sends outside Kernl — project runs draft through the outbox instead.
+      // Publishes/sends outside LifeKernl — project runs draft through the outbox instead.
       outbound: true,
       description:
         "Invite someone to an event. Can use contact_id (from CRM) or manual name/phone.",
@@ -262,7 +262,7 @@ export function eventsTools(service: EventsService): ToolDefinition[] {
 
     defineTool({
       name: "kernel_events_invite_contacts",
-      // Publishes/sends outside Kernl — project runs draft through the outbox instead.
+      // Publishes/sends outside LifeKernl — project runs draft through the outbox instead.
       outbound: true,
       description: "Bulk invite multiple CRM contacts to an event.",
       schema: z.object({

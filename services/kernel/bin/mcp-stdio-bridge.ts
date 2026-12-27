@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * kernl MCP stdio→Unix-socket bridge.
+ * LifeKernl MCP stdio→Unix-socket bridge.
  *
  * Spawned by the Claude Agent SDK as a `type: "stdio"` MCP server. We open
  * the kernel's MCP Unix socket (default $KERNEL_MCP_SOCKET or

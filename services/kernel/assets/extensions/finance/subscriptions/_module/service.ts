@@ -1,4 +1,4 @@
-import { type SqliteDb, type GraphDriver, newId, isoNow } from "@kernl/extension-sdk";
+import { type SqliteDb, type GraphDriver, newId, isoNow } from "@lifekernl/extension-sdk";
 import type { Subscription, SubscriptionStatus, BillingCycle } from "./types.js";
 import { advanceBillingDate, formatCents } from "./helpers.js";
 

@@ -1,8 +1,8 @@
 {
-  "name": "kernl-desktop",
+  "name": "lifekernl-desktop",
   "version": "0.6.1",
   "private": true,
-  "description": "Kernl Desktop App - Menu Bar Control",
+  "description": "LifeKernl Desktop App - Menu Bar Control",
   "type": "module",
   "scripts": {
     "dev": "vite",

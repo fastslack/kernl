@@ -1,11 +1,11 @@
 /**
- * Is there a newer Kernl than the one running?
+ * Is there a newer LifeKernl than the one running?
  *
  * Answering that is the whole feature. It deliberately stops short of
  * downloading or applying anything, and that restraint is the design rather
  * than a first step toward silent updates:
  *
- * Kernl is a server holding a SQLite database whose migrations run at boot and
+ * LifeKernl is a server holding a SQLite database whose migrations run at boot and
  * only go forward. Reinstalling the previous version does not undo migration
  * 017. A desktop app can swap itself while you are not looking; something that
  * owns your data cannot, so the update has to be a moment the user chose.
@@ -19,6 +19,7 @@
  * the rest of the day.
  */
 
+import { fetchFromRepos } from "./repo.js";
 import { log } from "../logger.js";
 import { detectInstall, finalizeUpdateOnBoot, type LastUpdate } from "./install.js";
 import { currentVersion } from "./version.js";
@@ -129,8 +130,6 @@ export function compareVersions(a: string, b: string): number {
 
 // ── The check ───────────────────────────────────────────────────────────────
 
-const REPO = process.env.KERNEL_UPDATE_REPO ?? "fastslack/kernl";
-
 /** A good answer is worth six hours. */
 const TTL_MS = 6 * 60 * 60 * 1000;
 /** A connection that failed is worth a minute: it was not an answer. */
@@ -145,7 +144,7 @@ const RATE_LIMIT_TTL_MS = 5 * 60 * 1000;
  * arriving as an anonymous failure. Same convention as the job-hunter
  * extension's scrapers.
  */
-export const UPDATE_USER_AGENT = "Kernl-Updater (+https://github.com/fastslack/kernl)";
+export const UPDATE_USER_AGENT = "LifeKernl-Updater (+https://github.com/fastslack/lifekernl)";
 
 /** Headers every call to the release host carries. */
 export function githubHeaders(): Record<string, string> {
@@ -208,10 +207,10 @@ export async function checkForUpdate(
   let status: UpdateStatus;
   let ttl = TTL_MS;
   try {
-    const res = await doFetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
-      headers: githubHeaders(),
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    });
+    const res = await fetchFromRepos(
+      (repo) => `https://api.github.com/repos/${repo}/releases/latest`,
+      (url) => doFetch(url, { headers: githubHeaders(), signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }),
+    );
     if (res.status === 404) {
       // No published release. A real answer, so it caches like one.
       status = { ...base, checkedAt: now, reason: "no-releases" };

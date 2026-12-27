@@ -2,7 +2,7 @@
  * Persona↔instance link-proof.
  *
  * The instance key and the Social persona key are kept apart on purpose:
- * publicly, nobody can tell which persona runs on which Kernl. Friends are the
+ * publicly, nobody can tell which persona runs on which LifeKernl. Friends are the
  * exception — a trusted friend may learn it, so a persona post from a friend
  * reads as coming from that friend. This proof is how they learn it: both keys
  * sign the same statement, so neither side can claim the other on its own.

@@ -11,7 +11,7 @@
  * to connect, retry or re-auth belongs to the registry.
  */
 
-import { type SqliteDb, type PatchColumn, newId, isoNow, buildPatch, safeJson } from "@kernl/extension-sdk";
+import { type SqliteDb, type PatchColumn, newId, isoNow, buildPatch, safeJson } from "@lifekernl/extension-sdk";
 import type { McpServerConfig } from "./types.js";
 
 export type McpTransport = "http" | "stdio";

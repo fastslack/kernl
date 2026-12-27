@@ -13,7 +13,7 @@
  * Stage 2) decides scheduling.
  */
 
-import { log } from "@kernl/extension-sdk";
+import { log } from "@lifekernl/extension-sdk";
 import { derivedIndexIsDue } from "../../_lib/archive-catalog/rebuild-policy.js";
 import type { CinemaService } from "./service.js";
 import type { ArchiveScrapeRow, IngestRun } from "./types.js";
@@ -126,7 +126,7 @@ async function fetchScrapePage(
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
     const r = await fetch(url, {
-      headers: { "user-agent": "Kernl/cinema-ingester" },
+      headers: { "user-agent": "LifeKernl/cinema-ingester" },
       signal: controller.signal,
       redirect: "follow",
     });

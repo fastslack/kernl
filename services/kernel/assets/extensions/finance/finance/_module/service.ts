@@ -4,7 +4,7 @@ import {
   newId,
   isoNow,
   formatCents,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 import type { FinanceAccount, FinanceTransaction, FinanceBudget, AccountType, TransactionType, BudgetPeriod } from "./types.js";
 
 export interface TransactionFilters {

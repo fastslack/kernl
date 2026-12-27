@@ -45,7 +45,7 @@ export abstract class BuiltinSandboxDriver {
       "#!/bin/sh",
       "set -e",
       'mkdir -p "$HOME/.claude"',
-      // Absent when Kernl has no session (or uses a pasted token): the CLI
+      // Absent when LifeKernl has no session (or uses a pasted token): the CLI
       // then says "Not logged in", which the agent panel turns into sign-in.
       'if [ -f /mnt/claude.json ]; then cp /mnt/claude.json "$HOME/.claude.json"; chmod 600 "$HOME/.claude.json"; fi',
       'if [ -f /mnt/credentials.json ]; then cp /mnt/credentials.json "$HOME/.claude/.credentials.json"; chmod 600 "$HOME/.claude/.credentials.json"; fi',

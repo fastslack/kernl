@@ -21,7 +21,7 @@ import {
   isoNow,
   log,
   localDate,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 import { mailLlmChat } from "./mail-llm.js";
 
 // ── Types ────────────────────────────────────────────────────────────────────
@@ -99,7 +99,7 @@ export class EmailAnalysisService {
 
   /** Called by the scheduler — analyzes up to maxEmails unanalyzed inbound emails */
   async analyzeNewEmails(maxEmails = 15): Promise<{ analyzed: number; suggestions: number; errors: number }> {
-    try { const { llm: getLlm } = await import("@kernl/extension-sdk"); if (!getLlm().hasKey) { log.debug("EmailAnalysis: no LLM API key configured"); return { analyzed: 0, suggestions: 0, errors: 0 }; } } catch { return { analyzed: 0, suggestions: 0, errors: 0 }; }
+    try { const { llm: getLlm } = await import("@lifekernl/extension-sdk"); if (!getLlm().hasKey) { log.debug("EmailAnalysis: no LLM API key configured"); return { analyzed: 0, suggestions: 0, errors: 0 }; } } catch { return { analyzed: 0, suggestions: 0, errors: 0 }; }
 
     // Get inbound emails not yet analyzed (metadata.email_analyzed != true)
     const rows = this.db.prepare(`

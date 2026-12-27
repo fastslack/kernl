@@ -6,7 +6,7 @@
 /**
  * Shared subtitle engine for extension players.
  *
- * Kernl grew three players — cinema, torrents and TV — and each re-implemented
+ * LifeKernl grew three players — cinema, torrents and TV — and each re-implemented
  * the same machinery: list the caption tracks that exist, fetch one, render its
  * cues over the video, kick off transcription or translation, and follow the
  * job's progress. This module is that machinery, once.
@@ -107,7 +107,7 @@ export interface SubsAdapter {
   /** Score every model on a real batch and rank them for this job. */
   benchmark?(): Promise<Array<{ model: string; provider?: string; score: number; latencyMs: number; note: string }>>;
   /**
-   * The models Kernl offers for translating this many cues — five, best
+   * The models LifeKernl offers for translating this many cues — five, best
    * first, from what is configured in Settings → AI (GET
    * /api/llm/translate/models). When present, the player asks which one to
    * use before a translation starts.
@@ -225,7 +225,7 @@ export function installCues(
   /**
    * "hidden" keeps `cuechange` firing while the browser paints nothing, so the
    * player can render the text itself and style it. "showing" hands rendering
-   * to the browser (almost no CSS control). Kernl uses hidden.
+   * to the browser (almost no CSS control). LifeKernl uses hidden.
    */
   mode: "hidden" | "showing" = "hidden",
 ): TextTrack {
@@ -491,7 +491,7 @@ export class SubsController {
   /**
    * Run a caption job, whichever shape the backend uses.
    *
-   * Two backend styles exist in Kernl and this handles both:
+   * Two backend styles exist in LifeKernl and this handles both:
    *   · TV posts a job and returns immediately; progress comes from polling
    *     `status`, and the run survives the page.
    *   · cinema/torrents hold ONE long request open that resolves with the

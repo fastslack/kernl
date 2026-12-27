@@ -252,7 +252,7 @@
   });
 </script>
 
-<svelte:head><title>cinema · directorios — Kernl</title></svelte:head>
+<svelte:head><title>cinema · directorios — LifeKernl</title></svelte:head>
 
 <div class="page">
   <header class="hero">

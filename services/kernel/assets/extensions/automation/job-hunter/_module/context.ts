@@ -7,7 +7,7 @@
  * sqlite handle, notifier and config object the kernel handed its builtins.
  */
 
-import { csvList, type AgentDriverResult, type KernelConfig, type Notifier, type SqliteDb } from "@kernl/extension-sdk";
+import { csvList, type AgentDriverResult, type KernelConfig, type Notifier, type SqliteDb } from "@lifekernl/extension-sdk";
 
 export interface JobHunterContext {
   db: SqliteDb;

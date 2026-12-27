@@ -150,7 +150,7 @@ export class TransferOwner {
       // Re-read after the awaits: only act if nobody moved the row meanwhile.
       const t = this.deps.store.get(id);
       if (!t || !queueable(t.state, t.next_attempt_at)) return;
-      // The bitmap tracked the upload to this Kernl; from here it tracks what
+      // The bitmap tracked the upload to this LifeKernl; from here it tracks what
       // the friend confirmed, so the progress bar starts over at 0.
       for (const f of this.deps.store.files(id)) this.deps.store.resetFile(id, f.n);
       if (t.state === "staging") this.deps.store.setState(id, "pending");
@@ -169,7 +169,7 @@ export class TransferOwner {
       const rel = relative(r, abs);
       return rel === "" || (rel.split(sep)[0] !== ".." && !isAbsolute(rel));
     });
-    if (!inside) throw new HttpError(400, `${p} is outside the folders Kernl can share`);
+    if (!inside) throw new HttpError(400, `${p} is outside the folders LifeKernl can share`);
     const st = statSync(abs, { throwIfNoEntry: false });
     if (!st?.isFile()) throw new HttpError(400, `${p} is not a file`);
     if (st.size > MAX_FILE_BYTES) throw new HttpError(413, `${basename(abs)}: files up to 2 GB`);

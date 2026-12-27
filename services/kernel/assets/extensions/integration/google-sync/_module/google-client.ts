@@ -1,5 +1,5 @@
 import type { GoogleAuth } from "./auth.js";
-import { log, sleep } from "@kernl/extension-sdk";
+import { log, sleep } from "@lifekernl/extension-sdk";
 
 const MAX_RETRIES = 3;
 const BASE_DELAY_MS = 1000;

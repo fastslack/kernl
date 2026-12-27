@@ -1,4 +1,4 @@
-import { type SqliteDb, localDate, dayStart } from "@kernl/extension-sdk";
+import { type SqliteDb, localDate, dayStart } from "@lifekernl/extension-sdk";
 import { publicAccount } from "./service.js";
 import type { TwitterAccountRow } from "./types.js";
 

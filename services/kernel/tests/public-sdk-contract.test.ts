@@ -3,7 +3,7 @@
  * the kernel instead of importing them, because an author installs them
  * without the kernel. This file is where the copies are held to the
  * original: the types fit, the host slot and brands match, the digest is the
- * same, and an extension made with `kernl-ext init` + `pack` installs, loads
+ * same, and an extension made with `lifekernl-ext init` + `pack` installs, loads
  * and runs in a real ExtensionService.
  */
 import { describe, it, expect, beforeAll, afterAll, afterEach } from "bun:test";
@@ -52,7 +52,7 @@ afterAll(async () => {
   await rm(work, { recursive: true, force: true });
 });
 
-describe("@kernl/sdk against the kernel's SDK", () => {
+describe("@lifekernl/sdk against the kernel's SDK", () => {
   // The test preload installs a host; put it back for the files after this one.
   const previous = installedHost();
   afterEach(() => setHost(previous));
@@ -107,7 +107,7 @@ describe("@kernl/sdk against the kernel's SDK", () => {
   });
 });
 
-describe("kernl-ext pack against the kernel", () => {
+describe("lifekernl-ext pack against the kernel", () => {
   const publisher = "acme";
   let projectDir: string;
   let keyPath: string;
@@ -116,8 +116,8 @@ describe("kernl-ext pack against the kernel", () => {
   beforeAll(async () => {
     projectDir = await init({ name: "notes", publisher, parent: work });
     // What `bun install` gives a real project: the SDK it builds against.
-    await mkdir(join(projectDir, "node_modules", "@kernl"), { recursive: true });
-    await symlink(join(KERNEL_ROOT, "packages", "sdk"), join(projectDir, "node_modules", "@kernl", "sdk"), "dir");
+    await mkdir(join(projectDir, "node_modules", "@lifekernl"), { recursive: true });
+    await symlink(join(KERNEL_ROOT, "packages", "sdk"), join(projectDir, "node_modules", "@lifekernl", "sdk"), "dir");
 
     const pair = generateKeyPairSync("ed25519");
     keyPath = join(work, "acme.key");
@@ -182,7 +182,7 @@ describe("kernl-ext pack against the kernel", () => {
     expect(members.sort()).toEqual(["README.md", "backend/entry.js", "extension.json"]);
   });
 
-  it("upgrades through the upload route `kernl-ext dev` uses", async () => {
+  it("upgrades through the upload route `lifekernl-ext dev` uses", async () => {
     const db = new Database(":memory:");
     runCoreMigrations(db, "extensions", extensionsMigrations);
     const service = newService(db, join(work, "installed-route"));

@@ -52,7 +52,7 @@ describe("kernel_kernl_bug_report", () => {
     service.updateRun(run.id, { status: "failed", error: "Results paired with the wrong tool" });
     const tool = kernlBugTools({ bugs, service }).find((t) => t.name === "kernel_kernl_bug_report")!;
     const args = { title: "Tool results mislabelled", area: "executor/claude-code", diagnosis: "pairs by last call", run_id: run.id, __caller_agent_id: chiefId };
-    expect(text(await tool.handler(args))).toMatch(/Filed Kernl bug/);
+    expect(text(await tool.handler(args))).toMatch(/Filed LifeKernl bug/);
     expect(bugs.list()[0]).toMatchObject({ source: "chief", agent_id: workerId, area: "executor/claude-code" });
     expect(text(await tool.handler(args))).toMatch(/already reported/);
   });

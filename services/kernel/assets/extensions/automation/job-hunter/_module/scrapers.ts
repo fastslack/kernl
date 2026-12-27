@@ -24,7 +24,7 @@
  * platform handler is just a config object plus its parser.
  */
 
-import { readHandlerVars, safeQuery } from "@kernl/extension-sdk";
+import { readHandlerVars, safeQuery } from "@lifekernl/extension-sdk";
 import { parseCsv, type JobHandler, type JobHunterContext } from "./context.js";
 import { hashId, stripHtml } from "./web-fetch.js";
 

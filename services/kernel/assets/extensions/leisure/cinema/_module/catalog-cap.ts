@@ -5,7 +5,7 @@
  * the catalog holds this many titles. Falls back to the instance-wide
  * ARCHIVE_INGEST_MAX_ROWS setting, and 0 means no limit.
  */
-import { retentionCap, type SqliteDb } from "@kernl/extension-sdk";
+import { retentionCap, type SqliteDb } from "@lifekernl/extension-sdk";
 
 export const CINEMA_CATALOG_POLICY = "cinema.catalog-untouched";
 

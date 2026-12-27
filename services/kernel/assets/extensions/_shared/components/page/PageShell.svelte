@@ -1,5 +1,5 @@
 <!--
-  Kernl's base page: the office look (dashboard/src/lib/styles/office-look.css)
+  LifeKernl's base page: the office look (dashboard/src/lib/styles/office-look.css)
   as a component, so dashboard routes and extension pages build the same page
   without copying its markup.
 

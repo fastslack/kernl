@@ -15,7 +15,7 @@
 
 import { createHash, randomBytes } from "node:crypto";
 import type { ServerResponse } from "node:http";
-import { HttpError, type KernelHttpServer, log } from "@kernl/extension-sdk";
+import { HttpError, type KernelHttpServer, log } from "@lifekernl/extension-sdk";
 import type { McpStore } from "./store.js";
 import type { McpRegistry } from "./registry.js";
 

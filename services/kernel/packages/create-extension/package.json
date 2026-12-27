@@ -1,10 +1,11 @@
 {
-  "name": "@kernl/create-extension",
+  "name": "@lifekernl/create-extension",
   "version": "1.0.0",
-  "description": "kernl-ext: create, pack, sign, try and publish Kernl extensions.",
+  "description": "lifekernl-ext: create, pack, sign, try and publish LifeKernl extensions.",
   "license": "Apache-2.0",
   "type": "module",
   "bin": {
+    "lifekernl-ext": "./src/cli.ts",
     "kernl-ext": "./src/cli.ts",
     "create-extension": "./src/cli.ts"
   },
@@ -17,8 +18,8 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/fastslack/kernl.git",
+    "url": "https://github.com/fastslack/lifekernl.git",
     "directory": "services/kernel/packages/create-extension"
   },
-  "keywords": ["kernl", "extension", "cli"]
+  "keywords": ["lifekernl", "kernl", "extension", "cli"]
 }

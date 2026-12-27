@@ -8,7 +8,7 @@
  * is trusted and the LLM handles its messages directly.
  *
  * Not to be confused with `/api/federation/pair` which is instance-to-
- * instance pairing between Kernl deployments.
+ * instance pairing between LifeKernl deployments.
  */
 
 import { HttpError, type KernelHttpServer } from "./http-server.js";

@@ -1,4 +1,4 @@
-import { type SqliteDb, daysFromNow } from "@kernl/extension-sdk";
+import { type SqliteDb, daysFromNow } from "@lifekernl/extension-sdk";
 
 export interface DashboardShoppingItem {
   id: string;

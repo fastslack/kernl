@@ -1,4 +1,4 @@
-import { defineModule } from "@kernl/extension-sdk";
+import { defineModule } from "@lifekernl/extension-sdk";
 import { subscriptionsMigrations } from "./migrations/001_subscriptions.js";
 import { SubscriptionService } from "./service.js";
 import { subscriptionTools } from "./tools.js";

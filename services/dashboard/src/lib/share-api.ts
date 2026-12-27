@@ -1,4 +1,4 @@
-// Client for the file-lane owner API (/api/transfers). Files go to this Kernl
+// Client for the file-lane owner API (/api/transfers). Files go to this LifeKernl
 // in 8 MiB parts — the same size the kernel then uses towards the friend — so
 // no single request hits nginx's body cap and a closed tab can resume.
 import { apiFetchRaw, readApiError, getAuthToken } from './api.js';

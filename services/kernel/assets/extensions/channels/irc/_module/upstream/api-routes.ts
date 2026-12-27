@@ -9,7 +9,7 @@
  * Passwords go in and never come out: responses carry `hasPassword` instead.
  */
 import type { IncomingMessage } from "node:http";
-import { HttpError, type KernelHttpServer } from "@kernl/extension-sdk";
+import { HttpError, type KernelHttpServer } from "@lifekernl/extension-sdk";
 import type { UpstreamManager } from "./manager.js";
 import type { UpstreamStore } from "./store.js";
 import { NETWORK_PRESETS, findPreset } from "./networks.js";

@@ -41,7 +41,7 @@ const ident = (s: string) => "`" + s.replace(/`/g, "``") + "`";
 /**
  * Create the index, and on an engine with `vectorSearch`: rebuild it when its
  * filter properties changed, and turn embeddings stored as lists (by an older
- * Kernl, or copied from Neo4j) into vectors, a batch at a time.
+ * LifeKernl, or copied from Neo4j) into vectors, a batch at a time.
  */
 export async function ensureVectorIndex(graph: GraphDriver, spec: VectorIndexSpec): Promise<void> {
   if (!graph.capabilities.vectorSimilarity) return;
@@ -164,7 +164,7 @@ export function fulltextSearchClause(graph: Pick<GraphDriver, "capabilities">, s
 
 /**
  * Run the query `build` makes around a nearest-neighbour clause. When the
- * index lacks a filter property — built by an older Kernl, copied from Neo4j,
+ * index lacks a filter property — built by an older LifeKernl, copied from Neo4j,
  * or not yet rebuilt by its owner — the engine rejects SEARCH; ask again the
  * way an engine without it would, so a search degrades instead of failing.
  */

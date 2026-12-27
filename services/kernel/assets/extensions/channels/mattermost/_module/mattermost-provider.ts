@@ -6,7 +6,7 @@ import {
   type ProviderStatus,
   type ProviderCapability,
   type ConfigField,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 
 export class MattermostProvider implements NotificationProvider {
   readonly id = "mattermost";
@@ -15,7 +15,7 @@ export class MattermostProvider implements NotificationProvider {
   readonly capabilities: ProviderCapability[] = ["notify"];
 
   private webhookUrl = "";
-  private username = "Kernl";
+  private username = "LifeKernl";
   private channelId = "";
   private iconUrl = "";
   private ready = false;
@@ -23,7 +23,7 @@ export class MattermostProvider implements NotificationProvider {
   getConfigSchema(): ConfigField[] {
     return [
       { key: "webhookUrl", label: "Webhook URL", type: "password", required: true, placeholder: "https://mattermost.example.com/hooks/...", description: "Incoming webhook URL from Mattermost" },
-      { key: "username", label: "Bot Username", type: "text", required: false, default: "Kernl", placeholder: "Kernl" },
+      { key: "username", label: "Bot Username", type: "text", required: false, default: "LifeKernl", placeholder: "LifeKernl" },
       { key: "channelId", label: "Channel ID", type: "text", required: false, placeholder: "Optional — override webhook channel" },
       { key: "iconUrl", label: "Icon URL", type: "text", required: false, placeholder: "https://..." },
     ];
@@ -39,7 +39,7 @@ export class MattermostProvider implements NotificationProvider {
 
   configure(config: Record<string, unknown>): void {
     this.webhookUrl = (config.webhookUrl as string) ?? "";
-    this.username = (config.username as string) || "Kernl";
+    this.username = (config.username as string) || "LifeKernl";
     this.channelId = (config.channelId as string) ?? "";
     this.iconUrl = (config.iconUrl as string) ?? "";
   }
@@ -82,7 +82,7 @@ export class MattermostProvider implements NotificationProvider {
 
   async sendTest(): Promise<boolean> {
     return this.sendNotification({
-      title: "Kernl — Mattermost test",
+      title: "LifeKernl — Mattermost test",
       body: "Notification channel working!",
     });
   }

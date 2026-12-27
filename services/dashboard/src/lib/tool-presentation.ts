@@ -99,7 +99,7 @@ const DEFAULT_ICON = "🛠️";
 
 /**
  * Kernel modules that have a dashboard screen. A module missing from here just
- * doesn't get a "view in Kernl" chip — the generic link to whatever URL the
+ * doesn't get a "view in LifeKernl" chip — the generic link to whatever URL the
  * result carried still shows.
  */
 const MODULE_SCREENS: Record<string, ToolLink> = {

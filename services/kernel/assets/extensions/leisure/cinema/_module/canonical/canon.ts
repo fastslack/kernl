@@ -30,10 +30,10 @@
  * immediately, with no second network trip.
  */
 
-import { log, type SqliteDb } from "@kernl/extension-sdk";
+import { log, type SqliteDb } from "@lifekernl/extension-sdk";
 
 const ENDPOINT = "https://query.wikidata.org/sparql";
-const USER_AGENT = "Kernl-cinema/1.0 (https://github.com/kernl; canon-lists)";
+const USER_AGENT = "LifeKernl-cinema/1.0 (https://github.com/kernl; canon-lists)";
 const REQUEST_TIMEOUT_MS = 60_000;
 const LIST_DELAY_MS = 1_000;
 

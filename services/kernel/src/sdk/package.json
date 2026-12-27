@@ -1,5 +1,5 @@
 {
-  "name": "@kernl/extension-sdk",
+  "name": "@lifekernl/extension-sdk",
   "private": true,
   "type": "module",
   "sideEffects": false

@@ -21,7 +21,7 @@ import {
   stripReasoning,
   localDateTime,
   kernelTimezone,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 import { type AgendaItem, AGENDA_LANGUAGE_KEY, DEFAULT_AGENDA_LANGUAGE, DEFAULT_AGENDA_LANGUAGE_NL, agendaPromptRules, parseAgendaItems } from "./agenda-extract.js";
 import { mailLlmChat } from "./mail-llm.js";
 import { translateAgendaTitles } from "./agenda-translate.js";

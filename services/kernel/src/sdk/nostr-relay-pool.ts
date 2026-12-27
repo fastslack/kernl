@@ -34,7 +34,7 @@ export interface PublishOutcome {
 
 export const DEFAULT_RELAYS = [
   // Primary set — major public relays. Damus, nos.lol and snort handle
-  // 90%+ of Kernl traffic and accept anonymous publishing.
+  // 90%+ of LifeKernl traffic and accept anonymous publishing.
   "wss://relay.damus.io",
   "wss://nos.lol",
   "wss://relay.snort.social",

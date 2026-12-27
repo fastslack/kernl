@@ -4,7 +4,7 @@ import { writable } from 'svelte/store';
  * Which sidebar groups show, and in what order: Settings → General → Menu.
  *
  * Stored in the kernel setting DASHBOARD_NAV_LAYOUT as JSON so it follows the
- * Kernl rather than the browser. Only the groups at the top of the sidebar
+ * LifeKernl rather than the browser. Only the groups at the top of the sidebar
  * take part — Chat and System are pinned at the bottom by the shell and never
  * appear here.
  *

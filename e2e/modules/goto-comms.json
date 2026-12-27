@@ -1,6 +1,6 @@
 {
   "$module": "goto-comms",
-  "description": "Navigate directly to the Kernl comms view and wait for it to load",
+  "description": "Navigate directly to the LifeKernl comms view and wait for it to load",
   "params": {},
   "actions": [
     {

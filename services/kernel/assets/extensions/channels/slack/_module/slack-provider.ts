@@ -4,7 +4,7 @@ import {
   type ProviderCapability,
   type ConfigField,
   type ChannelTransport,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 
 export class SlackProvider extends TransportNotificationProvider {
   readonly id = "slack";

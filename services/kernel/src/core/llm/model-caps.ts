@@ -9,7 +9,7 @@
  * guess presented as fact — no evidence stays `undefined` ("not verified").
  *
  * Sources, strongest first:
- *   1. observed  — this Kernl saw the model return a tool call (yes), or the
+ *   1. observed  — this LifeKernl saw the model return a tool call (yes), or the
  *                  provider reject a request for its tools (no). Recorded from
  *                  every instrumented call (call-log.ts).
  *   2. litellm   — `supports_function_calling` in LiteLLM's model table, the
@@ -34,7 +34,7 @@ export function ensureModelCapsTable(db: SqliteDb): void {
   );
 }
 
-/** What this Kernl saw. Always wins over the table and the rules. */
+/** What this LifeKernl saw. Always wins over the table and the rules. */
 export function observeToolSupport(db: SqliteDb, provider: string, model: string, tools: boolean): void {
   if (!provider || !model) return;
   ensureModelCapsTable(db);

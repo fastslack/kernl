@@ -44,6 +44,7 @@
  *   see the plain value.
  */
 
+import { brandEnv } from "../../../sdk/brand-env.js";
 import { cpSync, existsSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { engineTap } from "../../graph-engine-tap.js";
 import { spawn } from "node:child_process";
@@ -217,8 +218,8 @@ export function backupBeforeClientChange(store: string, version: string | null):
   }
   log.info(
     `RelateGraphDriver: copied ${store} to ${backup} before Relate ${version} opens it ` +
-      `(${last ? `last opened by Relate ${last}` : "written by an earlier Kernl"}; ${Date.now() - t0} ms). ` +
-      "To go back to the earlier Kernl, put that copy in its place.",
+      `(${last ? `last opened by Relate ${last}` : "written by an earlier LifeKernl"}; ${Date.now() - t0} ms). ` +
+      "To go back to the earlier LifeKernl, put that copy in its place.",
   );
   return backup;
 }
@@ -1007,9 +1008,9 @@ function runStoreMigrationChild(from: string, to: string): Promise<void> {
     const child = spawn(process.execPath, [entry], {
       env: {
         ...process.env,
-        KERNL_INTERNAL_TASK: STORE_MIGRATION_TASK,
-        KERNL_RELATE_MIGRATE_FROM: from,
-        KERNL_RELATE_MIGRATE_TO: to,
+        LIFEKERNL_INTERNAL_TASK: STORE_MIGRATION_TASK,
+        LIFEKERNL_RELATE_MIGRATE_FROM: from,
+        LIFEKERNL_RELATE_MIGRATE_TO: to,
       },
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -1028,11 +1029,11 @@ function runStoreMigrationChild(from: string, to: string): Promise<void> {
 
 /**
  * The child side, called from the entry point before bootstrap when
- * KERNL_INTERNAL_TASK says so. Prints a one-line summary; exits non-zero on failure.
+ * LIFEKERNL_INTERNAL_TASK says so. Prints a one-line summary; exits non-zero on failure.
  */
 export async function runStoreMigrationTask(): Promise<void> {
-  const from = process.env.KERNL_RELATE_MIGRATE_FROM ?? "";
-  const to = process.env.KERNL_RELATE_MIGRATE_TO ?? "";
+  const from = brandEnv("RELATE_MIGRATE_FROM") ?? "";
+  const to = brandEnv("RELATE_MIGRATE_TO") ?? "";
   try {
     const { migrateRelateStore } = await import("./relate-store-migration.js");
     const r = await migrateRelateStore(await loadRelateClient(), from, to);

@@ -8,7 +8,7 @@
  * needs no TTY, opens the approval page in the browser itself, and listens on
  * localhost for the redirect. Approving the page is the whole flow.
  *
- * Kernl still does not sign anyone in and does not see the token: the CLI runs
+ * LifeKernl still does not sign anyone in and does not see the token: the CLI runs
  * the OAuth exchange and stores the session under CLAUDE_CONFIG_DIR, exactly
  * as the pasted command did. This only spares the terminal.
  *

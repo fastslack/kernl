@@ -231,29 +231,29 @@ describe("graph upgrade to 0.5.0", () => {
     expect(reg.getActiveRowSlug()).toBe("neo4j");
   });
 
-  it("without the Relate client, or with KERNL_KEEP_NEO4J=1, nothing moves", async () => {
+  it("without the Relate client, or with LIFEKERNL_KEEP_NEO4J=1, nothing moves", async () => {
     from04x("neo4j");
     await upgradeGraphOnBoot(reg, db as never, opts({ reachable: true, relate: false }));
     expect(reg.getActiveRowSlug()).toBe("neo4j");
-    process.env.KERNL_KEEP_NEO4J = "1";
+    process.env.LIFEKERNL_KEEP_NEO4J = "1";
     try {
       const r = await upgradeGraphOnBoot(reg, db as never, opts({ reachable: true }));
       expect(r?.state).toBe("skipped");
       expect(reg.getActiveRowSlug()).toBe("neo4j");
     } finally {
-      delete process.env.KERNL_KEEP_NEO4J;
+      delete process.env.LIFEKERNL_KEEP_NEO4J;
     }
   });
 
-  it("KERNL_GRAPH_UPGRADE=off skips the step entirely", async () => {
+  it("LIFEKERNL_GRAPH_UPGRADE=off skips the step entirely", async () => {
     from04x("noop");
-    process.env.KERNL_GRAPH_UPGRADE = "off";
+    process.env.LIFEKERNL_GRAPH_UPGRADE = "off";
     try {
       expect(await upgradeGraphOnBoot(reg, db as never, opts())).toBeNull();
       expect(reg.getActiveRowSlug()).toBe("noop");
       expect(readUpgrade(db as never)).toBeNull();
     } finally {
-      delete process.env.KERNL_GRAPH_UPGRADE;
+      delete process.env.LIFEKERNL_GRAPH_UPGRADE;
     }
   });
 

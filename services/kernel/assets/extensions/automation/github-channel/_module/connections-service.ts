@@ -1,4 +1,4 @@
-import type { SqliteDb } from "@kernl/extension-sdk";
+import type { SqliteDb } from "@lifekernl/extension-sdk";
 import { ForgeConnectionStore, type ForgeConnectionRow } from "../../_lib/forge/index.js";
 
 export interface GitHubConnection extends ForgeConnectionRow {

@@ -2,8 +2,8 @@
   EmailAccountsPicker — the value of a settings field with
   `source: "email_accounts"`: a comma-separated list of addresses.
 
-  The mail accounts configured in Kernl are offered as toggles, so the usual
-  choice is a click instead of typing an address. Addresses outside Kernl
+  The mail accounts configured in LifeKernl are offered as toggles, so the usual
+  choice is a click instead of typing an address. Addresses outside LifeKernl
   (a teammate, a phone's mail app) still fit: they are added by hand and show
   as removable chips. The stored value keeps the plain "a@x, b@y" shape the
   extension reads, so nothing downstream changes.

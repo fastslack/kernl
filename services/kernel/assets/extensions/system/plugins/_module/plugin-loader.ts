@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { access } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
-import { type ModuleContext, type KernelModule, type ModuleRegistry, log } from "@kernl/extension-sdk";
+import { type ModuleContext, type KernelModule, type ModuleRegistry, log } from "@lifekernl/extension-sdk";
 import type { InstalledPlugin, PluginManifest, PluginModuleExport } from "./types.js";
 
 /**

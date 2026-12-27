@@ -4,7 +4,7 @@
  * that asks for more than that gets a refusal instead of a sent mail.
  */
 
-import { byLang, type KernelLanguage } from "@kernl/extension-sdk";
+import { byLang, type KernelLanguage } from "@lifekernl/extension-sdk";
 
 export const MISSING_VOCAB = ["presupuesto", "plazo", "alcance", "stack", "modalidad", "contacto"] as const;
 export type MissingField = typeof MISSING_VOCAB[number];

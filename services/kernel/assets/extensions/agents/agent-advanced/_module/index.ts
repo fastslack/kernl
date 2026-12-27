@@ -31,7 +31,7 @@ import {
   log,
   llm,
   stripReasoning,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 import type { AgentsModule } from "../../../../../src/modules/agents/index.js";
 import { createChatProviders } from "../../../../../src/modules/chat/llm-adapter.js";
 import type { BuiltinHandler } from "../../../../../src/modules/agents/builtin-handlers.js";

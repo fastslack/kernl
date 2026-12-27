@@ -3,10 +3,10 @@
   "id": "com.kernl.dashboard-notifications",
   "slug": "dashboard-notifications",
   "name": "Dashboard Notifications",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "type": "module",
   "description": "In-dashboard notifications inbox + WebSocket bell. Auto-active.",
-  "author": "Kernl",
+  "author": "LifeKernl",
   "license": "Apache-2.0",
   "category": "channels",
   "tags": [

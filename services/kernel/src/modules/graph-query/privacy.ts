@@ -1,7 +1,7 @@
 /**
  * What an outside MCP client (Claude Code, another app) may see of the graph.
  *
- * Kernl's own agents read the whole graph, under their own tool permissions.
+ * LifeKernl's own agents read the whole graph, under their own tool permissions.
  * A client connected over MCP is a different trust level: the graph holds
  * mail, chat memory and facts about people. So for clients:
  *
@@ -41,7 +41,7 @@ export function clientGate(cypher: string, policy: ClientPolicy): string | null 
   // Labels and relationship types named anywhere: `:Email`, `:Email|Person`, `:\`Email\``.
   for (const m of text.matchAll(/:\s*((?:`[^`]+`|[A-Za-z_]\w*)(?:\s*[|&:]\s*!?(?:`[^`]+`|[A-Za-z_]\w*))*)/g)) {
     for (const name of m[1].split(/[|&:!\s]+/).map((s) => s.replace(/`/g, "")).filter(Boolean)) {
-      if (policy.privateLabels.has(name)) return `:${name} is private to Kernl's own agents.`;
+      if (policy.privateLabels.has(name)) return `:${name} is private to LifeKernl's own agents.`;
     }
   }
 

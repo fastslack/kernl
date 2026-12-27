@@ -22,7 +22,7 @@
  * start/stop/snapshot surface — so the two are read and operated the same way.
  */
 
-import { log, type SqliteDb } from "@kernl/extension-sdk";
+import { log, type SqliteDb } from "@lifekernl/extension-sdk";
 import { CandidateIndex, matchTitle } from "./matcher.js";
 import { CanonicalService } from "./service.js";
 import { syncPass, pendingSlices, exhaustedSlices } from "./wikidata.js";

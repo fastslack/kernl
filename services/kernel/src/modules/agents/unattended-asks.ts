@@ -178,7 +178,7 @@ export class UnattendedAskWatcher {
       flow_id: agent.flow_id ?? "",
       run_id: runId,
       question: ask.question,
-      context: `${ask.context}\n\n(Raised by Kernl from the report of an unattended run — the agent did not ask itself.)`,
+      context: `${ask.context}\n\n(Raised by LifeKernl from the report of an unattended run — the agent did not ask itself.)`,
       options: ask.options,
     });
     log.info(`unattended-ask: ${agent.name} run ${runId} left something for the operator → question ${res.id} (${res.status})`);

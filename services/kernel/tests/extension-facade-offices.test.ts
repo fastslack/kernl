@@ -80,7 +80,7 @@ describe("AgentsFacade — offices from extensions", () => {
     expect(flowRow("a-office").active).toBe(1);
   });
 
-  describe("from somebody who is not Kernl", () => {
+  describe("from somebody who is not LifeKernl", () => {
     const by = (ext: string, third = true) => ({ __extension_id: ext, __third_party: third });
     const paused = (id: string) => (db.prepare("SELECT paused FROM agent_flows WHERE id = ?").get(id) as { paused: number }).paused;
     const agent = (slug: string) => db.prepare("SELECT * FROM agents WHERE slug = ?").get(slug) as { id: string; active: number; rank_id: string; system_prompt: string };

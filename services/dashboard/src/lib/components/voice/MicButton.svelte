@@ -3,7 +3,7 @@
    * One click to talk. Click starts recording; the message ends by itself
    * when you stop talking (see Endpointer), or with a second click; Escape
    * throws it away. While recording, a level meter shows what the mic is
-   * picking up — the first thing to look at when Kernl mishears.
+   * picking up — the first thing to look at when LifeKernl mishears.
    *
    * Starting a recording also silences any reply being read out.
    *

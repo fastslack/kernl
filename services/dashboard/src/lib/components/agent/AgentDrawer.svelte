@@ -194,7 +194,7 @@
   // offers the sign-in itself and resumes the agent once it is back.
   $: sessionLost = autoPaused && isClaudeCodeAuthError(agent?.auto_pause_reason);
 
-  // A claude_code agent runs only on Kernl's own Claude Code session. Asked
+  // A claude_code agent runs only on LifeKernl's own Claude Code session. Asked
   // once per agent opened, so the header can say so before a run fails.
   let ccReady: boolean | null = null;
   let ccCheckedFor = '';

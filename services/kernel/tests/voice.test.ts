@@ -52,8 +52,8 @@ describe("cleanTranscript", () => {
     expect(cleanTranscript("¡Suscríbete!")).toBe("");
     expect(cleanTranscript("Subtítulos en español de la Iglesia de Jesucristo de los Santos de los Últimos días")).toBe("");
     expect(cleanTranscript("Transcripción realizada por la comunidad de Amara.org")).toBe("");
-    const prompt = "Conversación con el Chief, el asistente de Kernl. ¿Qué tenés para hoy?";
-    expect(cleanTranscript("el asistente de Kernl", prompt)).toBe("");
+    const prompt = "Conversación con el Chief, el asistente de LifeKernl. ¿Qué tenés para hoy?";
+    expect(cleanTranscript("el asistente de LifeKernl", prompt)).toBe("");
     expect(cleanTranscript("¿Qué tenés para hoy en la agenda del martes?", prompt)).toBe("¿Qué tenés para hoy en la agenda del martes?");
   });
 

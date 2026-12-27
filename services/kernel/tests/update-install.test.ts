@@ -37,7 +37,7 @@ function attempt(to: string, startedAt = Date.now()) {
     from: "0.0.1",
     to,
     kind: "windows-dir",
-    target: join(home, "Kernl"),
+    target: join(home, "LifeKernl"),
     backup,
     staging,
     startedAt,

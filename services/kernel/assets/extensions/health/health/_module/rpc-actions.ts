@@ -5,7 +5,7 @@
  * handlers), each one through HealthService.
  */
 
-import { HttpError, pickArgs, rpcActionsFrom, type RpcAction, today } from "@kernl/extension-sdk";
+import { HttpError, pickArgs, rpcActionsFrom, type RpcAction, today } from "@lifekernl/extension-sdk";
 import type { HealthService } from "./service.js";
 import type { AppointmentStatus, MedicationFrequency, MetricType } from "./types.js";
 

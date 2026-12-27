@@ -7,8 +7,8 @@ import { TimeMachine } from "../src/modules/brain/time-machine.js";
 import { RelateGraphDriver, relateClientInstalled } from "../src/core/db-drivers/builtins/relate-graph-driver.js";
 
 // The time machine asks the graph what held at a moment, in one query, and
-// sorts each fact by both timelines. The story it is held to: Kernl learned
-// where Lucía worked in October; she moved on Nov 1; Kernl heard of it Nov 12.
+// sorts each fact by both timelines. The story it is held to: LifeKernl learned
+// where Lucía worked in October; she moved on Nov 1; LifeKernl heard of it Nov 12.
 describe.skipIf(!relateClientInstalled())("the time machine on the built-in graph", () => {
   const drivers: RelateGraphDriver[] = [];
   afterEach(async () => {
@@ -47,7 +47,7 @@ describe.skipIf(!relateClientInstalled())("the time machine on the built-in grap
     return { tm, ids: { andina: andina.fact.id, delta: delta.fact.id, city: city.fact.id } };
   }
 
-  it("an agent at a moment: what it acted on, as Kernl saw it then, and the lessons it held", async () => {
+  it("an agent at a moment: what it acted on, as LifeKernl saw it then, and the lessons it held", async () => {
     const { tm } = await story();
     const then = await tm.agentAsOf("Bruno · Sales", "2026-11-10T14:30:00Z");
     expect(then.touched.map((x) => [x.name, x.state])).toEqual([["Lucía Ferreyra", "stale"]]);
@@ -60,7 +60,7 @@ describe.skipIf(!relateClientInstalled())("the time machine on the built-in grap
 
   const state = (snap: Awaited<ReturnType<TimeMachine["asOf"]>>, id: string) => snap.facts.find((f) => f.id === id)?.state ?? "absent";
 
-  it("before the move, Kernl knew the truth", async () => {
+  it("before the move, LifeKernl knew the truth", async () => {
     const { tm, ids } = await story();
     const s = await tm.asOf("Lucía Ferreyra", "2026-10-15T00:00:00Z");
     expect(state(s, ids.andina)).toBe("known");

@@ -3,7 +3,7 @@
  * shared loop in `./scrapers.ts` does the filtering, dedupe and storage.
  */
 
-import { log } from "@kernl/extension-sdk";
+import { log } from "@lifekernl/extension-sdk";
 import { parseRss, type JobAd, type ScraperConfig } from "./scrapers.js";
 import { UA, fetchText, hashId, renderedHtml, stripHtml } from "./web-fetch.js";
 

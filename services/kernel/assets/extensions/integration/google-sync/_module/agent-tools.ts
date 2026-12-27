@@ -29,7 +29,7 @@ import {
   textResult,
   bareAddress,
   wrapExternal,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 import type { GoogleAuth } from "./auth.js";
 import type { GoogleClient } from "./google-client.js";
 import type { CrmService } from "../../../people/crm/_module/service.js";

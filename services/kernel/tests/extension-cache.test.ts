@@ -20,7 +20,7 @@ test("cache follows compiler inputs and rejects stale outputs or a new entry poi
     writeFileSync(cache.meta, JSON.stringify({ inputs: { [shared]: true } }));
     cache.save();
     writeFileSync(join(root, "unrelated.ts"), "changed");
-    expect(cache.fresh()).toBe(process.env.KERNL_REBUILD_ALL !== "1");
+    expect(cache.fresh()).toBe(process.env.LIFEKERNL_REBUILD_ALL !== "1");
     writeFileSync(shared, "changed");
     expect(cache.fresh()).toBe(false);
     writeFileSync(shared, "original");

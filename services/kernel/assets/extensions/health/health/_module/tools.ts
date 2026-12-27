@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { type ToolDefinition, defineTool, defineToolNoInput, textResult, errorResult, limitArg } from "@kernl/extension-sdk";
+import { type ToolDefinition, defineTool, defineToolNoInput, textResult, errorResult, limitArg } from "@lifekernl/extension-sdk";
 import type { HealthService } from "./service.js";
 
 export function healthTools(service: HealthService): ToolDefinition[] {

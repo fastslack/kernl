@@ -3,7 +3,7 @@
     Connecting a project to Cloudflare in two steps: one button opens
     Cloudflare's "create token" page already filled in (the permissions a
     deploy needs and the token's name), the user confirms there and pastes the
-    token back. Kernl finds the account from the token, so there is no Account
+    token back. LifeKernl finds the account from the token, so there is no Account
     ID to look up. The token belongs to the account (not to a person), so it
     keeps working when someone leaves, and each project deploys with its own
     without switching `wrangler login`.
@@ -21,13 +21,13 @@
   const dispatch = createEventDispatcher<{ save: Record<string, string>; cancel: void }>();
 
   // What a deploy of Workers, Pages and their DNS needs, and nothing else. Account Settings: Read lets
-  // Kernl find which account the token belongs to.
+  // LifeKernl find which account the token belongs to.
   const PERMISSIONS = [
     { key: 'workers_scripts', type: 'edit' }, { key: 'workers_routes', type: 'edit' }, { key: 'workers_kv_storage', type: 'edit' },
     { key: 'workers_r2', type: 'edit' }, { key: 'd1', type: 'edit' }, { key: 'page', type: 'edit' },
     { key: 'dns', type: 'edit' }, { key: 'zone', type: 'read' }, { key: 'account_settings', type: 'read' },
   ];
-  $: tokenName = `Kernl · ${projectName}`;
+  $: tokenName = `LifeKernl · ${projectName}`;
   // Cloudflare's account-owned token template: the dashboard asks which account when the user has several.
   $: createUrl = `https://dash.cloudflare.com/?to=/:account/api-tokens&permissionGroupKeys=${encodeURIComponent(JSON.stringify(PERMISSIONS))}&name=${encodeURIComponent(tokenName)}`;
 

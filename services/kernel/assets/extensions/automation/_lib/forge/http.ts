@@ -6,7 +6,7 @@
 
 import { createHash } from "node:crypto";
 
-export const FORGE_USER_AGENT = "Kernl-triage/0.1";
+export const FORGE_USER_AGENT = "LifeKernl-triage/0.1";
 
 export interface ForgeRequest {
   /** Provider label for the error message ("GitHub", "GitLab", "Gitea"). */

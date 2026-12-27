@@ -4,7 +4,7 @@
  *
  * Subtitles are the one feature where hardware decides the experience. The
  * same two-hour film is four minutes on a desktop with a discrete GPU and
- * closer to an hour on a passively-cooled laptop, and Kernl ships to both.
+ * closer to an hour on a passively-cooled laptop, and LifeKernl ships to both.
  * Hardcoding either target picks a loser: tuned for the laptop, the desktop
  * leaves an order of magnitude unused; tuned for the desktop, the laptop
  * swaps or dies.
@@ -293,7 +293,7 @@ const QUANT_FOOTPRINT_MB: Record<Quant, number> = {
  *
  * The policy in one sentence: spend memory when there is memory to spend, and
  * never plan a job that needs more than half of what the machine has, because
- * the other half is running the rest of Kernl.
+ * the other half is running the rest of LifeKernl.
  */
 export function chooseTranscribePlan(caps: ComputeCapabilities): TranscribePlan {
   // Leave one core for the event loop and ffmpeg, and stop at 8 — ggml's

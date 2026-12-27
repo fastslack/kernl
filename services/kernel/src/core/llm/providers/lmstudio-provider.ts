@@ -74,7 +74,7 @@ class LmStudioProviderImpl implements LlmProvider {
     this.detected = found.activeModel ?? undefined;
     // The window that matters is the one the model was LOADED with. LM Studio
     // reports both: qwen3.8-27b tops out at 262144 but sits at 4096 unless you
-    // raise it in the app. Kernl advertised a flat 32000 either way, so it
+    // raise it in the app. LifeKernl advertised a flat 32000 either way, so it
     // packed a prompt three times too big for the server that had to read it —
     // and the kernel's own tool definitions alone overflow 4k.
     this.detectedCtx = found.models.find((m) => m.id === this.detected)?.contextLength;

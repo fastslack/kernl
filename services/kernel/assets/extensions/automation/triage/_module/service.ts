@@ -6,7 +6,7 @@ import {
   log,
   jsonArray,
   sleep,
-} from "@kernl/extension-sdk";
+} from "@lifekernl/extension-sdk";
 import type {
   RepoProvider,
   RepoProviderRegistry,

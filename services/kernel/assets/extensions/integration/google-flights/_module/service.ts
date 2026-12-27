@@ -9,7 +9,7 @@
  * (`google_flights_searches`) so abuse is observable.
  */
 
-import { newId, isoNow, log, type SqliteDb } from "@kernl/extension-sdk";
+import { newId, isoNow, log, type SqliteDb } from "@lifekernl/extension-sdk";
 import { encodeFilters } from "./encoder.js";
 import { parseSearchResponse } from "./parser.js";
 import {

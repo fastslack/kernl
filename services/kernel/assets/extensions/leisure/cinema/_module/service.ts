@@ -15,7 +15,7 @@
  */
 
 import { cinemaCatalogCap } from "./catalog-cap.js";
-import { type SqliteDb, type PatchColumn, newId, isoNow, buildPatch, jsonArray } from "@kernl/extension-sdk";
+import { type SqliteDb, type PatchColumn, newId, isoNow, buildPatch, jsonArray } from "@lifekernl/extension-sdk";
 import { rebuildWorks, type RebuildWorksResult } from "./works.js";
 import { cinemaVectorStore, type CinemaVectorStore } from "./vector-store.js";
 import type {

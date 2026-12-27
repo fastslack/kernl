@@ -7,7 +7,7 @@
  * update of an id that was not there. Now each one calls GoalsService.
  */
 
-import { HttpError, pickArgs, rpcActionsFrom, type RpcAction } from "@kernl/extension-sdk";
+import { HttpError, pickArgs, rpcActionsFrom, type RpcAction } from "@lifekernl/extension-sdk";
 import type { GoalsService } from "./service.js";
 import type { Goal, GoalStatus, GoalType, KeyResult } from "./types.js";
 

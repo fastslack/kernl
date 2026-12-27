@@ -434,7 +434,7 @@ export async function readPluginAsExtensionManifest(
     version: ensureSemver(parsed.version),
     type: "module" as ExtensionType,
     description: parsed.description ?? "",
-    author: "Kernl",
+    author: "LifeKernl",
     license: "Unknown",
     category: "utility",
     permissions: normalizePermissions(parsed.permissions),

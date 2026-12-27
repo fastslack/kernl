@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# ── Kernl · Linux Installer ─────────────────────────────────────
+# ── LifeKernl · Linux Installer ─────────────────────────────────────
 # One-shot installer for Linux. Verifies Docker, clones the required
 # sibling repo, generates .env, brings the Docker Compose stack up,
 # and (optionally) installs a systemd unit so it starts at boot.
@@ -20,6 +20,7 @@ info() { printf "    ${DIM}%s${NC}\n" "$1"; }
 die()  { printf "    ${RED}[FAIL]${NC} %s\n" "$1" >&2; exit 1; }
 
 # ── Args ─────────────────────────────────────────────────────────────
+UNIT=lifekernl
 INSTALL_SYSTEMD=true
 SKIP_BROWSER=false
 while [[ $# -gt 0 ]]; do
@@ -30,12 +31,12 @@ while [[ $# -gt 0 ]]; do
             cat <<EOF
 Usage: $(basename "$0") [OPTIONS]
 
-Installs and starts Kernl on Linux via Docker Compose.
+Installs and starts LifeKernl on Linux via Docker Compose.
 Verifies prerequisites, generates .env with sensible defaults,
 and (by default) installs a systemd unit. IBKR is disabled.
 
 Options:
-  --no-systemd   Skip installing /etc/systemd/system/kernl.service
+  --no-systemd   Skip installing /etc/systemd/system/lifekernl.service
                  (you start the stack manually with docker compose)
   --no-browser   Don't open the dashboard at the end
   -h, --help     Show this help
@@ -48,7 +49,7 @@ done
 cat <<EOF
 
   ${BOLD}┌────────────────────────────────────────┐${NC}
-  ${BOLD}│      Kernl · Linux Installer       │${NC}
+  ${BOLD}│      LifeKernl · Linux Installer       │${NC}
   ${BOLD}│   Personal Life Management Server      │${NC}
   ${BOLD}└────────────────────────────────────────┘${NC}
 
@@ -238,8 +239,11 @@ fi
 # ── 7. systemd unit ──────────────────────────────────────────────────
 if [[ "$INSTALL_SYSTEMD" == "true" ]]; then
     step "Installing systemd unit"
-    TEMPLATE="$REPO_ROOT/packaging/systemd/kernl.service.in"
-    UNIT_PATH="/etc/systemd/system/kernl.service"
+    TEMPLATE="$REPO_ROOT/packaging/systemd/lifekernl.service.in"
+    # A machine set up before the rename has kernl.service: rewrite that one
+    # rather than leave two units starting the same stack.
+    [[ -f /etc/systemd/system/kernl.service ]] && UNIT=kernl
+    UNIT_PATH="/etc/systemd/system/$UNIT.service"
     DOCKER_BIN="$(command -v docker)"
 
     if [[ ! -f "$TEMPLATE" ]]; then
@@ -253,10 +257,10 @@ if [[ "$INSTALL_SYSTEMD" == "true" ]]; then
                 "$TEMPLATE"
         )
         sudo systemctl daemon-reload
-        sudo systemctl enable kernl.service >/dev/null
-        ok "kernl.service installed and enabled"
+        sudo systemctl enable "$UNIT.service" >/dev/null
+        ok "$UNIT.service installed and enabled"
         info "It will start automatically on next boot."
-        info "Manage now with: sudo systemctl {status|restart|stop} kernl"
+        info "Manage now with: sudo systemctl {status|restart|stop} $UNIT"
     fi
 else
     info "Skipping systemd unit (--no-systemd)"
@@ -277,7 +281,7 @@ cat <<EOF
   ${BOLD}MCP client (Claude Desktop / Cursor):${NC}
     ${DIM}{
       "mcpServers": {
-        "kernl": {
+        "lifekernl": {
           "type": "streamable-http",
           "url": "http://localhost:3086/mcp"
         }
@@ -288,9 +292,9 @@ cat <<EOF
 EOF
 if [[ "$INSTALL_SYSTEMD" == "true" ]]; then
     cat <<EOF
-    ${DIM}sudo systemctl status kernl${NC}     systemd state
-    ${DIM}sudo systemctl restart kernl${NC}    restart whole stack
-    ${DIM}sudo journalctl -u kernl -f${NC}     systemd logs (orchestration)
+    ${DIM}sudo systemctl status $UNIT${NC}     systemd state
+    ${DIM}sudo systemctl restart $UNIT${NC}    restart whole stack
+    ${DIM}sudo journalctl -u $UNIT -f${NC}     systemd logs (orchestration)
 EOF
 fi
 cat <<EOF
@@ -304,7 +308,7 @@ if [[ "$ENV_CREATED" == "true" ]]; then
     cat <<EOF
   ${YELLOW}Next:${NC} edit ${BOLD}.env${NC} to add LLM API keys
         (OPENAI_API_KEY, ANTHROPIC_API_KEY, GROK_API_KEY, NVIDIA_API_KEY).
-        Then: ${DIM}sudo systemctl restart kernl${NC}  ${DIM}# (or: docker compose restart kernel)${NC}
+        Then: ${DIM}sudo systemctl restart $UNIT${NC}  ${DIM}# (or: docker compose restart kernel)${NC}
 
 EOF
 fi

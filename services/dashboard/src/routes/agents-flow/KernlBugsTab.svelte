@@ -1,7 +1,7 @@
 <!--
-  KernlBugsTab — Kernl's own bugs, in the chief's office.
+  KernlBugsTab — LifeKernl's own bugs, in the chief's office.
 
-  The chief files them (kernel_kernl_bug_report) when a failure is Kernl's
+  The chief files them (kernel_kernl_bug_report) when a failure is LifeKernl's
   fault, and the operator can from any failure card. They are stored locally
   and redacted; this tab is where one is read, edited and — only on the
   operator's OK — published as a GitHub issue. The preview shown is exactly
@@ -63,7 +63,7 @@
   let bugs: KernlBug[] = [];
   /** Fix status per report id (kernl-bugs-fix.ts), for the row chip. */
   let fixStatus: Record<string, FixStatus> = {};
-  let settings = { repo: 'fastslack/kernl', token_set: false };
+  let settings = { repo: 'fastslack/lifekernl', token_set: false };
 
   // List
   let filter: BugFilter = 'open';
@@ -241,7 +241,7 @@
         <div class="kb-gh-grid">
           <label class="kb-field">
             <span>{$t('office.kernl.gh_repo')}</span>
-            <input bind:value={repoInput} placeholder="fastslack/kernl" autocomplete="off" disabled={!!ghBusy} />
+            <input bind:value={repoInput} placeholder="fastslack/lifekernl" autocomplete="off" disabled={!!ghBusy} />
           </label>
           <label class="kb-field">
             <span>{$t('office.kernl.gh_token')}</span>
