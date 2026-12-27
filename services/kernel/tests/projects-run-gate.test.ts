@@ -46,6 +46,23 @@ describe("createRun project gate", () => {
     expect(agents.projectOfRun("")).toBeNull();
   });
 
+  it("names the office's only project when the question's run has none", () => {
+    const bare = agents.createRun({ agent_id: agentId, goal: "x" });
+    const ask = (run_id: string) => agents.projectOfQuestion({ run_id, flow_id: flowId });
+    expect(ask(bare.id)).toEqual({ id: acme, name: "Acme" });
+    expect(ask("")).toEqual({ id: acme, name: "Acme" });
+    expect(agents.getRun(bare.id)!.project_id).toBeNull();
+    projects.assignOffice(flowId, kernl);
+    expect(ask(bare.id)).toBeNull();
+    const scoped = agents.createRun({ agent_id: agentId, goal: "x", project_id: kernl });
+    expect(ask(scoped.id)).toEqual({ id: kernl, name: "Kernl" });
+    projects.assignOffice(flowId, acme, { active: false });
+    expect(ask(bare.id)).toEqual({ id: kernl, name: "Kernl" });
+    expect(agents.projectOfQuestion({ run_id: "", flow_id: "" })).toBeNull();
+    agents.setProjectGate(null);
+    expect(ask(bare.id)).toBeNull();
+  });
+
   it("refuses a project not assigned to the agent's office", () => {
     expect(() => agents.createRun({ agent_id: agentId, goal: "x", project_id: kernl }))
       .toThrow(/kernl is not assigned to office Ventas/);

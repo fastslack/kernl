@@ -1698,6 +1698,24 @@ export class AgentService {
     }
   }
 
+  /**
+   * The project a question is about: its run's, else the only project its
+   * office serves. The run itself stays without a project on purpose: a
+   * project changes which tools and settings it gets. An office with several
+   * projects, or none, stays null: naming one would be a guess.
+   */
+  projectOfQuestion(q: { run_id: string; flow_id: string }): { id: string; name: string } | null {
+    const ofRun = this.projectOfRun(q.run_id);
+    if (ofRun) return ofRun;
+    try {
+      const id = this.projectGate?.soleProject?.(q.flow_id) ?? null;
+      if (!id) return null;
+      return (this.db.prepare("SELECT id, name FROM projects WHERE id = ?").get(id) as { id: string; name: string } | undefined) ?? null;
+    } catch {
+      return null; // no projects table on this install
+    }
+  }
+
   listQuestions(opts?: { status?: QuestionStatus; answered_by?: "chief" | "human"; limit?: number }): AgentQuestion[] {
     let sql = "SELECT * FROM agent_questions WHERE 1=1";
     const params: unknown[] = [];
