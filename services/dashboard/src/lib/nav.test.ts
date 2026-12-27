@@ -152,6 +152,20 @@ describe('buildNav', () => {
     expect(nav.navGroups.map((g) => g.id)).toEqual(['work', 'people', 'dashboard', 'system']);
   });
 
+  it('la página Home es la pestaña Hoy de su grupo, con los mismos permisos', () => {
+    const nav = buildNav({
+      navGroups: [{ id: 'dashboard', label: 'Home', icon: '🏠', order: 100 }],
+      navItems: [
+        { id: 'news', label: 'News', icon: '📰', group: 'dashboard', order: 20 },
+        { id: 'home', label: 'Home', icon: '🏠', group: 'dashboard', order: 10 },
+      ],
+    }, base());
+    const home = nav.navGroups.find((g) => g.id === 'dashboard')!;
+    expect(home.views.map((v) => v.id)).toEqual(['today', 'news']);
+    expect(home.views[0].modules).toEqual(['home']);
+    expect(nav.viewToGroup.today).toBe('dashboard');
+  });
+
   it('system queda último aunque el manifest le dé otro order', () => {
     const nav = buildNav({ navGroups: [{ id: 'late', label: 'Late', icon: '⏳', order: 100000 }],
       navItems: [{ id: 'x', label: 'X', icon: 'x', group: 'late' }] }, base());

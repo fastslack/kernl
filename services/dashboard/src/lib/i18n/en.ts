@@ -266,14 +266,14 @@ const en = {
   "ui.noMemory": "No durable memory yet — archive a chat session and the distiller will extract facts automatically.",
   "ui.facts": "Total facts",
   "ui.filterFacts": "Filter facts...",
-  "today.byOffice": "Agents by office",
   "today.today": "Today",
-  "today.hello": "Hello, {name}",
-  "today.heading": "Your day in Kernl",
+  "nav.todayTabs": "Today’s tabs",
+  "today.team": "The team",
+  "today.teamAll": "See the whole team",
+  "today.runningN": "{n} running",
+  "today.times": "{n} recent runs of this agent; this is the latest",
   "today.attention": "Needs your attention",
-  "today.activity": "In progress",
   "today.recent": "Recent results",
-  "today.quiet": "No runs in progress.",
   "today.empty": "No results yet.",
   "today.office": "Open 3D office",
   "today.choose": "Filter activity by office",
@@ -284,7 +284,6 @@ const en = {
   "today.failed": "Failed",
   "today.open": "View agent",
   "today.shortcuts": "Shortcuts",
-  "today.recentHint": "Latest team runs",
   "ux.confirmDelete": "Confirm deletion",
   "ux.delete": "Delete conversation",
   "ux.integrations": "Connect mail or WhatsApp",
@@ -354,7 +353,7 @@ const en = {
   // ── Navigation ────────────────────────────────────────────────
   // Rail groups. Keyed separately from views because the two id spaces
   // overlap: `work` is both a group and a view inside it.
-  "nav.group.dashboard": "Home",
+  "nav.group.dashboard": "Today",
   "nav.group.work": "Work",
   "nav.group.people": "Social",
   "nav.group.finance": "Finance",
@@ -365,7 +364,7 @@ const en = {
   "nav.group.system": "System",
   // Header tabs. Short on purpose — these render in a 30px rail, so a
   // view whose page title is long still gets a terse tab.
-  "nav.view.home": "Overview",
+  "nav.view.today": "Overview",
   "nav.view.news": "News",
   "nav.view.life": "Life",
   "nav.view.shopping": "Shop",

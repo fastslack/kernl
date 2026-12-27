@@ -66,7 +66,7 @@
   function stale(ev: any) { const { [ev.id]: _, ...rest } = records; records = rest; }
   $: detail = picked ? buildDetail(picked.type, records[picked.id] ?? null, picked, Date.now(), tr, fmt) as Detail : null;
   $: overdue = events.filter((e) => e.type === 'task' && records[e.id] && records[e.id]?.status !== 'done' && records[e.id]?.due_date && Date.parse(records[e.id]!.due_date + 'T12:00:00') < Date.now() - 43_200_000).length;
-  $: counts = Object.entries(events.reduce((m: Record<string, number>, e) => ({ ...m, [e.type]: (m[e.type] ?? 0) + 1 }), {}));
+  $: counts = Object.entries<number>(events.reduce((m: Record<string, number>, e) => ({ ...m, [e.type]: (m[e.type] ?? 0) + 1 }), {}));
 
   function handleKeydown(e: KeyboardEvent) {
     if (!open) return;

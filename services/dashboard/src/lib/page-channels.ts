@@ -8,8 +8,8 @@ export const PAGE_CHANNELS: Record<string, string[]> = {
   // Always subscribed (via layout)
   '/': ['dashboard', 'life', 'agents'],
 
-  // Home needs everything for the overview
-  '/home': ['dashboard', 'life', 'comms', 'house', 'finance', 'health', 'analytics', 'agents', 'calendar', 'agenda'],
+  // Today needs everything for the overview
+  '/today': ['dashboard', 'life', 'comms', 'house', 'finance', 'health', 'analytics', 'agents', 'calendar', 'agenda'],
 
   // People
   '/crm': ['dashboard', 'analytics', 'comms'],

@@ -22,7 +22,17 @@ export function activity(summary: OfficeSummary, office: string) {
   const runs = [...summary.overviewRuns ?? [], ...summary.recentRuns];
   const recent = [...new Map(runs.filter(visible).map(r => [r.id, r])).values()]
     .filter(r => r.status === 'completed' || r.status === 'failed')
-    .sort((a, b) => (b.completed_at ?? b.started_at ?? '').localeCompare(a.completed_at ?? a.started_at ?? ''))
-    .slice(0, 8);
+    .sort((a, b) => (b.completed_at ?? b.started_at ?? '').localeCompare(a.completed_at ?? a.started_at ?? ''));
   return { agents, running, recent };
+}
+
+/** The latest result of each agent with how many it had: one that runs every five minutes takes one row, not the list. */
+export function latestByAgent<T extends { agent_id: string }>(recent: T[], max = 12): { run: T; times: number }[] {
+  const rows = new Map<string, { run: T; times: number }>();
+  for (const run of recent) {
+    const row = rows.get(run.agent_id);
+    if (row) row.times++;
+    else rows.set(run.agent_id, { run, times: 1 });
+  }
+  return [...rows.values()].slice(0, max);
 }

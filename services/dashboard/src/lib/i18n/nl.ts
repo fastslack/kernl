@@ -269,14 +269,14 @@ const nl: Record<I18nKey, string> = {
   "ui.noMemory": "Archiveer een gesprek om automatisch feiten op te slaan.",
   "ui.facts": "Opgeslagen feiten",
   "ui.filterFacts": "Feiten filteren…",
-  "today.byOffice": "Agenten per kantoor",
   "today.today": "Vandaag",
-  "today.hello": "Hallo, {name}",
-  "today.heading": "Je dag in Kernl",
+  "nav.todayTabs": "Tabbladen van Vandaag",
+  "today.team": "Het team",
+  "today.teamAll": "Bekijk het hele team",
+  "today.runningN": "{n} bezig",
+  "today.times": "{n} recente runs van deze agent; dit is de laatste",
   "today.attention": "Te behandelen",
-  "today.activity": "In uitvoering",
   "today.recent": "Recente resultaten",
-  "today.quiet": "Geen actieve taken.",
   "today.empty": "Nog geen resultaten.",
   "today.office": "3D-kantoor openen",
   "today.choose": "Activiteit per kantoor filteren",
@@ -287,7 +287,6 @@ const nl: Record<I18nKey, string> = {
   "today.failed": "Mislukt",
   "today.open": "Agent bekijken",
   "today.shortcuts": "Snelkoppelingen",
-  "today.recentHint": "Laatste teamtaken",
   "ux.confirmDelete": "Verwijderen bevestigen",
   "ux.delete": "Gesprek verwijderen",
   "ux.integrations": "E-mail of WhatsApp koppelen",
@@ -357,7 +356,7 @@ const nl: Record<I18nKey, string> = {
   // ── Navigation ────────────────────────────────────────────────
   // Rail groups. Keyed separately from views because the two id spaces
   // overlap: `work` is both a group and a view inside it.
-  "nav.group.dashboard": "Start",
+  "nav.group.dashboard": "Vandaag",
   "nav.group.work": "Werk",
   "nav.group.people": "Sociaal",
   "nav.group.finance": "Financiën",
@@ -368,7 +367,7 @@ const nl: Record<I18nKey, string> = {
   "nav.group.system": "Systeem",
   // Header tabs. Short on purpose — these render in a 30px rail, so a
   // view whose page title is long still gets a terse tab.
-  "nav.view.home": "Overzicht",
+  "nav.view.today": "Overzicht",
   "nav.view.news": "Nieuws",
   "nav.view.life": "Leven",
   "nav.view.shopping": "Inkopen",
