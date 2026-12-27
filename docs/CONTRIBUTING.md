@@ -1,10 +1,10 @@
-# Contributing to Kernl
+# Contributing to LifeKernl
 
 Thank you for your interest in contributing! This guide will help you get started.
 
 ## Reporting Bugs
 
-Open an issue using the [bug report template](https://github.com/fastslack/kernl/issues/new?template=bug_report.md). Include:
+Open an issue using the [bug report template](https://github.com/fastslack/lifekernl/issues/new?template=bug_report.md). Include:
 - Steps to reproduce the issue
 - Expected vs actual behavior
 - Environment details (OS, Node/Bun version)
@@ -12,7 +12,7 @@ Open an issue using the [bug report template](https://github.com/fastslack/kernl
 
 ## Suggesting Features
 
-Open an issue using the [feature request template](https://github.com/fastslack/kernl/issues/new?template=feature_request.md). Describe the problem you're solving and your proposed approach.
+Open an issue using the [feature request template](https://github.com/fastslack/lifekernl/issues/new?template=feature_request.md). Describe the problem you're solving and your proposed approach.
 
 ## Development Setup
 
@@ -25,8 +25,8 @@ Open an issue using the [feature request template](https://github.com/fastslack/
 ### Setup
 
 ```bash
-git clone https://github.com/fastslack/kernl.git
-cd Kernl
+git clone https://github.com/fastslack/lifekernl.git
+cd lifekernl
 npm install        # or: bun install
 cp .env.example .env
 ```
@@ -129,4 +129,4 @@ Types: `feat`, `fix`, `refactor`, `chore`, `test`, `docs`, `perf`, `ci`
 
 ## Questions?
 
-Open a [discussion](https://github.com/fastslack/kernl/discussions) or reach out via an issue.
+Open a [discussion](https://github.com/fastslack/lifekernl/discussions) or reach out via an issue.

@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Kernl is a **local-first, self-hosted** personal life management server. Your data stays on your machine.
+LifeKernl is a **local-first, self-hosted** personal life management server. Your data stays on your machine.
 
 ## What Data Is Stored
 
@@ -51,24 +51,24 @@ All data resides on your machine. There is no cloud storage, no remote database,
 
 ### Friends (off until you trust someone)
 
-Two Kernls can become friends and share directly. To find each other after a
+Two LifeKernls can become friends and share directly. To find each other after a
 network change they use public Nostr relays (six by default).
 
 - **With no trusted friend, nothing is published** and no relay is contacted
   for it.
-- **Once you trust a friend**, your Kernl publishes a small signed card every
-  few hours: its public key, the Kernl version, and the public URL or Tor
+- **Once you trust a friend**, your LifeKernl publishes a small signed card every
+  few hours: its public key, the LifeKernl version, and the public URL or Tor
   address if you set one up. Your machine's name and local addresses travel
   encrypted, readable only by the friends you trust. Anyone can see that the
   card exists and how many friends it was encrypted for.
-- **When your last friend goes**, Kernl replaces the card with an empty one and
+- **When your last friend goes**, LifeKernl replaces the card with an empty one and
   asks the relays to delete it. They are run by other people, so that is a
   request, not a guarantee.
 - `KERNEL_PEERING_ANNOUNCE=0` keeps Friends off the relays altogether.
 
 **Versions up to 0.6.1 published the card on every start, friends or not, with
 the machine's name and local network addresses in the clear.** This page did
-not say so. After upgrading, a Kernl without friends withdraws its old card by
+not say so. After upgrading, a LifeKernl without friends withdraws its old card by
 itself on the first start.
 
 ### On by default
@@ -112,7 +112,7 @@ Configure via `PII_FILTER_ENABLED` (default: `true`).
 
 ## Telemetry
 
-**Kernl collects zero telemetry.** There are no analytics, no usage tracking, no crash reporting, no phone-home calls. The requests Kernl does make are listed under [External API Calls](#external-api-calls).
+**LifeKernl collects zero telemetry.** There are no analytics, no usage tracking, no crash reporting, no phone-home calls. The requests LifeKernl does make are listed under [External API Calls](#external-api-calls).
 
 ## Data Export
 

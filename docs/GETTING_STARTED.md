@@ -1,4 +1,4 @@
-# Getting Started with Kernl
+# Getting Started with LifeKernl
 
 A personal life management server that works as an MCP tool provider for Claude, with a web dashboard for visualization.
 
@@ -11,14 +11,14 @@ A personal life management server that works as an MCP tool provider for Claude,
 
 ```bash
 git clone <repo-url>
-cd Kernl
+cd lifekernl
 cp .env.example .env
 bun install
 ```
 
 ## Minimal Setup
 
-Kernl works with **zero external services**. The minimum `.env` needs nothing -- all defaults work:
+LifeKernl works with **zero external services**. The minimum `.env` needs nothing -- all defaults work:
 
 ```bash
 # .env (minimal -- everything else is optional)
@@ -44,7 +44,7 @@ Dashboard: **http://localhost:3086**
 
 ## Connect Claude
 
-With Kernl running, its MCP endpoint is `http://localhost:3086/mcp`. It needs
+With LifeKernl running, its MCP endpoint is `http://localhost:3086/mcp`. It needs
 your token. `bun run dev` keeps it in
 `services/kernel/data/.kernel-auth-token`. For other installs, see
 [how to print it](./API_DOCS.md#authentication).
@@ -52,11 +52,11 @@ your token. `bun run dev` keeps it in
 In Claude Code, from the root of the checkout:
 
 ```bash
-claude mcp add --transport http --scope user kernl http://localhost:3086/mcp \
+claude mcp add --transport http --scope user lifekernl http://localhost:3086/mcp \
   --header "Authorization: Bearer $(cat services/kernel/data/.kernel-auth-token)"
 ```
 
-`claude mcp list` should then show `kernl` as connected.
+`claude mcp list` should then show `lifekernl` as connected.
 
 Then ask Claude: "Create a task called 'Read GETTING_STARTED.md'" -- it will use the `kernel_tasks_create` tool.
 
@@ -73,7 +73,7 @@ kernel instead of connecting to the one you are running.
 
 Once running, try these via Claude or the dashboard:
 
-1. **Create a task**: "Add a task: Set up Kernl"
+1. **Create a task**: "Add a task: Set up LifeKernl"
 2. **Add a contact**: "Add contact John Doe, email john@example.com"
 3. **Set a reminder**: "Remind me to check the dashboard in 2 hours"
 4. **Log water**: "Log 1 glass of water"
@@ -103,7 +103,7 @@ Once running, try these via Claude or the dashboard:
 | **dashboard** | Web UI + life intelligence (weather, AQI, moon, clocks) |
 
 Additional Pro extensions (web-intel, DevOps, Cloudflare and the offices)
-are distributed separately with a [Kernl Pro license](https://lifekernl.com/pricing).
+are distributed separately with a [LifeKernl Pro license](https://lifekernl.com/pricing).
 
 ## Optional Features
 
@@ -153,13 +153,13 @@ sudo apt install ffmpeg      # Debian / Ubuntu
 ```
 
 If you would rather use your own build of any of the three — a whisper.cpp with
-CUDA, say, which we deliberately do not ship — point Kernl at it with
+CUDA, say, which we deliberately do not ship — point LifeKernl at it with
 `FFMPEG_BIN`, `FFPROBE_BIN` or `WHISPERCPP_BIN`. Those win over the bundled
 copies.
 
 `bun run doctor` reports which of the three are present, which path each
 resolved to, and prints the install command for your platform when one is
-missing. Nothing here is required to run Kernl — the media extensions simply
+missing. Nothing here is required to run LifeKernl — the media extensions simply
 degrade to what they can do without them.
 
 ### Security (recommended for network exposure)
@@ -182,12 +182,12 @@ CORS_ALLOWED_ORIGINS=http://localhost:3086
 
 ## Connect your AI
 
-Kernl needs one LLM for chat and agents. The first-run wizard asks for it; later it lives in **Settings → AI**.
+LifeKernl needs one LLM for chat and agents. The first-run wizard asks for it; later it lives in **Settings → AI**.
 
 1. Pick a provider. **NVIDIA** is free and recommended: create an account at build.nvidia.com, click "Get API Key", paste it.
-2. Kernl tests the key with a real tool call before saving anything. If it fails, the message says why and what to do.
+2. LifeKernl tests the key with a real tool call before saving anything. If it fails, the message says why and what to do.
 3. Every provider you connect becomes a backup for the previous one. Reorder them from Settings → AI.
 
-Local models: start Ollama or LM Studio on this machine and click **Detect**. In Docker, Kernl reaches them through `host.docker.internal`.
+Local models: start Ollama or LM Studio on this machine and click **Detect**. In Docker, LifeKernl reaches them through `host.docker.internal`.
 
-Claude Code (Claude Pro/Max): sign in with the official `claude` CLI using the command Settings → AI shows, then click **Detect**. Kernl never asks for or stores your Claude token.
+Claude Code (Claude Pro/Max): sign in with the official `claude` CLI using the command Settings → AI shows, then click **Detect**. LifeKernl never asks for or stores your Claude token.

@@ -7,6 +7,40 @@ y el proyecto sigue [Versionado Semántico](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+### Cambio de nombre
+
+- **Kernl ahora es LifeKernl.** LifeKernl, antes conocido como Kernl, es el
+  mismo proyecto open source con una identidad nueva. Las instalaciones,
+  configuraciones y datos existentes siguen teniendo soporte. El detalle está
+  en `MIGRATION.md`.
+  - El comando es `lifekernl`. `kernl` sigue andando y lo avisa cuando lo
+    escribís en una terminal. Los dos aceptan `--version`, sin levantar un kernel.
+  - Los ajustes son `LIFEKERNL_*`. Los nombres `KERNL_*` siguen valiendo; si
+    están los dos, gana el nuevo.
+  - Una instalación existente conserva sus carpetas, su base de datos, sus
+    volúmenes de Docker y su servicio. Solo una nueva usa carpetas `lifekernl` y
+    el proyecto `lifekernl` de Compose.
+  - La app de macOS es `LifeKernl.app`, con el mismo bundle id y la misma
+    carpeta de datos que `Kernl.app`. `install.sh` reemplaza la vieja.
+  - Los archivos de cada versión, el paquete deb y rpm y el MSI se siguen
+    llamando `kernl`, porque así encuentran una actualización la 0.6.1 y las
+    anteriores.
+  - Las métricas de Prometheus son `lifekernl_*`; las `kernl_*` se siguen
+    publicando al lado y se van en una versión posterior.
+  - Las extensiones importan `@lifekernl/extension-sdk`; `@kernl/extension-sdk`
+    sigue resolviendo y las extensiones instaladas no necesitan cambios.
+
+### Seguridad
+
+- `.env.example` ya no trae un token de API ni una clave de cifrado de relleno.
+  Copiado tal cual, un kernel corrido desde el código o con
+  `docker-compose.full.yml` los tomaba como reales, y cualquiera puede leerlos.
+  El stack de Docker por defecto y los paquetes nunca estuvieron afectados. Si
+  tu `.env` dice `KERNEL_AUTH_TOKEN=REPLACE_WITH_openssl_rand_-hex_32`, borrá
+  esa línea y reiniciá: el kernel genera el suyo. No toques
+  `KERNEL_ENCRYPTION_KEY`, aunque tenga el texto de relleno: tus secretos están
+  cifrados con esa clave, y sin ella hay que cargarlos de nuevo.
+
 ## [0.6.1] - 2026-12-16
 
 ### Actualizar desde 0.6.0

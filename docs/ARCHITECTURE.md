@@ -12,7 +12,7 @@ description of today.
 
 ## The 30-second model
 
-Kernl is an **MCP server**. It exposes ~290 tools (`kernel_{module}_{action}`)
+LifeKernl is an **MCP server**. It exposes ~290 tools (`kernel_{module}_{action}`)
 over two transports — stdio and Streamable HTTP — backed by SQLite (primary) and
 a built-in graph (Relate, an embedded Cypher engine on a file next to the SQLite
 database; Neo4j is an optional alternative). Everything else is a **module** or an **extension** that
@@ -104,7 +104,7 @@ Claude Desktop / API clients
         |
         v
   ┌─────────────────────────────────────────────┐
-  │              Kernl                       │
+  │              LifeKernl                       │
   │                                              │
   │  ┌─────────┐  ┌──────────┐  ┌────────────┐ │
   │  │ Modules  │  │ EventBus │  │ Notifier   │ │
@@ -132,7 +132,7 @@ Claude Desktop / API clients
 
 ## The graph layer
 
-Kernl keeps rows in SQLite and relationships in a graph. The graph comes from a
+LifeKernl keeps rows in SQLite and relationships in a graph. The graph comes from a
 pluggable **graph driver** (`core/db-drivers/`); exactly one is active, chosen
 in `/extensions`:
 
@@ -194,7 +194,7 @@ Rules for graph code:
   hop in the graph. Each leg queries vectors with the model that wrote them.
 - **Facts** (`modules/brain/facts.ts`, table `facts`) — subject, predicate,
   value with two timelines: when it was true (`valid_from`/`valid_to`) and when
-  Kernl believed it (`recorded_at`/`superseded_at`). A new value ends the old
+  LifeKernl believed it (`recorded_at`/`superseded_at`). A new value ends the old
   one (change) or replaces it (correction); nothing is deleted. Projected as
   `(:Fact)-[:ABOUT]->(subject)` with `REPLACES` links.
 - **People** (`crm/_module/people.ts`) — `contact_identities` holds every email,
@@ -210,7 +210,7 @@ Rules for graph code:
   against the schema) and `kernel_graph_ask` (a question → Cypher through the
   LLM driver, corrected from those errors). The embedded engine cannot cancel a
   query: one that runs out of time blocks new ones until it ends.
-- **Who sees the graph** (`graph-query/privacy.ts`) — Kernl's agents read all of
+- **Who sees the graph** (`graph-query/privacy.ts`) — LifeKernl's agents read all of
   it. An outside MCP client gets `GRAPH_MCP_ACCESS` (`off`, `schema`, `read`;
   default `read`) and never the `GRAPH_PRIVATE_LABELS` (default: Email,
   EmailThread, Memory, Fact, ChatMessage, AgentMemory): hidden from the schema,

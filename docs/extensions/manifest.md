@@ -2,7 +2,7 @@
 
 `extension.json` sits at the root of your project and of the `.kernl` bundle.
 This page covers the fields a community extension uses. The kernel validates
-the whole manifest at install; `kernl-ext pack` checks the fields below first,
+the whole manifest at install; `lifekernl-ext pack` checks the fields below first,
 so most mistakes show up on your machine.
 
 ```json
@@ -31,7 +31,7 @@ so most mistakes show up on your machine.
 |---|---|
 | `$schema` | Always `"kernl://extension/v1"`. |
 | `publisher` | Your handle. Required for the store. |
-| `slug` | `<handle>-<name>`, lowercase letters, digits and dashes, 3–64 characters. Unique on every Kernl install. |
+| `slug` | `<handle>-<name>`, lowercase letters, digits and dashes, 3–64 characters. Unique on every LifeKernl install. |
 | `id` | `community.<handle>.<name>`, where `<name>` is the slug without `<handle>-`. |
 | `version` | Semver: `1.2.3`, optionally `-beta.1`. Each published version must be higher than the last approved one. |
 
@@ -60,7 +60,7 @@ a reviewed bundle, so a bundle cannot be renamed after review.
 | `type` | `module` for an extension with a backend. `skill` and `agent-bundle` are also accepted. |
 | `sdk` | `1`. Required with a backend; `pack` sets it. A kernel refuses a backend built for another major. |
 | `backend.entry` | `backend/entry.js`. `pack` builds it from `_module/index.ts` and sets this field. |
-| `kernel_min` | Optional: the oldest Kernl version your extension works with. |
+| `kernel_min` | Optional: the oldest LifeKernl version your extension works with. |
 
 `frontend` pages are not accepted from community extensions yet.
 
@@ -80,5 +80,5 @@ a reviewed bundle, so a bundle cannot be renamed after review.
 | `integrity.sha256` | Digest of every file in the bundle plus the manifest without this block. The kernel recomputes it at install. |
 | `integrity.publisher_signature` | Your Ed25519 signature over the publisher, slug, version and digest. The store checks it at upload against the keys you registered. |
 
-`integrity.signature` is reserved for extensions Kernl itself publishes; the
+`integrity.signature` is reserved for extensions LifeKernl itself publishes; the
 store refuses a community bundle that sets it.

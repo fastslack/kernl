@@ -7,8 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Renamed
+
+- **Kernl is now LifeKernl.** LifeKernl, formerly known as Kernl, is the same
+  open-source project with a new identity. Existing installations,
+  configurations, and data remain supported. `MIGRATION.md` has the details.
+  - The command is `lifekernl`. `kernl` still works and says so when you type
+    it in a terminal. Both take `--version` now, without starting a kernel.
+  - Settings are `LIFEKERNL_*`. The `KERNL_*` names keep working; when both are
+    set, the new one wins.
+  - An existing install keeps its folders, database, Docker volumes and service.
+    Only a new one uses `lifekernl` folders and the `lifekernl` Compose project.
+  - The macOS app is `LifeKernl.app`, with the same bundle id and the same data
+    folder as `Kernl.app`. `install.sh` replaces the old one.
+  - Release files, the deb and rpm package and the MSI keep the name `kernl`,
+    because that is how 0.6.1 and earlier find an update.
+  - Prometheus metrics are `lifekernl_*`; the `kernl_*` ones are still
+    published next to them and will go in a later release.
+  - Extensions import `@lifekernl/extension-sdk`; `@kernl/extension-sdk` still
+    resolves, and installed extensions need no change.
+
 ### Security
 
+- `.env.example` no longer carries a placeholder API token and encryption key.
+  Copied as it was, a kernel run from source or with `docker-compose.full.yml`
+  took both for real ones, and anyone can read them. The default Docker stack
+  and the packages were never affected. If your `.env` says
+  `KERNEL_AUTH_TOKEN=REPLACE_WITH_openssl_rand_-hex_32`, delete that line and
+  restart: the kernel makes its own. Leave `KERNEL_ENCRYPTION_KEY` as it is,
+  even with the placeholder: your stored secrets are encrypted with it, and
+  without it they have to be entered again.
 - **Dependencies with known holes are updated**, in the kernel, the dashboard
   and the extensions that install their own: the MCP SDK, hono, axios, undici,
   ws, nodemailer (8 to 10), sharp and DOMPurify among them. `link-preview-js`,
@@ -24,22 +52,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Searching chats and foods takes words, not search operators.** A quote or
   a dash no longer makes the search fail, and typed text never reaches
   SQLite's full-text engine as a query of its own.
-- **Kernl no longer announces itself until you trust a friend.** Up to 0.6.1
+- **LifeKernl no longer announces itself until you trust a friend.** Up to 0.6.1
   every install published a card on public Nostr relays at each start, with the
   machine's name and local network addresses readable by anyone. Now nothing is
   published without a trusted friend, and the name and local addresses are
-  encrypted for the friends you trust. After upgrading, a Kernl without friends
+  encrypted for the friends you trust. After upgrading, a LifeKernl without friends
   asks the relays to delete its old card; relays belong to others, so that
   cannot be guaranteed. `docs/PRIVACY.md` said there were no such connections:
   it now lists every one.
-- `/.well-known/kernl`, open to anyone who can reach your Kernl, no longer
+- `/.well-known/kernl`, open to anyone who can reach your LifeKernl, no longer
   shows the machine's name or local addresses.
 - **An exported office or agent no longer carries your private data.** The
   file held the value of every variable, tokens included, and prompts as
   written. Now variables go by name only, and emails, phones, keys, home
   folders and private network addresses are blanked. The dashboard shows every
   text before the download, so you can change what no rule can spot.
-- **Offices from extensions that Kernl did not sign install switched off**, so
+- **Offices from extensions that LifeKernl did not sign install switched off**, so
   their schedules wait until you turn the office on; their agents outside an
   office of their own start inactive. An update keeps your choice. Such an
   extension can no longer replace an office or agent it did not install, nor
@@ -68,7 +96,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The 3D world moves with one hand on a trackpad.** Two fingers slide the
   building, a pinch zooms at the cursor, Shift with two fingers turns the view
   (so does twisting them, in Safari and the desktop app), and a double tap
-  flies to an office. A mouse wheel still zooms; if Kernl mistakes one for the
+  flies to an office. A mouse wheel still zooms; if LifeKernl mistakes one for the
   other, choose it in View → Scrolling.
 - **An agent can leave the office.** An extension may say that an agent is
   somewhere else: in the 3D world they walk out, their chair stays empty and
@@ -101,7 +129,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   talk in meetings and swing a hammer. Each agent keeps the look you chose,
   redrawn, and there are six new ones (Sailor, Traveller, Inspector, Mechanic,
   Postman, Painter). Agents you never dressed now show what they are: the
-  white robot runs fixed code, and the one with the face of Kernl's logo thinks
+  white robot runs fixed code, and the one with the face of LifeKernl's logo thinks
   with a model. The chief is that same robot in a captain's coat and cap
   nobody else can wear. Desks got a proper chair, lamp and mug, with the
   screen in front of whoever works there. Keyboards have real keys as you get
@@ -135,7 +163,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Updating an extension no longer undoes your changes to its agents.** Up to
   0.6.1, updating one, or switching it off and on, reset the instructions,
   tools, model, limits, rank, office and schedules of the agents it brought,
-  and turned back on the chains you had switched off. Now Kernl remembers what
+  and turned back on the chains you had switched off. Now LifeKernl remembers what
   the extension shipped: values you never touched move to the new version,
   yours stay, and a notice lists where the update had something new for them.
   Tools and variables are merged, so an agent you customised still gets the
@@ -150,8 +178,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and the header box asked on separate timers, so one could list an agent up to
   20 seconds before the other. Both now react when a run starts or ends.
 - **Tools that answer in plain text work with strict MCP clients.** Some
-  extensions declared an output format that says nothing, Kernl announced it,
-  and clients that check it refused every answer from those tools. Kernl now
+  extensions declared an output format that says nothing, LifeKernl announced it,
+  and clients that check it refused every answer from those tools. LifeKernl now
   announces only real output formats.
 - A Nostr relay that could not be reached was counted as having accepted a post.
 - A draft you reject in Approvals goes back to the agent that proposed it:

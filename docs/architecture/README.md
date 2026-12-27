@@ -1,4 +1,4 @@
-# Kernl — Architecture docs
+# LifeKernl — Architecture docs
 
 Documentos de arquitectura del proyecto. Rige la migración "kernel mínimo + todo
 como extensión" iniciada tras el SandboxDriverRegistry.
@@ -47,7 +47,7 @@ como extensión" iniciada tras el SandboxDriverRegistry.
 ## Estructura del código tras completar la migración
 
 ```
-Kernl (base mínima ~30k LOC)
+LifeKernl (base mínima ~30k LOC)
 ├── services/kernel/src/core/         # Infra + contratos + registries + builtins
 │   ├── <abstraction>.ts              # ← una interface por extension point
 │   ├── <abstraction>-registry.ts

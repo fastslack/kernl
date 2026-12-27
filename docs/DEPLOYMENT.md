@@ -1,22 +1,22 @@
-# Kernl Deployment Guide
+# LifeKernl Deployment Guide
 
 ## Systemd Service
 
-Create a service file at `/etc/systemd/system/kernl.service`:
+Create a service file at `/etc/systemd/system/lifekernl.service`:
 
 ```ini
 [Unit]
-Description=Kernl
+Description=LifeKernl
 After=network.target
 
 [Service]
 Type=simple
-User=kernl
-WorkingDirectory=/opt/Kernl
+User=lifekernl
+WorkingDirectory=/opt/lifekernl
 ExecStart=/usr/local/bin/bun run dist/mcp-server.js
 Restart=always
 RestartSec=5
-EnvironmentFile=/opt/Kernl/.env
+EnvironmentFile=/opt/lifekernl/.env
 
 [Install]
 WantedBy=multi-user.target
@@ -26,16 +26,16 @@ Enable and start:
 
 ```bash
 sudo systemctl daemon-reload
-sudo systemctl enable kernl
-sudo systemctl start kernl
-sudo systemctl status kernl
+sudo systemctl enable lifekernl
+sudo systemctl start lifekernl
+sudo systemctl status lifekernl
 ```
 
 View logs:
 
 ```bash
-journalctl -u kernl -f
-journalctl -u kernl --since "1 hour ago"
+journalctl -u lifekernl -f
+journalctl -u lifekernl --since "1 hour ago"
 ```
 
 ## Docker (Separated Containers)
@@ -184,7 +184,7 @@ Kernel logs to stderr. Capture with systemd or Docker logging:
 
 ```bash
 # Systemd
-journalctl -u kernl -f
+journalctl -u lifekernl -f
 
 # Docker
 docker compose logs kernel -f --tail 100
@@ -211,7 +211,7 @@ Add a nightly backup at 03:00 — from the repo directory, since Docker mode
 needs the compose file:
 
 ```
-0 3 * * * cd /path/to/kernl && bash services/kernel/scripts/backup.sh /backups/kernl-$(date +\%Y\%m\%d).zip || echo "kernl backup FAILED" | mail -s "kernl backup" you@example.com
+0 3 * * * cd /path/to/lifekernl && bash services/kernel/scripts/backup.sh /backups/lifekernl-$(date +\%Y\%m\%d).zip || echo "LifeKernl backup FAILED" | mail -s "LifeKernl backup" you@example.com
 ```
 
 `backup.sh` detects the deployment: with the Docker stack running it snapshots
@@ -237,7 +237,7 @@ restore time.
 bash services/kernel/scripts/restore.sh ~/backup.zip --docker /path/to/kernl
 
 # Package or source install — <data-dir> is the directory holding kernel.db
-bash services/kernel/scripts/restore.sh ~/backup.zip --native ~/.local/share/kernl/data
+bash services/kernel/scripts/restore.sh ~/backup.zip --native ~/.local/share/lifekernl/data
 ```
 
 Restoring replaces the target database — and the graph store, when the archive
@@ -288,11 +288,11 @@ links, news — is then not in the backup). To archive the volume by hand instea
 
 ```bash
 docker compose stop neo4j
-# The volume is prefixed with the compose project name (`name: kernl-public`
-# in docker-compose.yml). Confirm yours with `docker volume ls` — naming a
+# The volume is prefixed with the compose project name (LIFEKERNL_PROJECT
+# in .env, `kernl-public` when unset). Confirm yours with `docker volume ls` — naming a
 # volume that doesn't exist makes `docker run -v` create an empty one and tar
 # nothing, with a zero exit code.
-docker run --rm -v kernl-public_neo4j-data:/data -v "$(pwd)/backups:/backup" \
+docker run --rm -v "${LIFEKERNL_PROJECT:-kernl-public}_neo4j-data":/data -v "$(pwd)/backups:/backup" \
   alpine tar czf /backup/neo4j-data.tar.gz /data
 docker compose start neo4j
 ```

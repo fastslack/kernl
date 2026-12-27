@@ -7,7 +7,7 @@ You list them in `extension.json`:
 "permissions": ["network", "read:tasks"]
 ```
 
-Before a user installs a community extension, Kernl shows each permission in
+Before a user installs a community extension, LifeKernl shows each permission in
 plain words and asks them to agree. When an update asks for a permission the
 installed version did not have, the user is asked again, and the update waits
 until they agree. Updates that ask for nothing new install on their own when
@@ -38,7 +38,7 @@ less likely to install; asking for less is a reason to reject the version.
 | `read:events` / `write:events` | Read your calendar events / … | reads or changes calendar events |
 | `read:finance` / `write:finance` | Read your finances / … | reads or changes financial records |
 | `read:health` / `write:health` | Read your health data / … | reads or changes health data |
-| `module:<name>` | Use Kernl's `<name>` module | calls another Kernl module's tools |
+| `module:<name>` | Use LifeKernl's `<name>` module | calls another LifeKernl module's tools |
 
 Your own tables in the kernel's database need no permission.
 
@@ -61,6 +61,6 @@ extension talks to a service, name the service in the description.
 ## Tool permissions are a different thing
 
 Each tool also carries `permission: "<your-slug>:read"` or `":write"`. That one
-is about **who** may call the tool in a Kernl shared by several people: a
+is about **who** may call the tool in a LifeKernl shared by several people: a
 user's role must grant it. The manifest permissions above are about **what**
 the extension does.

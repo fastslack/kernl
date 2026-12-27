@@ -2,7 +2,7 @@
 
 ## Vision
 
-Transform Kernl from an MCP server (request-response) into a **persistent personal agent** accessible 24/7 via Telegram, capable of orchestrating other specialized agents (like LattePanda CH4 monitor).
+Transform LifeKernl from an MCP server (request-response) into a **persistent personal agent** accessible 24/7 via Telegram, capable of orchestrating other specialized agents (like LattePanda CH4 monitor).
 
 ```
                     +------------------+
@@ -10,7 +10,7 @@ Transform Kernl from an MCP server (request-response) into a **persistent person
                     +--------+---------+
                              |
                     +--------v---------+
-                    |   Kernl      |
+                    |   LifeKernl      |
                     |   Central Agent  |
                     +--------+---------+
                              |
@@ -24,7 +24,7 @@ Transform Kernl from an MCP server (request-response) into a **persistent person
 
 ## Current State Analysis
 
-### What Kernl Already Has
+### What LifeKernl Already Has
 
 | Component | Status | Location |
 |-----------|--------|----------|
