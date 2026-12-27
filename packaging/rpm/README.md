@@ -1,4 +1,4 @@
-# Kernl — Fedora/RHEL/CentOS RPM packaging
+# LifeKernl — Fedora/RHEL/CentOS RPM packaging
 
 Self-contained x86_64 RPM that bundles:
 
@@ -44,8 +44,9 @@ The script:
 | `/opt/kernl/node_modules/` | Pruned native modules |
 | `/opt/kernl/dashboard/` | Svelte SPA (served at `/`) |
 | `/opt/kernl/assets/` | Agents, skills, agent-bundles |
-| `/usr/bin/kernl` | Wrapper (cd → per-user data dir, exec bun) |
-| `/usr/lib/systemd/user/kernl.service` | systemd user unit |
+| `/usr/bin/lifekernl` | Wrapper (cd → per-user data dir, exec bun) |
+| `/usr/bin/kernl` | The old name of that command, deprecated |
+| `/usr/lib/systemd/user/lifekernl.service` | systemd user unit (`kernl.service` links to it) |
 | `/usr/share/applications/kernl.desktop` | Desktop launcher |
 | `/etc/kernl/env.example` | Per-user config template |
 
@@ -53,9 +54,9 @@ The script:
 
 | Path | What |
 |---|---|
-| `~/.local/share/kernl/data/kernel.db` | SQLite (tasks, contacts, …) |
-| `~/.local/share/kernl/data/extensions/` | User-installed extensions |
-| `~/.config/kernl/.env` | Port, encryption key, LLM keys, etc. |
+| `~/.local/share/lifekernl/data/kernel.db` | SQLite (tasks, contacts, …) |
+| `~/.local/share/lifekernl/data/extensions/` | User-installed extensions |
+| `~/.config/lifekernl/.env` | Port, encryption key, LLM keys, etc. |
 
 Each Linux account gets its own isolated kernel.
 
@@ -71,14 +72,14 @@ Three options, all do the same thing:
 
 | Method | Command |
 |---|---|
-| **Desktop** | Search "Kernl" in your launcher → click it. The launcher starts the systemd unit and opens the browser. |
-| **systemd** | `systemctl --user enable --now kernl` |
-| **Foreground** | `kernl` (good for debugging — logs to stdout) |
+| **Desktop** | Search "LifeKernl" in your launcher → click it. The launcher starts the systemd unit and opens the browser. |
+| **systemd** | `systemctl --user enable --now lifekernl` |
+| **Foreground** | `lifekernl` (good for debugging — logs to stdout) |
 
 Then open `http://localhost:3086`. Logs:
 
 ```bash
-journalctl --user -u kernl -f
+journalctl --user -u lifekernl -f
 ```
 
 ## Tier 1 vs Tier 2
@@ -112,7 +113,7 @@ module's graph layer still requires a restart after a backend switch
 ```bash
 sudo dnf remove kernl
 # Per-user data is NOT removed; clear manually if desired:
-rm -rf ~/.local/share/kernl ~/.config/kernl
+rm -rf ~/.local/share/lifekernl ~/.config/lifekernl   # `kernl` on installs from before the rename
 ```
 
 ## Caveats / known issues
@@ -126,5 +127,5 @@ rm -rf ~/.local/share/kernl ~/.config/kernl
 - **No SELinux policy.** The kernel runs as a regular user process, so
   the default `unconfined_u` works. Tighter confinement is a v0.2 task.
 - **Port 3086 may collide** on developer machines running the existing
-  Docker dev stack. Override via `~/.config/kernl/.env`:
+  Docker dev stack. Override via `~/.config/lifekernl/.env`:
   `DASHBOARD_PORT=3088`.

@@ -1,5 +1,9 @@
 #!/bin/bash
-# Build a self-contained .deb for Kernl (Debian/Ubuntu/Mint amd64).
+# The package, its files under /opt and /etc and the artefact keep the name
+# `kernl`: the updater of installs up to 0.6.1 finds them by it, and dpkg would
+# take another name for another package. See MIGRATION.md.
+#
+# Build a self-contained .deb for LifeKernl (Debian/Ubuntu/Mint amd64).
 #
 # Usage (from repo root):  packaging/deb/build-deb.sh
 #
@@ -43,7 +47,7 @@ mkdir -p "$REPO_ROOT/packaging/out"
 
 # ── 1) Mirror the install layout under $SRC_TREE/data/ ────────────
 # A .deb's data.tar contains files at their final filesystem paths
-# (`./usr/bin/kernl`, etc.). Build that mirror by copying from the
+# (`./usr/bin/lifekernl`, etc.). Build that mirror by copying from the
 # already-staged tree.
 DATA_ROOT="$STAGE_DIR/data"
 rm -rf "$DATA_ROOT"
@@ -64,8 +68,11 @@ cp -a "$SRC_TREE/assets"         "$DATA_ROOT/opt/kernl/"
 cp    "$SRC_TREE/package.json"   "$DATA_ROOT/opt/kernl/"
 
 # Wrapper, systemd unit, desktop entry, env template, icon.
-install -m 0755 "$RPM_FILES_DIR/kernl.sh"      "$DATA_ROOT/usr/bin/kernl"
-install -m 0644 "$RPM_FILES_DIR/kernl.service" "$DATA_ROOT/usr/lib/systemd/user/kernl.service"
+# `kernl` and kernl.service are the names from before the rename, kept as aliases.
+install -m 0755 "$RPM_FILES_DIR/lifekernl.sh"      "$DATA_ROOT/usr/bin/lifekernl"
+install -m 0755 "$RPM_FILES_DIR/kernl-alias.sh"    "$DATA_ROOT/usr/bin/kernl"
+install -m 0644 "$RPM_FILES_DIR/lifekernl.service" "$DATA_ROOT/usr/lib/systemd/user/lifekernl.service"
+ln -s lifekernl.service "$DATA_ROOT/usr/lib/systemd/user/kernl.service"
 install -m 0644 "$RPM_FILES_DIR/kernl.desktop" "$DATA_ROOT/usr/share/applications/kernl.desktop"
 install -m 0644 "$RPM_FILES_DIR/env.example"       "$DATA_ROOT/etc/kernl/env.example"
 

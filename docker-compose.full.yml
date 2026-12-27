@@ -59,12 +59,12 @@ services:
       - mtw-whatsapp-sock:/var/run/mtw-whatsapp
       - mtw-whatsapp-data:/var/lib/mtw-whatsapp
 
-  # ── Kernl API (backend) ─────────────────────────
+  # ── LifeKernl API (backend) ─────────────────────────
   kernel:
     build:
       context: ./services/kernel
       dockerfile: Dockerfile
-    container_name: kernl
+    container_name: ${LIFEKERNL_PROJECT:-kernl}
     restart: unless-stopped
     # bun runs as PID 1 and never reaps orphaned grandchildren (helpers that
     # agents and the auth bridge spawn), so they pile up as zombies. Docker's

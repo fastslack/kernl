@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build a portable Windows .zip for Kernl (x86_64).
+# Build a portable Windows .zip for LifeKernl (x86_64).
 #
 # Usage:  PLATFORM=win-x64 packaging/windows/build-zip.sh
 #
@@ -8,7 +8,7 @@
 # This produces a "portable" install — user extracts the zip anywhere
 # (USB, Desktop, Program Files), double-clicks `start.bat`, and the
 # kernel runs. No registry edits, no admin install. Per-user data goes
-# to %LOCALAPPDATA%\Kernl.
+# to %LOCALAPPDATA%\LifeKernl.
 #
 # For a proper .msi (with Start Menu entry, uninstaller, etc.) we use
 # wixl from the same staged tree — see .github/workflows/release.yml.
@@ -64,7 +64,7 @@ sed -i 's/$/\r/' "$PKG_DIR/start.bat"  # CRLF for Windows
 
 # ── README inside the zip — what the user sees on first extract ────
 cat > "$PKG_DIR/README.txt" <<EOF
-Kernl ${VERSION} — Windows x86_64 portable
+LifeKernl ${VERSION} — Windows x86_64 portable
 
 Quick start:
   1. Extract this folder anywhere (Desktop, Documents, USB, …).
@@ -74,9 +74,9 @@ Quick start:
 
 Where your data lives:
   - Database, embeddings cache, installed extensions:
-    %LOCALAPPDATA%\\Kernl\\data
+    %LOCALAPPDATA%\\LifeKernl\\data
   - Per-user config (port, encryption key, LLM API keys):
-    %APPDATA%\\Kernl\\.env
+    %APPDATA%\\LifeKernl\\.env
 
 Stopping the kernel:
   - Close the start.bat console window, OR
@@ -93,7 +93,7 @@ Optional features (graph analytics, ML trading):
     activate "Neo4j" with your Bolt URI + credentials.
 
 Updates:
-  - Kernl tells you when a new version is out. Click "Update now": it
+  - LifeKernl tells you when a new version is out. Click "Update now": it
     downloads and verifies the new version, replaces this folder and starts
     again. If the new version does not start, the previous one is put back.
     Your data and config stay in %LOCALAPPDATA% / %APPDATA%.
@@ -103,7 +103,7 @@ Troubleshooting:
     click "More info" → "Run anyway". The kernel is unsigned in v0.x.
     Signed releases coming once we have an EV certificate.
   - Port 3086 already in use:
-    edit %APPDATA%\\Kernl\\.env and set DASHBOARD_PORT=3088
+    edit %APPDATA%\\LifeKernl\\.env and set DASHBOARD_PORT=3088
     (or any free port).
 EOF
 unix2dos "$PKG_DIR/README.txt" 2>/dev/null || sed -i 's/$/\r/' "$PKG_DIR/README.txt"

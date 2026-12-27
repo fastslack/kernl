@@ -5,10 +5,10 @@
 # it, spawn fails with EBADARCH, and every utterance falls through to a paid
 # engine. rhasspy/piper is archived, so we build the same release natively
 # here and the kernel downloads ours instead (src/voice/downloads.ts,
-# KERNL_PIPER_TAG). Linux, Windows and Intel Macs keep upstream's assets,
+# PIPER_BUILD_TAG). Linux, Windows and Intel Macs keep upstream's assets,
 # which are native.
 #
-# Same cadence as whisper-binaries.yml: a Piper bump, not a Kernl release.
+# Same cadence as whisper-binaries.yml: a Piper bump, not a LifeKernl release.
 # The recipe lives in packaging/piper/build-piper.sh so it can be run, and
 # was verified, on a developer Mac.
 
@@ -102,10 +102,10 @@ jobs:
         with:
           files: dist/*.tar.gz
           tag_name: ${{ github.ref_name }}
-          # A build input for the voice module, not a Kernl release. Left to
+          # A build input for the voice module, not a LifeKernl release. Left to
           # the default, GitHub marks it "latest": piper-v2023.11.14-2-1 did
           # on 2026-11-29, and anything still asking for /releases/latest
-          # (the in-app update check among them) found no Kernl build.
+          # (the in-app update check among them) found no LifeKernl build.
           make_latest: "false"
           body: |
             Native arm64 build of rhasspy/piper 2023.11.14-2 for Apple Silicon

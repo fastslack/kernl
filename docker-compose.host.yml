@@ -13,30 +13,30 @@
 # ~/.claude.json would come back as an empty directory.
 #
 # ── Variables (in .env next to this file) ──────────────────────────────────
-# KERNL_FS_ROOT  required. The host folder the Filesystem Commander browses,
+# LIFEKERNL_FS_ROOT  required. The host folder the Filesystem Commander browses,
 #                mounted read-only at the same path so its breadcrumbs match
 #                what you see in a terminal.
 # HOST_HOME      optional, defaults to your $HOME. Where ~/.claude and
 #                ~/.claude.json are; both must exist (run `claude` once).
-# KERNL_PROJECTS_ROOT
+# LIFEKERNL_PROJECTS_ROOT
 #                optional. The host folder holding the repos your offices work
 #                on, mounted READ-WRITE at the same path. An office or agent
 #                pointed at a repo outside every mount runs somewhere else and
 #                its writes never reach the repo; the kernel refuses such paths
-#                and notifies about existing ones. It may contain KERNL_FS_ROOT:
+#                and notifies about existing ones. It may contain LIFEKERNL_FS_ROOT:
 #                that folder stays read-only (the more specific mount wins).
-# KERNL_REPO_PATH
-#                optional. The kernl repo itself, for the Kernl fixer (the
+# LIFEKERNL_REPO_PATH
+#                optional. The lifekernl repo itself, for the LifeKernl fixer (the
 #                "Que lo arregle Claude Code" button in the chief's office).
 #                Only its .git is mounted writable: the working tree stays as
-#                read-only as KERNL_FS_ROOT makes it, so a fix can never touch
+#                read-only as LIFEKERNL_FS_ROOT makes it, so a fix can never touch
 #                what other sessions have uncommitted. Fixes live as git
-#                worktrees under KERNL_FIX_ROOT, each on its own fix/ branch.
-# KERNL_REPO_GIT required with KERNL_REPO_PATH: its .git, written in .env as
-#                KERNL_REPO_GIT=${KERNL_REPO_PATH}/.git (compose has no
+#                worktrees under LIFEKERNL_FIX_ROOT, each on its own fix/ branch.
+# LIFEKERNL_REPO_GIT required with LIFEKERNL_REPO_PATH: its .git, written in .env as
+#                LIFEKERNL_REPO_GIT=${LIFEKERNL_REPO_PATH}/.git (compose has no
 #                "if set, append" interpolation).
-# KERNL_FIX_ROOT optional. Where those worktrees go. Must be inside
-#                KERNL_PROJECTS_ROOT (writable) and outside KERNL_FS_ROOT.
+# LIFEKERNL_FIX_ROOT optional. Where those worktrees go. Must be inside
+#                LIFEKERNL_PROJECTS_ROOT (writable) and outside LIFEKERNL_FS_ROOT.
 #
 # ── Claude login relay ─────────────────────────────────────────────────────
 # "Connect with my subscription" sends the browser back to localhost:<port> on
@@ -47,26 +47,31 @@
 # Linux: on Docker Desktop the host network is a VM's, not the browser's. The
 # paste keeps working with or without it.
 
+#
+# The KERNL_* names of these variables, from before the rename, still work.
+# Keep LIFEKERNL_PROJECT=kernl-public (or leave it unset) on an install that
+# has volumes under that name.
+
 services:
   kernel:
     environment:
       # Where the kernel leaves the CLI's approval link while a sign-in waits,
       # on the data volume the relay below reads.
-      KERNL_CLAUDE_LOGIN_DIR: /app/data/claude-login
-      FS_COMMANDER_ALLOWED_ROOTS: ${KERNL_FS_ROOT:?set KERNL_FS_ROOT in .env to the folder the Filesystem Commander may browse}
-      KERNL_REPO_PATH: ${KERNL_REPO_PATH:-}
-      KERNL_FIX_ROOT: ${KERNL_FIX_ROOT:-}
+      LIFEKERNL_CLAUDE_LOGIN_DIR: /app/data/claude-login
+      FS_COMMANDER_ALLOWED_ROOTS: ${LIFEKERNL_FS_ROOT:-${KERNL_FS_ROOT:?set LIFEKERNL_FS_ROOT in .env to the folder the Filesystem Commander may browse}}
+      LIFEKERNL_REPO_PATH: ${LIFEKERNL_REPO_PATH:-${KERNL_REPO_PATH:-}}
+      LIFEKERNL_FIX_ROOT: ${LIFEKERNL_FIX_ROOT:-${KERNL_FIX_ROOT:-}}
     volumes:
       # Read-only: the commander exposes delete and move over HTTP, so write
       # access is a deliberate later step, not a default.
-      - ${KERNL_FS_ROOT}:${KERNL_FS_ROOT}:ro
+      - ${LIFEKERNL_FS_ROOT:-${KERNL_FS_ROOT}}:${LIFEKERNL_FS_ROOT:-${KERNL_FS_ROOT}}:ro
       # Read-write: offices edit, build and run code here. Unset, it binds
       # /dev/null onto itself — compose has no optional volumes, and that is
       # the one bind that exists everywhere and changes nothing.
-      - ${KERNL_PROJECTS_ROOT:-/dev/null}:${KERNL_PROJECTS_ROOT:-/dev/null}
-      # Writable .git of the kernl repo, nothing else of it (see KERNL_REPO_PATH).
+      - ${LIFEKERNL_PROJECTS_ROOT:-${KERNL_PROJECTS_ROOT:-/dev/null}}:${LIFEKERNL_PROJECTS_ROOT:-${KERNL_PROJECTS_ROOT:-/dev/null}}
+      # Writable .git of the LifeKernl repo, nothing else of it (see LIFEKERNL_REPO_PATH).
       # Unset, /dev/null lands on a path nothing reads.
-      - ${KERNL_REPO_GIT:-/dev/null}:${KERNL_REPO_GIT:-/run/kernl-repo-unset}
+      - ${LIFEKERNL_REPO_GIT:-${KERNL_REPO_GIT:-/dev/null}}:${LIFEKERNL_REPO_GIT:-${KERNL_REPO_GIT:-/run/kernl-repo-unset}}
       # The operator's Claude Code login. claude_code agents run the CLI with
       # HOME=$HOST_HOME and read their OAuth session from here; without these
       # two mounts every claude_code run fails "OAuth session expired and could
@@ -78,14 +83,14 @@ services:
 
   claude-login-relay:
     image: oven/bun:1
-    container_name: kernl-public-claude-login-relay
+    container_name: ${LIFEKERNL_PROJECT:-kernl-public}-claude-login-relay
     network_mode: host
     restart: unless-stopped
     environment:
-      KERNL_CLAUDE_LOGIN_DIR: /kernl-data/claude-login
-      KERNL_TOKEN_FILE: /kernl-data/.kernel-auth-token
+      LIFEKERNL_CLAUDE_LOGIN_DIR: /kernl-data/claude-login
+      LIFEKERNL_TOKEN_FILE: /kernl-data/.kernel-auth-token
       # The dashboard's published port: its nginx proxies /api to the kernel.
-      KERNL_API: http://127.0.0.1:3086
+      LIFEKERNL_API: http://127.0.0.1:3086
     volumes:
       - kernel-data:/kernl-data:ro
       - ./services/claude-login-relay/relay.ts:/relay/relay.ts:ro

@@ -30,7 +30,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 # ── The window, in 1x points. Mirrored in dmg-settings.py ────────────────
 WINDOW = (660, 400)
 ICON_Y = 185          # vertical centre of both icons
-LEFT_X = 165          # centre of the Kernl icon
+LEFT_X = 165          # centre of the LifeKernl icon
 RIGHT_X = 495         # centre of the Applications symlink
 
 # Sampled from packaging/icons/kernl-256.png so the window reads as part of
@@ -116,9 +116,9 @@ def render(scale):
     # ── Caption ──────────────────────────────────────────────────────────
     # Under the icons, not over them: the Finder draws each icon's own label
     # right below it, and anything at that height collides with the words
-    # "Kernl" and "Applications".
+    # "LifeKernl" and "Applications".
     font = load_font(round(15 * scale))
-    text = "Drag Kernl into Applications to install"
+    text = "Drag LifeKernl into Applications to install"
     tw = d.textlength(text, font=font)
     d.text(((w - tw) / 2, (ICON_Y + 125) * scale), text, font=font, fill=MIST)
 

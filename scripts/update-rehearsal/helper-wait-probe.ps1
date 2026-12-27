@@ -6,7 +6,7 @@
   The update rehearsal showed the helper stuck in its first
   `tasklist /FI "PID eq <kernel>" | find "<kernel>"`: tasklist ran once and the
   helper then sat for minutes with no further step. This reproduces that loop
-  outside Kernl, started the way install.ts startDetached starts it (ComSpec
+  outside LifeKernl, started the way install.ts startDetached starts it (ComSpec
   /d /c <script>, detached, stdio ignored, windowsHide, unref), from a bun
   parent that exits a few seconds later, and compares ways of writing the wait.
 

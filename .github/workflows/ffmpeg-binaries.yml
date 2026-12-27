@@ -11,7 +11,7 @@
 #
 #   eugeneware/ffmpeg-static  — covers all four platforms, pinned by tag, with
 #     SHA-256 digests. Built `--enable-gpl --enable-nonfree`. A binary with
-#     nonfree in it CANNOT BE REDISTRIBUTED — shipping it would make Kernl's
+#     nonfree in it CANNOT BE REDISTRIBUTED — shipping it would make LifeKernl's
 #     own release undistributable. Read the config out of the binary itself
 #     (`strings ffmpeg-darwin-arm64 | grep configuration`) rather than trusting
 #     the repo description, which does not mention it.
@@ -34,7 +34,7 @@
 # ── Licence ───────────────────────────────────────────────────────────────
 # The macOS build is `--enable-gpl --enable-libx264`, so the resulting binary
 # is GPL v2+ and the bundle carries FFmpeg's COPYING.GPLv2 plus a note naming
-# the exact source revision and configure line. Kernl itself stays Apache-2.0:
+# the exact source revision and configure line. LifeKernl itself stays Apache-2.0:
 # these are separate programs the package aggregates and invokes, not linked
 # code. libx264 is not optional — `media-routes.ts` transcodes playback with
 # `-c:v libx264`, and dropping it to keep an LGPL build would mean changing
@@ -225,7 +225,7 @@ jobs:
           {
             echo "FFmpeg ${FFMPEG_REF} — GPL v2 or later."
             echo ""
-            echo "Built by Kernl's .github/workflows/ffmpeg-binaries.yml for"
+            echo "Built by LifeKernl's .github/workflows/ffmpeg-binaries.yml for"
             echo "${{ matrix.platform }}, statically linked against x264"
             echo "(commit ${X264_COMMIT})."
             echo ""
@@ -358,7 +358,7 @@ jobs:
           {
             echo "FFmpeg for win-x64 — GPL, built by BtbN/FFmpeg-Builds."
             echo ""
-            echo "Not built by Kernl: repackaged unmodified from"
+            echo "Not built by LifeKernl: repackaged unmodified from"
             echo "  $URL"
             echo "  sha256 = $SUM"
             echo ""
@@ -392,10 +392,10 @@ jobs:
         with:
           files: dist/*.tar.gz
           tag_name: ${{ github.ref_name }}
-          # A build input for the packages, not a Kernl release. Left to the
+          # A build input for the packages, not a LifeKernl release. Left to the
           # default, GitHub marks the newest release "latest", and everything
           # that asks for /releases/latest (site, installers, updater) is handed
-          # one with no Kernl in it. piper-v2023.11.14-2-1 did that on
+          # one with no LifeKernl in it. piper-v2023.11.14-2-1 did that on
           # 2026-11-29 and downloads were broken until v0.6.0.
           make_latest: "false"
           body: |

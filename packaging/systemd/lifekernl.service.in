@@ -1,20 +1,20 @@
-# Kernl — Docker Compose stack as a systemd service
+# LifeKernl — Docker Compose stack as a systemd service
 #
 # This is a TEMPLATE. scripts/install-linux.sh substitutes:
-#   __REPO_ROOT__   absolute path to the Kernl checkout
+#   __REPO_ROOT__   absolute path to the LifeKernl checkout
 #   __USER__        user that owns the checkout (runs the unit)
 #   __DOCKER_BIN__  absolute path to the docker CLI
 #
-# Generated unit lands in /etc/systemd/system/kernl.service
+# Generated unit lands in /etc/systemd/system/lifekernl.service
 # Manage with:
-#   systemctl status kernl
-#   systemctl restart kernl
-#   journalctl -u kernl -f       # compose orchestration logs
+#   systemctl status lifekernl
+#   systemctl restart lifekernl
+#   journalctl -u lifekernl -f       # compose orchestration logs
 #   docker compose -f __REPO_ROOT__/docker-compose.yml logs -f kernel
 
 [Unit]
-Description=Kernl — Personal Life Management Server
-Documentation=https://github.com/fastslack/kernl
+Description=LifeKernl — Personal Life Management Server
+Documentation=https://github.com/fastslack/lifekernl
 Requires=docker.service
 After=docker.service network-online.target
 Wants=network-online.target

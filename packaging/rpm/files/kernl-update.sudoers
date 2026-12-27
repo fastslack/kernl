@@ -1,8 +1,8 @@
 # Installed as /etc/sudoers.d/kernl-update by the kernl deb and rpm.
 #
-# Lets the Kernl kernel, which runs as an ordinary account, upgrade its own
+# Lets the LifeKernl kernel, which runs as an ordinary account, upgrade its own
 # package from the dashboard without a password prompt. It allows exactly one
-# program, which installs only an official Kernl release newer than the one
+# program, which installs only an official LifeKernl release newer than the one
 # installed, verified against that release's checksums — see the comment at
 # the top of /opt/kernl/bin/kernl-system-update.
 #

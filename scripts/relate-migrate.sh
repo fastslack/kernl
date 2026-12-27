@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copy Kernl's Neo4j graph into a Relate store (the `relate` graph driver).
+# Copy LifeKernl's Neo4j graph into a Relate store (the `relate` graph driver).
 #
 #   NEO4J_PASSWORD=… scripts/relate-migrate.sh [DEST]
 #
@@ -10,7 +10,7 @@
 # Environment:
 #   NEO4J_PASSWORD   required
 #   NEO4J_HTTP_URI   Neo4j's HTTP Query API origin (default http://localhost:17474,
-#                    the host port the kernl-public stack publishes)
+#                    the host port the Docker stack publishes)
 #   NEO4J_USER       default neo4j
 #   NEO4J_DATABASE   default neo4j
 #   RELATE_BIN       the relate CLI (default: `relate` on PATH)

@@ -1,14 +1,14 @@
 #!/bin/sh
-# Install or update Kernl.
+# Install or update LifeKernl.
 #
-#   curl -fsSL https://raw.githubusercontent.com/fastslack/kernl/stable/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/fastslack/lifekernl/stable/install.sh | sh
 #
 # The same command does both, on purpose. An update path that differs from the
 # install path is a second thing to document, a second thing to get wrong, and
 # the reason people end up running a build from last week without knowing it.
 # Re-run this and you are on the newest release; that is the whole contract.
 #
-# It reads the newest published Kernl release and picks the asset matching
+# It reads the newest published LifeKernl release and picks the asset matching
 # this machine. Package managers do the actual installing on Linux, because
 # fighting dpkg or rpm over a file they own is how you get a half-installed
 # system. macOS gets its .app replaced in place.
@@ -17,15 +17,19 @@
 
 set -eu
 
-REPO="${KERNL_REPO:-fastslack/kernl}"
+REPO="${LIFEKERNL_REPO:-${KERNL_REPO:-fastslack/lifekernl}}"
+# The name the repository had before LifeKernl stopped being called Kernl.
+# GitHub redirects between the two; asking for both means this script works
+# whichever of them is current.
+LEGACY_REPO="fastslack/kernl"
 # The release list, not /releases/latest: "latest" is whatever GitHub last
 # marked so, and the repo also publishes build inputs (whisper-v*, ffmpeg-v*,
 # piper-v*). One of those took it on 2026-11-29 and this script found nothing
-# to install for three days. Newest first, so the first Kernl one wins.
-API="https://api.github.com/repos/$REPO/releases?per_page=30"
+# to install for three days. Newest first, so the first LifeKernl one wins.
+releases_of() { curl -fsSL "https://api.github.com/repos/$1/releases?per_page=30" 2>/dev/null || true; }
 
 say()  { printf '  %s\n' "$*"; }
-die()  { printf '\nkernl: %s\n' "$*" >&2; exit 1; }
+die()  { printf '\nlifekernl: %s\n' "$*" >&2; exit 1; }
 
 need() {
   command -v "$1" >/dev/null 2>&1 || die "this needs $1, which is not installed."
@@ -33,17 +37,21 @@ need() {
 
 need curl
 
-printf '\nKernl installer\n\n'
+printf '\nLifeKernl installer\n\n'
 
 # ── Which release? ─────────────────────────────────────────────────────────
 # No jq: a one-line install that requires installing something else first is
 # not a one-line install. The tag is a plain string in the JSON.
 say "Looking up the latest release…"
-JSON="$(curl -fsSL "$API" 2>/dev/null || true)"
+JSON="$(releases_of "$REPO")"
+if [ -z "$JSON" ] && [ "$REPO" = "fastslack/lifekernl" ]; then
+  REPO="$LEGACY_REPO"
+  JSON="$(releases_of "$REPO")"
+fi
 [ -n "$JSON" ] || die "could not reach GitHub. Are you online?"
 
-# The newest release that is Kernl's own: a v<digit> tag, neither draft nor
-# prerelease, with at least one kernl-/Kernl-/kernl_ file attached. Reads the
+# The newest release that is LifeKernl's own: a v<digit> tag, neither draft nor
+# prerelease, with at least one kernl or lifekernl package attached. Reads the
 # API's JSON a field at a time (tag_name opens each release, its assets come
 # after), so it needs neither jq nor the response's line layout. Plain [ \t]
 # rather than [[:space:]]: mawk 1.3.3, still on some Debian boxes, lacks classes.
@@ -58,7 +66,7 @@ pick_release() {
     /"prerelease"[ \t]*:/ { pre = val($0); next }
     /"browser_download_url"[ \t]*:/ {
       name = val($0); sub(/.*\//, "", name)
-      if (tolower(name) ~ /^kernl[-_]/) kernl = 1
+      if (tolower(name) ~ /^(life)?kernl[-_]/) kernl = 1
     }
     END { if (!found) take() }'
 }
@@ -68,9 +76,17 @@ TAG="$(printf '%s' "$JSON" | pick_release)"
 VERSION="${TAG#v}"
 say "Latest is $TAG"
 
+case "$(uname -s)" in
+  Darwin)
+    PKG_JSON="/Applications/LifeKernl.app/Contents/Resources/package.json" ;;
+  *) PKG_JSON="/opt/kernl/package.json" ;;
+esac
+
 # Already on it? Say so and stop — re-running should be safe and boring.
-if command -v kernl >/dev/null 2>&1; then
-  CURRENT="$(kernl --version 2>/dev/null | tr -d 'v' | head -1 || true)"
+# Read from the package on disk: the launchers before LifeKernl start a kernel
+# when asked for --version.
+if [ -f "$PKG_JSON" ]; then
+  CURRENT="$(sed -n 's/^  "version": *"\([^"]*\)".*/\1/p' "$PKG_JSON" | head -1)"
   if [ -n "$CURRENT" ] && [ "$CURRENT" = "$VERSION" ]; then
     printf '\nAlready on %s. Nothing to do.\n\n' "$VERSION"
     exit 0
@@ -142,7 +158,9 @@ trap "rm -rf '$TMP'" EXIT INT TERM
 # GitHub URL is tried directly: counting must never cost anyone an install.
 # A fork skips it and goes straight to its own releases.
 COUNTED=""
-[ "$REPO" = "fastslack/kernl" ] && COUNTED="https://lifekernl.com/download/$TAG/$ASSET?ref=install-github"
+case "$REPO" in
+  fastslack/lifekernl|"$LEGACY_REPO") COUNTED="https://lifekernl.com/download/$TAG/$ASSET?ref=install-github" ;;
+esac
 
 say "Downloading $ASSET"
 { [ -n "$COUNTED" ] && curl -fsSL -o "$TMP/$ASSET" "$COUNTED"; } \
@@ -176,21 +194,25 @@ case "$KIND" in
     [ -n "$APP" ] || die "no .app inside $ASSET"
     # Replace rather than merge: leftovers from an older layout inside a
     # bundle are their own class of bug, and the user's data lives in
-    # ~/Library/Application Support/Kernl, not in here.
+    # ~/Library/Application Support, not in here.
     #
-    # Always as Kernl.app. The tarball names its bundle Kernl-<version>-<arch>.app
-    # while the dmg installs Kernl.app, so copying the name as-is left one more
-    # copy beside the last on every re-run — and the in-app updater replaces
-    # whichever one is running, not the others.
-    $SUDO rm -rf /Applications/Kernl.app
-    for old in /Applications/Kernl-[0-9]*.app; do
+    # Always as LifeKernl.app, whatever name the tarball gives its bundle, so a
+    # re-run replaces the app instead of leaving one more copy beside it. The
+    # Kernl.app of an install from before the rename is the same application
+    # and goes too, once the new one is in place; its data stays where it is
+    # and the new one opens it.
+    if pgrep -u "$(id -u)" -f '/Applications/(Life)?Kernl[^/]*\.app/Contents/Resources/mcp-server\.js' >/dev/null 2>&1; then
+      die "LifeKernl is running. Quit it first, then run this again."
+    fi
+    $SUDO rm -rf /Applications/LifeKernl.app
+    $SUDO cp -a "$APP" /Applications/LifeKernl.app || die "could not copy into /Applications"
+    for old in /Applications/Kernl.app /Applications/Kernl-[0-9]*.app; do
       [ -d "$old" ] && $SUDO rm -rf "$old"
     done
-    $SUDO cp -a "$APP" /Applications/Kernl.app || die "could not copy into /Applications"
     ;;
 esac
 
-printf '\nKernl %s installed.\n' "$VERSION"
+printf '\nLifeKernl %s installed.\n' "$VERSION"
 case "$KIND" in
   macos)
     printf 'Open it from /Applications.\n'
@@ -198,7 +220,7 @@ case "$KIND" in
     # verified — a security warning nobody warned you about reads as "this is
     # malware", and the reflex is to delete it. Checked rather than assumed, so
     # the notice disappears by itself the day the release is signed.
-    if ! codesign --verify --deep --strict /Applications/Kernl.app >/dev/null 2>&1; then
+    if ! codesign --verify --deep --strict /Applications/LifeKernl.app >/dev/null 2>&1; then
       printf '\n'
       printf 'Note: this build is not signed by Apple, so the first launch is blocked.\n'
       printf 'To allow it: System Settings → Privacy & Security → scroll down →\n'
@@ -206,5 +228,8 @@ case "$KIND" in
     fi
     printf '\n'
     ;;
-  *) printf 'Start it with:  kernl\n\n' ;;
+  *)
+    CMD=lifekernl
+    command -v lifekernl >/dev/null 2>&1 || CMD=kernl   # a release from before the rename
+    printf 'Start it with:  %s\n\n' "$CMD" ;;
 esac

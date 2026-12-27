@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build a macOS .app bundle + a portable .tar.gz for Kernl.
+# Build a macOS .app bundle + a portable .tar.gz for LifeKernl.
 #
 # Usage:
 #   PLATFORM=darwin-arm64 packaging/macos/build-app.sh   # Apple Silicon
@@ -31,7 +31,10 @@ esac
 # shellcheck source=../stage-payload.sh
 PLATFORM="$PLATFORM" source "$SCRIPT_DIR/../stage-payload.sh"
 
+# The artefact keeps its name: the updater of installs up to 0.6.1 looks for
+# `Kernl-<version>-<arch>-macos.tar.gz`. What the user sees is DISPLAY_NAME.
 APP_NAME="Kernl"
+DISPLAY_NAME="LifeKernl"
 APP_BUNDLE="$REPO_ROOT/packaging/out/${APP_NAME}-${VERSION}-${ARCH}.app"
 mkdir -p "$REPO_ROOT/packaging/out"
 TARBALL="$REPO_ROOT/packaging/out/${APP_NAME}-${VERSION}-${ARCH}-macos.tar.gz"
@@ -51,15 +54,39 @@ mkdir -p \
 # the bundled JS. After launch, opens the dashboard in the default browser.
 cat > "$APP_BUNDLE/Contents/MacOS/kernl" <<'WRAPPER'
 #!/bin/bash
-# Kernl launcher for macOS — invoked when the user double-clicks the
+# LifeKernl launcher for macOS — invoked when the user double-clicks the
 # .app bundle. Resolves resources relative to its own location so the .app
 # is fully relocatable (you can rename it, move it out of /Applications,
 # whatever).
 set -e
 
 APP_DIR="$(cd "$(dirname "$0")/../Resources" && pwd)"
-DATA_DIR="${KERNEL_DATA_DIR:-$HOME/Library/Application Support/Kernl}"
-CONFIG_DIR="$HOME/Library/Application Support/Kernl/config"
+
+# Called by its old name from a terminal: say so once, on stderr.
+if [ "$(basename "$0")" = kernl ] && [ -t 2 ]; then
+  echo "kernl: this command is now 'lifekernl'. The old name still works and will be retired in a later release." >&2
+fi
+
+# `lifekernl --version` — without starting a kernel.
+case "${1:-}" in
+  --version|-V|version)
+    sed -n 's/^  "version": *"\([^"]*\)".*/\1/p' "$APP_DIR/package.json" | head -1
+    exit 0
+    ;;
+esac
+
+# An install from before the rename keeps its `Kernl` folder: nothing is moved.
+# A new one gets `LifeKernl`, with `Kernl` as a link to it, for whatever still
+# looks there. A `LifeKernl` without a database never hides a `Kernl` with one.
+SUPPORT="$HOME/Library/Application Support"
+HOME_DIR="$SUPPORT/LifeKernl"
+if [ ! -e "$HOME_DIR" ] && [ -d "$SUPPORT/Kernl" ]; then
+  HOME_DIR="$SUPPORT/Kernl"
+elif [ -f "$SUPPORT/Kernl/data/kernel.db" ] && [ ! -f "$HOME_DIR/data/kernel.db" ]; then
+  HOME_DIR="$SUPPORT/Kernl"
+fi
+DATA_DIR="${KERNEL_DATA_DIR:-$HOME_DIR}"
+CONFIG_DIR="$HOME_DIR/config"
 
 # Put Homebrew on PATH before anything spawns a child process.
 #
@@ -78,6 +105,9 @@ CONFIG_DIR="$HOME/Library/Application Support/Kernl/config"
 export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
 
 mkdir -p "$DATA_DIR"/{data,logs} "$CONFIG_DIR"
+if [ "$HOME_DIR" = "$SUPPORT/LifeKernl" ] && [ ! -e "$SUPPORT/Kernl" ] && [ ! -L "$SUPPORT/Kernl" ]; then
+  ln -s LifeKernl "$SUPPORT/Kernl" 2>/dev/null || true
+fi
 
 # First-run config seed.
 if [ ! -f "$CONFIG_DIR/.env" ] && [ -f "$APP_DIR/env.example" ]; then
@@ -91,7 +121,7 @@ if [ -f "$CONFIG_DIR/.env" ]; then
   set +o allexport
 fi
 
-# `Kernl.app/Contents/MacOS/kernl token` — print the API token and exit.
+# `LifeKernl.app/Contents/MacOS/lifekernl token` — print the API token and exit.
 #
 # The launcher hands the token to the browser it opens, but that is one browser
 # on one machine. A second browser, a private window or a phone on the LAN all
@@ -107,9 +137,22 @@ if [ "${1:-}" = "token" ]; then
     cat "$DATA_DIR/data/.kernel-auth-token"
     exit 0
   fi
-  echo "kernl: no token yet — it is generated on the first boot." >&2
-  echo "kernl: open Kernl once, then re-run this." >&2
+  echo "lifekernl: no token yet — it is generated on the first boot." >&2
+  echo "lifekernl: open LifeKernl once, then re-run this." >&2
   exit 1
+fi
+
+# Kernl.app and LifeKernl.app can sit side by side in /Applications, and both
+# use the same data: two kernels on one database is how it gets damaged. When
+# another copy is already running, open its dashboard and leave.
+if [ -z "${KERNEL_DATA_DIR:-}" ]; then
+  OTHER="$(pgrep -u "$(id -u)" -fl '\.app/Contents/Resources/mcp-server\.js' 2>/dev/null \
+    | grep -iE '/(Life)?Kernl[^/]*\.app/Contents/Resources/mcp-server\.js' | grep -vF "$APP_DIR/mcp-server.js" | head -1 || true)"
+  if [ -n "$OTHER" ]; then
+    echo "lifekernl: another copy is already running with this data (pid ${OTHER%% *}). Quit it first to use this one." >&2
+    open "http://localhost:${DASHBOARD_PORT:-3086}"
+    exit 0
+  fi
 fi
 
 # Bundled mtw-server + whatsapp-bridge (stage-payload.sh, section 2d). The
@@ -118,10 +161,10 @@ fi
 # Absent from a bundle built before the binaries were published, in which
 # case nothing changes.
 if [ -x "$APP_DIR/bin/mtw-server/mtw-server" ]; then
-  export KERNL_BINARY_INSTALL=1 BRIDGE_ENABLED=true RUST_BRIDGE_ENABLED=true
+  export LIFEKERNL_BINARY_INSTALL=1 BRIDGE_ENABLED=true RUST_BRIDGE_ENABLED=true
   export KERNEL_URL=ws://127.0.0.1:7741/ws
   export RUST_BRIDGE_SOCKET="$DATA_DIR/run/mtw-rust.sock"
-  export KERNL_APP_DIR="$APP_DIR" KERNL_DATA_DIR="$DATA_DIR"
+  export LIFEKERNL_APP_DIR="$APP_DIR" LIFEKERNL_DATA_DIR="$DATA_DIR"
 fi
 
 # Anchor SQLite + workspaces under the per-user data dir.
@@ -189,6 +232,9 @@ exec > >(tee -a "$LOG_FILE") 2>&1
 exec "$APP_DIR/bun" "$APP_DIR/mcp-server.js" "$@"
 WRAPPER
 chmod 0755 "$APP_BUNDLE/Contents/MacOS/kernl"
+# The command to type. The executable keeps its first name: launchd items, Dock
+# entries and firewall rules made for it refer to the bundle's main executable.
+ln -s kernl "$APP_BUNDLE/Contents/MacOS/lifekernl"
 
 # Info.plist — minimum keys macOS needs to recognise the bundle.
 cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
@@ -196,8 +242,8 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key>            <string>${APP_NAME}</string>
-  <key>CFBundleDisplayName</key>     <string>Kernl</string>
+  <key>CFBundleName</key>            <string>${DISPLAY_NAME}</string>
+  <key>CFBundleDisplayName</key>     <string>${DISPLAY_NAME}</string>
   <key>CFBundleIdentifier</key>      <string>com.matware.kernl</string>
   <key>CFBundleVersion</key>         <string>${VERSION}</string>
   <key>CFBundleShortVersionString</key> <string>${VERSION}</string>
@@ -291,7 +337,7 @@ echo "  size:               $(du -sh "$TARBALL" | cut -f1)"
 echo ""
 echo "User instructions (no signing yet):"
 echo "  tar xzf $(basename "$TARBALL")"
-echo "  cp -r $(basename "$APP_BUNDLE") /Applications/"
+echo "  cp -R $(basename "$APP_BUNDLE") /Applications/LifeKernl.app"
 echo "  # First launch: right-click → Open (bypass Gatekeeper warning)"
 echo "  # Subsequent launches: just double-click"
 echo ""

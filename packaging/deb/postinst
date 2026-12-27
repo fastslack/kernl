@@ -12,18 +12,19 @@ fi
 
 cat <<EOF
 
-Kernl installed.
+LifeKernl installed.
 
-  Start:        systemctl --user enable --now kernl
-                (or just run \`kernl\` from a terminal)
-  Open:         the Kernl launcher in your desktop menu — it waits for the
+  Start:        systemctl --user enable --now lifekernl
+                (or just run \`lifekernl\` from a terminal)
+  Open:         the LifeKernl launcher in your desktop menu — it waits for the
                 kernel and signs the browser in for you.
-  Your token:   kernl token
+  Your token:   lifekernl token
                 The API needs a Bearer token, generated on first boot. The
                 launcher hands it over automatically; you only need to see it
                 to sign in from a second browser or another device.
-  Configure:    cp /etc/kernl/env.example ~/.config/kernl/.env
-                then edit (port, encryption key, LLM API keys, etc.)
+  Configure:    ~/.config/lifekernl/.env (created on first run; an install
+                from before the rename keeps ~/.config/kernl/.env):
+                edit it (port, encryption key, LLM API keys, etc.)
 
 Optional Tier 2 (graph analytics + ML trading):
   - Install Neo4j Desktop or run a Neo4j container

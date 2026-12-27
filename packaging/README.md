@@ -1,4 +1,4 @@
-# Kernl — cross-platform packaging
+# LifeKernl — cross-platform packaging
 
 Single staging pipeline (`stage-payload.sh`) feeds platform-specific
 packagers. Same kernel + dashboard + native deps, different wrappers.
@@ -83,13 +83,24 @@ PLATFORM=win-x64 packaging/windows/build-msi.sh
 
 | Platform | App location | Per-user state | Per-user config |
 |---|---|---|---|
-| Linux | `/opt/kernl/` | `~/.local/share/kernl/` | `~/.config/kernl/.env` |
-| macOS | `/Applications/Kernl.app` | `~/Library/Application Support/Kernl/` | same/config/.env |
-| Windows | `C:\Program Files\Kernl\` | `%LOCALAPPDATA%\Kernl\` | `%APPDATA%\Kernl\.env` |
+| Linux | `/opt/kernl/` | `~/.local/share/lifekernl/` | `~/.config/lifekernl/.env` |
+| macOS | `/Applications/LifeKernl.app` | `~/Library/Application Support/LifeKernl/` | same/config/.env |
+| Windows | `C:\Program Files\Kernl\` | `%LOCALAPPDATA%\LifeKernl\` | `%APPDATA%\LifeKernl\.env` |
+
+An install made before Kernl became LifeKernl keeps its `kernl` / `Kernl`
+folders: the launchers use them when they are there and move nothing. A new
+install leaves the old name as a link to the new folder.
+
+**Names that did not change yet, on purpose.** The updater of installs up to
+0.6.1 finds a release by its file names (`Kernl-*`, `kernl-*`, `kernl_*`) and the
+Linux one by its package name (`kernl`), so artefacts, the package, `/opt/kernl`,
+`/etc/kernl`, `C:\Program Files\Kernl`, the bundle id, the MSI UpgradeCode and
+its registry key stay. The updater now accepts `lifekernl` names as well, so a
+later release can change them; see [MIGRATION.md](../MIGRATION.md).
 
 Each platform anchors SQLite + extension installs to the per-user data
 dir, so multiple OS accounts get isolated kernels. The wrapper script
-(`/usr/bin/kernl` / `Contents/MacOS/kernl` / `start.bat`) handles
+(`/usr/bin/lifekernl` / `Contents/MacOS/kernl` / `start.bat`) handles
 the cd-to-data-dir + env loading transparently.
 
 ## First run: the API token
@@ -105,7 +116,7 @@ user has never been shown one. Each launcher handles it:
 | Platform | How the user gets in |
 |---|---|
 | macOS, Windows | The launcher waits for the kernel, reads the token file and opens `…/login#token=<token>`. The login page signs in and strips the fragment. |
-| Linux (rpm/deb) | The wrapper prints the dashboard URL and the token (or, on the very first boot, where to find it) before exec'ing the kernel. As a systemd service: `journalctl -u kernl \| grep -m1 'Token:'`. |
+| Linux (rpm/deb) | The wrapper prints the dashboard URL and the token (or, on the very first boot, where to find it) before exec'ing the kernel. As a systemd service: `journalctl -u lifekernl \| grep -m1 'Token:'`. |
 | Docker | `docker compose exec kernel cat /app/data/.kernel-auth-token`, then paste it at `/login`. |
 
 The token rides in the URL **fragment**, never the query string: fragments are
@@ -208,8 +219,8 @@ first launch. Both, or the DMG is no better than unsigned.
 Verify once after the first signed run, since the failure mode is silence:
 
 ```bash
-codesign --verify --deep --strict --verbose=2 Kernl.app   # macOS
-spctl -a -t exec -vv Kernl.app                            # what Gatekeeper sees
+codesign --verify --deep --strict --verbose=2 LifeKernl.app   # macOS
+spctl -a -t exec -vv LifeKernl.app                        # what Gatekeeper sees
 signtool verify /pa /v kernl.msi                          # Windows
 ```
 
