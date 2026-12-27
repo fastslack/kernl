@@ -84,6 +84,36 @@ function Get-UpdateStatus([switch]$Fresh) {
     -Headers @{ Authorization = "Bearer $(Get-Token)" }
 }
 
+$TaskTitle = "written-before-the-update"
+
+# One MCP tool call, as a client makes it.
+function Invoke-Tool([string]$Name, [hashtable]$Arguments) {
+  $h = @{ Authorization = "Bearer $(Get-Token)"; Accept = "application/json, text/event-stream" }
+  $uri = "http://127.0.0.1:$Port/mcp"
+  $init = @{ jsonrpc = "2.0"; id = 1; method = "initialize"; params = @{ protocolVersion = "2025-06-18"; capabilities = @{}; clientInfo = @{ name = "rehearsal"; version = "1" } } }
+  $r = Invoke-WebRequest -Method Post -Uri $uri -Headers $h -ContentType "application/json" -Body ($init | ConvertTo-Json -Depth 6 -Compress) -UseBasicParsing -TimeoutSec 60
+  $h["mcp-session-id"] = "$($r.Headers['mcp-session-id'])"
+  Invoke-WebRequest -Method Post -Uri $uri -Headers $h -ContentType "application/json" -Body '{"jsonrpc":"2.0","method":"notifications/initialized"}' -UseBasicParsing -TimeoutSec 60 | Out-Null
+  $call = @{ jsonrpc = "2.0"; id = 2; method = "tools/call"; params = @{ name = $Name; arguments = $Arguments } }
+  $r = Invoke-WebRequest -Method Post -Uri $uri -Headers $h -ContentType "application/json" -Body ($call | ConvertTo-Json -Depth 6 -Compress) -UseBasicParsing -TimeoutSec 60
+  $text = if ($r.Content -is [byte[]]) { [Text.Encoding]::UTF8.GetString($r.Content) } else { "$($r.Content)" }
+  if ($text -match '"isError":true') { Fail "$Name failed: $text" }
+  return $text
+}
+
+# An install that began as Kernl keeps that folder and gets no other; one that
+# began as LifeKernl has the real folder there and Kernl as a junction to it.
+function Check-Folders {
+  foreach ($root in @($env:LOCALAPPDATA, $env:APPDATA)) {
+    $old = Get-Item (Join-Path $root "Kernl") -Force -ErrorAction SilentlyContinue
+    $new = Get-Item (Join-Path $root "LifeKernl") -Force -ErrorAction SilentlyContinue
+    Write-Host "  $root\: Kernl=$(if ($old) { if ($old.LinkType) { $old.LinkType } else { 'folder' } } else { 'none' }) LifeKernl=$(if ($new) { 'folder' } else { 'none' })"
+    if (-not $old) { Fail "no Kernl in $root" }
+    if ($Renamed -and (-not $new -or $old.LinkType -ne "Junction")) { Fail "a new install must have LifeKernl in $root, with Kernl as a junction to it" }
+    if (-not $Renamed -and ($new -or $old.LinkType)) { Fail "an install from before the rename must keep its Kernl folder in $root, and only that" }
+  }
+}
+
 try {
   # ── 1. The baseline, installed the way a user installs it ─────────────────
   Step "Install the baseline v$FromVersion ($Kind)"
@@ -100,6 +130,10 @@ try {
     $InstallDir = $bat.DirectoryName
   }
   Write-Host "installed at $InstallDir"
+  # Which name this release gives its folders on a machine that has none.
+  $Renamed = [bool](Select-String -Path (Join-Path $InstallDir "start.bat") -Pattern "LOCALAPPDATA%\LifeKernl" -SimpleMatch -Quiet)
+  if ($Renamed) { $ConfigDir = Join-Path $env:APPDATA "LifeKernl" }
+  Write-Host "a new install of it uses: $(if ($Renamed) { 'LifeKernl' } else { 'Kernl' })"
   foreach ($f in @("bun.exe", "mcp-server.js", "start.bat")) {
     if (-not (Test-Path (Join-Path $InstallDir $f))) { Fail "baseline install lacks $f" }
   }
@@ -219,6 +253,14 @@ try {
   if (-not (Get-Token)) { Fail "no API token in $DataDir\data after the first boot" }
   Write-Host "v$FromVersion is up"
 
+  Check-Folders
+  $tokenBefore = Get-Token
+  if (-not $ExpectRefusal) {
+    Invoke-Tool "kernel_tasks_create" @{ title = $TaskTitle } | Out-Null
+    if ((Invoke-Tool "kernel_tasks_list" @{}) -notmatch $TaskTitle) { Fail "the task written before the update cannot be read back" }
+    Write-Host "wrote a task to look for after the update"
+  }
+
   # ── 4. The notice ─────────────────────────────────────────────────────────
   Step "Ask for updates, as the dashboard does"
   $status = Get-UpdateStatus -Fresh
@@ -305,13 +347,23 @@ try {
     if (-not "$($entries[0].DisplayVersion)".StartsWith($msiVersion)) {
       Fail "Programs and Features lists $($entries[0].DisplayVersion), expected $msiVersion"
     }
+    if ("$($entries[0].DisplayName)" -notmatch "^LifeKernl") { Fail "Programs and Features still says $($entries[0].DisplayName)" }
+    $links = @(Get-ChildItem "$env:ProgramData\Microsoft\Windows\Start Menu\Programs" -Recurse -Filter "*Kernl*.lnk" | ForEach-Object { $_.FullName })
+    Write-Host "Start Menu: $($links -join '; ')"
+    if (-not ($links -match "LifeKernl")) { Fail "no LifeKernl shortcut in the Start Menu" }
+    if ($links -match "\\Kernl\.lnk$") { Fail "the old Kernl shortcut is still in the Start Menu" }
   } else {
     $pkg = Get-Content (Join-Path $InstallDir "package.json") -Raw -ErrorAction SilentlyContinue | ConvertFrom-Json
     Write-Host "package.json in $InstallDir says $($pkg.version)"
     Get-ChildItem (Split-Path $InstallDir) | Format-Table Name, LastWriteTime -AutoSize |
       Out-String | Tee-Object -FilePath (Join-Path $Evidence "install-parent.txt")
   }
-  if (-not (Get-Token)) { Fail "the API token is gone: the update touched the data directory" }
+  if ((Get-Token) -ne $tokenBefore) { Fail "the API token changed: the update touched the data directory" }
+  if ((Invoke-Tool "kernel_tasks_list" @{}) -notmatch $TaskTitle) { Fail "the task written before the update is gone" }
+  Write-Host "token and data kept"
+  Check-Folders
+  $printed = (& cmd.exe /d /c "`"$InstallDir\start.bat`" token" 2>$null | Out-String).Trim()
+  if ($printed -ne $tokenBefore) { Fail "start.bat token does not print the API token" }
 
   Write-Host ""
   Write-Host "PASS: v$FromVersion -> v$Version through the update button ($Kind), $secs s"

@@ -7,11 +7,13 @@
 # msiexec, .zip unpacked), offers it a newer one as the latest release, presses
 # the update button through the API and checks what happens.
 #
-# Two scenarios, on both the .msi and the .zip:
-#   refusal  the published FROM release is offered VERSION built from this
-#            commit. 0.5.2's helper hangs before installing, so VERSION
-#            publishes its Windows files under names 0.5.2 does not look for:
-#            it must refuse the update and keep running.
+# Three scenarios, on both the .msi and the .zip:
+#   published  the published FROM release is offered VERSION built from this
+#            commit: the update real users will press. 0.6.1 is still called
+#            Kernl, so this is also the rename: folders and data must stay.
+#   refusal  the published 0.5.2 is offered VERSION. Its helper hangs before
+#            installing, so VERSION publishes its Windows files under names
+#            0.5.2 does not look for: it must refuse and keep running.
 #   upgrade  VERSION built from this commit is offered NEXT, also built from
 #            this commit: the button of the release about to ship, end to end.
 #
@@ -40,15 +42,15 @@ on:
       version:
         description: "Version the release will carry"
         required: true
-        default: "0.6.0"
+        default: "0.7.0"
       next:
         description: "A later version, built only to update VERSION to"
         required: true
-        default: "0.6.1"
+        default: "0.7.1"
       from:
         description: "Published release a user updates from (tag)"
         required: true
-        default: "v0.5.2"
+        default: "v0.6.1"
 
 permissions:
   contents: read
@@ -56,9 +58,11 @@ permissions:
 env:
   NODE_VERSION: "22"
   # Defaults for a push, which carries no inputs.
-  VERSION: ${{ inputs.version || '0.6.0' }}
-  NEXT: ${{ inputs.next || '0.6.1' }}
-  FROM: ${{ inputs.from || 'v0.5.2' }}
+  VERSION: ${{ inputs.version || '0.7.0' }}
+  NEXT: ${{ inputs.next || '0.7.1' }}
+  FROM: ${{ inputs.from || 'v0.6.1' }}
+  # The last release whose updater hangs.
+  HANGS: v0.5.2
 
 jobs:
   # ── The candidate, built as release.yml builds it for Windows ──────────────
@@ -70,13 +74,21 @@ jobs:
       matrix:
         role: [release, next]
     env:
-      BUILD_VERSION: ${{ matrix.role == 'release' && (inputs.version || '0.6.0') || (inputs.next || '0.6.1') }}
+      BUILD_VERSION: ${{ matrix.role == 'release' && (inputs.version || '0.7.0') || (inputs.next || '0.7.1') }}
     steps:
       - uses: actions/checkout@v5
       - uses: oven-sh/setup-bun@v2
         with: { bun-version: 1.4.5 }
       - uses: actions/setup-node@v5
         with: { node-version: "${{ env.NODE_VERSION }}" }
+
+      # Before a 10-minute build whose result the script would then not read.
+      - name: The rehearsal script parses
+        shell: pwsh
+        run: |
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile("$PWD\scripts\update-rehearsal\windows.ps1", [ref]$null, [ref]$errors) | Out-Null
+          if ($errors) { $errors | ForEach-Object { Write-Host "::error::$_" }; exit 1 }
 
       - name: Candidate must be newer than the release it replaces
         shell: bash
@@ -163,7 +175,7 @@ jobs:
       fail-fast: false
       matrix:
         kind: [msi, zip]
-        scenario: [refusal, upgrade]
+        scenario: [published, refusal, upgrade]
     steps:
       - uses: actions/checkout@v5
       # Runs fake-github.ts. The kernel under test uses the bun.exe inside its
@@ -183,13 +195,14 @@ jobs:
           path: C:\rehearsal\next
 
       # Before the hosts file is touched: this is the real GitHub.
-      - name: Download the published ${{ env.FROM }} ${{ matrix.kind }}
-        if: matrix.scenario == 'refusal'
+      - name: Download the published release (${{ matrix.scenario }}, ${{ matrix.kind }})
+        if: matrix.scenario != 'upgrade'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ matrix.scenario == 'refusal' && env.HANGS || env.FROM }}
         run: |
-          gh release download "$FROM" -R "$GITHUB_REPOSITORY" \
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" \
             -p "kernl-*-windows-x64*.${{ matrix.kind }}" -D /c/rehearsal/baseline
           ls -la /c/rehearsal/baseline /c/rehearsal/release
 
@@ -198,8 +211,12 @@ jobs:
         run: |
           if ("${{ matrix.scenario }}" -eq "refusal") {
             $baseline = (Get-ChildItem C:\rehearsal\baseline\*.${{ matrix.kind }} | Select-Object -First 1).FullName
-            $from = $env:FROM.TrimStart("v"); $to = $env:VERSION; $offered = "C:\rehearsal\release"
+            $from = $env:HANGS.TrimStart("v"); $to = $env:VERSION; $offered = "C:\rehearsal\release"
             $extra = @{ ExpectRefusal = $true }
+          } elseif ("${{ matrix.scenario }}" -eq "published") {
+            $baseline = (Get-ChildItem C:\rehearsal\baseline\*.${{ matrix.kind }} | Select-Object -First 1).FullName
+            $from = $env:FROM.TrimStart("v"); $to = $env:VERSION; $offered = "C:\rehearsal\release"
+            $extra = @{}
           } else {
             $baseline = (Get-ChildItem C:\rehearsal\release\*.${{ matrix.kind }} | Select-Object -First 1).FullName
             $from = $env:VERSION; $to = $env:NEXT; $offered = "C:\rehearsal\next"
