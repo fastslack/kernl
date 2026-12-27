@@ -286,8 +286,8 @@ export function apiRegistryTools(service: ApiRegistryService, loadSeedData: () =
         method: HttpMethodSchema.optional(),
         path: z.string().describe("Endpoint path (e.g., /v1/search)"),
         description: z.string().optional(),
-        parameters: z.array(z.record(z.unknown())).optional(),
-        response: z.record(z.unknown()).optional(),
+        parameters: z.array(z.record(z.string(), z.unknown())).optional(),
+        response: z.record(z.string(), z.unknown()).optional(),
         rate_limit: z.string().optional(),
       }),
       handler: async (input) => {

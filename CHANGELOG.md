@@ -14,6 +14,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ws, nodemailer (8 to 10), sharp and DOMPurify among them. `link-preview-js`,
   which nothing used, is gone. An MCP request over HTTP can now be 4 MB at
   most. The dashboard is built with Vite 6.
+- **The kernel is on zod 4**, which fixes a hole that let a huge collection in
+  a tool's arguments exhaust its memory (CVE-2023-54404). Extensions built with
+  zod 3 keep working: their tools publish the same arguments and still accept
+  numbers, lists and objects sent as text. Two things changed for whoever
+  writes one: an object must carry a bare `z.unknown()` or `z.any()` key unless
+  it is `.optional()`, and `.default(v)` returns `v` as is, without filling in
+  the inner schema's own defaults.
 - **Searching chats and foods takes words, not search operators.** A quote or
   a dash no longer makes the search fail, and typed text never reaches
   SQLite's full-text engine as a query of its own.

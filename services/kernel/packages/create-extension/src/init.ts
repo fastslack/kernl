@@ -123,7 +123,7 @@ export default function createModule() {
       "@kernl/sdk": "^1.0.0",
       "@types/bun": "^1.2.0",
       typescript: "^5.6.0",
-      zod: "^3.24.2",
+      zod: "^4.6.7",
     },
   };
 

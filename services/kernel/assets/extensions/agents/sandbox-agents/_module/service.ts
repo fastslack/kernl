@@ -73,7 +73,7 @@ export class SandboxAgentService {
 
         // Build a Zod schema from the raw JSON schema object stored in manifest
         // We use z.unknown() as a passthrough — real validation happens inside agent
-        const inputSchema = z.record(z.unknown()).default({});
+        const inputSchema = z.record(z.string(), z.unknown()).default({});
 
         tools.push({
           name: fullName,

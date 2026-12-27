@@ -35,7 +35,7 @@ export function outboxTools(outbox: OutboxService, getRun: RunLookup, flowOf: Fl
     schema: z.object({
       channel: z.string().describe('Outbox channel, e.g. social_post. An unknown channel is refused with the list of registered ones.'),
       account_ref: z.string().describe("Linked account, e.g. social:self for social_post, comms:<email_account_id> for email. The tool description lists each channel's format."),
-      payload: z.record(z.unknown()).describe("Channel payload; its fields depend on the channel (social_post: text, reply_to?, forum_id?, tags?)."),
+      payload: z.record(z.string(), z.unknown()).describe("Channel payload; its fields depend on the channel (social_post: text, reply_to?, forum_id?, tags?)."),
       scheduled_for: z.string().optional().describe("ISO time to publish at, once approved"),
     }),
     handler: async (input) => {
@@ -112,7 +112,7 @@ export function projectTools(
       schema: z.object({
         slug: z.string(),
         name: z.string(),
-        brief: z.record(z.unknown()).describe("{ value_prop, audience, markets?, languages?, voice?, pricing?, competitors?, links? }"),
+        brief: z.record(z.string(), z.unknown()).describe("{ value_prop, audience, markets?, languages?, voice?, pricing?, competitors?, links? }"),
       }),
       handler: async (input) => {
         try {
@@ -128,7 +128,7 @@ export function projectTools(
         project: z.string().describe("Project id or slug"),
         flow_id: z.string().describe("Office (flow) id"),
         active: z.boolean().optional(),
-        settings: z.record(z.unknown()).optional(),
+        settings: z.record(z.string(), z.unknown()).optional(),
       }),
       handler: async (input) => {
         const p = projects.get(input.project);

@@ -388,7 +388,7 @@ export function commsTools(service: CommsService): ToolDefinition[] {
         provider: providerEnum.optional().describe("Email provider (default: gmail)"),
         company: z.string().optional().describe("Company name for signature"),
         signature: z.string().optional().describe("Email signature text"),
-        provider_config: z.record(z.unknown()).optional().describe("Provider-specific config (e.g., { api_key: '...' } for Resend)"),
+        provider_config: z.record(z.string(), z.unknown()).optional().describe("Provider-specific config (e.g., { api_key: '...' } for Resend)"),
         is_default: z.boolean().optional().describe("Set as default account"),
       }),
       handler: async (input) => {
@@ -607,7 +607,7 @@ export function commsTools(service: CommsService): ToolDefinition[] {
         "Provide variable values to see how the email will look for a specific recipient.",
       schema: z.object({
         template_id: z.string().describe("Template ID"),
-        variables: z.record(z.string()).optional().describe("Variable values, e.g. { name: 'Alice', company: 'Acme' }"),
+        variables: z.record(z.string(), z.string()).optional().describe("Variable values, e.g. { name: 'Alice', company: 'Acme' }"),
       }),
       handler: async ({ template_id, variables }) => {
         const preview = service.previewTemplate(template_id, variables ?? {});
@@ -708,7 +708,7 @@ export function commsTools(service: CommsService): ToolDefinition[] {
           email: z.string().describe("Recipient email"),
           name: z.string().optional().describe("Recipient name"),
           contact_id: z.string().optional().describe("CRM contact ID"),
-          variables: z.record(z.string()).optional().describe("Per-recipient template variables"),
+          variables: z.record(z.string(), z.string()).optional().describe("Per-recipient template variables"),
         })).optional().describe("List of recipients to add"),
         from_contacts: z.object({
           relationship: z.string().optional().describe("Filter by relationship (personal, professional, family, acquaintance)"),

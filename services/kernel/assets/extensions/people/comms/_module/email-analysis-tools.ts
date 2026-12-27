@@ -170,7 +170,7 @@ export function emailAnalysisTools(
       description: "Approve a pending email suggestion and immediately create the corresponding entity (task, reminder, contact, or shopping item). Optionally override fields before creating.",
       schema: z.object({
         suggestion_id: z.string().describe("ID of the suggestion to approve"),
-        overrides: z.record(z.unknown()).optional().describe("Optional field overrides, e.g. {\"priority\": \"high\", \"due_date\": \"2026-03-10\"}"),
+        overrides: z.record(z.string(), z.unknown()).optional().describe("Optional field overrides, e.g. {\"priority\": \"high\", \"due_date\": \"2026-03-10\"}"),
       }),
       handler: async ({ suggestion_id, overrides }) => {
         const result = await analysisService.approveSuggestion(

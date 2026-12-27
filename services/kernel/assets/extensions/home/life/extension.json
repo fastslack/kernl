@@ -3,7 +3,7 @@
   "id": "com.kernl.life",
   "slug": "life",
   "name": "Life",
-  "version": "1.1.4",
+  "version": "1.1.5",
   "sdk": 1,
   "type": "module",
   "description": "Weather, clocks, and personal widgets.",
@@ -33,7 +33,7 @@
     "entry": "backend/entry.js",
     "packages": {
       "uuid": "11.1.1",
-      "zod": "3.25.76"
+      "zod": "4.6.7"
     }
   }
 }

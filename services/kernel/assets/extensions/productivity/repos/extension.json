@@ -3,7 +3,7 @@
   "id": "com.kernl.repos",
   "slug": "repos",
   "name": "Repos",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "type": "module",
   "description": "Registry of local git repositories, each tracked at its own absolute path. Exposes kernel_repos_* tools so any agent in the kernel can list, read, edit, search, run shell commands, and inspect git state inside registered repos.",
   "author": "Kernl",
@@ -27,7 +27,7 @@
     "entry": "backend/entry.js",
     "packages": {
       "uuid": "11.1.1",
-      "zod": "3.25.76"
+      "zod": "4.6.7"
     }
   },
   "frontend": {

@@ -3,7 +3,7 @@
   "id": "com.kernl.finance",
   "slug": "finance",
   "name": "Finance",
-  "version": "1.1.3",
+  "version": "1.1.4",
   "type": "module",
   "description": "Personal finance: accounts, transactions, budgets.",
   "author": "Kernl",
@@ -24,7 +24,7 @@
     "entry": "backend/entry.js",
     "packages": {
       "uuid": "11.1.1",
-      "zod": "3.25.76"
+      "zod": "4.6.7"
     }
   },
   "frontend": {

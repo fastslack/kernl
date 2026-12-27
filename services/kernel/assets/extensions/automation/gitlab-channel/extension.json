@@ -3,7 +3,7 @@
   "id": "com.kernl.gitlab-channel",
   "slug": "gitlab-channel",
   "name": "GitLab Channel Backend",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "sdk": 1,
   "type": "module",
   "description": "Backend for the GitLab channel: connection storage (Personal/Project Access Token + host) and the RepoProvider implementation consumed by triage and any other module that needs GitLab access.",
@@ -28,7 +28,7 @@
     "entry": "backend/entry.js",
     "packages": {
       "uuid": "11.1.1",
-      "zod": "3.25.76"
+      "zod": "4.6.7"
     }
   }
 }

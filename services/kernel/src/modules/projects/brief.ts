@@ -9,7 +9,7 @@ export const ProjectBriefSchema = z.object({
   voice: z.string().optional(),
   pricing: z.string().optional(),
   competitors: z.array(z.string()).optional(),
-  links: z.record(z.string()).optional(),
+  links: z.record(z.string(), z.string()).optional(),
 });
 
 export const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;

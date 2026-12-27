@@ -27,14 +27,14 @@ export const AgentManifestSchema = z.object({
   tools: z.array(z.object({
     name: z.string(),
     description: z.string(),
-    inputSchema: z.record(z.unknown()).default({}),
+    inputSchema: z.record(z.string(), z.unknown()).default({}),
   })).default([]),
   /** Max ms the agent process may run per request before being killed */
   timeoutMs: z.number().int().min(100).max(300_000).default(30_000),
   /** Whether to auto-start agent on kernel boot (default: true) */
   autoStart: z.boolean().default(true),
   /** Custom env vars to inject into the subprocess (non-secret) */
-  env: z.record(z.string()).default({}),
+  env: z.record(z.string(), z.string()).default({}),
 });
 
 export type AgentManifest = z.infer<typeof AgentManifestSchema>;

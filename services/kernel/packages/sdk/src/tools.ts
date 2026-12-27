@@ -1,4 +1,4 @@
-import type { ZodType, ZodTypeDef } from "zod";
+import type { ZodType, output } from "zod";
 
 /** What a tool answers. The kernel hands it to MCP clients and agents as is. */
 export interface ToolResult {
@@ -41,11 +41,13 @@ export function error(message: string): ToolResult {
   return { content: [{ type: "text", text: message }], isError: true };
 }
 
-export interface ToolSpec<I> extends Omit<Tool, "inputSchema" | "handler"> {
+// Typed by the schema, not by its output: the rest of ZodType's parameters
+// differ between zod 3 and 4, and an extension may build with either.
+export interface ToolSpec<S extends ZodType> extends Omit<Tool, "inputSchema" | "handler"> {
   /** Arguments, as a zod schema. They are validated before `run` sees them. */
-  input: ZodType<I, ZodTypeDef, unknown>;
+  input: S;
   /** Return a result, or a string for plain text. A thrown error becomes an error result. */
-  run: (args: I) => Promise<ToolResult | string> | ToolResult | string;
+  run: (args: output<S>) => Promise<ToolResult | string> | ToolResult | string;
 }
 
 /**
@@ -53,7 +55,7 @@ export interface ToolSpec<I> extends Omit<Tool, "inputSchema" | "handler"> {
  * results instead of exceptions. The model reads what went wrong and can
  * call again; an exception would only tell it that the call failed.
  */
-export function defineTool<I>(spec: ToolSpec<I>): Tool {
+export function defineTool<S extends ZodType>(spec: ToolSpec<S>): Tool {
   const { input, run, ...rest } = spec;
   return {
     ...rest,
@@ -67,7 +69,7 @@ export function defineTool<I>(spec: ToolSpec<I>): Tool {
         return error(`Invalid arguments for ${spec.name}: ${issues}`);
       }
       try {
-        const out = await run(parsed.data);
+        const out = await run(parsed.data as output<S>);
         return typeof out === "string" ? text(out) : out;
       } catch (err) {
         return error(err instanceof Error ? err.message : String(err));

@@ -159,7 +159,7 @@ const frontendWorldSchema = z.object({
     id: z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, "kind must be a lowercase slug"),
     offGrid: z.boolean().optional(),
     /** Display name per locale, e.g. { "en": "Warehouse", "es": "Depósito" }. */
-    labels: z.record(z.string().min(1).max(64)).optional(),
+    labels: z.record(z.string(), z.string().min(1).max(64)).optional(),
   })).min(1).max(8),
 });
 
@@ -190,7 +190,7 @@ const frontendSchema = z.object({
   header: z.array(z.object({
     id: z.string().regex(/^[\w-]{1,40}$/),
     icon: z.enum(["pulse", "globe", "chart", "bolt", "users"]).optional(),
-    title: z.union([z.string().min(1).max(60), z.record(z.string().max(60))]),
+    title: z.union([z.string().min(1).max(60), z.record(z.string(), z.string().max(60))]),
     /** One of the extension's own RPC actions (`<slug>.…`); answers { count, rows, empty?, more_href? }. */
     rpc: z.string().regex(/^[\w.:-]{1,128}$/),
   })).max(2).optional(),
@@ -201,7 +201,7 @@ const frontendSchema = z.object({
   officeTabs: z.array(z.object({
     id: z.string().regex(/^[\w-]{1,40}$/),
     icon: z.enum(["grid", "branch", "check", "server", "play", "eye", "shield", "spark", "activity", "inbox"]).optional(),
-    title: z.union([z.string().min(1).max(40), z.record(z.string().max(40))]),
+    title: z.union([z.string().min(1).max(40), z.record(z.string(), z.string().max(40))]),
     /** Bundle path relative to the extension dir, e.g. "frontend/entry.js". */
     entry: safeRelPathSchema,
     /** The bundle's export to call (default "mountOfficeTab"). */

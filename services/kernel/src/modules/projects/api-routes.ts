@@ -56,8 +56,8 @@ const LinkBody = z.object({
   ref_id: z.string().min(1),
 });
 const ScopeBody = z.object({ serves_any: z.boolean() });
-const OfficeBody = z.object({ active: z.boolean().optional(), settings: z.record(z.unknown()).optional() });
-const EditBody = z.object({ payload: z.record(z.unknown()) });
+const OfficeBody = z.object({ active: z.boolean().optional(), settings: z.record(z.string(), z.unknown()).optional() });
+const EditBody = z.object({ payload: z.record(z.string(), z.unknown()) });
 const ApproveBody = z.object({ scheduled_for: z.string().nullable().optional() });
 const RejectBody = z.object({ note: z.string().trim().min(1, "a reason is required to reject a draft"), notify_agent: z.boolean().optional() });
 const HandoffBody = z.object({ flow_id: z.string().min(1), note: z.string().max(2000).optional(), project_id: z.string().min(1).optional() });
