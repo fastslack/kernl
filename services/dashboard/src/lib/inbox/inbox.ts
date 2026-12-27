@@ -29,6 +29,27 @@ export interface InboxSources {
   reminders?: { overdue?: any[]; upcoming24h?: any[] } | null;
 }
 
+const BARE_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * The moment a due date runs out. A bare `YYYY-MM-DD` is a day of the operator's calendar, good until that day ends:
+ * parsed as it is, it is midnight UTC, and the task was late on its own day (and since the evening before, in America).
+ */
+export function dueEnd(due: string | null | undefined): number {
+  if (!due) return NaN;
+  return BARE_DAY.test(due) ? new Date(`${due}T23:59:59.999`).getTime() : Date.parse(due);
+}
+
+/** A date as a row shows it: day and time, or only the day when it is a bare one. */
+export function fmtWhen(iso: string, locale: string): string {
+  const bare = BARE_DAY.test(iso);
+  const d = new Date(bare ? `${iso}T12:00:00` : iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return bare
+    ? d.toLocaleDateString(locale, { day: '2-digit', month: '2-digit' })
+    : d.toLocaleString(locale, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+}
+
 /**
  * 0 owed questions (the operator said «lo veo yo») · 1 failed sends · 2 overdue reminders and overdue tasks (the
  * most pressing priority first) · 3 open questions · 4 drafts · 5 dated work (reminders in the next 24 h, tasks with
@@ -49,7 +70,7 @@ export function buildInbox(src: InboxSources, now = Date.now()): InboxItem[] {
   }
   for (const t of src.tasks ?? []) {
     if (t.status !== 'todo') continue;
-    const due = t.due_date ? Date.parse(t.due_date) : NaN;
+    const due = dueEnd(t.due_date);
     const overdue = !Number.isNaN(due) && due < now;
     out.push({ key: `task:${t.id}`, kind: 'task', id: t.id, title: t.title, sub: '', at: Number.isNaN(due) ? t.created_at : t.due_date,
       urgent: overdue, rank: overdue ? 2 : Number.isNaN(due) ? 6 : 5, raw: t });

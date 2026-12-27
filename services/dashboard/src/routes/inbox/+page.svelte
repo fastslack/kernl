@@ -29,7 +29,7 @@
   import { rpcOrCall } from '$lib/ws.js';
   import DraftDetail from '$lib/outbox/DraftDetail.svelte';
   import OfficeQuestions from '$lib/components/office/OfficeQuestions.svelte';
-  import { buildInbox, matches, sortInbox, arrivedAt, dayBucket, shortAge, INBOX_SORTS, type InboxItem, type InboxSort, type DayBucket } from '$lib/inbox/inbox';
+  import { buildInbox, matches, sortInbox, arrivedAt, dayBucket, shortAge, INBOX_SORTS, type InboxItem, type InboxSort, type DayBucket, fmtWhen } from '$lib/inbox/inbox';
   import { isRehearsal, facets, matchesFilter, batchSummary, valueCounts, type ReviewFilter } from '$lib/outbox/review.js';
   import { glance, channel, ago, initials, projectHue, rich, type OutboxItem, type OutboxProject } from '$lib/outbox/view.js';
 
@@ -320,7 +320,7 @@
 
   const flowName = (id: string) => flows.find((f) => f.id === id)?.name ?? '';
   const projectName = (id: string | null | undefined) => (id ? projects.find((p) => p.id === id)?.name ?? '' : '');
-  const fmt = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleString($dateLocale, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); };
+  const fmt = (iso: string) => fmtWhen(iso, $dateLocale);
 
   /** The kind a row counts under: a failed send is its own. */
   const kindOf = (i: InboxItem): Kind => (i.kind === 'approve' && i.raw.status === 'failed' ? 'failed' : i.kind);

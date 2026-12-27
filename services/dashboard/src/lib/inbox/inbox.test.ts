@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { buildInbox, countByKind, matches } from './inbox';
+import { buildInbox, countByKind, matches, fmtWhen } from './inbox';
 
 const NOW = Date.parse('2026-11-07T12:00:00Z');
 const ago = (h: number) => new Date(NOW - h * 3600_000).toISOString();
@@ -106,5 +106,23 @@ describe('overdue tasks', () => {
       ],
     }, now);
     expect(list.map((i) => i.id)).toEqual(['late-urgent', 'late-medium', 'q', 'soon']);
+  });
+});
+
+describe('a due date without a time', () => {
+  const task = (due_date: string) => ({ tasks: [{ id: 't', status: 'todo', title: 't', due_date, created_at: '2026-11-01T00:00:00Z' }] });
+  const late = (due: string, now: Date) => buildInbox(task(due), now.getTime())[0].urgent;
+
+  test('is late once its day is over where the operator is, not during it', () => {
+    expect(late('2026-12-27', new Date(2026, 11, 26, 22, 0))).toBe(false);
+    expect(late('2026-12-27', new Date(2026, 11, 27, 9, 0))).toBe(false);
+    expect(late('2026-12-27', new Date(2026, 11, 27, 23, 59))).toBe(false);
+    expect(late('2026-12-27', new Date(2026, 11, 28, 0, 1))).toBe(true);
+  });
+
+  test('is shown as that day and no time; one with a time keeps it', () => {
+    expect(fmtWhen('2026-12-23', 'es')).toBe('23/12');
+    expect(fmtWhen(new Date(2026, 11, 23, 15, 30).toISOString(), 'es')).toMatch(/23\/12.*(15|3):30/);
+    expect(fmtWhen('', 'es')).toBe('');
   });
 });
