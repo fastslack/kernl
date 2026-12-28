@@ -27,6 +27,7 @@
   import WhereTags from '$lib/inbox/Where.svelte';
   import { whereOfDraft, whereOfQuestion, whereOfTask, type Where } from '$lib/inbox/where.js';
   import { rpcOrCall } from '$lib/ws.js';
+  import Resolved from '$lib/inbox/Resolved.svelte';
   import DraftDetail from '$lib/outbox/DraftDetail.svelte';
   import OfficeQuestions from '$lib/components/office/OfficeQuestions.svelte';
   import { buildInbox, matches, sortInbox, arrivedAt, dayBucket, shortAge, INBOX_SORTS, type InboxItem, type InboxSort, type DayBucket, fmtWhen } from '$lib/inbox/inbox';
@@ -34,7 +35,7 @@
   import { glance, channel, ago, initials, projectHue, rich, type OutboxItem, type OutboxProject } from '$lib/outbox/view.js';
 
   type Kind = 'answer' | 'approve' | 'failed' | 'task' | 'reminder';
-  type View = 'open' | 'approved' | 'sent' | 'rejected';
+  type View = 'open' | 'approved' | 'sent' | 'rejected' | 'resolved';
   // Labels: inbox.kind.<id> and inbox.view.<id>.
   const KINDS: Array<{ id: Kind; hue: string }> = [
     { id: 'answer', hue: '#FBBF24' },
@@ -45,6 +46,23 @@
   ];
   const HUE = Object.fromEntries(KINDS.map((k) => [k.id, k.hue])) as Record<Kind, string>;
   const VIEWS: View[] = ['open', 'approved', 'sent', 'rejected'];
+  /** The development engine's actions. */
+  const engine = <T,>(action: string, args: Record<string, unknown>): Promise<T> =>
+    rpcOrCall<T>(action, args, () => call(`/api/rpc/${action}`, { method: 'POST', body: JSON.stringify(args) }));
+  /** Whether there is an engine here that keeps its closed tickets: the «Resolved» tab is only offered then. */
+  let hasResolved = false;
+  $: views = hasResolved ? [...VIEWS, 'resolved' as View] : VIEWS;
+  let openTicket = '';
+  let agentSlugs: Record<string, string> = {};
+  let mounted = false;
+  // The open ticket stays in the address, to come back to it or pass it on.
+  $: if (mounted) keepTicket(view === 'resolved' ? openTicket : '');
+  function keepTicket(id: string) {
+    const u = new URL(window.location.href);
+    u.searchParams.delete('view');
+    if (id) u.searchParams.set('ticket', id); else u.searchParams.delete('ticket');
+    if (u.href !== window.location.href) history.replaceState(history.state, '', u.toString());
+  }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let src: { outbox: OutboxItem[]; questions: any[]; tasks: any[] } = { outbox: [], questions: [], tasks: [] };
@@ -188,6 +206,7 @@
       if (tasks.stale) unavailable.push('task');
       stale = unavailable;
       if (ag) agentNames = Object.fromEntries((ag.agents ?? []).map((a: { id: string; name: string }) => [a.id, a.name]));
+      if (ag) agentSlugs = Object.fromEntries((ag.agents ?? []).filter((a: { slug?: string }) => a.slug).map((a: { slug: string; name: string }) => [a.slug, a.name]));
       if (fl) flows = officeFlows(fl);
       if (pr) {
         projects = pr.projects ?? [];
@@ -559,6 +578,10 @@
     fChannel = u.searchParams.get('channel') ?? '';
     const item = u.searchParams.get('item');
     if (item) { wantKey = `${kind === 'task' ? 'task' : 'approve'}:${item}`; u.searchParams.delete('item'); history.replaceState(history.state, '', u.toString()); }
+    openTicket = u.searchParams.get('ticket') ?? '';
+    if (u.searchParams.get('view') === 'resolved' || openTicket) view = 'resolved';
+    mounted = true;
+    void engine('devops.resolvedTickets', { limit: 1 }).then(() => (hasResolved = true), () => { if (view === 'resolved') view = 'open'; });
     void load().then(restoreShipments);
     timer = setInterval(() => { if (!busy && !handing && !batch && !document.querySelector('.dd textarea, .dd form')) void load(); }, 30_000);
     ticketTimer = setInterval(() => { if (!document.hidden) void loadTickets(); }, 20_000);
@@ -574,6 +597,7 @@
 <div class="ol-page fill bx" class:reading={reading && !!selected}>
   <div class="ol-strip no-cta">
     <h1 class="ol-title">{$t('inbox.header.title')}</h1>
+    {#if view !== 'resolved'}
     <div class="ol-kpis" role="tablist" aria-label={$t('inbox.filter.kind')}>
       {#each KINDS as k (k.id)}
         <button role="tab" aria-selected={kind === k.id} class="ol-kpi" class:on={kind === k.id} class:alert={k.id === 'failed' && counts[k.id] > 0} class:zero={!counts[k.id]}
@@ -582,6 +606,7 @@
         </button>
       {/each}
     </div>
+    {/if}
   </div>
 
   <button class="mobile-only ol-btn ghost" aria-expanded={filtersOpen} on:click={() => filtersOpen = !filtersOpen}>{$t('ux.filters')} · {$t(`inbox.view.${view}`)} ({hiding.length})</button>
@@ -590,10 +615,11 @@
     {#if projects.length}
       <select class="mini" class:set={fProject} bind:value={fProject} aria-label={$t('inbox.project')}>
         <option value="">{$t('inbox.filter.all_projects')}</option>
-        {#each projects as p (p.id)}<option value={p.id}>{p.name} ({projectCounts.get(p.id) ?? 0})</option>{/each}
-        <option value={NO_PROJECT}>{$t('inbox.handoff.no_project')} ({projectCounts.get(NO_PROJECT) ?? 0})</option>
+        {#each projects as p (p.id)}<option value={p.id}>{p.name}{view === 'resolved' ? '' : ` (${projectCounts.get(p.id) ?? 0})`}</option>{/each}
+        {#if view !== 'resolved'}<option value={NO_PROJECT}>{$t('inbox.handoff.no_project')} ({projectCounts.get(NO_PROJECT) ?? 0})</option>{/if}
       </select>
     {/if}
+    {#if view !== 'resolved'}
     {#if whos.length > 1 || fWho}
       <select class="mini" class:set={fWho} bind:value={fWho} aria-label={$t('inbox.filter.who')}>
         <option value="">{$t('inbox.filter.who_all')}</option>
@@ -617,8 +643,9 @@
       <select class="mini" bind:value={filter.perfil} aria-label={$t('inbox.filter.profile')}><option value="">{$t('inbox.filter.profile')}</option>{#each seqFacets.perfil as v}<option value={v}>{v}</option>{/each}</select>
       <select class="mini" bind:value={filter.especialidad} aria-label={$t('inbox.filter.specialty')}><option value="">{$t('inbox.filter.specialty')}</option>{#each seqFacets.especialidad as v}<option value={v}>{v}</option>{/each}</select>
     {/if}
+    {/if}
     <div class="ol-seg hist" role="radiogroup" aria-label={$t('inbox.filter.history')}>
-      {#each VIEWS as v (v)}
+      {#each views as v (v)}
         <button role="radio" aria-checked={view === v} class:on={view === v} on:click={() => setView(v)}>{$t(`inbox.view.${v}`)}</button>
       {/each}
     </div>
@@ -639,7 +666,7 @@
   {/if}
   {#if error}<p class="banner err" role="alert">{error}</p>{/if}
 
-  {#if tracked.length}
+  {#if tracked.length && view !== 'resolved'}
     <section class="track" aria-label={$t('inbox.track.label')}>
       <button type="button" class="track-h" aria-expanded={!trackFolded} on:click={foldTrack}>
         <span class="caret" aria-hidden="true">›</span><b>{$t('inbox.track.label')}</b><span class="n">{tracked.length}</span>
@@ -689,6 +716,9 @@
     </section>
   {/if}
 
+  {#if view === 'resolved'}
+    <Resolved {search} project={fProject === NO_PROJECT ? '' : fProject} {projects} agents={agentSlugs} ask={engine} bind:selected={openTicket} />
+  {:else}
   <div class="layout">
     <section class="list" aria-label={$t('inbox.header.title')}>
       {#if !loading && visible.length}
@@ -849,6 +879,7 @@
       {/if}
     </section>
   </div>
+  {/if}
   {#if Panels}<svelte:component this={Panels} showPortrait bind:this={panels} {graph} on:refresh={() => { void loadGraph(); void load(); }} />{/if}
 </div>
 
