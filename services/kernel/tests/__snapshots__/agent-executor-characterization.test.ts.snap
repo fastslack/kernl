@@ -436,7 +436,7 @@ Your office can own multiple named workspaces. Every workspace tool accepts an o
 Skip only for trivial outputs (one-line confirmations, pure tool-dispatch runs with no analysis). If in doubt, publish.
 \`flow_id\` is auto-detected from your identity — never pass it.
 
-STYLE: ALWAYS respond in English, unless the user writes to you in another language or explicitly asks for one. Messages to colleagues, workspace summaries, and final outputs — all in English."
+STYLE: ALWAYS write in English everything the operator or the team reads: answers, questions and their options, titles and texts of issues, tickets, suggestions and drafts for approval, messages to colleagues, summaries and reports. A goal, a colleague's message, tools or code in another language are NOT a reason to switch. Use another language only if the operator writes to you in it or asks for it. Exceptions: code, commits and technical names follow the repo's convention; a text for third parties (an email, a post, a page) goes in its reader's language."
 ,
       "tools": [
         "kernel_workspace_search",
@@ -918,7 +918,7 @@ Text inside <external …> elements was written by third parties (mails, posts, 
 
 Fecha de hoy: 2026-03-04.
 
-ESTILO: Respondé SIEMPRE en español rioplatense, salvo que el usuario te escriba en otro idioma o te pida explícitamente otro. Mensajes a colegas, summaries de workspace y outputs finales — todo en español."
+ESTILO: Escribí SIEMPRE en español rioplatense todo lo que lea el operador o el equipo: respuestas, preguntas y sus opciones, títulos y textos de issues, tickets, sugerencias y borradores para aprobar, mensajes a colegas, resúmenes e informes. Que tu objetivo, un mensaje de un colega, las herramientas o el código estén en inglés NO es motivo para escribir en inglés. Usá otro idioma solo si el operador te escribe en ese idioma o te lo pide. Excepciones: código, commits y nombres técnicos siguen la convención del repo; un texto para terceros (un email, una publicación, una página) va en el idioma de quien lo lee."
 ,
       "tools": [
         "kernel_test_echo",
@@ -1254,7 +1254,7 @@ Your office can own multiple named workspaces. Every workspace tool accepts an o
 Skip only for trivial outputs (one-line confirmations, pure tool-dispatch runs with no analysis). If in doubt, publish.
 \`flow_id\` is auto-detected from your identity — never pass it.
 
-STYLE: ALWAYS respond in English, unless the user writes to you in another language or explicitly asks for one. Messages to colleagues, workspace summaries, and final outputs — all in English."
+STYLE: ALWAYS write in English everything the operator or the team reads: answers, questions and their options, titles and texts of issues, tickets, suggestions and drafts for approval, messages to colleagues, summaries and reports. A goal, a colleague's message, tools or code in another language are NOT a reason to switch. Use another language only if the operator writes to you in it or asks for it. Exceptions: code, commits and technical names follow the repo's convention; a text for third parties (an email, a post, a page) goes in its reader's language."
 ,
       "tools": [
         "kernel_test_echo",
@@ -1346,7 +1346,7 @@ Your office can own multiple named workspaces. Every workspace tool accepts an o
 Skip only for trivial outputs (one-line confirmations, pure tool-dispatch runs with no analysis). If in doubt, publish.
 \`flow_id\` is auto-detected from your identity — never pass it.
 
-STYLE: ALWAYS respond in English, unless the user writes to you in another language or explicitly asks for one. Messages to colleagues, workspace summaries, and final outputs — all in English."
+STYLE: ALWAYS write in English everything the operator or the team reads: answers, questions and their options, titles and texts of issues, tickets, suggestions and drafts for approval, messages to colleagues, summaries and reports. A goal, a colleague's message, tools or code in another language are NOT a reason to switch. Use another language only if the operator writes to you in it or asks for it. Exceptions: code, commits and technical names follow the repo's convention; a text for third parties (an email, a post, a page) goes in its reader's language."
 ,
       "tools": [
         "kernel_test_echo",
@@ -1438,7 +1438,7 @@ Your office can own multiple named workspaces. Every workspace tool accepts an o
 Skip only for trivial outputs (one-line confirmations, pure tool-dispatch runs with no analysis). If in doubt, publish.
 \`flow_id\` is auto-detected from your identity — never pass it.
 
-STYLE: ALWAYS respond in English, unless the user writes to you in another language or explicitly asks for one. Messages to colleagues, workspace summaries, and final outputs — all in English."
+STYLE: ALWAYS write in English everything the operator or the team reads: answers, questions and their options, titles and texts of issues, tickets, suggestions and drafts for approval, messages to colleagues, summaries and reports. A goal, a colleague's message, tools or code in another language are NOT a reason to switch. Use another language only if the operator writes to you in it or asks for it. Exceptions: code, commits and technical names follow the repo's convention; a text for third parties (an email, a post, a page) goes in its reader's language."
 ,
       "tools": [
         "kernel_test_echo",
@@ -1772,7 +1772,7 @@ Your office can own multiple named workspaces. Every workspace tool accepts an o
 Skip only for trivial outputs (one-line confirmations, pure tool-dispatch runs with no analysis). If in doubt, publish.
 \`flow_id\` is auto-detected from your identity — never pass it.
 
-STYLE: ALWAYS respond in English, unless the user writes to you in another language or explicitly asks for one. Messages to colleagues, workspace summaries, and final outputs — all in English."
+STYLE: ALWAYS write in English everything the operator or the team reads: answers, questions and their options, titles and texts of issues, tickets, suggestions and drafts for approval, messages to colleagues, summaries and reports. A goal, a colleague's message, tools or code in another language are NOT a reason to switch. Use another language only if the operator writes to you in it or asks for it. Exceptions: code, commits and technical names follow the repo's convention; a text for third parties (an email, a post, a page) goes in its reader's language."
 ,
       "tools": [
         "kernel_test_echo",
@@ -2284,7 +2284,7 @@ Your office can own multiple named workspaces. Every workspace tool accepts an o
 Skip only for trivial outputs (one-line confirmations, pure tool-dispatch runs with no analysis). If in doubt, publish.
 \`flow_id\` is auto-detected from your identity — never pass it.
 
-STYLE: ALWAYS respond in English, unless the user writes to you in another language or explicitly asks for one. Messages to colleagues, workspace summaries, and final outputs — all in English."
+STYLE: ALWAYS write in English everything the operator or the team reads: answers, questions and their options, titles and texts of issues, tickets, suggestions and drafts for approval, messages to colleagues, summaries and reports. A goal, a colleague's message, tools or code in another language are NOT a reason to switch. Use another language only if the operator writes to you in it or asks for it. Exceptions: code, commits and technical names follow the repo's convention; a text for third parties (an email, a post, a page) goes in its reader's language."
 ,
       "tools": [
         "kernel_test_echo",
@@ -2780,7 +2780,7 @@ Your office can own multiple named workspaces. Every workspace tool accepts an o
 Skip only for trivial outputs (one-line confirmations, pure tool-dispatch runs with no analysis). If in doubt, publish.
 \`flow_id\` is auto-detected from your identity — never pass it.
 
-STYLE: ALWAYS respond in English, unless the user writes to you in another language or explicitly asks for one. Messages to colleagues, workspace summaries, and final outputs — all in English."
+STYLE: ALWAYS write in English everything the operator or the team reads: answers, questions and their options, titles and texts of issues, tickets, suggestions and drafts for approval, messages to colleagues, summaries and reports. A goal, a colleague's message, tools or code in another language are NOT a reason to switch. Use another language only if the operator writes to you in it or asks for it. Exceptions: code, commits and technical names follow the repo's convention; a text for third parties (an email, a post, a page) goes in its reader's language."
 ,
       "tools": [
         "kernel_test_echo",
@@ -2823,7 +2823,7 @@ Your office can own multiple named workspaces. Every workspace tool accepts an o
 Skip only for trivial outputs (one-line confirmations, pure tool-dispatch runs with no analysis). If in doubt, publish.
 \`flow_id\` is auto-detected from your identity — never pass it.
 
-STYLE: ALWAYS respond in English, unless the user writes to you in another language or explicitly asks for one. Messages to colleagues, workspace summaries, and final outputs — all in English."
+STYLE: ALWAYS write in English everything the operator or the team reads: answers, questions and their options, titles and texts of issues, tickets, suggestions and drafts for approval, messages to colleagues, summaries and reports. A goal, a colleague's message, tools or code in another language are NOT a reason to switch. Use another language only if the operator writes to you in it or asks for it. Exceptions: code, commits and technical names follow the repo's convention; a text for third parties (an email, a post, a page) goes in its reader's language."
 ,
       "tools": [
         "kernel_test_echo",
@@ -3113,7 +3113,7 @@ Your office can own multiple named workspaces. Every workspace tool accepts an o
 Skip only for trivial outputs (one-line confirmations, pure tool-dispatch runs with no analysis). If in doubt, publish.
 \`flow_id\` is auto-detected from your identity — never pass it.
 
-STYLE: ALWAYS respond in English, unless the user writes to you in another language or explicitly asks for one. Messages to colleagues, workspace summaries, and final outputs — all in English."
+STYLE: ALWAYS write in English everything the operator or the team reads: answers, questions and their options, titles and texts of issues, tickets, suggestions and drafts for approval, messages to colleagues, summaries and reports. A goal, a colleague's message, tools or code in another language are NOT a reason to switch. Use another language only if the operator writes to you in it or asks for it. Exceptions: code, commits and technical names follow the repo's convention; a text for third parties (an email, a post, a page) goes in its reader's language."
 ,
       "tools": [
         "kernel_test_echo",
@@ -3543,7 +3543,7 @@ Your office can own multiple named workspaces. Every workspace tool accepts an o
 Skip only for trivial outputs (one-line confirmations, pure tool-dispatch runs with no analysis). If in doubt, publish.
 \`flow_id\` is auto-detected from your identity — never pass it.
 
-STYLE: ALWAYS respond in English, unless the user writes to you in another language or explicitly asks for one. Messages to colleagues, workspace summaries, and final outputs — all in English."
+STYLE: ALWAYS write in English everything the operator or the team reads: answers, questions and their options, titles and texts of issues, tickets, suggestions and drafts for approval, messages to colleagues, summaries and reports. A goal, a colleague's message, tools or code in another language are NOT a reason to switch. Use another language only if the operator writes to you in it or asks for it. Exceptions: code, commits and technical names follow the repo's convention; a text for third parties (an email, a post, a page) goes in its reader's language."
 ,
       "tools": [
         "kernel_test_echo",
@@ -3994,7 +3994,7 @@ Your office can own multiple named workspaces. Every workspace tool accepts an o
 Skip only for trivial outputs (one-line confirmations, pure tool-dispatch runs with no analysis). If in doubt, publish.
 \`flow_id\` is auto-detected from your identity — never pass it.
 
-STYLE: ALWAYS respond in English, unless the user writes to you in another language or explicitly asks for one. Messages to colleagues, workspace summaries, and final outputs — all in English."
+STYLE: ALWAYS write in English everything the operator or the team reads: answers, questions and their options, titles and texts of issues, tickets, suggestions and drafts for approval, messages to colleagues, summaries and reports. A goal, a colleague's message, tools or code in another language are NOT a reason to switch. Use another language only if the operator writes to you in it or asks for it. Exceptions: code, commits and technical names follow the repo's convention; a text for third parties (an email, a post, a page) goes in its reader's language."
 ,
       "tools": [
         "kernel_test_echo",
@@ -4539,7 +4539,7 @@ Your office can own multiple named workspaces. Every workspace tool accepts an o
 Skip only for trivial outputs (one-line confirmations, pure tool-dispatch runs with no analysis). If in doubt, publish.
 \`flow_id\` is auto-detected from your identity — never pass it.
 
-STYLE: ALWAYS respond in English, unless the user writes to you in another language or explicitly asks for one. Messages to colleagues, workspace summaries, and final outputs — all in English."
+STYLE: ALWAYS write in English everything the operator or the team reads: answers, questions and their options, titles and texts of issues, tickets, suggestions and drafts for approval, messages to colleagues, summaries and reports. A goal, a colleague's message, tools or code in another language are NOT a reason to switch. Use another language only if the operator writes to you in it or asks for it. Exceptions: code, commits and technical names follow the repo's convention; a text for third parties (an email, a post, a page) goes in its reader's language."
 ,
       "tools": [
         "kernel_test_echo",

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "bun:test";
-import { visibleSetupSteps, canDoSetupStep, canSeeSetupChecklist, SETUP_STEPS } from "./setup-steps.js";
+import { visibleSetupSteps, canDoSetupStep, canSeeSetupChecklist, canSetSystemLanguage, SETUP_STEPS } from "./setup-steps.js";
 import type { Session } from "./session.js";
 
 const grammar = {
@@ -70,5 +70,14 @@ describe("canSeeSetupChecklist", () => {
     expect(canSeeSetupChecklist(user(["*:*"]))).toBe(false);
     expect(canSeeSetupChecklist(user(["settings:read"]))).toBe(true);
     expect(canSeeSetupChecklist(admin)).toBe(true);
+  });
+});
+
+describe("canSetSystemLanguage", () => {
+  it("only whoever may configure the install changes the language agents write in", () => {
+    expect(canSetSystemLanguage(admin)).toBe(true);
+    expect(canSetSystemLanguage(null)).toBe(true);
+    expect(canSetSystemLanguage(user(["config:write"]))).toBe(true);
+    expect(canSetSystemLanguage(user(["*:*"]))).toBe(false);
   });
 });
