@@ -165,7 +165,7 @@ export function registerConnectRoutes(server: KernelHttpServer, deps: ConnectDep
       return {
         slug: e.slug, name: e.name, group: e.group, recommended: !!e.recommended, kind: e.kind,
         needsKey: e.needsKey, optionalKey: !!e.optionalKey, keyUrl: e.keyUrl ?? "", keyHint: e.keyHint ?? "", logo: versionedLogo(e.logo),
-        blurb: e.blurb, tag: e.tag, pricing: e.pricing, notice: e.notice, steps: e.steps, models: e.models,
+        blurb: e.blurb, tag: e.tag, pricing: e.pricing, notice: e.notice, noticeUrl: e.noticeUrl, steps: e.steps, models: e.models,
         baseUrlEditable: !!e.baseUrlEditable, regions: e.regions ?? [], docsUrl: e.docsUrl ?? "",
         connected: isConnected(e.slug), model: cfg.model,
         keyMasked: cfg.apiKey ? maskSecret(cfg.apiKey) : "",

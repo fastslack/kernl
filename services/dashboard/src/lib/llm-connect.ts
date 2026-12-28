@@ -28,6 +28,7 @@ export interface CatalogProvider {
   tag: Localized;
   pricing: Localized;
   notice?: Localized;
+  noticeUrl?: string;
   steps: { es: string[]; en: string[]; nl?: string[] };
   models: { recommended?: string; fast?: string; candidates?: string[] };
   baseUrlEditable: boolean;

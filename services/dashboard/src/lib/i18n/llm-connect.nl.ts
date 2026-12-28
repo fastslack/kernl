@@ -15,6 +15,7 @@ const nl: Record<LlmConnectKey, string> = {
   "llm.key_label_optional": "API-sleutel (optioneel)",
   "llm.key_hint_warn": "Dit lijkt geen sleutel van {name}. Heb je hem volledig gekopieerd, probeer het dan toch.",
   "llm.open_key_page": "{host} openen",
+  "llm.privacy_policy": "Privacybeleid",
   "llm.base_url": "Serveradres",
   "llm.region": "Regio",
   "llm.status_title": "Status",

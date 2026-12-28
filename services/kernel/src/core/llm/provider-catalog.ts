@@ -51,6 +51,8 @@ export interface ProviderCatalogEntry {
   pricing: Localized;
   /** Something to know before connecting, shown as a warning. */
   notice?: Localized;
+  /** The provider's own page behind the notice. */
+  noticeUrl?: string;
   steps: { es: string[]; en: string[]; nl: string[] };
   models: { recommended?: string; fast?: string; candidates?: string[] };
   quirks?: Record<string, ModelQuirks>;
@@ -259,19 +261,20 @@ export const PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     },
     tag: { es: "gratis · puede entrenar con tus datos", en: "free · may train on your data", nl: "gratis · kan trainen op je gegevens" },
     pricing: {
-      es: "Gratis, sin límite diario publicado. Si tenés otra IA conectada, LifeKernl lo usa solo donde vos lo elijas.",
-      en: "Free, with no published daily limit. If you have another AI connected, LifeKernl uses it only where you choose it.",
-      nl: "Gratis, zonder gepubliceerde daglimiet. Heb je al een andere AI verbonden, dan gebruikt LifeKernl het alleen waar jij het kiest.",
+      es: "Gratis, sin límite por minuto ni por día. Si tenés otra IA conectada, LifeKernl lo usa solo donde vos lo elijas.",
+      en: "Free, with no per-minute or daily limit. If you have another AI connected, LifeKernl uses it only where you choose it.",
+      nl: "Gratis, zonder limiet per minuut of per dag. Heb je al een andere AI verbonden, dan gebruikt LifeKernl het alleen waar jij het kiest.",
     },
     notice: {
       es: "No lo uses con datos privados ni de clientes: lo que mandás pasa por FreeAI y otros proveedores, y algunos pueden entrenar sus modelos con eso.",
       en: "Do not use it with private or customer data: what you send goes through FreeAI and other providers, and some may train their models on it.",
       nl: "Gebruik het niet met privé- of klantgegevens: wat je verstuurt gaat via FreeAI en andere aanbieders, en sommige kunnen er hun modellen mee trainen.",
     },
+    noticeUrl: "https://www.freeai.com/privacy",
     steps: {
-      es: ["Entrá con tu cuenta de FreeAI, o creala", "Creá un token y copialo (empieza con fai_)", "Pegalo acá y tocá Conectar"],
-      en: ["Sign in to FreeAI, or create an account", "Create a token and copy it (it starts with fai_)", "Paste it here and click Connect"],
-      nl: ["Log in bij FreeAI of maak een account aan", "Maak een token aan en kopieer het (het begint met fai_)", "Plak het hier en klik op Verbinden"],
+      es: ["Entrá con Cheaper Inference (gratis)", "Creá un token y copialo (empieza con fai_)", "Pegalo acá y tocá Conectar"],
+      en: ["Sign in with Cheaper Inference (free)", "Create a token and copy it (it starts with fai_)", "Paste it here and click Connect"],
+      nl: ["Log in met Cheaper Inference (gratis)", "Maak een token aan en kopieer het (het begint met fai_)", "Plak het hier en klik op Verbinden"],
     },
     models: { recommended: "auto/coding:free", fast: "auto/chat:free" },
     toolCap: 64,

@@ -153,7 +153,8 @@
         </div>
       </header>
       <p class="pc-muted">{pick(provider.pricing, $locale)}</p>
-      {#if provider.notice}<p class="pc-notice" role="note">⚠ {pick(provider.notice, $locale)}</p>{/if}
+      {#if provider.notice}<p class="pc-notice" role="note">⚠ {pick(provider.notice, $locale)}
+        {#if provider.noticeUrl}<a class="pc-open" href={provider.noticeUrl} target="_blank" rel="noopener noreferrer">{$t('llm.privacy_policy')} ↗</a>{/if}</p>{/if}
 
       <ol class="pc-steps">
         {#each steps as s, i}

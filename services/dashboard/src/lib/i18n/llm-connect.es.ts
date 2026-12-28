@@ -15,6 +15,7 @@ const es: Record<LlmConnectKey, string> = {
   "llm.key_label_optional": "API key (opcional)",
   "llm.key_hint_warn": "Esta key no tiene el formato habitual de {name}. Si la copiaste completa, probala igual.",
   "llm.open_key_page": "Abrir {host}",
+  "llm.privacy_policy": "Política de privacidad",
   "llm.base_url": "Dirección del servidor",
   "llm.region": "Región",
   "llm.status_title": "Estado",

@@ -12,6 +12,7 @@ const en = {
   "llm.key_label_optional": "API key (optional)",
   "llm.key_hint_warn": "This key doesn't look like a {name} key. If you copied it whole, try it anyway.",
   "llm.open_key_page": "Open {host}",
+  "llm.privacy_policy": "Privacy policy",
   "llm.base_url": "Server address",
   "llm.region": "Region",
   "llm.status_title": "Status",

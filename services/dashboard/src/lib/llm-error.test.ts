@@ -65,6 +65,9 @@ describe("chatErrorCode", () => {
     expect(chatErrorCode("freeai returned an empty answer")).toBe("empty");
     expect(all("grok: grok API error 403: used all available credits")).toBe("quota");
     expect(all("openai: openai API error 400: context_length_exceeded")).toBe("too_long");
+    expect(all('freeai: freeai API error 413: {"error":{"code":"request_too_large"}}')).toBe("too_long");
+    expect(all('freeai: freeai API error 403: {"error":{"code":"model_access_denied"}}')).toBe("model");
+    expect(all('freeai: freeai API error 429: {"error":{"code":"task_limit"}}')).toBe("quota");
   });
   it("reports the provider the user picked, not the last fallback", () => {
     expect(chatErrorCode("All chat providers failed:\n  [1] freeai: freeai API error 503: x\n  [2] groq: groq API error 401: y")).toBe("busy");
