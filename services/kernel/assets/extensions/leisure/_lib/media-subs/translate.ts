@@ -291,6 +291,18 @@ export function untranslatedCounts(
   return { wordy, echoed, empty };
 }
 
+/** Normalize the user-supplied engine name. Legacy values that used to
+ *  pick a specific provider (grok / lmstudio / ollama / openai / claude /
+ *  llm) all collapse to "llm" — the central LlmClient + the chain at
+ *  /models decides the actual provider. Only "nllb" stays distinct
+ *  because it's an offline, non-OpenAI-compatible path. */
+export function normalizeEngine(raw: string | null | undefined, fallback: TranslateEngine = "llm"): TranslateEngine {
+  const v = (raw ?? "").trim().toLowerCase();
+  if (v === "nllb") return "nllb";
+  if (!v) return fallback;
+  return "llm";
+}
+
 /** One batch, one call. Injected so the pool can be tested without a provider. */
 export type BatchRunner = (
   chunk: string[],

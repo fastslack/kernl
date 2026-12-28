@@ -15,7 +15,7 @@ import {
   downloadToFileAtomic,
   extractAudioToWav,
   whisperFileArgs,
-} from "../assets/extensions/leisure/cinema/_module/transcribe.js";
+} from "../assets/extensions/leisure/_lib/media-subs/transcribe.js";
 
 describe("whisperFileArgs", () => {
   it("names files relative to the models dir, so a non-ASCII profile never reaches whisper", () => {
@@ -92,7 +92,7 @@ describe("extractAudioToWav cleanup", () => {
 
   it.skipIf(!Bun.which("ffmpeg"))("removes its temp dir when ffmpeg fails", async () => {
     const missing = path.join(root, "does-not-exist.mp4");
-    await expect(extractAudioToWav(missing, { tmpRoot: root })).rejects.toThrow(/ffmpeg exited/);
+    await expect(extractAudioToWav(missing, { proxyPath: "/api/cinema/media/webseed-proxy", tmpRoot: root })).rejects.toThrow(/ffmpeg exited/);
     expect(readdirSync(root)).toEqual([]);
   });
 });

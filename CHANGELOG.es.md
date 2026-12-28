@@ -5,7 +5,44 @@ Todos los cambios importantes de este proyecto se documentan en este archivo.
 El formato se basa en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 y el proyecto sigue [Versionado Semántico](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [Sin publicar]
+
+### Agregado
+
+- **FreeAI como proveedor de IA gratis.** Algunos de los modelos que usa pueden
+  entrenar con lo que reciben: su tarjeta lo avisa y LifeKernl nunca lo usa de
+  respaldo por su cuenta. Responde solo donde vos o un agente lo eligen, o
+  cuando es la única IA que tenés conectada.
+
+### Corregido
+
+- **Cuando tu IA no puede responder, el chat dice por qué y qué hacer**, en
+  lugar del error crudo del proveedor. Una caída ya no deja el chat apagado
+  hasta reiniciar, y una respuesta vacía se avisa en vez de guardarse en blanco.
+- **El canal 3D se abre con una IA que tengas conectada.** Siempre pedía Claude
+  Code, tuviera sesión o no, y lo dejaba como modelo de tu próximo chat.
+
+## [0.7.0] - 2026-12-28
+
+Kernl ahora es LifeKernl: el mismo proyecto, los mismos datos, otro nombre. Esta
+versión además cierra varios agujeros de seguridad, conserva tus cambios en los
+agentes cuando se actualiza una extensión y rehace las oficinas, la página Hoy y
+el mundo 3D.
+
+### Actualizar desde 0.6.1
+
+- **El cambio de nombre no te pide nada.** Actualizá como siempre. Tus carpetas,
+  tu base de datos, tus extensiones, tus licencias y tu token de API quedan
+  donde están.
+- **Con Docker, conservá tu propio `.env`.** El `.env.example` nuevo pone
+  `LIFEKERNL_PROJECT=lifekernl` para las instalaciones nuevas. Copiado sobre uno
+  existente, el stack arrancaría con volúmenes nuevos y vacíos; al borrar esa
+  línea vuelven tus datos.
+- **La base de datos se actualiza sola en el primer arranque.** Las tareas que
+  creó un mail por su cuenta, y que nadie empezó, salen de la lista: ahora
+  esperan como sugerencias en la página Tareas, para que las aceptes o las
+  descartes. La 0.6.1 puede abrir igual los datos actualizados, y las vuelve a
+  mostrar como tareas comunes. Hacé un backup antes de actualizar, como siempre.
 
 ### Cambio de nombre
 
@@ -40,6 +77,209 @@ y el proyecto sigue [Versionado Semántico](https://semver.org/spec/v2.0.0.html)
   esa línea y reiniciá: el kernel genera el suyo. No toques
   `KERNEL_ENCRYPTION_KEY`, aunque tenga el texto de relleno: tus secretos están
   cifrados con esa clave, y sin ella hay que cargarlos de nuevo.
+- **Las dependencias con agujeros conocidos están actualizadas**, en el kernel,
+  el dashboard y las extensiones que instalan las suyas: el SDK de MCP, hono,
+  axios, undici, ws, nodemailer (de la 8 a la 10), sharp y DOMPurify, entre
+  otras. `link-preview-js`, que nadie usaba, ya no está. Un pedido MCP por HTTP
+  ahora puede pesar 4 MB como máximo. El dashboard se construye con Vite 6.
+- **El kernel usa zod 4**, que corrige un agujero por el que una colección
+  enorme en los argumentos de una herramienta agotaba su memoria
+  (CVE-2023-54404). Las extensiones hechas con zod 3 siguen andando: sus
+  herramientas publican los mismos argumentos y siguen aceptando números, listas
+  y objetos enviados como texto. Para quien escribe una cambian dos cosas: un
+  objeto tiene que traer una clave `z.unknown()` o `z.any()` suelta salvo que
+  sea `.optional()`, y `.default(v)` devuelve `v` tal cual, sin completar los
+  valores por defecto del esquema interno.
+- **Buscar en los chats y en los alimentos toma palabras, no operadores de
+  búsqueda.** Una comilla o un guion ya no hacen fallar la búsqueda, y lo que
+  escribís nunca llega al motor de texto de SQLite como una consulta propia.
+- **LifeKernl ya no se anuncia hasta que confiás en un amigo.** Hasta la 0.6.1,
+  cada instalación publicaba en cada arranque una tarjeta en relays públicos de
+  Nostr, con el nombre de la máquina y sus direcciones de red local a la vista
+  de cualquiera. Ahora no se publica nada sin un amigo de confianza, y el nombre
+  y las direcciones locales van cifrados para los amigos en los que confiás.
+  Después de actualizar, un LifeKernl sin amigos les pide a los relays que
+  borren su tarjeta vieja; los relays son de otros, así que eso no se puede
+  garantizar. `docs/PRIVACY.md` decía que no había conexiones de este tipo:
+  ahora las enumera todas.
+- `/.well-known/kernl`, abierto a cualquiera que llegue a tu LifeKernl, ya no
+  muestra el nombre de la máquina ni sus direcciones locales.
+- **Una oficina o un agente exportado ya no se lleva tus datos privados.** El
+  archivo tenía el valor de cada variable, tokens incluidos, y los prompts tal
+  como estaban escritos. Ahora las variables van solo por nombre, y se tapan
+  emails, teléfonos, claves, carpetas personales y direcciones de red privada.
+  El dashboard muestra cada texto antes de la descarga, para que cambies lo que
+  ninguna regla puede detectar.
+- **Las oficinas de extensiones que LifeKernl no firmó se instalan apagadas**,
+  así que sus horarios esperan hasta que prendas la oficina; sus agentes fuera
+  de una oficina propia arrancan inactivos. Una actualización respeta lo que
+  elegiste. Una extensión así ya no puede reemplazar una oficina o un agente que
+  no instaló, ni encadenarse a tus agentes.
+- **El proxy de video de Cinema revisa cada redirección.** Revisaba la primera
+  dirección y después seguía las redirecciones sin mirar, así que un sitio
+  público podía mandarlo a una máquina de tu propia red.
+
+### Agregado
+
+- **Hoy reemplaza a Inicio**: una sola página con lo que te espera, tus tareas,
+  recordatorios y eventos, y los últimos resultados de tu equipo. Los enlaces
+  viejos a Inicio siguen andando.
+- **Las oficinas se abren en pestañas**: Hoy, con todo lo que te espera;
+  Informes, con el informe final de cada corrida; el trabajo propio de la
+  oficina; Equipo y Ajustes. Una extensión puede sumar la suya. Un botón
+  en el encabezado abre el trabajo de la oficina como la pista 3D.
+- **El encabezado muestra qué agentes están trabajando.** Hacé clic en uno y una
+  ventanita 3D lo sigue por su oficina. Las extensiones pueden poner ahí un
+  recuadro en vivo propio.
+- **El trabajo de las oficinas se vuelve tareas.** Una respuesta que te deja algo
+  por hacer crea una tarea enlazada a su pregunta, y terminar una termina la
+  otra. La Agenda muestra cuándo se empezó y se terminó cada tarea.
+- **Las oficinas pueden redactar posts para X**, que esperan tu aprobación como
+  cualquier otro mensaje.
+- **Los subtítulos se traducen con el modelo que elijas.** Cinema sugiere hasta
+  cinco de tus proveedores conectados, con el costo y el tiempo estimados.
+- **El mundo 3D tiene una vista de operaciones**, con los números de cada
+  oficina encima y su tablero sobre una mesa.
+- **Configuración → IA tiene una pestaña de modelos**, y un modelo que su
+  proveedor retiró queda marcado, con un aviso y la forma de reemplazarlo.
+- **El resumen de un proyecto se puede completar desde su sitio web**, para que
+  lo revises antes de guardarlo.
+- **Las tareas dicen de dónde vinieron**, y una sugerencia se abre en un panel
+  lateral donde la aceptás o la mandás a una oficina.
+- Una acción se puede reservar para el dueño: se llama desde el dashboard, nunca
+  la llama un agente.
+- **Importar una oficina desde un archivo**, en el diálogo de nueva oficina.
+  Muestra qué se le pide a cada agente y qué herramientas quiere. La oficina se
+  crea apagada y sin horarios; las herramientas que corren comandos, cambian el
+  sistema, usan tus otros agentes o llegan a tus datos quedan afuera salvo que
+  las marques. Lo que sus agentes quieran enviar o publicar espera como borrador
+  tu aprobación. Reemplaza a dos instaladores del marketplace que nadie llamaba
+  y que otorgaban todo lo que pedía el archivo.
+- **El mundo 3D se mueve con una mano en el trackpad.** Dos dedos deslizan el
+  edificio, el pellizco acerca hacia el cursor, Shift con dos dedos gira la
+  vista (también girar los dedos, en Safari y la app de escritorio) y un doble
+  toque vuela a una oficina. La rueda del mouse sigue acercando; si LifeKernl
+  confunde uno con otro, elegilo en Vista → Desplazamiento.
+- **Un agente puede irse de la oficina.** Una extensión puede decir que un agente
+  está en otro lado: en el mundo 3D sale caminando, su silla queda vacía y su
+  cartel dice dónde está, hasta que vuelve o le llega trabajo.
+- **Luz de día en el mundo 3D.** Sol, paredes de revoque, pisos de piedra, calles
+  empedradas y pasto en los lotes libres reemplazan a la oficina azul. Cada
+  oficina tiene una alfombra tejida propia que se gasta por donde caminan los
+  agentes, ventanas con macetas y muebles de madera, y el edificio está en un
+  pueblito: árboles, faroles, casas y bosque, con colinas y nubes en el
+  horizonte cuando bajás la cámara. También es más liviano de dibujar: un sol
+  reemplaza a 17 lámparas. Vista → Estilo tiene el mismo pueblo de noche, con
+  ventanas y faroles encendidos, donde una oficina que apagás queda a oscuras.
+
+### Cambiado
+
+- **Nueve páginas más tienen el aspecto de las oficinas**: Memoria, Instancias,
+  Casa, Sistema, Archivos locales, Fuentes RSS, Registro API, Grafo y el catálogo
+  viejo.
+- **Un solo formulario «Enviar a» en todos lados.** Aprobar un pedido de cambio,
+  pasar un borrador a otro proyecto y derivar una tarea usaban tres selectores
+  distintos. Ahora son el mismo formulario: proyecto, sus oficinas, un
+  repositorio o a mano, y una nota. Arranca en la oficina propia del proyecto
+  elegido: la de desarrollo para un cambio, la principal para lo demás. Sin
+  proyecto, elegís vos. Las páginas de las extensiones usan el mismo formulario
+  (`$shared/send-to`).
+- **La Bandeja dice para qué es cada ítem.** Cada fila, su detalle y los pedidos
+  que seguís nombran el proyecto, el repositorio y la oficina a la que van, o
+  dicen que no hay proyecto. Derivar una tarea arranca en su propio proyecto.
+- **La Bandeja ordena por lo más nuevo**, por día, o por lo más viejo o lo más
+  urgente, y recuerda lo que elegiste. Las tareas vencidas van junto a los
+  recordatorios vencidos en lugar de quedar debajo de todo.
+- **La hoja del día de la Agenda explica cada ítem**: qué es, en qué estado
+  está y qué significan su prioridad y sus fechas, con las acciones por su
+  nombre.
+- **Las notificaciones entran en una pantalla**, con filtros, grupos y acciones
+  en cada fila.
+- **El dashboard carga menos al abrir.** Los idiomas y el mundo 3D se traen
+  cuando los usás.
+- **Gente nueva en el mundo 3D.** Todos los agentes, la recepcionista, el cartero
+  y la cuadrilla de obra ahora tienen cuerpos esculpidos con articulaciones de
+  verdad: escriben con los antebrazos en el escritorio, se sientan con los pies
+  en el piso, caminan, conversan en las reuniones y martillan. Cada agente
+  conserva el aspecto que elegiste, redibujado, y hay seis nuevos (Sailor,
+  Traveller, Inspector, Mechanic, Postman y Painter). Los agentes que nunca
+  vestiste ahora muestran lo que son: el robot blanco corre código fijo, y el
+  que tiene la cara del logo de LifeKernl piensa con un modelo. El jefe es ese
+  mismo robot con un saco y una gorra de capitán que nadie más puede usar. Los
+  escritorios tienen silla, lámpara y taza como corresponde, con la pantalla
+  delante de quien trabaja ahí. Los teclados tienen teclas reales cuando te
+  acercás, sobre un escritorio de madera con cajones, un anotador, un mouse y
+  papeles, y ya no parpadean al acercar. Mezclar aspectos ya no cuesta más: cada
+  uno es una sola llamada de dibujo, sin importar cuántos agentes lo usen.
+- **Reuniones entre agentes.** Cada agente trae el resultado de su última corrida
+  y lee el contexto de quien convoca, y se va recordando qué se decidió y qué le
+  toca. Quien convoca preside, salvo que alguien tenga más rango. Los mismos
+  agentes no se reúnen dos veces por un tema en seis horas, y un agente que no
+  puede escribirles a sus colegas solo se reúne con su propia oficina.
+
+### Corregido
+
+- **El broker de eventos aguanta la carga** (mtwRequest 0.7.0, incluido). Las
+  llamadas de IA que pasan por él corren en paralelo en lugar de una por vez. Un
+  cliente que pide demasiado ya no congela al resto, y los que murieron o
+  dejaron de leer se descartan. Su enlace con el kernel vuelve solo: cuando el
+  broker arrancaba primero, como en la app de escritorio, el enlace quedaba
+  caído hasta reiniciar. Un mensaje de más de 10 MB ahora cierra su conexión.
+- **Una pregunta que tomaste conserva todas sus opciones.** Elegir una que te
+  deja el trabajo a vos escondía las otras de ese tipo, así que la lista
+  empezaba en 3 y no había forma de cambiar de idea. Ahora quedan todas, con la
+  tuya marcada, y elegir otra cambia la decisión, en el dashboard y en Telegram.
+- **Actualizar una extensión ya no deshace tus cambios en sus agentes.** Hasta la
+  0.6.1, actualizar una, o apagarla y prenderla, reiniciaba las instrucciones,
+  las herramientas, el modelo, los límites, el rango, la oficina y los horarios
+  de los agentes que traía, y volvía a prender las cadenas que habías apagado.
+  Ahora LifeKernl recuerda qué traía la extensión: los valores que nunca tocaste
+  pasan a la versión nueva, los tuyos quedan, y un aviso enumera dónde la
+  actualización tenía algo nuevo para ellos. Las herramientas y las variables se
+  combinan, así que un agente que personalizaste igual recibe las que necesita
+  la versión nueva. Las cadenas y los horarios que borraste siguen borrados.
+- **Los adjuntos del correo quedan en el disco.** La limpieza del chat compartía
+  carpeta con el correo y borraba sus adjuntos después de un día, así que un PDF
+  no hacía nada al hacerle clic. El correo ahora tiene su propia carpeta. Un mail
+  IMAP recibido cuyos archivos ya no están los vuelve a bajar cuando lo abrís, si
+  sigue en el servidor de correo, y la página avisa cuando un archivo no se puede
+  abrir.
+- **Las herramientas que responden en texto plano andan con clientes MCP
+  estrictos.** Algunas extensiones declaraban un formato de salida que no dice
+  nada, LifeKernl lo anunciaba, y los clientes que lo comprueban rechazaban todas
+  las respuestas de esas herramientas. LifeKernl ahora anuncia solo formatos de
+  salida reales.
+- Un relay de Nostr al que no se podía llegar contaba como si hubiera aceptado
+  un post.
+- Un borrador que rechazás en Aprobaciones vuelve al agente que lo propuso:
+  recibe una carta con el borrador y tu nota, y se pone con eso enseguida. Antes
+  tu nota solo quedaba como una lección, y no pasaba nada hasta que otra cosa
+  pusiera a correr al agente.
+- Una reunión ya no se cuelga ni se lleva la respuesta de quien la convocó: un
+  turno en silencio se saltea a los 90 segundos, una reunión larga cierra con lo
+  que se dijo, y los clientes MCP reciben el avance mientras esperan. Un
+  participante sin un modelo que funcione ya no termina la reunión para todos.
+- Un agente al que le queda poco presupuesto de tokens tiene para su respuesta
+  final el mismo espacio que en cualquier otro turno, así que un modelo que
+  primero razona ya no termina sin nada. Cuando esa última llamada falla, la
+  corrida dice por qué.
+- **Las traducciones de subtítulos terminan, se muestran y quedan.** Una
+  traducción correcta de una película con poco diálogo se rechazaba, los modelos
+  que primero razonan dejaban vacías casi todas las líneas, y el reproductor
+  volvía a la pista original.
+- **Un chat cuya sesión de Claude Code ya no existe empieza una nueva** y conserva
+  sus mensajes, en lugar de fallar en todos los turnos siguientes.
+- Una carta entregada a una oficina llega una sola vez, aunque el pedido se
+  reintente.
+- Un vencimiento sin hora es ese día en tu lugar. Al oeste de Greenwich la
+  Bandeja mostraba el día anterior, y las tareas figuraban vencidas el mismo día
+  en que vencían.
+- Las extensiones arrancan en el idioma que elegiste, en lugar de en inglés.
+- Una pregunta de una corrida sin proyecto nombra el proyecto de su oficina
+  cuando tiene uno solo.
+- **Generar subtítulos ya no espera para siempre a una fuente que se quedó
+  muda.** A los 90 segundos sin avanzar, Cinema corta y dice cuánto audio
+  llegó.
 
 ## [0.6.1] - 2026-12-16
 

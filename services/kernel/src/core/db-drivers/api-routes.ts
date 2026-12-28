@@ -17,21 +17,8 @@
  */
 
 import { HttpError, type KernelHttpServer } from "../http-server.js";
+import { requireSlug, slugOf } from "../route-slug.js";
 import type { DbDriverRegistry } from "./db-driver-registry.js";
-
-function slugOf(req: unknown): string | null {
-  const params = (req as { params?: Record<string, string> }).params;
-  const slug = params?.slug;
-  if (!slug || !/^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$/.test(slug)) return null;
-  return slug;
-}
-
-/** The validated `:slug`, or a 400. */
-function requireSlug(params: Record<string, string>): string {
-  const slug = slugOf({ params });
-  if (!slug) throw new HttpError(400, "invalid slug");
-  return slug;
-}
 
 export function registerDbDriverRoutes(
   server: KernelHttpServer,

@@ -4,7 +4,7 @@
 -->
 <script lang="ts">
 	import { t, locale } from '$lib/i18n/index.js';
-	import { miniMd } from '$lib/mini-md.js';
+	import { miniMd } from '$shared/mini-md.js';
 	import Icon from '$lib/components/ui/Icon.svelte';
 	import OfficeQuestions from './OfficeQuestions.svelte';
 	import { entryKey, mergeInbox, type InboxEntry, type InboxItem, type InboxQuestion } from '$lib/office/inbox.js';
