@@ -82,6 +82,9 @@ describe("chatErrorCode", () => {
     expect(gate("error", "freeai API error 503: no")).toBe("busy");
     expect(chatErrorCode("llm_not_configured")).toBe("not_ready");
   });
+  it("tells LifeKernl being down from the AI being down", () => {
+    for (const s of ["Failed to fetch", "Load failed", "NetworkError when attempting to fetch resource."]) expect(chatErrorCode(s)).toBe("kernel");
+  });
   it("leaves other failures alone and sends only fixable ones to Settings", () => {
     expect(chatErrorCode("Cannot chat in an archived episode")).toBeNull();
     expect(chatErrorCode("Unconfirmed")).toBeNull();

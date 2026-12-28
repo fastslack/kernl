@@ -8,7 +8,7 @@
 import { modelIds } from "./llm-models.js";
 import type { ClaudeAccount, ConnectionLine } from "./claude-accounts.js";
 
-export type ErrorCode = "auth" | "quota" | "model" | "timeout" | "no_tools" | "unreachable" | "no_session" | "network" | "busy" | "too_long" | "unknown";
+export type ErrorCode = "auth" | "quota" | "model" | "timeout" | "no_tools" | "unreachable" | "no_session" | "network" | "busy" | "too_long" | "kernel" | "unknown";
 export type Group = "free" | "local" | "paid" | "subscription";
 export interface Localized { es: string; en: string; nl?: string }
 
@@ -115,6 +115,8 @@ const ERROR_VIEWS: Record<ErrorCode, ErrorView> = {
   no_session: { messageKey: "llm.err.no_session", actionKey: "llm.copy_command", action: "copy_command" },
   network: { messageKey: "llm.err.network", actionKey: "llm.retry", action: "retry" },
   busy: { messageKey: "llm.err.busy", actionKey: "llm.retry", action: "retry" },
+  // The page could not reach LifeKernl itself; says nothing about the provider.
+  kernel: { messageKey: "llm.err.kernel", actionKey: "llm.retry", action: "retry" },
   too_long: { messageKey: "llm.err.too_long", actionKey: "llm.err.no_tools_action", action: "pick_model" },
   unknown: { messageKey: "llm.err.unknown", actionKey: "llm.retry", action: "retry" },
 };

@@ -45,7 +45,7 @@ export function isLlmConfigError(text: string | null | undefined): boolean {
 }
 
 /** Why a chat turn got no answer, or null when the text is not an LLM failure. */
-export type ChatErrorCode = "auth" | "quota" | "busy" | "model" | "timeout" | "too_long" | "empty" | "network" | "no_tools" | "no_session" | "checking" | "not_ready";
+export type ChatErrorCode = "kernel" | "auth" | "quota" | "busy" | "model" | "timeout" | "too_long" | "empty" | "network" | "no_tools" | "no_session" | "checking" | "not_ready";
 
 const LLM_FAILURE = /API error \d{3}|All chat providers failed|did not respond in \d+ms/;
 const CHAT_RULES: Array<[RegExp, ChatErrorCode]> = [
@@ -75,6 +75,8 @@ export function chatErrorCode(text: string, body?: { reason?: string; detail?: s
     const code = match(body.detail ?? "");
     return code ?? (body.reason === "auth" ? "auth" : "network");
   }
+  // The browser's own words when LifeKernl does not answer (Chrome, Safari, Firefox).
+  if (/^(Failed to fetch|Load failed|NetworkError when attempting)/i.test(text)) return "kernel";
   // The first provider in the list is the one the user picked.
   const own = /\[1\] ([^\n]*)/.exec(text)?.[1] ?? text;
   const code = match(own);

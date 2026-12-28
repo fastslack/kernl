@@ -7,6 +7,7 @@
    */
   import { createEventDispatcher, onMount } from 'svelte';
   import { t, locale } from '$lib/i18n/index.js';
+  import { isKernelRestarting } from '$shared/feedback';
   import SecretInput from '$lib/components/settings/SecretInput.svelte';
   import ClaudeSignIn from './ClaudeSignIn.svelte';
   import ModelPicker from '$lib/components/agent/ModelPicker.svelte';
@@ -88,7 +89,7 @@
       phase = r.ok ? 'ok' : 'error';
       if (r.ok) { apiKey = ''; dispatch('connected', r); }
     } catch (e) {
-      fail('network', e instanceof Error ? e.message : String(e));
+      fail(isKernelRestarting(e) || e instanceof TypeError ? 'kernel' : 'unknown', e instanceof Error ? e.message : String(e));
     }
   }
 
@@ -115,7 +116,7 @@
         fail('unreachable');
       }
     } catch (e) {
-      fail('network', e instanceof Error ? e.message : String(e));
+      fail(isKernelRestarting(e) || e instanceof TypeError ? 'kernel' : 'unknown', e instanceof Error ? e.message : String(e));
     }
   }
 

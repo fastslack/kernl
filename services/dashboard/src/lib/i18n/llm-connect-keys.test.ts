@@ -18,10 +18,10 @@ describe("llm-connect strings", () => {
   });
 
   it("every key the error views and groups use exists", () => {
-    const codes = ["auth", "quota", "model", "timeout", "no_tools", "unreachable", "no_session", "network", "busy", "too_long", "unknown"] as const;
+    const codes = ["auth", "quota", "model", "timeout", "no_tools", "unreachable", "no_session", "network", "busy", "too_long", "kernel", "unknown"] as const;
     const used = codes.flatMap((c) => { const v = errorView(c); return [v.messageKey, v.actionKey].filter(Boolean) as string[]; });
     for (const g of ["free", "local", "paid", "subscription"]) used.push(`llm.group.${g}`);
-    for (const c of ["auth", "quota", "busy", "model", "timeout", "too_long", "empty", "network", "no_tools", "no_session", "checking", "not_ready"]) used.push(`llm.chat.${c}`);
+    for (const c of ["kernel", "auth", "quota", "busy", "model", "timeout", "too_long", "empty", "network", "no_tools", "no_session", "checking", "not_ready"]) used.push(`llm.chat.${c}`);
     expect(used.filter((k) => en[k] === undefined)).toEqual([]);
   });
 
