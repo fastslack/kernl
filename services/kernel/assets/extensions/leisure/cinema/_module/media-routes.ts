@@ -11,21 +11,25 @@ import {
   extractErrorMessage,
   sleep,
 } from "@lifekernl/extension-sdk";
-import { parseSubs, encodeVtt, langName } from "./subtitles.js";
+import { parseSubs, encodeVtt, langName } from "../../_lib/media-subs/subtitles.js";
 import {
   translateBatch,
   unchangedPct,
   untranslatedCounts,
   isLlmChainAvailable,
+  normalizeEngine,
   type TranslateEngine,
-  type TranslateProgress,
-} from "./translate.js";
+} from "../../_lib/media-subs/translate.js";
 import {
   transcribe,
   isGroqAvailable as isGroqWhisperAvailable,
   wrapThroughProxy,
   type TranscribeEngine,
-} from "./transcribe.js";
+} from "../../_lib/media-subs/transcribe.js";
+import { probeDurationWithRetry } from "../../_lib/media-subs/media-probe.js";
+import { enumerateLegacyKeyCandidates, rmCacheKey, writeSubsSidecar, type SubsSidecar } from "../../_lib/media-subs/subs-cache.js";
+import { createSubsProgressHandler, publishSubsProgress, shortUrl } from "../../_lib/media-subs/subs-progress.js";
+import { createWebseedProxyHandler } from "../../_lib/media-subs/webseed-proxy.js";
 import type { TranscribeJobService, TranscribeRunner } from "./transcribe-jobs.js";
 import type { ConvertJobService } from "./convert-jobs.js";
 import { createHash } from "node:crypto";
@@ -33,54 +37,13 @@ import { mkdir, readFile, writeFile, rm } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
 
-// Module-scope cache for ffprobe duration lookups. Shared by /probe and
+/** Where this extension serves the shared webseed proxy. */
+const WEBSEED_PROXY_PATH = "/api/cinema/media/webseed-proxy";
+
+// Module-scope cache for full ffprobe results (duration + codecs). Used by /probe and
 // reused on the rare second call from the same client tab. Bounded by URL
 // uniqueness — entries are tiny and we only care about the last 5 min.
-const probeDurationCache = new Map<string, { value: number | null; at: number }>();
-/** Same 5-min window, but for the full probe (duration + codecs). */
 const probeInfoCache = new Map<string, { value: ProbeInfo; at: number }>();
-
-/** Normalize the user-supplied engine name. Legacy values that used to
- *  pick a specific provider (grok / lmstudio / ollama / openai / claude /
- *  llm) all collapse to "llm" — the central LlmClient + the chain at
- *  /models decides the actual provider. Only "nllb" stays distinct
- *  because it's an offline, non-OpenAI-compatible path. */
-function normalizeEngine(raw: string | null | undefined, fallback: TranslateEngine = "llm"): TranslateEngine {
-  const v = (raw ?? "").trim().toLowerCase();
-  if (v === "nllb") return "nllb";
-  if (!v) return fallback;
-  return "llm";
-}
-
-// In-memory fan-out for subs pipeline progress (transcribe + translate).
-// Keyed by client-supplied `jobId`; values are the set of SSE writers
-// currently listening for that job. The /transcribe, /translate-srt and
-// /subs handlers `publishSubsProgress(jobId, …)` as work advances; the
-// SSE endpoint adds/removes writers on connect/close.
-type SubsProgressEvent =
-  // ── transcribe phase ──
-  | { phase: "transcribe-start"; engine: string; model: string; lang: string }
-  | {
-      phase: "transcribe-progress";
-      /** Overall best-effort fraction (carries through the legacy bar code path). */
-      frac: number;
-      /** Which step inside the transcribe pipeline is running right now. */
-      subPhase: "probe" | "load-model" | "extract" | "transcribe";
-      /** Audio seconds processed so far (extract/transcribe) — UI shows "X of Y". */
-      processedSec?: number;
-      /** Audio seconds total when known (or MB when subPhase=load-model). */
-      totalSec?: number;
-      /** Short label shown under the bar (e.g. "ffmpeg", "ggml-base.bin"). */
-      hint?: string;
-    }
-  | { phase: "transcribe-done"; cueCount: number; elapsedMs: number }
-  | { phase: "transcribe-error"; error: string }
-  // ── translate phase ──
-  | (TranslateProgress & { phase: "progress" })
-  | { phase: "start"; cuesTotal: number; engine: string; src: string; tgt: string; provider?: string; model?: string }
-  | { phase: "done" }
-  | { phase: "error"; error: string };
-const subsProgressSubs = new Map<string, Set<(evt: SubsProgressEvent) => void>>();
 
 /**
  * Coalesce concurrent transcribe runs. Two browser fetches that arrive
@@ -100,33 +63,6 @@ const subsProgressSubs = new Map<string, Set<(evt: SubsProgressEvent) => void>>(
  */
 const inflightTranscribes = new Map<string, Promise<string>>();
 
-/** Tail-slice that preserves the URL scheme — `https://…/last-60-chars`
- *  instead of `://archive.org/…` (which is what `target.slice(-60)` did
- *  and made the kernel logs look like the URL was malformed). */
-function shortUrl(u: string): string {
-  if (u.length <= 80) return u;
-  const m = /^(https?:\/\/[^/]+)/i.exec(u);
-  const host = m?.[0] ?? "";
-  const tail = u.slice(-(80 - host.length - 1));
-  return host ? `${host}…${tail}` : `…${u.slice(-80)}`;
-}
-
-function publishSubsProgress(jobId: string, evt: SubsProgressEvent): void {
-  if (!jobId) return;
-  const subs = subsProgressSubs.get(jobId);
-  if (!subs || subs.size === 0) return;
-  for (const send of subs) {
-    try { send(evt); } catch { /* writer broken — let close handler clean up */ }
-  }
-}
-
-// ffprobe wrapper with built-in retry + exponential backoff for transient
-// upstream 5xx errors (archive.org has frequent hiccups). Sets
-// reconnect/timeout flags so a slow CDN doesn't kill the whole probe.
-//
-// On 5xx we wait 500ms / 1500ms / 4000ms before each retry. Final failure
-// resolves to null so the caller can fall back gracefully (the cinema
-// player just shows "duration unknown" instead of crashing).
 /**
  * Codec names the browsers we target can decode from a plain progressive
  * download. Anything outside this list has to go through the transcoder.
@@ -172,71 +108,6 @@ export function classifyPlayability(
     return { playable: false, reason: `audio codec ${audioCodec}` };
   }
   return { playable: true, reason: "" };
-}
-
-async function probeDurationWithRetry(
-  parsed: URL,
-  ua: string,
-  maxAttempts = 3,
-): Promise<number | null> {
-  const { spawn } = await import("node:child_process");
-  const args = [
-    "-v", "error",
-    "-user_agent", `LifeKernl/${ua}`,
-    // ffprobe-specific HTTP retry/timeout — analogous to ffmpeg's
-    // -reconnect flags. icy_metadata=0 avoids hangs on stations that
-    // send Shoutcast metadata; rw_timeout caps any single read at 10s
-    // (microseconds), preventing stalls on flaky CDNs.
-    "-reconnect", "1",
-    "-reconnect_streamed", "1",
-    "-reconnect_delay_max", "5",
-    "-rw_timeout", "10000000",
-    "-show_entries", "format=duration",
-    "-of", "default=noprint_wrappers=1:nokey=1",
-    parsed.toString(),
-  ];
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    const result = await new Promise<number | null | "retry">((resolve) => {
-      const probe = spawn(mediaToolBin("ffprobe"), args, { stdio: ["ignore", "pipe", "pipe"] });
-      let out = "";
-      let stderr = "";
-      probe.stdout?.on("data", (c: Buffer) => { out += c.toString(); });
-      probe.stderr?.on("data", (c: Buffer) => { stderr += c.toString(); });
-      const killer = setTimeout(() => { try { probe.kill("SIGTERM"); } catch { /* */ } }, 20_000);
-      probe.on("exit", (code) => {
-        clearTimeout(killer);
-        if (code === 0) {
-          const n = parseFloat(out.trim());
-          return resolve(Number.isFinite(n) && n > 0 ? n : null);
-        }
-        const stderrSnip = stderr.trim().slice(0, 200);
-        // 5xx, 502/503/504, "Server returned 5XX", connection reset
-        // — all transient, worth retrying. 4xx, "Permission denied",
-        // "Invalid argument" are permanent — bail.
-        const transient = /5XX|503|502|504|Connection reset|Connection refused|Operation timed out|EOF/i.test(stderrSnip);
-        if (transient && attempt < maxAttempts) {
-          log.warn(`ffprobe attempt ${attempt}/${maxAttempts} failed (transient) for ${parsed.host}${parsed.pathname}: ${stderrSnip}`);
-          return resolve("retry");
-        }
-        log.warn(`ffprobe failed (${code}) for ${parsed.host}${parsed.pathname}: ${stderrSnip}`);
-        resolve(null);
-      });
-      probe.on("error", (e: NodeJS.ErrnoException) => {
-        clearTimeout(killer);
-        // A missing ffprobe used to look identical to an unprobeable file:
-        // both returned null and the duration silently stayed empty. Log it
-        // once with the install command so the cause is discoverable.
-        if (e?.code === "ENOENT") log.warn(mediaToolError("ffprobe", e).message);
-        resolve(null);
-      });
-    });
-    if (result === "retry") {
-      await sleep([500, 1500, 4000][attempt - 1] ?? 4000);
-      continue;
-    }
-    return result;
-  }
-  return null;
 }
 
 /**
@@ -316,132 +187,6 @@ async function probeMediaInfo(parsed: URL, ua: string): Promise<ProbeInfo> {
   } catch {
     return empty;
   }
-}
-
-// Sidecar metadata for cached subtitle .vtt files. Written next to each
-// VTT as <sha1>.json so /api/torrents/subs/list can enumerate cache hits
-// for a video URL without trying every (engine, model, lang) combo.
-interface SubsSidecar {
-  key: string;
-  kind: 'transcribe' | 'translation';
-  url: string;                 // upstream video URL
-  src_lang: string;
-  tgt_lang: string;
-  engine?: string;             // whisper for transcribe, LLM for translation
-  model?: string;
-  /** Provider that ran the translation (the picked one, or the chain's). */
-  provider?: string;
-  cue_count?: number;
-  created_at: number;
-}
-/**
- * Extract a direct HTTP URL for a specific file inside a torrent by
- * combining the magnet's `ws=` (webseed, BEP-19) entries with the
- * file's path inside the torrent. Used by the stream endpoint as a
- * fast fallback when the rust backend doesn't have the torrent loaded
- * — most archive.org torrents include `ws=https://archive.org/download/`,
- * so we can stream the .mp4 / .m4v / .pdf directly with full HTTP Range
- * support without ever resolving DHT metadata.
- *
- * Skips localhost-pointing webseeds (those are self-references that
- * would loop) and webseed-proxy URLs (already wrapped — would double-wrap).
- */
-function extractWebseedFileUrl(
-  magnet: string,
-  torrent: { name?: string; files?: Array<{ name: string }> } | null | undefined,
-  fileIdx: number,
-): string | null {
-  try {
-    // Magnet's ws= entries are URL-encoded; URL parser extracts them.
-    const u = new URL(magnet.replace(/^magnet:/, "http://x/"));
-    const params = u.searchParams.getAll("ws");
-    const dn = u.searchParams.get("dn") ?? "";
-    const filename =
-      torrent?.files?.[fileIdx]?.name
-      ?? (dn ? `${dn}/${dn}.mp4` : null);  // fallback guess for single-file
-    if (!filename) return null;
-    for (const ws of params) {
-      let base = ws;
-      // archive.org puts loopback webseeds in their magnets pointing
-      // back at our own webseed-proxy — skip those (would infinite-loop).
-      if (/(localhost|127\.0\.0\.1|0\.0\.0\.0)/i.test(base)) continue;
-      if (base.includes("/api/cinema/media/webseed-proxy")) continue;
-      if (!base.endsWith("/")) base += "/";
-      // Path inside webseed: <identifier>/<file path>
-      // For archive.org, ws is `https://archive.org/download/` and the
-      // filename already contains the identifier prefix. Test the URL
-      // structure:
-      //   ws=https://archive.org/download/  +  identifier/file.mp4
-      // For other webseeds:
-      //   ws=https://example.com/torrents/ + filename.mp4
-      // We try the simplest concatenation; webseed-proxy validates HTTP.
-      // dn is the torrent root → for files inside it, prefix.
-      const candidate = filename.startsWith(dn) ? `${base}${filename}` : `${base}${dn}/${filename}`;
-      return candidate;
-    }
-  } catch { /* malformed magnet */ }
-  return null;
-}
-
-/**
- * Generate candidate (sha1 + metadata) tuples that the cache MIGHT have
- * for a given upstream URL. Used by /subs/list as a fallback so legacy
- * .vtt files (cached before the sidecar feature existed) still appear in
- * the SELECT row. Only checks combinations the cinema UI actually
- * generates — exhaustive enumeration would be wasteful.
- */
-interface LegacyCandidate {
-  key: string;
-  kind: 'transcribe' | 'translation';
-  src_lang: string;
-  tgt_lang: string;
-  engine: string;
-  model: string;
-}
-function enumerateLegacyKeyCandidates(target: string): LegacyCandidate[] {
-  const out: LegacyCandidate[] = [];
-  const wEngines = ["whispercpp", "transformers", "groq"] as const;
-  const wModels  = ["tiny", "base", "small", "medium", "large-v3", "large-v3-turbo"] as const;
-  const tEngines = ["lmstudio", "ollama", "grok", "nllb"] as const;
-  const langs    = ["en", "es", "fr", "pt", "de", "it", "ja", "zh", "ko"] as const;
-
-  for (const w of wEngines) {
-    for (const m of wModels) {
-      for (const lang of langs) {
-        const key = createHash("sha1")
-          .update(`transcribe|${target}|${w}|${m}|${lang}`)
-          .digest("hex");
-        out.push({ key, kind: "transcribe", src_lang: lang, tgt_lang: lang, engine: w, model: m });
-      }
-    }
-  }
-  for (const src of langs) {
-    for (const tgt of langs) {
-      if (src === tgt) continue;
-      for (const t of tEngines) {
-        // /translate-srt cache key: sha1(target|src|tgt|engine).
-        const key = createHash("sha1")
-          .update(`${target}|${src}|${tgt}|${t}`)
-          .digest("hex");
-        out.push({ key, kind: "translation", src_lang: src, tgt_lang: tgt, engine: t, model: "" });
-      }
-    }
-  }
-  return out;
-}
-
-async function writeSubsSidecar(cacheDir: string, side: SubsSidecar): Promise<void> {
-  try {
-    const p = path.join(cacheDir, `${side.key}.json`);
-    await writeFile(p, JSON.stringify(side, null, 2), 'utf8');
-  } catch { /* sidecar is best-effort */ }
-}
-
-/** Remove a cached sub's .vtt + .json sidecar. Best-effort; missing is fine. */
-async function rmCacheKey(cacheDir: string, key: string): Promise<void> {
-  if (!/^[a-f0-9]{40}$/i.test(key)) return; // guard against path traversal
-  await rm(path.join(cacheDir, `${key}.vtt`), { force: true }).catch(() => {});
-  await rm(path.join(cacheDir, `${key}.json`), { force: true }).catch(() => {});
 }
 
 /**
@@ -537,6 +282,7 @@ export async function runTranscribeToCache(
     phase: "transcribe-start", engine: p.engine, model: p.model, lang: p.language ?? "auto",
   });
   const cues = await transcribe(p.engine, p.target, {
+    proxyPath: WEBSEED_PROXY_PATH,
     model: p.model,
     language: p.language,
     durationSec: p.durationSec,
@@ -617,135 +363,7 @@ export function registerCinemaMediaRoutes(
   /** Same shape, for the download-then-convert fallback. */
   getConvertJobs?: () => ConvertJobService | null,
 ): void {
-  // Stays a raw handler: a Range-forwarding byte stream with passthrough headers.
-  server.get("/api/cinema/media/webseed-proxy", async (req, res) => {
-    try {
-      const url = new URL(req.url ?? "/", "http://localhost");
-      const target = url.searchParams.get("url") ?? "";
-      const guard = await guardOutboundUrl(target);
-      if (!guard.ok) return server.json(res, 400, { error: guard.reason });
-      const parsed = guard.parsed;
-      const fwd: Record<string, string> = { "user-agent": "LifeKernl/torrent-webseed-proxy" };
-      const range = req.headers["range"];
-      if (typeof range === "string") fwd["range"] = range;
-      // Clients abandon these constantly and by design: the browser seeks, a
-      // tab closes, and ffmpeg opens the file, reads the header, then drops
-      // the connection to re-request the tail where an MP4 keeps its moov.
-      // Without this the upstream fetch outlived every one of them and kept
-      // pulling the whole file — 188 MB per abandoned seek — for a reader
-      // that had already gone. Enough of those and archive.org throttles the
-      // host, at which point NEW requests start hanging or coming back 500,
-      // and the symptom shows up somewhere else entirely (a transcode that
-      // stalls at zero bytes with ffmpeg sitting at 0% CPU).
-      const abort = new AbortController();
-      const abortUpstream = () => { try { abort.abort(); } catch { /* already gone */ } };
-      res.on("close", abortUpstream);
-      res.on("error", abortUpstream);
-      // archive.org answers an occasional 5xx under load — observed twice in
-      // one evening on the same file that served fine either side of it. The
-      // browser does not retry a media request that fails: the <video> stops
-      // and stays stopped, so one hiccup ends playback for good. Retry the
-      // fetch itself, which is safe because this is a plain ranged GET.
-      let upstream = await fetch(parsed.toString(), {
-        method: "GET",
-        headers: fwd,
-        redirect: "follow",
-        signal: abort.signal,
-      });
-      for (let attempt = 1; attempt <= 2 && upstream.status >= 500 && !abort.signal.aborted; attempt++) {
-        log.warn(`webseed-proxy: upstream ${upstream.status} for ${parsed.host}${parsed.pathname} — retry ${attempt}/2`);
-        try { await upstream.body?.cancel(); } catch { /* nothing buffered yet */ }
-        await sleep(attempt * 400);
-        if (abort.signal.aborted) break;
-        upstream = await fetch(parsed.toString(), {
-          method: "GET",
-          headers: fwd,
-          redirect: "follow",
-          signal: abort.signal,
-        });
-      }
-      const passthrough: Record<string, string> = {};
-      for (const k of [
-        "content-type",
-        "content-length",
-        "content-range",
-        "accept-ranges",
-        "last-modified",
-        "etag",
-      ]) {
-        const v = upstream.headers.get(k);
-        if (v) passthrough[k] = v;
-      }
-      // CRITICAL: if the browser sent Range but upstream returned 200
-      // (= full body, ignored Range) the upstream's content-length is
-      // for the WHOLE file, not the requested slice. Forwarding it as-is
-      // gives the browser ERR_CONTENT_LENGTH_MISMATCH because the actual
-      // bytes received don't match the declared size for the slice it
-      // expected. Drop content-length in that case — browser will
-      // chunked-decode and accept whatever arrives.
-      if (range && upstream.status === 200) {
-        delete passthrough["content-length"];
-      }
-      passthrough["cache-control"] = "no-store";
-      res.writeHead(upstream.status, passthrough);
-      if (!upstream.body) {
-        res.end();
-        return;
-      }
-      const reader = upstream.body.getReader();
-      const pump = async () => {
-        while (!abort.signal.aborted && !res.writableEnded && !res.destroyed) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          if (value && !res.write(Buffer.from(value))) {
-            // Waiting on `drain` alone is a permanent stall when the client
-            // is the thing that went away: a closed socket never drains. Race
-            // the backpressure against the end of the connection so the loop
-            // always has a way out.
-            await new Promise<void>((resolve) => {
-              const done = () => {
-                res.off("drain", done);
-                res.off("close", done);
-                res.off("error", done);
-                resolve();
-              };
-              res.once("drain", done);
-              res.once("close", done);
-              res.once("error", done);
-            });
-          }
-        }
-        if (!res.writableEnded) res.end();
-      };
-      try { await pump(); }
-      catch (err) {
-        // An abort here is the normal end of an abandoned stream, not a
-        // fault: logging it as one buried the real breakages in noise.
-        if (!abort.signal.aborted) {
-          log.error("torrents: webseed-proxy stream broke", err);
-        }
-        try { res.end(); } catch { /* */ }
-      } finally {
-        // Releases the upstream connection whichever way the loop ended.
-        try { await reader.cancel(); } catch { /* already closed */ }
-      }
-    } catch (err) {
-      // A `<video>` cancels range requests constantly — on seek, once it has
-      // buffered enough, when the tab goes away. Since the upstream fetch is
-      // now aborted along with them, those land here as AbortError, and
-      // answering 502 both logged a failure that did not happen and put a
-      // real-looking gateway error in the access log for every ordinary
-      // seek. Nobody is listening on a connection the client already closed.
-      const clientGone = res.writableEnded || res.destroyed ||
-        (err instanceof Error && err.name === "AbortError");
-      if (clientGone) {
-        try { res.end(); } catch { /* already gone */ }
-        return;
-      }
-      log.error("torrents: webseed-proxy failed", err);
-      try { server.json(res, 502, { error: extractErrorMessage(err) }); } catch { /* */ }
-    }
-  });
+  server.get(WEBSEED_PROXY_PATH, createWebseedProxyHandler(server, "cinema"));
 
   // ── GET /api/torrents/transcode?url=… — live ffmpeg transcode to MP4 ─
   // For formats browsers can't play natively (mpg, avi, m2v, wmv, flv,
@@ -840,7 +458,7 @@ export function registerCinemaMediaRoutes(
         // the location block in nginx.conf.
         "-i", process.env.CINEMA_TRANSCODE_DIRECT === "1"
           ? parsed.toString()
-          : wrapThroughProxy(parsed.toString()),
+          : wrapThroughProxy(parsed.toString(), WEBSEED_PROXY_PATH),
         "-c:v", "libx264", "-preset", "ultrafast", "-crf", "23",
         "-c:a", "aac", "-b:a", "128k",
         "-movflags", "frag_keyframe+default_base_moof",
@@ -959,47 +577,7 @@ export function registerCinemaMediaRoutes(
   // `/translate-srt/progress` is kept as an alias for back-compat with
   // anything that already wired against the original name.
   // Stays a raw handler: Server-Sent Events.
-  const subsProgressHandler = (req: import("node:http").IncomingMessage, res: import("node:http").ServerResponse) => {
-    const url = new URL(req.url ?? "/", "http://localhost");
-    const jobId = url.searchParams.get("jobId") ?? "";
-    if (!jobId) {
-      server.json(res, 400, { error: "jobId is required" });
-      return;
-    }
-    res.writeHead(200, {
-      "content-type": "text/event-stream; charset=utf-8",
-      "cache-control": "no-store",
-      connection: "keep-alive",
-      "x-accel-buffering": "no",
-      "access-control-allow-origin": "*",
-    });
-    // Initial flush so the browser fires `onopen` immediately and the
-    // frontend knows the channel is live before it triggers the POST.
-    res.write(`: ready\n\n`);
-    let alive = true;
-    const send = (evt: SubsProgressEvent) => {
-      if (!alive) return;
-      try { res.write(`data: ${JSON.stringify(evt)}\n\n`); }
-      catch { alive = false; }
-    };
-    let subs = subsProgressSubs.get(jobId);
-    if (!subs) { subs = new Set(); subsProgressSubs.set(jobId, subs); }
-    subs.add(send);
-    const cleanup = () => {
-      alive = false;
-      subs!.delete(send);
-      if (subs!.size === 0) subsProgressSubs.delete(jobId);
-    };
-    req.on("close", cleanup);
-    req.on("error", cleanup);
-    // Heartbeat every 25s — proxies (nginx default 60s, ALB 60s) drop idle
-    // SSE connections, and grok/whisper can stall on one batch for 30s+.
-    const heartbeat = setInterval(() => {
-      if (!alive) { clearInterval(heartbeat); return; }
-      try { res.write(`: hb\n\n`); } catch { /* */ }
-    }, 25_000);
-    req.on("close", () => clearInterval(heartbeat));
-  };
+  const subsProgressHandler = createSubsProgressHandler(server);
   server.get("/api/cinema/media/subs/progress", subsProgressHandler);
   server.get("/api/cinema/media/translate-srt/progress", subsProgressHandler);
 
@@ -1378,6 +956,7 @@ export function registerCinemaMediaRoutes(
             const t0 = Date.now();
             publishSubsProgress(jobId, { phase: "transcribe-start", engine: wEngine, model: wModel, lang: srcLang });
             const cues = await transcribe(wEngine, target, {
+              proxyPath: WEBSEED_PROXY_PATH,
               model: wModel, language: srcLang, durationSec,
               onProgress: jobId ? (p) => publishSubsProgress(jobId, {
                 phase: "transcribe-progress",
@@ -1548,7 +1127,7 @@ export function registerCinemaMediaRoutes(
     // Fetch through our own proxy for the same reason the transcribe path
     // does: ffmpeg and fetch both trip on archive.org's redirect chain, and
     // the proxy already gets the UA, the redirects and Range right.
-    return jobs.start(key, target, wrapThroughProxy(guard.parsed.toString()));
+    return jobs.start(key, target, wrapThroughProxy(guard.parsed.toString(), WEBSEED_PROXY_PATH));
   });
 
   // ── GET /api/cinema/media/convert/status?key=… ───────────────────────
@@ -1982,97 +1561,6 @@ export function registerCinemaMediaRoutes(
   });
 
   // ── GET /api/torrents/inbox?target= — drain pending notifications ─
-}
-
-// ── archive.org search ──────────────────────────────────────────────────
-export interface ImportArchiveQuery {
-  collection?: string;       // e.g. "feature_films", "silent_films"
-  query?: string;            // free-text on title/creator/subject
-  year_min?: number;         // filter by year (date >= YYYY-01-01)
-  year_max?: number;
-  mediatype?: string;        // default "movies"
-  rows?: number;             // default 50, max 500
-  page?: number;             // 1-based
-}
-
-export interface ArchiveSearchItem {
-  identifier: string;
-  title: string;
-  date?: string;
-  creator?: string;
-  description?: string;
-  subject?: string[];
-  collection?: string[];
-  downloads?: number;
-}
-
-/** Cache TTL for archive.org search results — 6h matches the /cinema UI. */
-export const ARCHIVE_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
-
-/**
- * Deterministic cache key for an archive.org search. Normalizes the params so
- * `{collection:"x"}` and `{collection:"x", query:undefined}` collapse to the
- * same key.
- */
-export function archiveCacheKey(q: ImportArchiveQuery): string {
-  const norm = {
-    collection: q.collection ?? "",
-    query: (q.query ?? "").trim(),
-    year_min: q.year_min ?? 0,
-    year_max: q.year_max ?? 0,
-    mediatype: q.mediatype ?? "movies",
-    rows: q.rows ?? 50,
-    page: q.page ?? 1,
-  };
-  return createHash("sha1").update(JSON.stringify(norm)).digest("hex");
-}
-
-export async function searchArchive(q: ImportArchiveQuery): Promise<ArchiveSearchItem[]> {
-  const filters: string[] = [];
-  filters.push(`mediatype:${q.mediatype || "movies"}`);
-  if (q.collection) filters.push(`collection:${q.collection}`);
-  if (q.year_min || q.year_max) {
-    const lo = q.year_min ? `${q.year_min}-01-01` : "*";
-    const hi = q.year_max ? `${q.year_max}-12-31` : "*";
-    filters.push(`date:[${lo} TO ${hi}]`);
-  }
-  if (q.query?.trim()) filters.push(`(${q.query.trim()})`);
-  // Only items that ship a .torrent. The Archive Bittorrent format flag
-  // is the cleanest filter — items with seedable torrents.
-  filters.push(`format:"Archive BitTorrent"`);
-
-  const rows = Math.min(Math.max(q.rows ?? 50, 1), 500);
-  const page = Math.max(q.page ?? 1, 1);
-  const params = new URLSearchParams();
-  params.set("q", filters.join(" AND "));
-  for (const f of ["identifier", "title", "date", "creator", "description", "subject", "collection", "downloads"]) {
-    params.append("fl[]", f);
-  }
-  params.append("sort[]", "downloads desc");
-  params.set("output", "json");
-  params.set("rows", String(rows));
-  params.set("page", String(page));
-
-  const url = `https://archive.org/advancedsearch.php?${params.toString()}`;
-  const r = await fetch(url, {
-    headers: { "user-agent": "LifeKernl/archive-importer" },
-    redirect: "follow",
-  });
-  if (!r.ok) throw new Error(`archive.org search ${r.status}`);
-  const body = (await r.json()) as {
-    response?: { docs?: Array<Record<string, unknown>> };
-  };
-  const docs = body.response?.docs ?? [];
-  return docs.map((d) => ({
-    identifier: String(d.identifier ?? ""),
-    title: typeof d.title === "string" ? d.title : Array.isArray(d.title) ? d.title.join(" / ") : String(d.title ?? ""),
-    date: typeof d.date === "string" ? d.date : undefined,
-    creator: typeof d.creator === "string" ? d.creator : Array.isArray(d.creator) ? d.creator.join(", ") : undefined,
-    description: typeof d.description === "string" ? d.description : Array.isArray(d.description) ? d.description.join(" ") : undefined,
-    subject: Array.isArray(d.subject) ? d.subject.map(String) : typeof d.subject === "string" ? [d.subject] : undefined,
-    collection: Array.isArray(d.collection) ? d.collection.map(String) : typeof d.collection === "string" ? [d.collection] : undefined,
-    downloads: typeof d.downloads === "number" ? d.downloads : undefined,
-  })).filter(x => x.identifier);
 }
 
 /** `?key=` as a cache key: sha1 hex only, which also rules out path traversal. */
