@@ -49,11 +49,23 @@ export interface ProviderCatalogEntry {
   blurb: Localized;
   tag: Localized;
   pricing: Localized;
+  /** Something to know before connecting, shown as a warning. */
+  notice?: Localized;
   steps: { es: string[]; en: string[]; nl: string[] };
   models: { recommended?: string; fast?: string; candidates?: string[] };
   quirks?: Record<string, ModelQuirks>;
   /** How many tools a request may carry before quality or the API gives out. */
   toolCap: number;
+  /** The API refuses `parallel_tool_calls`, so requests go without it. */
+  omitParallelToolCalls?: boolean;
+  /** The API takes `reasoning: { enabled: false }` (see skipReasoning). */
+  reasoningSwitch?: boolean;
+  /**
+   * LifeKernl never picks this provider on its own: it takes part only where the
+   * user or an agent names it. For services whose data terms make a silent
+   * substitution unacceptable.
+   */
+  manualOnly?: boolean;
   /** Where Detect looks. `ports`, when set, replaces `port`: a generic server
    *  can be llama.cpp (8080), vLLM (8000) or Jan (1337). */
   localProbe?: { hosts: string[]; port: number; ports?: number[]; path: string };
@@ -234,6 +246,42 @@ export const PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     toolCap: 64,
     capabilities: { contextWindow: 256_000 },
     docsUrl: "https://docs.mistral.ai/api/",
+  },
+  {
+    slug: "freeai", aliases: [], name: "FreeAI", group: "free",
+    kind: "openai-compatible", baseUrl: "https://www.freeai.com/api/v1",
+    needsKey: true, keyUrl: "https://www.freeai.com/settings/api", keyHint: "^fai_",
+    logo: "/api/extensions/brand/freeai.svg",
+    blurb: {
+      es: "Un router que elige entre modelos gratis, sin tarjeta. Para pruebas, no para datos privados.",
+      en: "A router that picks among free models, with no card. For trying things out, not for private data.",
+      nl: "Een router die kiest uit gratis modellen, zonder creditcard. Om te proberen, niet voor privégegevens.",
+    },
+    tag: { es: "gratis · puede entrenar con tus datos", en: "free · may train on your data", nl: "gratis · kan trainen op je gegevens" },
+    pricing: {
+      es: "Gratis, sin límite diario publicado. Si tenés otra IA conectada, LifeKernl lo usa solo donde vos lo elijas.",
+      en: "Free, with no published daily limit. If you have another AI connected, LifeKernl uses it only where you choose it.",
+      nl: "Gratis, zonder gepubliceerde daglimiet. Heb je al een andere AI verbonden, dan gebruikt LifeKernl het alleen waar jij het kiest.",
+    },
+    notice: {
+      es: "No lo uses con datos privados ni de clientes: lo que mandás pasa por FreeAI y otros proveedores, y algunos pueden entrenar sus modelos con eso.",
+      en: "Do not use it with private or customer data: what you send goes through FreeAI and other providers, and some may train their models on it.",
+      nl: "Gebruik het niet met privé- of klantgegevens: wat je verstuurt gaat via FreeAI en andere aanbieders, en sommige kunnen er hun modellen mee trainen.",
+    },
+    steps: {
+      es: ["Entrá con tu cuenta de FreeAI, o creala", "Creá un token y copialo (empieza con fai_)", "Pegalo acá y tocá Conectar"],
+      en: ["Sign in to FreeAI, or create an account", "Create a token and copy it (it starts with fai_)", "Paste it here and click Connect"],
+      nl: ["Log in bij FreeAI of maak een account aan", "Maak een token aan en kopieer het (het begint met fai_)", "Plak het hier en klik op Verbinden"],
+    },
+    models: { recommended: "auto/coding:free", fast: "auto/chat:free" },
+    toolCap: 64,
+    // `parallel_tool_calls: false` is answered 503 no_free_candidates by every model (2026-12-28).
+    omitParallelToolCalls: true,
+    // Extraction: 30 s and up to 2000 tokens with reasoning, 1.5 s and 52 without (2026-12-28).
+    reasoningSwitch: true,
+    manualOnly: true,
+    capabilities: { contextWindow: 128_000 },
+    docsUrl: "https://www.freeai.com/docs",
   },
   {
     slug: "ollama", aliases: [], name: "Ollama", group: "local",
@@ -628,8 +676,14 @@ export function canonicalSlug(slugOrAlias: string): string {
   return BY_NAME.get(slugOrAlias)?.slug ?? slugOrAlias;
 }
 
+/** True for a provider LifeKernl may only use where someone named it. */
+export function isManualOnly(slugOrAlias: string): boolean {
+  return getCatalogEntry(slugOrAlias)?.manualOnly === true;
+}
+
 /**
- * The order a chain is filled in when nobody chose one.
+ * The order a chain is filled in when nobody chose one. Manual-only providers
+ * are not in it.
  *
  * Deliberately not the order of the setup grid: a cloud endpoint that is up is
  * a better second choice than a local server that may be switched off.
@@ -637,6 +691,7 @@ export function canonicalSlug(slugOrAlias: string): string {
 export function fallbackOrder(): string[] {
   const rank: Record<ProviderGroup, number> = { free: 1, paid: 2, local: 3, subscription: 4 };
   return PROVIDER_CATALOG
+    .filter((e) => !e.manualOnly)
     .map((e, i) => ({ e, i, r: e.recommended ? 0 : rank[e.group] }))
     .sort((a, b) => a.r - b.r || a.i - b.i)
     .map((x) => x.e.slug);

@@ -96,6 +96,9 @@ export interface ChatCompletionOptions {
    * "auto-eval", "chat-ui"). Purely diagnostic — never sent to the upstream.
    */
   caller?: string;
+  /** A small mechanical job (extracting JSON): answer without reasoning first,
+   *  where the provider can turn it off. Ignored elsewhere. */
+  skipReasoning?: boolean;
 }
 
 /**

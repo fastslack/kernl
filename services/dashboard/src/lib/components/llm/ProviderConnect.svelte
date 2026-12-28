@@ -5,7 +5,7 @@
    * Nothing is saved until the kernel has proved the provider answers with a
    * tool call.
    */
-  import { createEventDispatcher } from 'svelte';
+  import { createEventDispatcher, onMount } from 'svelte';
   import { t, locale } from '$lib/i18n/index.js';
   import SecretInput from '$lib/components/settings/SecretInput.svelte';
   import ClaudeSignIn from './ClaudeSignIn.svelte';
@@ -31,6 +31,9 @@
   $: cmdExeCommand = loginCommand.startsWith('set "');
 
   const dispatch = createEventDispatcher<{ back: void; connected: ProbeResult }>();
+
+  // A dialog focuses its first button when it opens, so a pasted key went nowhere.
+  onMount(() => { setTimeout(() => document.getElementById('pc-key')?.focus()); });
 
   let apiKey = '';
   let model = provider.model || provider.models.recommended || '';
@@ -150,6 +153,7 @@
         </div>
       </header>
       <p class="pc-muted">{pick(provider.pricing, $locale)}</p>
+      {#if provider.notice}<p class="pc-notice" role="note">⚠ {pick(provider.notice, $locale)}</p>{/if}
 
       <ol class="pc-steps">
         {#each steps as s, i}
@@ -183,7 +187,10 @@
         {/if}
       {:else if provider.needsKey}
         <label class="pc-label" for="pc-key">{$t('llm.key_label')}</label>
-        <SecretInput id="pc-key" bind:value={apiKey} masked={provider.keyMasked} configured={!!provider.keyMasked} />
+        <!-- svelte-ignore a11y-no-static-element-interactions -->
+        <div on:keydown={(e) => { if (e.key === 'Enter' && ready) { e.preventDefault(); void connect(); } }}>
+          <SecretInput id="pc-key" bind:value={apiKey} masked={provider.keyMasked} configured={!!provider.keyMasked} />
+        </div>
         {#if keyWarn}<p class="pc-warn">{$t('llm.key_hint_warn', { name: provider.name })}</p>{/if}
       {:else}
         <label class="pc-label" for="pc-url">{$t('llm.base_url')}</label>
@@ -302,6 +309,10 @@
     background: var(--surface-1); color: var(--text-1); font-family: var(--font-mono); font-size: 13px;
   }
   .pc-input:focus-visible { outline: 2px solid var(--teal); outline-offset: 1px; }
+  .pc-notice {
+    margin: 0; padding: 10px 12px; font-size: 13px; line-height: 1.45; color: var(--text-1);
+    border: 1px solid var(--orange); border-radius: var(--radius-sm); background: var(--surface-2);
+  }
   .pc-warn { margin: 0; font-size: 12px; color: var(--orange); }
   .pc-cmd { display: flex; gap: 8px; align-items: center; }
   .pc-cmd code {

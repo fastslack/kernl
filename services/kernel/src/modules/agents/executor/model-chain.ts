@@ -1,6 +1,6 @@
 import { log } from "../../../core/logger.js";
 import * as providerHealth from "../../../core/llm/provider-health.js";
-import { getCatalogEntry } from "../../../core/llm/provider-catalog.js";
+import { getCatalogEntry, isManualOnly } from "../../../core/llm/provider-catalog.js";
 import type { ChatLlmProvider } from "../../../core/llm/chat-adapters.js";
 
 /**
@@ -116,7 +116,7 @@ export function buildModelChain(input: ModelChainInput): ModelChainResolution {
   // provider ended up being handed an agent's whole tool catalogue.
   if (effectiveChain.length === 0 && !strict) {
     for (const [name, p] of providers) {
-      if (!p.available()) continue;
+      if (!p.available() || isManualOnly(name)) continue;
       if (toolCount > 0 && p.supportsToolLoop === false) continue;
       effectiveChain.push({ provider: p, model: "", configProvider: name });
       log.warn(`Agent "${agentName}": entire chain unavailable, last-resort fallback to ${name}/(default)`);

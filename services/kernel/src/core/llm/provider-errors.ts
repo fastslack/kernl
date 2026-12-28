@@ -10,7 +10,7 @@
 
 export type ProviderErrorCode =
   | "auth" | "quota" | "model" | "timeout" | "no_tools"
-  | "unreachable" | "no_session" | "network" | "unknown";
+  | "unreachable" | "no_session" | "network" | "busy" | "too_long" | "unknown";
 
 export interface ProviderError { code: ProviderErrorCode; detail: string }
 
@@ -20,7 +20,9 @@ const RULES: Array<[RegExp, ProviderErrorCode]> = [
   [/not logged in|\/login\b|no active session|claude-code-sdk/i, "no_session"],
   [/ACCESS_TOKEN_TYPE_UNSUPPORTED|\b(401|403)\b|unauthori[sz]ed|forbidden|invalid[_ -]?api[_ -]?key|incorrect api key|authentication/i, "auth"],
   [/\b(402|429)\b|insufficient[_ ]?(quota|balance)|rate[_ ]?limit|exceeded your current quota|credit balance|quota/i, "quota"],
-  [/\b404\b|model_not_found|invalid model identifier|model[^\n]{0,60}(not found|does not exist|not available)/i, "model"],
+  [/context_length_exceeded|(maximum|max) context length|prompt is too long|input is too long/i, "too_long"],
+  [/\b404\b|model_not_found|model_not_free|not on the free list|invalid model identifier|model[^\n]{0,60}(not found|does not exist|not available)/i, "model"],
+  [/API error (500|502|503|504|529)\b|overloaded|no_free_candidates|temporarily unavailable/i, "busy"],
   [/timed? ?out|did not respond|no response in|TimeoutError|AbortError/i, "timeout"],
 ];
 

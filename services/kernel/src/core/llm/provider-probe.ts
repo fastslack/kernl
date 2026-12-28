@@ -30,7 +30,7 @@ const PROBE_PROMPT = 'Call the kernl_connect_echo tool with word set to "ok". Re
 
 export async function probeAdapter(
   adapter: ChatLlmProvider,
-  opts: { model?: string; timeoutMs: number; local?: boolean; caller?: string },
+  opts: { model?: string; timeoutMs: number; local?: boolean; caller?: string; lastTry?: boolean },
 ): Promise<ProbeResult> {
   const started = Date.now();
   if (!adapter.available()) {
@@ -60,6 +60,11 @@ export async function probeAdapter(
     ]);
     const latencyMs = Date.now() - started;
     const toolCall = result.tool_calls?.some((c) => c.name === PROBE_TOOL.name) ?? false;
+    // One answer in prose is not a verdict: ask again while half the time is left.
+    if (toolLoop && !toolCall && !opts.lastTry && latencyMs < opts.timeoutMs / 2) {
+      const again = await probeAdapter(adapter, { ...opts, timeoutMs: opts.timeoutMs - latencyMs, lastTry: true });
+      return { ...again, latencyMs: Date.now() - started };
+    }
     if (toolLoop && !toolCall) {
       return { ok: false, latencyMs, model: result.model, toolCall, error: { code: "no_tools", detail: (result.content ?? "").slice(0, 300) } };
     }

@@ -75,6 +75,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **FreeAI as a free AI provider.** Some of the models behind it may train on
+  what they receive, so its card says so and LifeKernl never falls back to it on
+  its own: it answers only where you or an agent names it.
 - **Settings > AI has a tab for models**, and a model its provider retired is
   marked, with a notice and the way to replace it.
 - **A project's brief can be filled from its website**, for you to review
@@ -144,6 +147,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **When your AI cannot answer, the chat says why and what to do**, in place of
+  the provider's raw error. An outage no longer keeps the chat off until the
+  next restart, and an empty answer is reported instead of saved blank.
+- **The 3D channel opens on an AI you have connected.** It always asked for
+  Claude Code, signed in or not, and left it as the model of your next chat.
 - The menu's group and tab names no longer stay in English when the chosen
   language finishes loading after the page is drawn.
 - **The event broker holds up under load** (mtwRequest 0.7.0, bundled). AI calls

@@ -1,0 +1,17 @@
+{
+  "$schema": "kernl://extension/v1",
+  "id": "com.kernl.llm.freeai",
+  "slug": "freeai",
+  "name": "FreeAI",
+  "version": "1.0.0",
+  "type": "llm-provider",
+  "category": "ai",
+  "description": "A router over free models. Some may train on what you send.",
+  "author": "LifeKernl",
+  "license": "MIT",
+  "logo": "/api/extensions/brand/freeai.svg",
+  "permissions": [
+    "network"
+  ],
+  "built_in": true
+}

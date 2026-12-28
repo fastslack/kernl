@@ -8,6 +8,7 @@ import type { ToolDefinition, ToolResult, ToolImage } from "../../core/types.js"
 import type { KernelConfig, KernelLanguage } from "../../core/config.js";
 import { isProviderExhausted, isQuotaExhaustion, markProviderExhausted } from "../../core/llm/chat-adapters.js";
 import * as providerHealth from "../../core/llm/provider-health.js";
+import { isManualOnly } from "../../core/llm/provider-catalog.js";
 import type { ChatLlmProvider } from "../../core/llm/chat-adapters.js";
 import type { ChatMessage } from "../chat/types.js";
 import { runToolLoop, prepareResumeMessages, estimateTokens } from "../../core/llm/tool-loop.js";
@@ -1043,6 +1044,7 @@ export class AgentExecutor {
     // Try every available provider that isn't exhausted
     for (const [, candidate] of this.providers) {
       if (!candidate.available() || candidate.name === failedProvider.name) continue;
+      if (isManualOnly(candidate.name)) continue;
       // Use the shared health tracker (same state LlmClient consults)
       // — covers xAI 403+credits, OpenAI insufficient_quota, Anthropic
       // billing, and the exponential backoff windows. The legacy

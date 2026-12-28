@@ -23,6 +23,7 @@
   import ErrorState from '$shared/components/ErrorState.svelte';
   import { HttpFailure, describeError, toast } from '$shared/feedback';
   import { rpcOrCall } from '$lib/ws.js';
+  import { chatErrorCode, needsAiSettings, LLM_SETTINGS_HREF, type ChatErrorCode } from '$lib/llm-error.js';
   import {
     getChatEpisodes,
     startChatEpisode,
@@ -61,7 +62,7 @@
   let mainEl: HTMLElement | null = null;
   let sidebarCollapsed = false;
   const drafts = new Map<string, string>();
-  let failedTurns: Record<string, { text: string; files: string }> = {};
+  let failedTurns: Record<string, { text: string; files: string; code: ChatErrorCode | null; raw: string }> = {};
   let lastText = '';
   let listError = false;
   function openThread(id: string) {
@@ -190,10 +191,15 @@
   // reply; show it once. turnLost is appended to the visible message.
   let turnErrorShown = false;
   let turnLost = '';
-  function reportTurnError(message: string, detail?: string) {
+  function reportTurnError(message: string, detail?: string, body?: { reason?: string; detail?: string }) {
     if (turnErrorShown) return;
     turnErrorShown = true;
-    if (selectedEpisodeId) failedTurns[selectedEpisodeId] = { text: lastText, files: turnLost };
+    const code = chatErrorCode(message, body);
+    if (selectedEpisodeId) {
+      failedTurns[selectedEpisodeId] = { text: lastText, files: turnLost, code, raw: body?.detail || message };
+      // The strip above the composer explains it and stays; no toast on top.
+      if (code) return;
+    }
     toast.error(message + turnLost, detail ? { detail } : undefined);
   }
 
@@ -244,7 +250,7 @@
       // The composer already let go of the files; say so, so a retry
       // re-attaches them instead of silently going without.
       const d = describeError(e);
-      reportTurnError(d.title, d.detail);
+      reportTurnError(d.title, d.detail, e?.body);
     } finally {
       if (!turnErrorShown && selectedEpisodeId && failedTurns[selectedEpisodeId]?.text === msg) {
         delete failedTurns[selectedEpisodeId];
@@ -660,11 +666,17 @@
       {#if failedTurns[selectedEpisodeId]}
         {@const failed = failedTurns[selectedEpisodeId]}
         <div class="failed-turn" role="alert">
-          {$t('ux.unconfirmed')} · {$t('ux.check')}{failed.files}
+          {#if failed.code}
+            {$t(`llm.chat.${failed.code}`)}{failed.files}
+            {#if needsAiSettings(failed.code)}<a href={LLM_SETTINGS_HREF}>{$t('llm.chat.fix')}</a>{/if}
+          {:else}
+            {$t('ux.unconfirmed')} · {$t('ux.check')}{failed.files}
+          {/if}
           {#if failed.text}
             <button disabled={!!input || sending} on:click={() => { input = failed.text; inputArea?.focus(); }}>{$t('ux.recover')}</button>
           {/if}
           <button on:click={() => { if (selectedEpisodeId) { delete failedTurns[selectedEpisodeId]; failedTurns = { ...failedTurns }; } }}>{$t('ux.close')}</button>
+          {#if failed.code}<details><summary>{$t('llm.details')}</summary><pre>{failed.raw}</pre></details>{/if}
         </div>
       {/if}
       {#key selectedEpisodeId}
@@ -1416,7 +1428,13 @@
     text-overflow: ellipsis;
   }
   .failed-turn { padding: 10px; color: var(--text-1); background: var(--surface-2); }
-  .failed-turn button { padding: 8px; text-decoration: underline; }
+  .failed-turn button, .failed-turn a {
+    display: inline-block; margin: 6px 6px 0 0; padding: 7px 12px; border: 1px solid var(--border-h); border-radius: var(--radius-sm);
+    background: transparent; color: var(--text-1); font: inherit; font-size: 13px; text-decoration: none; cursor: pointer;
+  }
+  .failed-turn button:disabled { opacity: 0.45; cursor: default; }
+  .failed-turn summary { padding: 4px 0; font-size: 12px; color: var(--text-2); cursor: pointer; }
+  .failed-turn pre { margin: 4px 0 0; max-height: 120px; overflow: auto; font-size: 11px; white-space: pre-wrap; overflow-wrap: anywhere; }
   @media (max-width: 900px) {
     .cx:not(.sidebar-collapsed) .cx-main { display: none; }
     .cx, .cx-main, .cx-head-left { min-width: 0; width: 100%; }

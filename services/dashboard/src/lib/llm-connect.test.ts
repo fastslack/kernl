@@ -1,6 +1,6 @@
 import { describe, it, expect } from "bun:test";
 import {
-  groupProviders, keyLooksWrong, errorView, modelOptions, chainSummary, timeAgo, pick, hostOf,
+  channelDefault, groupProviders, keyLooksWrong, errorView, modelOptions, chainSummary, timeAgo, pick, hostOf,
   type CatalogProvider,
 } from "./llm-connect.js";
 
@@ -35,6 +35,14 @@ describe("llm-connect helpers", () => {
     expect(errorView("no_session").action).toBe("copy_command");
     expect(errorView("network").action).toBe("retry");
     expect(errorView(undefined).messageKey).toBe("llm.err.unknown");
+  });
+
+  it("opens the top agent's channel on a model that can answer", () => {
+    const rows = (cc: boolean) => [{ slug: "claude-code", ready: cc }, { slug: "ollama", ready: true }, { slug: "freeai", ready: true }];
+    const chain = [{ provider: "groq", model: "" }, { provider: "freeai", model: "auto/chat:free" }];
+    expect(channelDefault(rows(true), chain)).toEqual({ provider: "claude_code", model: "" });
+    expect(channelDefault(rows(false), chain)).toEqual({ provider: "freeai", model: "auto/chat:free" });
+    expect(channelDefault(rows(false), [])).toBeNull();
   });
 
   it("orders model options recommended, fast, candidates, current, live — without duplicates", () => {

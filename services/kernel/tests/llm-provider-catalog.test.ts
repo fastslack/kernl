@@ -5,10 +5,10 @@ import {
 } from "../src/core/llm/provider-catalog.js";
 
 describe("provider catalog", () => {
-  it("has the 21 providers with unique slugs and aliases", () => {
+  it("has the 22 providers with unique slugs and aliases", () => {
     const slugs = PROVIDER_CATALOG.map((e) => e.slug);
     expect(slugs).toEqual([
-      "nvidia", "gemini", "groq", "openrouter", "cerebras", "mistral",
+      "nvidia", "gemini", "groq", "openrouter", "cerebras", "mistral", "freeai",
       "ollama", "lmstudio", "openai-compatible",
       "claude", "openai", "deepseek", "grok", "minimax", "together", "fireworks", "moonshot", "qwen", "zai", "xiaomi",
       "claude-code",

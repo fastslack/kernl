@@ -280,6 +280,11 @@ describe("ChatService", () => {
       expect(next.llm_model).toBe("gpt-4o");
     });
 
+    it("does not take the 3D channel's model as the pick for the next chat", () => {
+      service.createEpisode({ provider: "claude_code", source: "office3d" });
+      expect(service.createEpisode({}).llm_provider).toBe("stub");
+    });
+
     it("raises the pick so the settings store can save it", async () => {
       const seen: unknown[] = [];
       events.on("chat.model_picked", (p: unknown) => { seen.push(p); });

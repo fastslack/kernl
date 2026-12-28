@@ -43,3 +43,46 @@ export function isLlmConfigError(text: string | null | undefined): boolean {
   if (CONFIG_SIGNATURES.some((re) => re.test(text))) return true;
   return CREDENTIAL_SIGNATURES.some((re) => re.test(text)) && LLM_CONTEXT.test(text);
 }
+
+/** Why a chat turn got no answer, or null when the text is not an LLM failure. */
+export type ChatErrorCode = "auth" | "quota" | "busy" | "model" | "timeout" | "too_long" | "empty" | "network" | "no_tools" | "no_session" | "checking" | "not_ready";
+
+const LLM_FAILURE = /API error \d{3}|All chat providers failed|did not respond in \d+ms/;
+const CHAT_RULES: Array<[RegExp, ChatErrorCode]> = [
+  [/not logged in|\/login\b|no active session|oauth session expired/i, "no_session"],
+  [/returned an empty answer/i, "empty"],
+  [/no (?:available )?llm provider|provider not configured/i, "not_ready"],
+  [/API error 40[13]\b.*?(?:credit|quota|billing|spending)/i, "quota"],
+  [/API error 40[13]\b|invalid[_ -]?api[_ -]?key|unauthenticated/i, "auth"],
+  [/API error (?:402|429)\b|insufficient[_ ]?(?:quota|balance)|rate[_ ]?limit/i, "quota"],
+  [/context_length_exceeded|(?:maximum|max) context length|(?:prompt|input) is too long/i, "too_long"],
+  [/API error 404\b|model_not_found|model_not_free|model[^\n]{0,60}(?:not found|does not exist|not available)/i, "model"],
+  [/API error 5\d\d\b|overloaded|no_free_candidates/i, "busy"],
+  [/timed? ?out|did not respond|TimeoutError|AbortError/i, "timeout"],
+  [/unable to connect|ECONN|ENOTFOUND|getaddrinfo|fetch failed|socket|network/i, "network"],
+];
+
+/**
+ * The gate answers `llm_not_configured` with the readiness verdict in the body;
+ * everything else arrives as the provider's own text.
+ */
+export function chatErrorCode(text: string, body?: { reason?: string; detail?: string }): ChatErrorCode | null {
+  if (text === "llm_not_configured") {
+    if (body?.reason === "unknown") return "checking";
+    if (body?.reason === "no-tool-call" || body?.reason === "no-tool-capable") return "no_tools";
+    if (body?.reason === "no-provider" || !body?.reason) return "not_ready";
+    const code = match(body.detail ?? "");
+    return code ?? (body.reason === "auth" ? "auth" : "network");
+  }
+  // The first provider in the list is the one the user picked.
+  const own = /\[1\] ([^\n]*)/.exec(text)?.[1] ?? text;
+  const code = match(own);
+  if (code === "empty" || code === "not_ready" || code === "no_session") return code;
+  return LLM_FAILURE.test(text) ? code : null;
+}
+
+const match = (text: string): ChatErrorCode | null => CHAT_RULES.find(([re]) => re.test(text))?.[1] ?? null;
+
+/** Failures fixed in Settings; the rest are fixed by sending again. */
+export const needsAiSettings = (code: ChatErrorCode): boolean =>
+  ["auth", "quota", "model", "no_tools", "no_session", "not_ready"].includes(code);

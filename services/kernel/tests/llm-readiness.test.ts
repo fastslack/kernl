@@ -95,6 +95,19 @@ describe("probeLlmReadiness", () => {
     expect(r.reason).toBe("no-tool-call");
   });
 
+  it("asks again when the first answer is prose, and leaves a reasoning model room to think", async () => {
+    let n = 0;
+    const provider = fake({ name: "flaky" });
+    const real = provider.chatCompletion.bind(provider);
+    const budgets: Array<number | undefined> = [];
+    provider.chatCompletion = async (m, o) => {
+      budgets.push(o?.max_tokens);
+      return n++ === 0 ? { content: "thinking…", model: "flaky-1", tokens_used: 128 } : real(m, o);
+    };
+    expect((await probeLlmReadiness(mapOf(provider))).ok).toBe(true);
+    expect(budgets).toEqual([1024, 1024]);
+  });
+
   it("reports auth separately from other failures", async () => {
     const r = await probeLlmReadiness(
       mapOf(
@@ -290,5 +303,28 @@ describe("the gate", () => {
     expect(isLlmGated("/api/agents/runs/active")).toBe(false);
     expect(isLlmGated("/api/agents/42/runs")).toBe(false);
     expect(isLlmGated("/api/agents")).toBe(false);
+  });
+});
+
+describe("a failed verdict", () => {
+  it("is checked again on its own, so an outage does not keep the chat off", async () => {
+    let down = true;
+    const provider = fake({ name: "flaky" });
+    const real = provider.chatCompletion.bind(provider);
+    provider.chatCompletion = async (m, o) => {
+      if (down) throw new Error("flaky API error 503: busy");
+      return real(m, o);
+    };
+    initLlmReadiness(() => mapOf(provider));
+    const verdict = await ensureLlmReadiness();
+    expect(verdict.ok).toBe(false);
+    down = false;
+    readinessForGate();
+    await Bun.sleep(5);
+    expect(readinessForGate()?.ok).toBe(false);
+    verdict.checkedAt = new Date(Date.now() - 31_000).toISOString();
+    readinessForGate();
+    await Bun.sleep(5);
+    expect(readinessForGate()?.ok).toBe(true);
   });
 });

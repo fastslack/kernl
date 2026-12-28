@@ -14,6 +14,15 @@ describe("probeAdapter", () => {
     expect(r).toMatchObject({ ok: true, toolCall: true, model: "m" });
   });
 
+  it("asks once more when the first answer is prose", async () => {
+    let n = 0;
+    const r = await probeAdapter(fake(async () => (n++ === 0
+      ? { content: "ok!", model: "m", tokens_used: 1 }
+      : { content: "", model: "m", tokens_used: 1, tool_calls: [{ type: "tool_use", id: "1", name: "kernl_connect_echo", input: { word: "ok" } }] })), { timeoutMs: 1000 });
+    expect(r.ok).toBe(true);
+    expect(n).toBe(2);
+  });
+
   it("no_tools when it answers in prose", async () => {
     const r = await probeAdapter(fake(async () => ({ content: "ok!", model: "m", tokens_used: 1 })), { timeoutMs: 1000 });
     expect(r.ok).toBe(false);

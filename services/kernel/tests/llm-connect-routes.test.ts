@@ -46,11 +46,11 @@ const post = (path: string, body: unknown = {}) =>
   fetch(`${base}${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
 describe("connect routes", () => {
-  it("GET /api/llm/catalog lists the 21 providers with state, never the raw key", async () => {
+  it("GET /api/llm/catalog lists the 22 providers with state, never the raw key", async () => {
     store.nvidia = { apiKey: "nvapi-1234567890abcd", connectedAt: "t" };
     chain = [{ provider: "nim", model: "" }];
     const body = await (await fetch(`${base}/api/llm/catalog`)).json() as any;
-    expect(body.providers).toHaveLength(21);
+    expect(body.providers).toHaveLength(22);
     const nv = body.providers.find((p: any) => p.slug === "nvidia");
     expect(nv).toMatchObject({ recommended: true, connected: true, model: "nvidia/nemotron-3-ultra-550b-a55b" });
     expect(nv.keyMasked).not.toContain("1234567890");
@@ -103,6 +103,19 @@ describe("connect routes", () => {
     expect(chain).toEqual([{ provider: "claude-code", model: "" }, { provider: "nvidia", model: "" }]);
     expect(changed).toEqual(["nvidia"]);
     expect(r.chain).toEqual(chain);
+  });
+
+  it("a manual-only provider never joins as a backup, and leads only when it is the only AI", async () => {
+    chain = [{ provider: "groq", model: "" }];
+    await post("/api/llm-providers/freeai/connect", { apiKey: "fai_k" });
+    expect(store.freeai).toMatchObject({ apiKey: "fai_k", lastTestOk: true });
+    expect(chain).toEqual([{ provider: "groq", model: "" }]);
+    chain = []; store.groq = { apiKey: "g", connectedAt: "t" };
+    await post("/api/llm-providers/freeai/connect", { apiKey: "fai_k" });
+    expect(chain).toEqual([]);
+    delete store.groq;
+    await post("/api/llm-providers/freeai/connect", { apiKey: "fai_k", connectionOnly: true });
+    expect(chain).toEqual([{ provider: "freeai", model: "" }]);
   });
 
   it("a failed connect changes nothing", async () => {

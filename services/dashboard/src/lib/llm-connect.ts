@@ -8,7 +8,7 @@
 import { modelIds } from "./llm-models.js";
 import type { ClaudeAccount, ConnectionLine } from "./claude-accounts.js";
 
-export type ErrorCode = "auth" | "quota" | "model" | "timeout" | "no_tools" | "unreachable" | "no_session" | "network" | "unknown";
+export type ErrorCode = "auth" | "quota" | "model" | "timeout" | "no_tools" | "unreachable" | "no_session" | "network" | "busy" | "too_long" | "unknown";
 export type Group = "free" | "local" | "paid" | "subscription";
 export interface Localized { es: string; en: string; nl?: string }
 
@@ -27,6 +27,7 @@ export interface CatalogProvider {
   blurb: Localized;
   tag: Localized;
   pricing: Localized;
+  notice?: Localized;
   steps: { es: string[]; en: string[]; nl?: string[] };
   models: { recommended?: string; fast?: string; candidates?: string[] };
   baseUrlEditable: boolean;
@@ -112,6 +113,8 @@ const ERROR_VIEWS: Record<ErrorCode, ErrorView> = {
   unreachable: { messageKey: "llm.err.unreachable", actionKey: "llm.redetect", action: "redetect" },
   no_session: { messageKey: "llm.err.no_session", actionKey: "llm.copy_command", action: "copy_command" },
   network: { messageKey: "llm.err.network", actionKey: "llm.retry", action: "retry" },
+  busy: { messageKey: "llm.err.busy", actionKey: "llm.retry", action: "retry" },
+  too_long: { messageKey: "llm.err.too_long", actionKey: "llm.err.no_tools_action", action: "pick_model" },
   unknown: { messageKey: "llm.err.unknown", actionKey: "llm.retry", action: "retry" },
 };
 
@@ -142,6 +145,20 @@ export function chainSummary(chain: ChainLink[], providers: CatalogProvider[]) {
   };
   const [first, ...rest] = chain;
   return { primary: first ? view(first) : null, fallbacks: rest.map(view) };
+}
+
+/**
+ * The model the top agent's channel opens on when nobody picked one: Claude
+ * Code while it has a session (only it can edit agents), otherwise the first
+ * connected provider of the chain. Null when neither can answer.
+ */
+export function channelDefault(
+  rows: Array<{ slug: string; ready: boolean }>, chain: ChainLink[],
+): ChainLink | null {
+  const same = (a: string, b: string) => a.replace(/_/g, "-") === b.replace(/_/g, "-");
+  const ready = (slug: string) => rows.some((r) => r.ready && same(r.slug, slug));
+  if (ready("claude-code")) return { provider: "claude_code", model: "" };
+  return chain.find((l) => ready(l.provider)) ?? null;
 }
 
 export function timeAgo(iso: string, now = Date.now()): { key: string; n: number } {
