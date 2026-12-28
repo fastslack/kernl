@@ -23,7 +23,7 @@ import {
   untranslatedCounts,
   type BatchRunner,
   type TranslateProgress,
-} from "../assets/extensions/leisure/cinema/_module/translate.js";
+} from "../assets/extensions/leisure/_lib/media-subs/translate.js";
 
 /** LLM_BATCH in translate.ts — cues per call. */
 const BATCH = 22;

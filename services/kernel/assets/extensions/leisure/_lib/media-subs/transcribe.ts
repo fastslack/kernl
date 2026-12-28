@@ -48,6 +48,8 @@ export interface TranscribeProgress {
 }
 
 export interface TranscribeOpts {
+  /** Path of the calling extension's webseed proxy — see `wrapThroughProxy`. */
+  proxyPath: string;
   /** ISO-639-1 hint, e.g. "en". Empty = auto-detect (slower). */
   language?: string;
   /** Whisper model size. Affects all engines. */
@@ -80,12 +82,14 @@ const DEFAULT_MODEL = "base"; // tiny is too weak for old / noisy recordings
  * Stream a video/audio URL through ffmpeg → temp WAV file (16kHz mono s16le).
  * Returns the file path; caller must delete it.
  *
- * Routes external http(s) URLs through our local /api/cinema/media/webseed-proxy
+ * Routes external http(s) URLs through the caller's local webseed proxy
  * because ffmpeg's libavformat HTTP client trips on archive.org's SSL/302
  * redirect chain (returns 5XX). Our proxy already handles UA, redirects,
  * and Range correctly — and ffmpeg connecting to localhost is bulletproof.
  */
 export interface ExtractOpts {
+  /** Path of the calling extension's webseed proxy — see `wrapThroughProxy`. */
+  proxyPath: string;
   /** Total duration of the source in seconds — when known, lets us compute
    *  a real extract-phase progress fraction. When omitted, ffmpeg still
    *  reports out_time but the bar stays indeterminate. */
@@ -95,17 +99,51 @@ export interface ExtractOpts {
   /** Directory the per-run temp dir is created under. Defaults to the
    *  system temp dir; whisper.cpp passes its models dir (see whisperFileArgs). */
   tmpRoot?: string;
+  /**
+   * Give up if ffmpeg stops making progress for this long. Default 90s.
+   *
+   * A torrent with no live peers serves the few pieces it has and then blocks
+   * forever, and a CDN node can do the same. ffmpeg does not error on that —
+   * it sits waiting on a socket that will never deliver, so the job neither
+   * finishes nor fails and the UI shows "Preparing subtitles… 34s / 1h11m"
+   * until the user gives up.
+   */
+  stallTimeoutMs?: number;
 }
 
-export async function extractAudioToWav(url: string, opts: ExtractOpts = {}): Promise<string> {
+/** Thrown when the source stops delivering data mid-extract. */
+export class AudioStallError extends Error {
+  constructor(readonly processedSec: number, readonly totalSec: number | undefined, stallMs: number) {
+    const got = processedSec > 0
+      ? `only ${Math.round(processedSec)}s${totalSec ? ` of ${Math.round(totalSec)}s` : ""} of audio arrived`
+      : "no audio arrived at all";
+    super(
+      `the source stopped sending data — ${got}, then nothing for ${Math.round(stallMs / 1000)}s`,
+    );
+    this.name = "AudioStallError";
+  }
+}
+
+const STALL_TIMEOUT_MS = 90_000;
+const STALL_CHECK_MS = 5_000;
+
+export async function extractAudioToWav(url: string, opts: ExtractOpts): Promise<string> {
   const dir = await mkdtemp(path.join(opts.tmpRoot ?? tmpdir(), "mtw-transcribe-"));
   const out = path.join(dir, "audio.wav");
-  const inputUrl = wrapThroughProxy(url);
+  const inputUrl = wrapThroughProxy(url, opts.proxyPath);
   /** Peak level of the SOURCE, before loudnorm touches it. See the check below. */
-  const sourcePeakDb = await new Promise<number | null>((resolve, rejectRaw) => {
+  const sourcePeakDb = await new Promise<number | null>((resolveRaw, rejectRaw) => {
     // Every failure path removes the temp dir first: a failed extract used to
     // leave its partial WAV behind, and on Windows %TEMP% only ever grew.
-    const reject = (e: Error) => { void rmDirOf(out).finally(() => rejectRaw(e)); };
+    let settled = false;
+    const settle = (fn: () => void) => {
+      if (settled) return;
+      settled = true;
+      clearInterval(stallTimer);
+      fn();
+    };
+    const resolve = (peak: number | null) => settle(() => resolveRaw(peak));
+    const reject = (e: Error) => settle(() => { void rmDirOf(out).finally(() => rejectRaw(e)); });
     const ff = spawn(mediaToolBin("ffmpeg"), [
       // `info` rather than `error` so volumedetect's summary reaches stderr;
       // `-nostats` already keeps the progress spam out.
@@ -138,6 +176,20 @@ export async function extractAudioToWav(url: string, opts: ExtractOpts = {}): Pr
       "-f", "wav",
       out,
     ]);
+    // ── Stall watchdog ────────────────────────────────────────────────
+    // Armed from spawn so a source that never delivers a single byte trips it
+    // too, and rearmed on every tick that actually moves `lastProcessedSec`.
+    // ffmpeg reports `progress=continue` on a timer even while blocked on the
+    // socket, so the ticks alone prove nothing — only advancing time does.
+    const stallMs = opts.stallTimeoutMs ?? STALL_TIMEOUT_MS;
+    let lastProcessedSec = -1;
+    let lastAdvanceAt = Date.now();
+    const stallTimer = setInterval(() => {
+      const idleMs = Date.now() - lastAdvanceAt;
+      if (idleMs < stallMs) return;
+      try { ff.kill("SIGKILL"); } catch { /* already gone */ }
+      reject(new AudioStallError(Math.max(0, lastProcessedSec), opts.totalSec, idleMs));
+    }, Math.min(STALL_CHECK_MS, stallMs));
     let err = "";
     let progressBuf = "";
     ff.stdout?.on("data", (b: Buffer) => {
@@ -151,15 +203,19 @@ export async function extractAudioToWav(url: string, opts: ExtractOpts = {}): Pr
         const tick = progressBuf.slice(0, tickEnd);
         progressBuf = progressBuf.slice(tickEnd + 1);
         const m = /out_time_us=(\d+)/.exec(tick) ?? /out_time_ms=(\d+)/.exec(tick);
-        if (m && opts.onProgress) {
+        if (m) {
           // out_time_us is microseconds; out_time_ms is also microseconds
           // (yes, ffmpeg's key is misleading — it's μs in both cases).
           const processedSec = Number(m[1]) / 1_000_000;
+          if (processedSec > lastProcessedSec) {
+            lastProcessedSec = processedSec;
+            lastAdvanceAt = Date.now();
+          }
           const totalSec = opts.totalSec;
           const frac = totalSec && totalSec > 0
             ? Math.min(0.99, processedSec / totalSec)
             : undefined;
-          opts.onProgress({ processedSec, totalSec, frac });
+          opts.onProgress?.({ processedSec, totalSec, frac });
         }
       }
     });
@@ -226,12 +282,13 @@ const SILENT_PEAK_DB = -25;
  */
 export async function resolveExtractDuration(
   url: string,
+  proxyPath: string,
   suppliedSec?: number,
 ): Promise<number | null> {
   if (typeof suppliedSec === "number" && Number.isFinite(suppliedSec) && suppliedSec > 0) {
     return suppliedSec;
   }
-  return await probeUpstreamDuration(url);
+  return await probeUpstreamDuration(url, proxyPath);
 }
 
 /**
@@ -240,14 +297,14 @@ export async function resolveExtractDuration(
  * just without a frac. 5s cap so a slow CDN doesn't stall the transcribe
  * start.
  */
-async function probeUpstreamDuration(url: string): Promise<number | null> {
+async function probeUpstreamDuration(url: string, proxyPath: string): Promise<number | null> {
   return await new Promise<number | null>((resolve) => {
     const probe = spawn(mediaToolBin("ffprobe"), [
       "-v", "error",
       "-user_agent", "LifeKernl/transcribe",
       "-show_entries", "format=duration",
       "-of", "default=noprint_wrappers=1:nokey=1",
-      wrapThroughProxy(url),
+      wrapThroughProxy(url, proxyPath),
     ], { stdio: ["ignore", "pipe", "pipe"] });
     let out = "";
     probe.stdout?.on("data", (b: Buffer) => { out += b.toString(); });
@@ -266,11 +323,14 @@ async function probeUpstreamDuration(url: string): Promise<number | null> {
  * on $DASHBOARD_PORT (default 3086). ffmpeg can't send an Authorization
  * header, so we append the auth token as `?auth=<token>` — src/core/auth.ts
  * accepts that query-string fallback specifically for non-fetch clients.
+ *
+ * `proxyPath` is the route the calling extension serves the proxy on: each one
+ * has its own, because either can be installed without the other.
  */
-export function wrapThroughProxy(url: string): string {
+export function wrapThroughProxy(url: string, proxyPath: string): string {
   if (!/^https?:\/\//i.test(url)) return url;
   // Already proxied? leave it.
-  if (url.includes("/api/cinema/media/webseed-proxy?")) return url;
+  if (url.includes(`${proxyPath}?`)) return url;
   const port = process.env.DASHBOARD_PORT ?? process.env.KERNEL_HTTP_PORT ?? "3086";
   const token = process.env.KERNEL_AUTH_TOKEN ?? "";
 
@@ -295,7 +355,7 @@ export function wrapThroughProxy(url: string): string {
   }
 
   const authParam = token ? `&auth=${encodeURIComponent(token)}` : "";
-  return `http://127.0.0.1:${port}/api/cinema/media/webseed-proxy?url=${encodeURIComponent(url)}${authParam}`;
+  return `http://127.0.0.1:${port}${proxyPath}?url=${encodeURIComponent(url)}${authParam}`;
 }
 
 async function rmDirOf(filePath: string): Promise<void> {
@@ -467,7 +527,7 @@ async function transcribeWhisperCpp(url: string, opts: TranscribeOpts): Promise<
 
   // ── Sub-phase 2: probe duration so the extract bar has a denominator ─
   emit?.({ subPhase: "probe", frac: 0 });
-  const probedSec = await resolveExtractDuration(url, opts.durationSec);
+  const probedSec = await resolveExtractDuration(url, opts.proxyPath, opts.durationSec);
   emit?.({ subPhase: "probe", frac: 1, totalSec: probedSec ?? undefined });
 
   // ── Sub-phase 3: ffmpeg extracts the audio ──────────────────────────
@@ -478,6 +538,7 @@ async function transcribeWhisperCpp(url: string, opts: TranscribeOpts): Promise<
     hint: "ffmpeg",
   });
   const wav = await extractAudioToWav(url, {
+    proxyPath: opts.proxyPath,
     totalSec: probedSec ?? undefined,
     tmpRoot: await whisperTmpRoot(),
     onProgress: (p) => {
@@ -649,10 +710,11 @@ async function decodeWavToFloat32(wavPath: string): Promise<Float32Array> {
 async function transcribeTransformers(url: string, opts: TranscribeOpts): Promise<SubCue[]> {
   const emit = opts.onProgress;
   emit?.({ subPhase: "probe", frac: 0 });
-  const probedSec = await resolveExtractDuration(url, opts.durationSec);
+  const probedSec = await resolveExtractDuration(url, opts.proxyPath, opts.durationSec);
   emit?.({ subPhase: "probe", frac: 1, totalSec: probedSec ?? undefined });
   emit?.({ subPhase: "extract", frac: 0, totalSec: probedSec ?? undefined, hint: "ffmpeg" });
   const wav = await extractAudioToWav(url, {
+    proxyPath: opts.proxyPath,
     totalSec: probedSec ?? undefined,
     onProgress: (p) => emit?.({
       subPhase: "extract",
@@ -709,10 +771,11 @@ async function transcribeGroq(url: string, opts: TranscribeOpts): Promise<SubCue
   if (!isGroqAvailable()) throw new Error("Connect Groq in Settings → AI to use cloud transcription");
   const emit = opts.onProgress;
   emit?.({ subPhase: "probe", frac: 0 });
-  const probedSec = await resolveExtractDuration(url, opts.durationSec);
+  const probedSec = await resolveExtractDuration(url, opts.proxyPath, opts.durationSec);
   emit?.({ subPhase: "probe", frac: 1, totalSec: probedSec ?? undefined });
   emit?.({ subPhase: "extract", frac: 0, totalSec: probedSec ?? undefined, hint: "ffmpeg" });
   const wav = await extractAudioToWav(url, {
+    proxyPath: opts.proxyPath,
     totalSec: probedSec ?? undefined,
     onProgress: (p) => emit?.({
       subPhase: "extract",
@@ -761,7 +824,7 @@ async function transcribeGroq(url: string, opts: TranscribeOpts): Promise<SubCue
 export async function transcribe(
   engine: TranscribeEngine,
   url: string,
-  opts: TranscribeOpts = {},
+  opts: TranscribeOpts,
 ): Promise<SubCue[]> {
   let cues: SubCue[];
   switch (engine) {

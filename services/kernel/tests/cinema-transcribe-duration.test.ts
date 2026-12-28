@@ -17,29 +17,30 @@
  */
 
 import { describe, it, expect } from "bun:test";
-import { resolveExtractDuration } from "../assets/extensions/leisure/cinema/_module/transcribe.js";
+import { resolveExtractDuration } from "../assets/extensions/leisure/_lib/media-subs/transcribe.js";
 import { parseTranscribeRequest } from "../assets/extensions/leisure/cinema/_module/media-routes.js";
 
 // A URL nothing can probe: whatever ffprobe does with it, it fails fast and
 // the resolver has only the supplied value to go on.
+const PROXY = "/api/cinema/media/webseed-proxy";
 const UNPROBEABLE = "nonsense://not-a-real-host/x.mp4";
 
 describe("extract-phase duration", () => {
   it("takes the duration the caller already has", async () => {
-    expect(await resolveExtractDuration(UNPROBEABLE, 5020.04)).toBe(5020.04);
+    expect(await resolveExtractDuration(UNPROBEABLE, PROXY, 5020.04)).toBe(5020.04);
   });
 
   it("returns null when there is nothing to go on", async () => {
-    expect(await resolveExtractDuration(UNPROBEABLE)).toBeNull();
+    expect(await resolveExtractDuration(UNPROBEABLE, PROXY)).toBeNull();
   });
 
   it("does not accept a duration that cannot be one", async () => {
     // archive.org leaves `length` off some files and writes "0.00" on others;
     // both must fall through to the probe rather than becoming a denominator
     // that makes every frac Infinity or NaN.
-    expect(await resolveExtractDuration(UNPROBEABLE, 0)).toBeNull();
-    expect(await resolveExtractDuration(UNPROBEABLE, NaN)).toBeNull();
-    expect(await resolveExtractDuration(UNPROBEABLE, -1)).toBeNull();
+    expect(await resolveExtractDuration(UNPROBEABLE, PROXY, 0)).toBeNull();
+    expect(await resolveExtractDuration(UNPROBEABLE, PROXY, NaN)).toBeNull();
+    expect(await resolveExtractDuration(UNPROBEABLE, PROXY, -1)).toBeNull();
   });
 });
 

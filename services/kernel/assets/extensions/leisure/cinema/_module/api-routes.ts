@@ -51,7 +51,7 @@ import type {
 import type { NostrDirectoriesProvider } from "./discovery/nostr-directories-provider.js";
 import { searchSimilar, hybridSearch } from "./embeddings.js";
 import { ingestNextChunk, CINEMA_COLLECTIONS } from "./ingester.js";
-import { parseSubs, encodeVtt } from "./subtitles.js";
+import { parseSubs, encodeVtt } from "../../_lib/media-subs/subtitles.js";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
