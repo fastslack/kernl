@@ -98,6 +98,9 @@ el mundo 3D.
   de una oficina propia arrancan inactivos. Una actualización respeta lo que
   elegiste. Una extensión así ya no puede reemplazar una oficina o un agente que
   no instaló, ni encadenarse a tus agentes.
+- **El proxy de video de Cinema revisa cada redirección.** Revisaba la primera
+  dirección y después seguía las redirecciones sin mirar, así que un sitio
+  público podía mandarlo a una máquina de tu propia red.
 
 ### Agregado
 
@@ -257,6 +260,9 @@ el mundo 3D.
 - Las extensiones arrancan en el idioma que elegiste, en lugar de en inglés.
 - Una pregunta de una corrida sin proyecto nombra el proyecto de su oficina
   cuando tiene uno solo.
+- **Generar subtítulos ya no espera para siempre a una fuente que se quedó
+  muda.** A los 90 segundos sin avanzar, Cinema corta y dice cuánto audio
+  llegó.
 
 ## [0.6.1] - 2026-12-16
 

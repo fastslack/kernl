@@ -90,6 +90,9 @@ updates, and rebuilds the offices, the Today page and the 3D world.
   office of their own start inactive. An update keeps your choice. Such an
   extension can no longer replace an office or agent it did not install, nor
   chain itself to your agents.
+- **Cinema's video proxy checks every redirect.** It checked the first address
+  and then followed redirects freely, so a public site could point it at a
+  machine on your own network.
 
 ### Added
 
@@ -236,6 +239,9 @@ updates, and rebuilds the offices, the Today page and the 3D world.
 - Extensions start in the language you chose, instead of in English.
 - A question from a run without a project names its office's project when it has
   only one.
+- **Making subtitles no longer waits forever on a source that goes quiet.**
+  After 90 seconds without progress, Cinema stops and says how much audio
+  arrived.
 
 ## [0.6.1] - 2026-12-16
 
