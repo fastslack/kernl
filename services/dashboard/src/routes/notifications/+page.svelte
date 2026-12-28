@@ -2,7 +2,7 @@
   import { onMount, onDestroy, tick } from 'svelte';
   import { notifications, unreadCount } from '$lib/stores.js';
   import type { DashboardNotification } from '$lib/stores.js';
-  import { miniMd } from '$lib/mini-md.js';
+  import { miniMd } from '$shared/mini-md.js';
   import { timeAgo } from '$shared/utils';
   import { t, dateLocale, type Translate } from '$lib/i18n/index.js';
   import { rpcOrCall } from '$lib/ws.js';
