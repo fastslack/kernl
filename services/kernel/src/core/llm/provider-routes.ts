@@ -15,6 +15,7 @@ import { listInFlight } from "../../sdk/llm-inflight.js";
  */
 
 import { HttpError, type KernelHttpServer } from "../http-server.js";
+import { requireSlug, slugOf } from "../route-slug.js";
 import type { LlmProviderRegistry } from "./provider-registry.js";
 import type { LlmProviderStatus } from "./provider.js";
 import type { ChatLlmProvider } from "./chat-adapters.js";
@@ -45,19 +46,6 @@ export function maskSecret(value: string): string {
 function isMasked(value: string): boolean {
   return value.includes(MASK);
 }
-function slugOf(req: unknown): string | null {
-  const params = (req as { params?: Record<string, string> }).params;
-  const slug = params?.slug;
-  if (!slug || !/^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$/.test(slug)) return null;
-  return slug;
-}
-/** The validated `:slug`, or a 400. */
-function requireSlug(params: Record<string, string>): string {
-  const slug = slugOf({ params });
-  if (!slug) throw new HttpError(400, "invalid slug");
-  return slug;
-}
-
 /**
  * Join provider statuses against the chat adapters that carry
  * `supportsToolLoop`. Pure, so the join is testable without a live kernel.

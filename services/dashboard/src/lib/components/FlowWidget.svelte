@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { miniMd } from '$lib/mini-md.js';
+	import { miniMd } from '$shared/mini-md.js';
 
 	export let agentName: string = '';
 	export let result: string = '';
