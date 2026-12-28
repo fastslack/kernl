@@ -196,34 +196,7 @@
   <!-- Top bar: brand + lang toggle -->
   <header class="topbar">
     <div class="brand">
-      <svg viewBox="0 0 64 64" aria-hidden="true">
-        <defs>
-          <linearGradient id="w-bg" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stop-color="#0d1020"/>
-            <stop offset="100%" stop-color="#1a1f35"/>
-          </linearGradient>
-          <linearGradient id="w-core" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#6366f1"/>
-            <stop offset="100%" stop-color="#4f46e5"/>
-          </linearGradient>
-          <linearGradient id="w-glow" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stop-color="#3dd6c8"/>
-            <stop offset="100%" stop-color="#06b6d4"/>
-          </linearGradient>
-        </defs>
-        <rect width="64" height="64" rx="14" fill="url(#w-bg)"/>
-        <circle cx="32" cy="32" r="22" fill="none" stroke="#2a3050" stroke-width="2.5"/>
-        <line x1="32" y1="10" x2="32" y2="22" stroke="#3dd6c8" stroke-width="1.5" opacity="0.6"/>
-        <line x1="32" y1="42" x2="32" y2="54" stroke="#3dd6c8" stroke-width="1.5" opacity="0.6"/>
-        <line x1="10" y1="32" x2="22" y2="32" stroke="#3dd6c8" stroke-width="1.5" opacity="0.6"/>
-        <line x1="42" y1="32" x2="54" y2="32" stroke="#3dd6c8" stroke-width="1.5" opacity="0.6"/>
-        <polygon points="32,20 42,26 42,38 32,44 22,38 22,26" fill="url(#w-core)" opacity="0.9"/>
-        <text x="32" y="36" text-anchor="middle" font-family="system-ui,sans-serif" font-weight="800" font-size="14" fill="white">K</text>
-        <circle cx="32" cy="10" r="3" fill="url(#w-glow)"/>
-        <circle cx="32" cy="54" r="3" fill="url(#w-glow)"/>
-        <circle cx="10" cy="32" r="3" fill="url(#w-glow)"/>
-        <circle cx="54" cy="32" r="3" fill="url(#w-glow)"/>
-      </svg>
+      <img src="/mascot.png" alt="" />
       <div class="brand-text">
         <b>LifeKernl</b>
         <span>{$t('setup.brand_tagline')}</span>
@@ -472,7 +445,7 @@
     gap: 16px;
   }
   .brand { display: flex; align-items: center; gap: 12px; }
-  .brand svg { width: 36px; height: 36px; flex-shrink: 0; }
+  .brand img { width: 36px; height: 36px; object-fit: contain; flex-shrink: 0; }
   .brand-text { font-size: 13px; line-height: 1.3; }
   .brand-text b { display: block; color: #fff; font-size: 15px; }
   .brand-text span { color: #8b91a8; }
