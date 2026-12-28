@@ -5,7 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.7.0] - 2026-12-28
+
+Kernl is now LifeKernl: same project, same data, new name. This release also
+closes several security holes, keeps your changes to agents when an extension
+updates, and rebuilds the offices, the Today page and the 3D world.
+
+### Upgrading from 0.6.1
+
+- **The rename asks nothing of you.** Update the way you always have. Your
+  folders, database, extensions, licenses and API token stay where they are.
+- **With Docker, keep your own `.env`.** The new `.env.example` sets
+  `LIFEKERNL_PROJECT=lifekernl` for new installs. Copied over an existing one,
+  the stack would start on new, empty volumes; removing the line brings your
+  data back.
+- **The database updates itself on the first start.** Tasks that a mail created
+  by itself, and that nobody started, move out of the list: they now wait as
+  suggestions on the Tasks page for you to accept or dismiss. 0.6.1 can still
+  open the updated data, and shows them as ordinary tasks again. Take a backup
+  before you update, as always.
 
 ### Renamed
 
@@ -72,17 +90,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   office of their own start inactive. An update keeps your choice. Such an
   extension can no longer replace an office or agent it did not install, nor
   chain itself to your agents.
+- **Cinema's video proxy checks every redirect.** It checked the first address
+  and then followed redirects freely, so a public site could point it at a
+  machine on your own network.
 
 ### Added
 
+- **Today replaces Home**: one page with what waits for you, your tasks,
+  reminders and events, and your team's latest results. Old links to Home still
+  work.
+- **Offices open in tabs**: Today, with everything that waits for you; Reports,
+  with the closing report of each run; the office's own work; Team and
+  Settings. An extension can add its own. A button in the header opens the
+  office's work as the 3D track.
+- **The header shows which agents are at work.** Click one and a small 3D window
+  follows it around its office. Extensions can put a live box of their own there.
+- **Office work becomes tasks.** An answer that leaves something for you to do
+  creates a task linked to its question, and finishing either one finishes the
+  other. The Planner shows when each task was started and finished.
+- **Offices can draft posts for X**, which wait for your approval like any other
+  message.
+- **Subtitles are translated with the model you choose.** Cinema suggests up to
+  five from your connected providers, with the estimated cost and time.
+- **The 3D world has an operations view**, with each office's numbers above it
+  and its board on a table.
 - **Settings > AI has a tab for models**, and a model its provider retired is
   marked, with a notice and the way to replace it.
 - **A project's brief can be filled from its website**, for you to review
   before you save it.
 - **Tasks say where they came from**, and a suggestion opens in a drawer where
   you accept it or send it to an office.
-- **An office shows its reports** in a tab of its own, and an extension can add
-  tabs to it.
 - An action can be kept for the owner: called from the dashboard, never by an
   agent.
 - **Import an office from a file**, from the new office dialog. It shows what
@@ -92,7 +129,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   them. What its agents want to send or publish waits as a draft for you to
   approve. This replaces two marketplace installers that nothing called and
   that granted whatever the file asked for.
-
 - **The 3D world moves with one hand on a trackpad.** Two fingers slide the
   building, a pinch zooms at the cursor, Shift with two fingers turns the view
   (so does twisting them, in Safari and the desktop app), and a double tap
@@ -102,18 +138,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   somewhere else: in the 3D world they walk out, their chair stays empty and
   their nameplate says where they are, until they return or work comes in.
 - **Daylight in the 3D world.** Sun, plaster walls, stone floors, cobbled
-  streets and grass on the free lots replace the blue office. The
-  offices have woven rugs, windows with flower boxes and wooden furniture, and
-  the building stands in a small town: trees, lamps, houses and woods, with
-  hills and clouds on the horizon when you tilt the camera down. It is
-  also lighter to draw: one sun replaces 17 lamps. View → Look has the
-  same town by night, with lit windows and street lamps, where an office you
-  switch off goes dark.
+  streets and grass on the free lots replace the blue office. Every office has a
+  woven rug of its own that wears where agents walk, windows with flower boxes
+  and wooden furniture, and the building stands in a small town: trees, lamps,
+  houses and woods, with hills and clouds on the horizon when you tilt the
+  camera down. It is also lighter to draw: one sun replaces 17 lamps. View →
+  Look has the same town by night, with lit windows and street lamps, where an
+  office you switch off goes dark.
 
 ### Changed
 
 - **Nine more pages have the look of the offices**: Memory, Friends, House,
-  System, Local Files, RSS Sources, API Repository, Graph and the old catalog.
+  System, Local Files, RSS Feeds, API Registry, Graph and the old catalog.
 - **One «Send to» form everywhere.** Approving a request for a change, handing a
   draft to another project and passing on a task used three different pickers.
   They are now the same form: project, its offices, a repository or by hand, and
@@ -123,6 +159,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The Inbox says what each item is for.** Every row, its detail and the
   requests you follow name the project, the repository and the office it goes
   to, or say there is no project. Passing on a task starts on its own project.
+- **The Inbox sorts newest first**, by day, or by oldest or most urgent, and
+  remembers your choice. Overdue tasks rank with overdue reminders instead of
+  under everything else.
+- **The Planner's day sheet explains each item**: what it is, its state and
+  what its priority and dates mean, with its actions by name.
+- **Notifications fit one screen**, with filters, groups and actions on each row.
+- **The dashboard loads less up front.** Languages and the 3D world are fetched
+  when you use them.
 - **New people in the 3D world.** Every agent, the receptionist, the courier
   and the building crew now have sculpted bodies with real joints: they type
   with their forearms on the desk, sit with their feet on the floor, walk,
@@ -144,8 +188,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- The menu's group and tab names no longer stay in English when the chosen
-  language finishes loading after the page is drawn.
 - **The event broker holds up under load** (mtwRequest 0.7.0, bundled). AI calls
   that go through it run side by side instead of one at a time. One client that
   asks for too much no longer freezes the rest, and clients that died or
@@ -156,10 +198,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   work to you hid the others of that kind, so the list started at 3 and there
   was no way to change your mind. Every option now stays, with yours marked, and
   picking another changes the choice, in the dashboard and in Telegram.
-
-- **An office's Today tab gives its width to what waits on you.** The "Working
-  now" and "Team" cards beside it are gone; the team has its own tab.
-
 - **Updating an extension no longer undoes your changes to its agents.** Up to
   0.6.1, updating one, or switching it off and on, reset the instructions,
   tools, model, limits, rank, office and schedules of the agents it brought,
@@ -168,15 +206,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   yours stay, and a notice lists where the update had something new for them.
   Tools and variables are merged, so an agent you customised still gets the
   ones a new version needs. Chains and schedules you deleted stay deleted.
-
 - **Mail attachments stay on disk.** The chat's cleanup shared a folder with
   the mail and deleted its attachments after a day, so a PDF did nothing when
   clicked. Mail now has its own folder. A received IMAP mail whose files are
   gone downloads them again when you open it, if it is still on the mail
   server, and the page says so when a file cannot be opened.
-- **An agent that starts working shows up everywhere at once.** The AI overview
-  and the header box asked on separate timers, so one could list an agent up to
-  20 seconds before the other. Both now react when a run starts or ends.
 - **Tools that answer in plain text work with strict MCP clients.** Some
   extensions declared an output format that says nothing, LifeKernl announced it,
   and clients that check it refused every answer from those tools. LifeKernl now
@@ -193,6 +227,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An agent that runs low on its token budget gets the same room for its final
   answer as for any other turn, so a model that reasons first no longer ends
   with nothing. When that last call fails, the run says why.
+- **Subtitle translations finish, show and stay.** A correct translation of a
+  film with little dialogue was refused, models that reason first left most lines
+  empty, and the player went back to the original track.
+- **A chat whose Claude Code session is gone starts a new one** and keeps its
+  messages, instead of failing on every later turn.
+- A letter handed to an office is delivered once, even when the request is
+  retried.
+- A due date without a time is that day where you live. West of Greenwich the
+  Inbox showed the day before, and tasks turned overdue on the day itself.
+- Extensions start in the language you chose, instead of in English.
+- A question from a run without a project names its office's project when it has
+  only one.
+- **Making subtitles no longer waits forever on a source that goes quiet.**
+  After 90 seconds without progress, Cinema stops and says how much audio
+  arrived.
 
 ## [0.6.1] - 2026-12-16
 
