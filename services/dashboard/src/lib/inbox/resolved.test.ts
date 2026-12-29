@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { eventName, lasted, linkOf, stateName, stepsOf } from './resolved.js';
+import { eventName, isQuiet, lasted, linkOf, stateName, stepsOf } from './resolved.js';
 
 const t = ((k: string, v?: Record<string, unknown>) => (v ? `${v.n}${k.split('.').pop()}` : k)) as never;
 const ev = (at: string, kind: string, state = '', text = '') => ({ at: `2026-01-01T${at}:00.000Z`, kind, state, text });
@@ -26,4 +26,16 @@ it('names what it does not know without breaking', () => {
   expect(stateName('some_new_state', t)).toBe('some new state');
   expect(eventName('brand_new', t)).toBe('inbox.resolved.ev.note');
   expect(linkOf('javascript:alert(1)')).toBe('');
+});
+
+it('keeps timing the last state of an open ticket, and leaves a closed one as it ended', () => {
+  const now = Date.parse('2026-01-01T12:00:00.000Z');
+  expect(stepsOf([ev('10:00', 'state', 'ready'), ev('11:00', 'state', 'coding')], now).map((x) => [x.ms! / 60_000, !!x.running])).toEqual([[60, false], [60, true]]);
+  expect(stepsOf([ev('10:00', 'state', 'done')], now)[0]).toMatchObject({ ms: null });
+});
+it('calls quiet only what the office has had for over a day', () => {
+  const now = Date.parse('2026-01-03T00:00:00.000Z');
+  expect(isQuiet({ group: 'moving', now_since: '2026-01-01T00:00:00.000Z' }, now)).toBe(true);
+  expect(isQuiet({ group: 'moving', now_since: '2026-01-02T12:00:00.000Z' }, now)).toBe(false);
+  expect(isQuiet({ group: 'waiting', now_since: '2026-01-01T00:00:00.000Z' }, now)).toBe(false);
 });

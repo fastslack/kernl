@@ -1,16 +1,21 @@
 <script lang="ts">
   /**
-   * The Inbox's «Resolved» view: every closed ticket on the left; on the right all it kept — its data and each state it
-   * went through, how long it stayed there and what happened meanwhile, with its parts told the same way.
+   * The Inbox's «In progress» and «Resolved» views: the open or the closed tickets on the left; on the right all the
+   * picked one kept — its data and each state it went through, how long it stayed there and what happened meanwhile,
+   * with its parts told the same way. An open one also says who has it now, and the view keeps itself up to date.
    */
-  import { onDestroy, tick } from 'svelte';
+  import type { ComponentProps } from 'svelte';
+  import { onDestroy, onMount, tick } from 'svelte';
   import Skeleton from '$shared/components/Skeleton.svelte';
-  import ResolvedPath from './ResolvedPath.svelte';
+  import TicketPath from './TicketPath.svelte';
+  import TrackSteps from '$lib/outbox/TrackSteps.svelte';
+  import { trackOfTicket, type Track } from '$lib/outbox/track.js';
   import { renderMarkdown } from '$lib/workspace-md.js';
   import { t, dateLocale } from '$lib/i18n/index.js';
   import { ago, projectHue, rich, type OutboxProject } from '$lib/outbox/view.js';
-  import { lasted, linkOf, mrOf, numberOf, stateName, toneOf, type ResolvedTicket, type TicketHistory } from './resolved.js';
+  import { isQuiet, lasted, linkOf, mrOf, numberOf, stateName, toneOf, type OpenTicket, type ResolvedTicket, type TicketHistory } from './resolved.js';
 
+  export let mode: 'progress' | 'resolved';
   export let search = '';
   export let project = '';
   export let projects: OutboxProject[] = [];
@@ -20,13 +25,22 @@
   export let ask: <T>(action: string, args: Record<string, unknown>) => Promise<T>;
   /** The open ticket: `?ticket=` keeps it in the address. */
   export let selected = '';
+  /** Who has an open ticket and how to answer it, from the page's live feed. */
+  export let follow: ((track: Track, titles: string[]) => Pick<ComponentProps<TrackSteps>, 'holder' | 'step' | 'onAgent' | 'onAnswer'>) | null = null;
+  /** Changes when a run starts or ends: read the board then, not at the next round. */
+  export let pulse = 0;
 
   const PAGE = 50;
-  const STATES = ['', 'done', 'discarded', 'reverted'] as const;
-  type Page = { tickets: ResolvedTicket[]; counts: Record<string, number>; total: number };
+  const EVERY = 20_000;
+  const open = mode === 'progress';
+  const STATES = open
+    ? ([['', 'inbox.resolved.all'], ['waiting', 'inbox.progress.state.waiting'], ['stuck', 'inbox.progress.state.stuck'], ['moving', 'inbox.progress.state.moving']] as const)
+    : ([['', 'inbox.resolved.all'], ['done', 'inbox.resolved.state.done'], ['discarded', 'inbox.resolved.state.discarded'], ['reverted', 'inbox.resolved.state.reverted']] as const);
+  type Listed = ResolvedTicket & Partial<OpenTicket>;
+  type Page = { tickets: Listed[]; counts: Record<string, number>; total: number };
 
-  let state = '';
-  let list: ResolvedTicket[] = [];
+  let state: string = '';
+  let list: Listed[] = [];
   let counts: Record<string, number> = {};
   let total = 0;
   let loading = true;
@@ -38,13 +52,14 @@
   let reading = !!selected;
   let detail: HTMLElement;
   let turn = 0;
+  let now = Date.now();
   let wait: ReturnType<typeof setTimeout> | undefined;
 
   async function load(append = false) {
     const mine = append ? turn : ++turn;
     if (append) more = true; else loading = true;
     try {
-      const r = await ask<Page>('devops.resolvedTickets', { q: search, project_id: project, state, limit: PAGE, offset: append ? list.length : 0 });
+      const r = await ask<Page>(open ? 'devops.openTickets' : 'devops.resolvedTickets', { q: search, project_id: project, state, limit: PAGE, offset: append ? list.length : 0 });
       if (mine !== turn) return;
       // A ticket that closed since the last page pushes the rest down: the repeated one is dropped.
       list = append ? [...list, ...r.tickets.filter((x) => !list.some((y) => y.id === x.id))] : r.tickets;
@@ -62,7 +77,23 @@
     if (typed) wait = setTimeout(() => void load(), 250); else void load();
   }
   $: changed(search, `${project}|${state}`);
-  onDestroy(() => { clearTimeout(wait); turn++; });
+  /** What is on screen, read again in place: nothing blinks, scrolls or closes, and a failed round changes nothing. */
+  async function refresh() {
+    if (document.hidden || loading || more) return;
+    const mine = turn, id = selected;
+    const [page, h] = await Promise.all([
+      ask<Page>('devops.openTickets', { q: search, project_id: project, state, limit: Math.max(PAGE, list.length) }).catch(() => null),
+      id ? ask<TicketHistory>('devops.ticketHistory', { id }).catch(() => null) : null,
+    ]);
+    now = Date.now();
+    if (page && mine === turn) { list = page.tickets; counts = page.counts; total = page.total; failed = false; }
+    if (h && id === selected) { history = h; historyFailed = false; }
+  }
+  let every: ReturnType<typeof setInterval> | undefined;
+  onMount(() => { if (open) every = setInterval(() => void refresh(), EVERY); });
+  let beat = pulse;
+  $: if (open && pulse !== beat) { beat = pulse; void refresh(); }
+  onDestroy(() => { clearTimeout(wait); clearInterval(every); turn++; });
 
   async function read(id: string) {
     history = null; historyFailed = false;
@@ -82,44 +113,51 @@
   $: all = Object.values(counts).reduce((a, b) => a + b, 0);
   $: tk = history?.ticket ?? null;
   $: began = tk ? tk.events[0]?.at || tk.created_at : '';
+  /** An open one's progress; one that closed while it was being read has none. */
+  $: live = open && tk && !['done', 'closed'].includes(toneOf(tk.state)) ? trackOfTicket(tk, history?.parts ?? [], $t) : null;
+  $: following = live && tk ? follow?.(live, [tk.title, ...(history?.parts ?? []).map((p) => p.title)]) ?? {} : {};
   $: facts = tk ? ([
-    ['opened', when(began, $dateLocale)], ['closed', when(tk.state_since, $dateLocale)],
-    ['took', lasted(Date.parse(tk.state_since) - Date.parse(began), $t)],
+    ['opened', when(began, $dateLocale)], ['closed', live ? '' : when(tk.state_since, $dateLocale)],
+    ['open_for', live ? lasted(now - Date.parse(began), $t) : ''], ['here_for', live?.since ? lasted(now - Date.parse(live.since), $t) : ''],
+    ['took', live ? '' : lasted(Date.parse(tk.state_since) - Date.parse(began), $t)],
     ['coder', tk.coder_slug && (agents[tk.coder_slug] ?? tk.coder_slug)], ['attempts', tk.attempts ? String(tk.attempts) : ''],
     ['branch', tk.branch], ['commit', tk.merged_sha.slice(0, 9)],
   ] as const).filter(([, v]) => v) : [];
 </script>
 
 <div class="rs" class:reading>
-  <section class="rs-list" aria-label={$t('inbox.view.resolved')}>
+  <section class="rs-list" aria-label={$t(`inbox.view.${mode}`)}>
     <div class="rs-head">
-      <span class="rs-n">{#each rich($t('inbox.resolved.count'), { n: total.toLocaleString($dateLocale) }) as p}{#if p.b}<b>{p.s}</b>{:else}{p.s}{/if}{/each}</span>
+      <span class="rs-n">{#each rich($t(`inbox.${mode}.count`), { n: total.toLocaleString($dateLocale) }) as p}{#if p.b}<b>{p.s}</b>{:else}{p.s}{/if}{/each}</span>
       <div class="ol-seg" role="radiogroup" aria-label={$t('inbox.resolved.filter')}>
-        {#each STATES as s (s)}
+        {#each STATES as [s, label] (s)}
           {#if !s || counts[s] || state === s}
-            <button role="radio" aria-checked={state === s} class:on={state === s} on:click={() => (state = s)}>{$t(s ? `inbox.resolved.state.${s}` : 'inbox.resolved.all')} <small>{s ? counts[s] ?? 0 : all}</small></button>
+            <button role="radio" aria-checked={state === s} class:on={state === s} on:click={() => (state = s)}>{$t(label)} <small>{s ? counts[s] ?? 0 : all}</small></button>
           {/if}
         {/each}
       </div>
     </div>
     {#if failed}
-      <p class="ol-empty" role="alert">{$t('inbox.resolved.failed')} <button class="ol-btn ghost" on:click={() => load()}>{$t('ux.retry')}</button></p>
+      <p class="ol-empty" role="alert">{$t(`inbox.${mode}.failed`)} <button class="ol-btn ghost" on:click={() => load()}>{$t('ux.retry')}</button></p>
     {:else if loading && !list.length}
       <div class="pad"><Skeleton variant="rows" rows={7} /></div>
     {:else if !list.length}
-      <p class="ol-empty">{$t('inbox.resolved.empty')}</p>
+      <p class="ol-empty">{$t(`inbox.${mode}.empty`)}</p>
     {:else}
       <ul class:dim={loading}>
         {#each list as x (x.id)}
           <li>
-            <button class="rs-row tone-{toneOf(x.state)}" class:on={selected === x.id} aria-current={selected === x.id} on:click={() => pick(x.id)}>
+            <button class="rs-row tone-{toneOf(x.now ?? x.state)}" class:on={selected === x.id} aria-current={selected === x.id} on:click={() => pick(x.id)}>
               <b>{x.title}</b>
               <small>
-                {#if x.state !== 'done'}<span class="pill">{stateName(x.state, $t)}</span>{/if}
+                {#if x.state !== 'done'}<span class="pill">{stateName(x.now ?? x.state, $t)}</span>{/if}
                 <span class="num">{numberOf(x)}</span>
                 {#if nameOf(x.project_id)}<span style="color:{projectHue(projects, x.project_id)}">{nameOf(x.project_id)}</span>{/if}
-                {#if x.parts}<span>{$t(x.parts === 1 ? 'inbox.resolved.part_n.one' : 'inbox.resolved.part_n.other', { n: x.parts })}</span>{/if}
-                <time datetime={x.state_since} title={when(x.state_since, $dateLocale)}>{ago(x.state_since, $t)}</time>
+                {#if x.parts && open}<span>{$t('inbox.track.parts', { done: x.parts_done ?? 0, n: x.parts })}</span>
+                {:else if x.parts}<span>{$t(x.parts === 1 ? 'inbox.resolved.part_n.one' : 'inbox.resolved.part_n.other', { n: x.parts })}</span>{/if}
+                {#if x.now_since && isQuiet({ group: x.group ?? 'moving', now_since: x.now_since }, now)}
+                  <time class="quiet" datetime={x.now_since} title={when(x.now_since, $dateLocale)}>{$t('inbox.progress.quiet', { ago: ago(x.now_since, $t) })}</time>
+                {:else}<time datetime={x.now_since ?? x.state_since} title={when(x.now_since ?? x.state_since, $dateLocale)}>{ago(x.now_since ?? x.state_since, $t)}</time>{/if}
               </small>
             </button>
           </li>
@@ -130,41 +168,42 @@
   </section>
 
   <section class="rs-detail" aria-label={$t('inbox.detail.label')} bind:this={detail}>
-    <button class="rs-back ol-btn ghost" on:click={back}>← {$t('inbox.view.resolved')}</button>
+    <button class="rs-back ol-btn ghost" on:click={back}>← {$t(`inbox.view.${mode}`)}</button>
     {#if !selected}
       <p class="ol-empty">{$t('inbox.resolved.pick')}</p>
     {:else if historyFailed}
-      <p class="ol-empty" role="alert">{$t('inbox.resolved.failed')} <button class="ol-btn ghost" on:click={() => read(selected)}>{$t('ux.retry')}</button></p>
+      <p class="ol-empty" role="alert">{$t(`inbox.${mode}.failed`)} <button class="ol-btn ghost" on:click={() => read(selected)}>{$t('ux.retry')}</button></p>
     {:else if !tk || !history}
       <div class="pad"><Skeleton variant="rows" rows={6} /></div>
     {:else}
       <header class="tone-{toneOf(tk.state)}">
         <p class="top"><span class="pill">{stateName(tk.state, $t)}</span><span class="num">{numberOf(tk)}</span>{#if nameOf(tk.project_id)}<span style="color:{projectHue(projects, tk.project_id)}">{nameOf(tk.project_id)}</span>{/if}</p>
         <h2>{tk.title}</h2>
-        {#if linkOf(tk.external_url) || linkOf(tk.pr_url)}
+        {#if linkOf(tk.external_url) || (linkOf(tk.pr_url) && !live)}
           <p class="links">
             {#if linkOf(tk.external_url)}<a href={tk.external_url} target="_blank" rel="noreferrer">{$t('inbox.track.see_issue')}</a>{/if}
-            {#if linkOf(tk.pr_url)}<a href={tk.pr_url} target="_blank" rel="noreferrer">{mrOf(tk.pr_url)}</a>{/if}
+            {#if linkOf(tk.pr_url) && !live}<a href={tk.pr_url} target="_blank" rel="noreferrer">{mrOf(tk.pr_url)}</a>{/if}
           </p>
         {/if}
       </header>
+      {#if live}<div class="now"><TrackSteps track={{ ...live, prs: live.prs.filter(linkOf) }} {...following} /></div>{/if}
       <dl>
-        {#each facts as [k, v] (k)}<div class:code={k === 'branch' || k === 'commit'}><dt>{$t(`inbox.resolved.${k}`)}</dt><dd>{v}</dd></div>{/each}
+        {#each facts as [k, v] (k)}<div class:code={k === 'branch' || k === 'commit'}><dt>{$t(k === 'open_for' || k === 'here_for' ? `inbox.progress.${k}` : `inbox.resolved.${k}`)}</dt><dd>{v}</dd></div>{/each}
       </dl>
       {#if tk.body}<details class="body"><summary>{$t('inbox.resolved.request')}</summary><div class="md">{@html renderMarkdown(tk.body)}</div></details>{/if}
       <div class="h">
         <h3>{$t('inbox.resolved.path')}</h3>
         <label><input type="checkbox" bind:checked={technical} /> {$t('inbox.resolved.technical')}</label>
       </div>
-      <ResolvedPath ticket={tk} {technical} />
+      <TicketPath ticket={tk} {technical} now={live ? now : 0} />
       {#if history.parts.length}
         <div class="h"><h3>{$t('inbox.resolved.parts')}</h3></div>
         {#each history.parts as p (p.id)}
           <details class="part tone-{toneOf(p.state)}">
             <summary><span class="pill">{stateName(p.state, $t)}</span><b>{p.part || p.title}</b>
-              {#if p.events.length}<small>{lasted(Date.parse(p.state_since) - Date.parse(p.events[0].at), $t)}</small>{/if}</summary>
+              {#if p.events.length}<small>{lasted((live && !['done', 'closed'].includes(toneOf(p.state)) ? now : Date.parse(p.state_since)) - Date.parse(p.events[0].at), $t)}</small>{/if}</summary>
             {#if linkOf(p.pr_url)}<p class="links"><a href={p.pr_url} target="_blank" rel="noreferrer">{mrOf(p.pr_url)}</a></p>{/if}
-            <ResolvedPath ticket={p} {technical} />
+            <TicketPath ticket={p} {technical} now={live ? now : 0} />
           </details>
         {/each}
       {/if}
@@ -176,9 +215,10 @@
   .rs { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(340px, 42%) minmax(0, 1fr); gap: 10px; }
   section { min-height: 0; min-width: 0; overflow: auto; border-radius: 14px; border: 1px solid var(--border); background: var(--surface-1); }
   .pad { padding: 10px; }
-  .tone-done { --c: #34D399; } .tone-stuck { --c: #F43F5E; } .tone-closed { --c: #94A3B8; } .tone-live { --c: #22D3EE; }
+  .tone-done { --c: #34D399; } .tone-stuck { --c: #F43F5E; } .tone-closed { --c: #94A3B8; } .tone-live { --c: #22D3EE; } .tone-wait { --c: #FBBF24; }
   .rs-head { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 10px 7px 16px; background: var(--surface-1); border-bottom: 1px solid var(--border); }
   .rs-n { font-size: 13px; color: var(--text-2); } .rs-n b { font: 700 14px var(--font-display); color: var(--text-1); }
+  .rs-head .ol-seg { flex-wrap: wrap; max-width: 100%; }
   .rs-head small { opacity: .7; font-variant-numeric: tabular-nums; }
   ul { list-style: none; margin: 0; padding: 0; transition: opacity .15s; } .dim { opacity: .55; }
   .rs-row { display: grid; gap: 5px; width: 100%; padding: 11px 14px 11px 16px; border: 0; border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent); border-left: 3px solid color-mix(in srgb, var(--c) 45%, transparent); background: none; color: var(--text-1); font: inherit; text-align: left; cursor: pointer; }
@@ -187,6 +227,8 @@
   .rs-row b { font: 600 14px/1.4 var(--font-display); overflow-wrap: anywhere; }
   .rs-row small { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 12px; color: var(--text-2); }
   .rs-row time { margin-left: auto; }
+  .quiet { color: #FBBF24; }
+  .now { padding: 14px 20px 0; }
   .num { font-family: var(--font-mono, monospace); }
   .rs-more { display: block; margin: 12px auto; }
   .pill { flex: none; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; color: color-mix(in srgb, var(--c) 70%, var(--text-1)); background: color-mix(in srgb, var(--c) 15%, transparent); border: 1px solid color-mix(in srgb, var(--c) 40%, transparent); }

@@ -21,13 +21,13 @@
   import { officeTargets, startValue } from '$shared/send-to/targets.js';
   import { officeFlows, issueOffice, type OfficeFlow } from '$lib/outbox/destinations.js';
   import TrackSteps from '$lib/outbox/TrackSteps.svelte';
-  import { STEPS, issueOf, trackOf, type EngineTicket } from '$lib/outbox/track.js';
-  import { holderOfLetter, holderOfTickets, intakeOf, knownRuns, leadOf, type AgentRow, type RunRow } from '$lib/outbox/holder.js';
+  import { STEPS, issueOf, trackOf, type EngineTicket, type Track } from '$lib/outbox/track.js';
+  import { holderOfLetter, holderOfTickets, intakeOf, knownRuns, leadOf, type AgentRow, type Holder, type RunRow } from '$lib/outbox/holder.js';
   import type { Follow, Opener, SentTo } from '$lib/outbox/open.js';
   import WhereTags from '$lib/inbox/Where.svelte';
   import { whereOfDraft, whereOfQuestion, whereOfTask, type Where } from '$lib/inbox/where.js';
   import { rpcOrCall } from '$lib/ws.js';
-  import Resolved from '$lib/inbox/Resolved.svelte';
+  import Tickets from '$lib/inbox/Tickets.svelte';
   import DraftDetail from '$lib/outbox/DraftDetail.svelte';
   import OfficeQuestions from '$lib/components/office/OfficeQuestions.svelte';
   import { buildInbox, matches, sortInbox, arrivedAt, dayBucket, shortAge, INBOX_SORTS, type InboxItem, type InboxSort, type DayBucket, fmtWhen } from '$lib/inbox/inbox';
@@ -35,7 +35,7 @@
   import { glance, channel, ago, initials, projectHue, rich, type OutboxItem, type OutboxProject } from '$lib/outbox/view.js';
 
   type Kind = 'answer' | 'approve' | 'failed' | 'task' | 'reminder';
-  type View = 'open' | 'approved' | 'sent' | 'rejected' | 'resolved';
+  type View = 'open' | 'approved' | 'sent' | 'rejected' | 'progress' | 'resolved';
   // Labels: inbox.kind.<id> and inbox.view.<id>.
   const KINDS: Array<{ id: Kind; hue: string }> = [
     { id: 'answer', hue: '#FBBF24' },
@@ -49,17 +49,19 @@
   /** The development engine's actions. */
   const engine = <T,>(action: string, args: Record<string, unknown>): Promise<T> =>
     rpcOrCall<T>(action, args, () => call(`/api/rpc/${action}`, { method: 'POST', body: JSON.stringify(args) }));
-  /** Whether there is an engine here that keeps its closed tickets: the «Resolved» tab is only offered then. */
-  let hasResolved = false;
-  $: views = hasResolved ? [...VIEWS, 'resolved' as View] : VIEWS;
-  let openTicket = '';
+  /** The engine's own views, each offered only when the engine here answers it. */
+  let hasView = { progress: false, resolved: false };
+  $: views = [...VIEWS, ...(['progress', 'resolved'] as const).filter((v) => hasView[v])];
+  $: ticketView = view === 'progress' || view === 'resolved' ? view : null;
+  /** The open ticket of each. */
+  const openTicket = { progress: '', resolved: '' };
   let agentSlugs: Record<string, string> = {};
   let mounted = false;
-  // The open ticket stays in the address, to come back to it or pass it on.
-  $: if (mounted) keepTicket(view === 'resolved' ? openTicket : '');
-  function keepTicket(id: string) {
+  // The open ticket stays in the address, to come back to it or pass it on. With no view named, it is a closed one.
+  $: if (mounted) keepTicket(ticketView, ticketView ? openTicket[ticketView] : '');
+  function keepTicket(v: typeof ticketView, id: string) {
     const u = new URL(window.location.href);
-    u.searchParams.delete('view');
+    if (v === 'progress') u.searchParams.set('view', v); else u.searchParams.delete('view');
     if (id) u.searchParams.set('ticket', id); else u.searchParams.delete('ticket');
     if (u.href !== window.location.href) history.replaceState(history.state, '', u.toString());
   }
@@ -236,7 +238,7 @@
 
   /** Read the engine's board only while something on screen shows it: it is a big answer. */
   async function loadTickets(initial = false) {
-    if (shipments.length || view === 'sent') void loadRuns();
+    if (following) void loadRuns();
     if (!initial && !shipments.some(s => s.ref) && !(view === 'sent' && src.outbox.some((o) => o.status === 'sent' && issueOf(o.sent_ref)))) return;
     const r = await rpcOrCall<{ tickets?: EngineTicket[] }>('devops.engineTickets', {}, () => call('/api/rpc/devops.engineTickets', { method: 'POST', body: '{}' })).catch(() => null);
     if (r?.tickets) tickets = r.tickets.map(({ id, title, parent_id, state, external_url, pr_url, question, last_error, state_since }) => ({ id, title, parent_id, state, external_url, pr_url, question, last_error, state_since }));
@@ -281,25 +283,31 @@
     return new Set(ranks.filter((r) => r.level === top).map((r) => r.id));
   })();
   // The feed is read only while a request is followed on screen.
-  $: following = shipments.length > 0 || view === 'sent';
+  $: following = shipments.length > 0 || view === 'sent' || view === 'progress';
   $: runs = following ? knownRuns(activeRuns, (graph?.recentRuns ?? []) as RunRow[], $agentFlowEvents) : [];
   $: followOf = (o: { title: string; ref: string; at: string; flowId?: string }): Follow | null => {
     const track = trackOf(o.ref, o.at, tickets, $t);
     const holder = o.ref ? holderOfTickets(track?.ids ?? [], runs) : holderOfLetter(leadOf(o.flowId ?? '', graphAgents, topRanks), o.at, runs);
     if (!track && !holder) return null;
+    const titles = track?.tone === 'stuck' ? (tickets ?? []).filter((x) => track.ids.includes(x.id)).map((x) => x.title ?? '') : [];
+    return { track, ...holding(holder, titles) };
+  };
+  /** Who has it, what they are doing this second, and the way to its question. */
+  $: holding = (holder: Holder | null, titles: string[]) => {
     const last = holder?.running ? $agentFlowEvents.find((e) => e.event === 'agent:flow:step' && e.data.run_id === holder.runId) : undefined;
-    const q = track?.tone === 'stuck' ? questionOf(track.ids) : null;
+    const q = questionOf(titles);
     return {
-      track, step: last ? liveStepSummary(last) : '',
+      step: last ? liveStepSummary(last) : '',
       holder: holder ? { name: agentNames[holder.agentId] ?? $t('inbox.requester.agent'), running: holder.running, since: holder.since } : null,
       onAgent: holder ? () => open.agent(holder.agentId) : null,
       onAnswer: q ? () => showItem('open', `answer:${q}`) : null,
     };
   };
+  $: followTicket = (track: Track, titles: string[]) => holding(holderOfTickets(track.ids, runs), titles);
   /** The open question of a stuck ticket: it is asked under the ticket's number and title. */
-  $: questionOf = (ids: string[]): string | null => {
-    for (const t of (tickets ?? []).filter((x) => ids.includes(x.id) && x.title)) {
-      const q = src.questions.find((x) => String(x.question ?? '').includes(`: ${t.title}`));
+  $: questionOf = (titles: string[]): string | null => {
+    for (const title of titles.filter(Boolean)) {
+      const q = src.questions.find((x) => String(x.question ?? '').includes(`: ${title}`));
       if (q) return q.id;
     }
     return null;
@@ -311,6 +319,8 @@
   // A run that starts or ends moves the board: read it then, not at the next poll.
   let seenEvent = '';
   let soon: ReturnType<typeof setTimeout> | undefined;
+  /** Counts those moves, for the view of the open tickets. */
+  let pulse = 0;
   $: if (following) onFeed($agentFlowEvents);
   function onFeed(events: typeof $agentFlowEvents) {
     const e = events.find((x) => x.event === 'agent:flow:run_started' || x.event === 'agent:flow:run_completed' || x.event === 'agent:flow:question_asked');
@@ -318,7 +328,7 @@
     if (!key || key === seenEvent) return;
     seenEvent = key;
     clearTimeout(soon);
-    soon = setTimeout(() => { void loadTickets(); if (e?.event === 'agent:flow:question_asked') void load(); }, 1200);
+    soon = setTimeout(() => { pulse++; void loadTickets(); if (e?.event === 'agent:flow:question_asked') void load(); }, 1200);
   }
   /** A request went to an office: show it on top, and wake the office's intake instead of waiting for its next round. */
   async function onSent(s: SentTo) {
@@ -554,7 +564,7 @@
   const snooze = (i: InboxItem) => act(async () => { await snoozeReminder(i.id, 30); }, $t('inbox.notice.snoozed'));
 
   function setKind(k: Kind | '') { notice = ''; kind = kind === k ? '' : k; if (kind && kind !== 'approve' && kind !== 'failed') { fChannel = ''; fRepo = ''; } if (k && view !== 'open' && k !== 'approve') view = 'open'; clearPicks(); }
-  function setView(v: View) { notice = ''; view = v; if (v !== 'open') kind = ''; clearPicks(); if (v === 'sent') void loadTickets(); }
+  function setView(v: View) { notice = ''; view = v; if (v !== 'open') kind = ''; clearPicks(); if (v === 'sent') void loadTickets(); if (v === 'progress') void loadRuns(); }
 
   function onKey(e: KeyboardEvent) {
     if (open.busy()) return; // an open panel owns the keyboard
@@ -578,10 +588,13 @@
     fChannel = u.searchParams.get('channel') ?? '';
     const item = u.searchParams.get('item');
     if (item) { wantKey = `${kind === 'task' ? 'task' : 'approve'}:${item}`; u.searchParams.delete('item'); history.replaceState(history.state, '', u.toString()); }
-    openTicket = u.searchParams.get('ticket') ?? '';
-    if (u.searchParams.get('view') === 'resolved' || openTicket) view = 'resolved';
+    const ticket = u.searchParams.get('ticket') ?? '';
+    const asked = u.searchParams.get('view') === 'progress' ? 'progress' : u.searchParams.get('view') === 'resolved' || ticket ? 'resolved' : null;
+    if (asked) { openTicket[asked] = ticket; view = asked; }
     mounted = true;
-    void engine('devops.resolvedTickets', { limit: 1 }).then(() => (hasResolved = true), () => { if (view === 'resolved') view = 'open'; });
+    for (const [v, action] of [['progress', 'devops.openTickets'], ['resolved', 'devops.resolvedTickets']] as const) {
+      void engine(action, { limit: 1 }).then(() => { hasView = { ...hasView, [v]: true }; }, () => { if (view === v) view = 'open'; });
+    }
     void load().then(restoreShipments);
     timer = setInterval(() => { if (!busy && !handing && !batch && !document.querySelector('.dd textarea, .dd form')) void load(); }, 30_000);
     ticketTimer = setInterval(() => { if (!document.hidden) void loadTickets(); }, 20_000);
@@ -597,7 +610,7 @@
 <div class="ol-page fill bx" class:reading={reading && !!selected}>
   <div class="ol-strip no-cta">
     <h1 class="ol-title">{$t('inbox.header.title')}</h1>
-    {#if view !== 'resolved'}
+    {#if !ticketView}
     <div class="ol-kpis" role="tablist" aria-label={$t('inbox.filter.kind')}>
       {#each KINDS as k (k.id)}
         <button role="tab" aria-selected={kind === k.id} class="ol-kpi" class:on={kind === k.id} class:alert={k.id === 'failed' && counts[k.id] > 0} class:zero={!counts[k.id]}
@@ -615,11 +628,11 @@
     {#if projects.length}
       <select class="mini" class:set={fProject} bind:value={fProject} aria-label={$t('inbox.project')}>
         <option value="">{$t('inbox.filter.all_projects')}</option>
-        {#each projects as p (p.id)}<option value={p.id}>{p.name}{view === 'resolved' ? '' : ` (${projectCounts.get(p.id) ?? 0})`}</option>{/each}
-        {#if view !== 'resolved'}<option value={NO_PROJECT}>{$t('inbox.handoff.no_project')} ({projectCounts.get(NO_PROJECT) ?? 0})</option>{/if}
+        {#each projects as p (p.id)}<option value={p.id}>{p.name}{ticketView ? '' : ` (${projectCounts.get(p.id) ?? 0})`}</option>{/each}
+        {#if !ticketView}<option value={NO_PROJECT}>{$t('inbox.handoff.no_project')} ({projectCounts.get(NO_PROJECT) ?? 0})</option>{/if}
       </select>
     {/if}
-    {#if view !== 'resolved'}
+    {#if !ticketView}
     {#if whos.length > 1 || fWho}
       <select class="mini" class:set={fWho} bind:value={fWho} aria-label={$t('inbox.filter.who')}>
         <option value="">{$t('inbox.filter.who_all')}</option>
@@ -666,7 +679,7 @@
   {/if}
   {#if error}<p class="banner err" role="alert">{error}</p>{/if}
 
-  {#if tracked.length && view !== 'resolved'}
+  {#if tracked.length && !ticketView}
     <section class="track" aria-label={$t('inbox.track.label')}>
       <button type="button" class="track-h" aria-expanded={!trackFolded} on:click={foldTrack}>
         <span class="caret" aria-hidden="true">›</span><b>{$t('inbox.track.label')}</b><span class="n">{tracked.length}</span>
@@ -716,8 +729,10 @@
     </section>
   {/if}
 
-  {#if view === 'resolved'}
-    <Resolved {search} project={fProject === NO_PROJECT ? '' : fProject} {projects} agents={agentSlugs} ask={engine} bind:selected={openTicket} />
+  {#if ticketView}
+    {#key ticketView}
+      <Tickets mode={ticketView} {search} project={fProject === NO_PROJECT ? '' : fProject} {projects} agents={agentSlugs} ask={engine} follow={followTicket} {pulse} bind:selected={openTicket[ticketView]} />
+    {/key}
   {:else}
   <div class="layout">
     <section class="list" aria-label={$t('inbox.header.title')}>
