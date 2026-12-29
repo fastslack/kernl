@@ -33,16 +33,22 @@
 
 <div align="center">
 
-<a href="https://lifekernl.com"><img src="docs/assets/office3d.png" alt="LifeKernl's 3D agent building: an isometric floor plan of fourteen offices with agent avatars at their desks, meeting rooms, a reception, free lots and a warehouse with loading docks" width="900"></a>
+<a href="https://lifekernl.com"><img src="docs/assets/office3d.png" alt="LifeKernl's 3D agent building: an aerial view of a walled campus with eleven offices, meeting rooms, a reception and free lots, next to a warehouse with racks and loading docks and the glass Growth building, surrounded by houses and trees" width="900"></a>
 
-<sub><b>A real instance.</b> 84 agents across fourteen offices, plus a warehouse. Not a mockup and not a render — that is the <code>/agents-flow</code> view of a running LifeKernl, and the one-liner below gets you to it.</sub>
+<sub><b>The real app, with demo offices.</b> 67 agents across thirteen offices. Not a mockup — that is the <code>/agents-flow</code> view of a running LifeKernl, and the one-liner below gets you to it. The Warehouse (front) and Growth (right) buildings come with their paid extensions.</sub>
 
 </div>
 
-<!-- Captured from a running instance at /agents-flow with
-     e2e/tests/readme-office3d-shot.json — rerun that suite to refresh the
-     still, then copy the newest e2e/screenshots/readme-office3d-*.png over
-     docs/assets/office3d.png. The scene takes ~40s to build, which is why the
+<!-- Captured at /agents-flow from a throwaway instance seeded with demo
+     offices: never shoot a personal one, office names end up in the picture.
+     The Warehouse and Growth buildings stand outside the campus and only
+     appear with their extensions installed and an office of kind `warehouse`
+     and `growth-plaza`. The default camera leaves them out, so the shot is
+     1710x976 with the office list collapsed and the camera moved through
+     `window.__filmRig()`: position (235, 130, -125), target (50, -9, -25).
+
+     e2e/tests/readme-office3d-shot.json takes the same view with the default
+     camera. The scene takes ~40s to build, which is why the
      test waits on `.hq-search-btn` (it only exists once the world is mounted)
      instead of a fixed delay, and why it strips `.update-bar` before shooting:
      a version banner dates a screenshot the moment the next release ships.
