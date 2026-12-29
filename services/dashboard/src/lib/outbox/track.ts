@@ -33,7 +33,7 @@ export function issueOf(ref: string | null | undefined): { url: string; label: s
   return m ? { url: ref!, label: `${m[1]}#${m[2]}` } : null;
 }
 
-const stepOf = (t: EngineTicket) => (STUCK.has(t.state) && t.pr_url ? Math.max(3, STEP_OF[t.state]) : STEP_OF[t.state] ?? 1);
+const stepOf = (t: Pick<EngineTicket, 'state' | 'pr_url'>) => (STUCK.has(t.state) && t.pr_url ? Math.max(3, STEP_OF[t.state]) : STEP_OF[t.state] ?? 1);
 
 /** The progress of a sent item; `tickets` is null when the board could not be read. */
 export function trackOf(ref: string, sentAt: string | null | undefined, tickets: EngineTicket[] | null, tr: Translate, now = Date.now()): Track | null {
@@ -44,7 +44,11 @@ export function trackOf(ref: string, sentAt: string | null | undefined, tickets:
     const age = now - Date.parse(sentAt ?? '');
     return age < FRESH_MS ? { step: 0, tone: 'wait', now: tr('inbox.track.waiting'), reason: '', parts: '', prs: [], since: sentAt ?? '', ids: [] } : null;
   }
-  const parts = tickets.filter((x) => x.parent_id === t.id);
+  return trackOfTicket(t, tickets.filter((x) => x.parent_id === t.id), tr);
+}
+
+/** The progress of an issue the engine has, by itself and its parts. */
+export function trackOfTicket(t: Omit<EngineTicket, 'external_url' | 'parent_id'>, parts: Array<Omit<EngineTicket, 'external_url' | 'parent_id'>>, tr: Translate): Track {
   const prs = [...new Set([t, ...parts].map((x) => x.pr_url).filter(Boolean))];
   const base = { reason: '', parts: '', prs, since: t.state_since ?? '', ids: [t.id, ...parts.map((x) => x.id)] };
   if (t.state === 'split' && parts.length) {

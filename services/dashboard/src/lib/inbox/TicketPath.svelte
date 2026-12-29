@@ -6,8 +6,10 @@
   export let ticket: TicketFull;
   /** Also the engine's own log, as it wrote it. */
   export let technical = false;
+  /** The time now, for a ticket still open: its last state is still running. */
+  export let now = 0;
 
-  $: steps = stepsOf(ticket.events);
+  $: steps = stepsOf(ticket.events, now);
   $: longest = Math.max(1, ...steps.map((s) => s.ms ?? 0));
   const day = (iso: string, loc: string) => new Date(iso).toLocaleDateString(loc, { weekday: 'long', day: 'numeric', month: 'long' });
   const hour = (iso: string, loc: string) => new Date(iso).toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
@@ -21,12 +23,12 @@
     {#each steps as s, i}
       {@const notes = s.notes.filter((n) => technical || !n.technical)}
       {#if i === 0 || day(steps[i - 1].at, $dateLocale) !== day(s.at, $dateLocale)}<li class="day">{day(s.at, $dateLocale)}</li>{/if}
-      <li class="st t-{toneOf(s.state)}">
+      <li class="st t-{toneOf(s.state)}" class:running={s.running}>
         <time datetime={s.at}>{hour(s.at, $dateLocale)}</time>
         <i aria-hidden="true"></i>
         <div>
           <p class="name"><b>{s.state ? stateName(s.state, $t) : $t('inbox.resolved.st.arrived')}</b>
-            {#if s.ms !== null}<span class="len" aria-hidden="true"><span style="width:{Math.max(2, (s.ms / longest) * 100)}%"></span></span><small>{lasted(s.ms, $t)}</small>{/if}</p>
+            {#if s.ms !== null}<span class="len" aria-hidden="true"><span style="width:{Math.max(2, (s.ms / longest) * 100)}%"></span></span><small>{lasted(s.ms, $t)}{s.running ? ` · ${$t('inbox.progress.running')}` : ''}</small>{/if}</p>
           {#each notes as n}
             <p class="note"><b>{eventName(n.kind, $t)}</b>{#if n.times > 1}<small>×{n.times}</small>{/if}<small>{hour(n.at, $dateLocale)}</small>
               {#if technical}<code>{n.text}</code>{:else if n.said}<q>{n.said}</q>{/if}</p>
@@ -42,7 +44,7 @@
   ol { list-style: none; margin: 0; padding: 4px 20px 18px; }
   .day { padding: 12px 0 6px; font-size: 13px; font-weight: 600; color: var(--text-2); } .day::first-letter { text-transform: uppercase; }
   .st { --c: #22D3EE; position: relative; display: grid; grid-template-columns: 68px 12px minmax(0, 1fr); gap: 12px; padding: 5px 0; }
-  .t-done { --c: #34D399; } .t-stuck { --c: #F43F5E; } .t-closed { --c: #94A3B8; }
+  .t-done { --c: #34D399; } .t-stuck { --c: #F43F5E; } .t-wait { --c: #FBBF24; } .t-closed { --c: #94A3B8; }
   .st > i { position: relative; width: 11px; height: 11px; margin-top: 5px; border-radius: 50%; background: var(--c); }
   .st:not(:last-child) > i::after { content: ''; position: absolute; left: 5px; top: 11px; width: 1px; height: 500vh; background: var(--border-h); }
   .st { overflow: hidden; }
@@ -52,5 +54,6 @@
   .len { width: 90px; height: 5px; border-radius: 9px; background: var(--surface-2); overflow: hidden; } .len span { display: block; height: 100%; border-radius: 9px; background: var(--c); }
   .note { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin: 5px 0 3px; padding-left: 10px; border-left: 2px solid var(--border-h); font-size: 13px; line-height: 1.5; color: var(--text-2); }
   .note b { font-weight: 600; } q, code { flex-basis: 100%; overflow-wrap: anywhere; } q { quotes: none; color: var(--text-1); } code { font: 12px/1.5 var(--font-mono, monospace); white-space: pre-wrap; }
+  .running > i { box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 28%, transparent); }
   @media (max-width: 900px) { ol { padding: 4px 12px 18px; } .st { grid-template-columns: 62px 11px minmax(0, 1fr); gap: 9px; } .name b { min-width: 0; } }
 </style>

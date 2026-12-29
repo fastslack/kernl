@@ -1,5 +1,5 @@
 /**
- * The «Resolved» view of the Inbox: a closed ticket's events (`devops.ticketHistory`) as the states it went through,
+ * The «In progress» and «Resolved» views of the Inbox: a ticket's events (`devops.ticketHistory`) as the states it went through,
  * how long it stayed in each, and what happened meanwhile.
  */
 import type { Translate } from '../i18n/index.js';
@@ -8,6 +8,13 @@ export interface ResolvedTicket {
   id: string; repo_id: string; repo: string; title: string; state: string; state_since: string; created_at: string;
   external_id: string; external_url: string; pr_url: string; project_id: string; parts: number;
 }
+/** Whose move an open ticket is (`devops.openTickets`). */
+export type OpenGroup = 'waiting' | 'stuck' | 'moving';
+/** An open one. `now` is where it is: its own state, or for a split issue the one of the part that holds it back. */
+export interface OpenTicket extends ResolvedTicket { parts_done: number; now: string; now_since: string; group: OpenGroup }
+/** With the engine for longer than this in one state, it reads as not moving. */
+const QUIET_MS = 24 * 3_600_000;
+export const isQuiet = (x: Pick<OpenTicket, 'group' | 'now_since'>, now = Date.now()) => x.group === 'moving' && now - Date.parse(x.now_since) > QUIET_MS;
 export interface TicketEvent { at: string; kind: string; state: string; text: string }
 export interface TicketFull extends ResolvedTicket {
   part: string; body: string; branch: string; merged_sha: string; coder_slug: string; attempts: number; question: string; last_error: string;
@@ -25,16 +32,16 @@ const STATES = new Set(['triage', 'ready', 'split', 'coding', 'proving', 'pr_ope
 export const stateName = (s: string, t: Translate) => (STATES.has(s) ? t(`inbox.resolved.st.${s}`) : s.replace(/_/g, ' '));
 export const eventName = (k: string, t: Translate) => t(`inbox.resolved.ev.${EVENTS.has(k) ? k : 'note'}`);
 
-export type Tone = 'done' | 'stuck' | 'closed' | 'live';
+export type Tone = 'done' | 'stuck' | 'closed' | 'wait' | 'live';
 export const toneOf = (s: string): Tone =>
-  s === 'done' ? 'done' : s === 'discarded' || s === 'reverted' ? 'closed' : ['needs_input', 'blocked', 'failed', 'post_merge_red'].includes(s) ? 'stuck' : 'live';
+  s === 'done' ? 'done' : s === 'discarded' || s === 'reverted' ? 'closed' : s === 'awaiting_approval' ? 'wait' : ['needs_input', 'blocked', 'failed', 'post_merge_red'].includes(s) ? 'stuck' : 'live';
 
 export interface Note { at: string; kind: string; /** What a person or an agent wrote, when the event quotes it. */ said: string; text: string; times: number; technical: boolean }
 /** One state: when it began, how long it lasted (null for the last one) and what was logged while in it. */
-export interface Step { state: string; at: string; ms: number | null; notes: Note[] }
+export interface Step { state: string; at: string; ms: number | null; notes: Note[]; /** The state it is in now, of a ticket still open. */ running?: boolean }
 
-/** The events as steps. What came before the first state (its arrival) is a step with no state. */
-export function stepsOf(events: TicketEvent[]): Step[] {
+/** The events as steps. What came before the first state (its arrival) is a step with no state. `now` times the last one. */
+export function stepsOf(events: TicketEvent[], now = 0): Step[] {
   const steps: Step[] = [];
   for (const e of events) {
     if (e.state) {
@@ -51,6 +58,8 @@ export function stepsOf(events: TicketEvent[]): Step[] {
     const quoted = ['comment', 'refused', 'works', 'ask', 'part'].includes(e.kind) ? e.text.split(' — ').slice(1).join(' — ') : '';
     notes.push({ at: e.at, kind: e.kind, said: quoted.trim(), text: e.text, times: 1, technical: TECHNICAL.has(e.kind) });
   }
+  const last = steps[steps.length - 1];
+  if (now && last && !['done', 'closed'].includes(toneOf(last.state))) { last.ms = Math.max(0, now - Date.parse(last.at)); last.running = true; }
   return steps;
 }
 const shape = (s: string) => s.replace(/[\w-]*\d[\w-]*/g, '#');
