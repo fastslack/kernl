@@ -204,24 +204,26 @@
   // ── format ──
   const money = (v: number) => `US$${v >= 100 ? Math.round(v).toLocaleString() : v.toFixed(2)}`;
   const compact = (v: number) => new Intl.NumberFormat($locale, { notation: 'compact', maximumFractionDigits: 1 }).format(v);
-  function since(iso: string | undefined): string {
+  // Reactive on purpose: the markup only sees these names, so as plain functions a row painted before the
+  // agents arrived kept its dash, and the clocks stood still between polls.
+  $: since = (iso: string | undefined): string => {
     if (!iso) return '';
     const s = Math.max(0, (now - Date.parse(iso)) / 1000);
     if (s < 45) return tx.ago.s;
     if (s < 3600) return fill(tx.ago.m, { n: Math.round(s / 60) });
     if (s < 86400) return fill(tx.ago.h, { n: Math.round(s / 3600) });
     return fill(tx.ago.d, { n: Math.round(s / 86400) });
-  }
-  function elapsed(iso: string): string {
+  };
+  $: elapsed = (iso: string): string => {
     const s = Math.max(0, Math.floor((now - Date.parse(iso)) / 1000));
     return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s` : `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
-  }
+  };
   const clock = (iso?: string) => iso ? new Date(iso).toTimeString().slice(0, 8) : '—';
   const dur = (r: Run) => (r.completed_at ? Math.max(0, Math.round((Date.parse(r.completed_at) - Date.parse(r.started_at)) / 1000)) : 0);
   const durTxt = (s: number) => (s < 60 ? `${s}s` : `${Math.floor(s / 60)}m${s % 60 ? ` ${s % 60}s` : ''}`);
-  const colorOf = (aid: string) => flowById.get(agentById.get(aid)?.flow_id ?? '')?.color ?? '#94A3B8';
-  const nameOf = (aid: string) => agentById.get(aid)?.name ?? '—';
-  const officeOf = (aid: string) => flowById.get(agentById.get(aid)?.flow_id ?? '')?.name ?? '';
+  $: colorOf = (aid: string) => flowById.get(agentById.get(aid)?.flow_id ?? '')?.color ?? '#94A3B8';
+  $: nameOf = (aid: string) => agentById.get(aid)?.name ?? '—';
+  $: officeOf = (aid: string) => flowById.get(agentById.get(aid)?.flow_id ?? '')?.name ?? '';
   // State colors of the office look: working (live) and done green, error rose, cancelled off-slate.
   const ST: Record<string, string> = { completed: '#34D399', failed: '#F43F5E', running: '#34D399', cancelled: '#64748B' };
   const mark = (name: string) => name.slice(0, 2).toUpperCase();
@@ -294,9 +296,9 @@
         <ul class="ol-list livelist">
           {#each liveRuns as r (r.id)}
             <li>
-              <a class="ol-row on" style="--oc: {colorOf(r.agent_id)}" href="/agents-flow?agent={r.agent_id}" on:click={(e) => side(e, (p) => p.openAgent(r.agent_id))}>
-                <span class="ol-mark" aria-hidden="true">{mark(nameOf(r.agent_id))}</span>
-                <span class="ol-row-txt"><b>{nameOf(r.agent_id)}</b><small>{officeOf(r.agent_id)}</small></span>
+              <a class="ol-row on" style="--oc: {r.color || '#94A3B8'}" href="/agents-flow?agent={r.agent_id}" on:click={(e) => side(e, (p) => p.openAgent(r.agent_id))}>
+                <span class="ol-mark" aria-hidden="true">{mark(r.agent_name)}</span>
+                <span class="ol-row-txt"><b>{r.agent_name}</b><small>{r.office}</small></span>
                 <span class="ol-st live el num" style="--sc: {ST.running}"><i aria-hidden="true"></i>{elapsed(r.started_at)}</span>
               </a>
             </li>
