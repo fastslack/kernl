@@ -55,6 +55,7 @@ export class ExtractionPipeline {
         {
           system: EXTRACTION_SYSTEM_PROMPT,
           max_tokens: 512,
+          skipReasoning: true,
           temperature: 0.1,
           caller: "chat:extraction",
         },

@@ -11,7 +11,7 @@
  */
 
 import { describe, it, expect } from "bun:test";
-import { isLlmConfigError, LLM_SETTINGS_HREF } from "./llm-error.js";
+import { chatErrorCode, isLlmConfigError, needsAiSettings, LLM_SETTINGS_HREF } from "./llm-error.js";
 
 describe("isLlmConfigError", () => {
   it("catches a chain with no tool-capable provider", () => {
@@ -50,6 +50,46 @@ describe("isLlmConfigError", () => {
     // A tool hitting a third-party endpoint fails like this all the time; it is
     // not a reason to send the reader to the provider settings.
     expect(isLlmConfigError("GET https://api.example.com/v2/items — 401 Unauthorized")).toBe(false);
+  });
+});
+
+describe("chatErrorCode", () => {
+  const all = (s: string) => chatErrorCode(`All chat providers failed:\n  [1] ${s}`);
+  it("names what FreeAI answers", () => {
+    expect(all('freeai: freeai API error 401: {"error":{"code":"unauthenticated"}}')).toBe("auth");
+    expect(all('freeai: freeai API error 400: {"error":{"code":"model_not_free","message":"x is not on the free list."}}')).toBe("model");
+    expect(all('freeai: freeai API error 503: {"error":{"code":"no_free_candidates"}}')).toBe("busy");
+    expect(all("freeai: freeai API error 429: slow down")).toBe("quota");
+    expect(all("freeai: The operation timed out.")).toBe("timeout");
+    expect(all("freeai: Unable to connect. Is the computer able to access the url?")).toBe("network");
+    expect(chatErrorCode("freeai returned an empty answer")).toBe("empty");
+    expect(all("grok: grok API error 403: used all available credits")).toBe("quota");
+    expect(all("openai: openai API error 400: context_length_exceeded")).toBe("too_long");
+    expect(all('freeai: freeai API error 413: {"error":{"code":"request_too_large"}}')).toBe("too_long");
+    expect(all('freeai: freeai API error 403: {"error":{"code":"model_access_denied"}}')).toBe("model");
+    expect(all('freeai: freeai API error 429: {"error":{"code":"task_limit"}}')).toBe("quota");
+  });
+  it("reports the provider the user picked, not the last fallback", () => {
+    expect(chatErrorCode("All chat providers failed:\n  [1] freeai: freeai API error 503: x\n  [2] groq: groq API error 401: y")).toBe("busy");
+  });
+  it("reads the reason behind the readiness gate", () => {
+    const gate = (reason?: string, detail?: string) => chatErrorCode("llm_not_configured", { reason, detail });
+    expect(gate("no-provider")).toBe("not_ready");
+    expect(gate("unknown")).toBe("checking");
+    expect(gate("no-tool-call")).toBe("no_tools");
+    expect(gate("auth", "freeai API error 401: no")).toBe("auth");
+    expect(gate("error", "freeai did not respond in 20000ms")).toBe("timeout");
+    expect(gate("error", "freeai API error 503: no")).toBe("busy");
+    expect(chatErrorCode("llm_not_configured")).toBe("not_ready");
+  });
+  it("tells LifeKernl being down from the AI being down", () => {
+    for (const s of ["Failed to fetch", "Load failed", "NetworkError when attempting to fetch resource."]) expect(chatErrorCode(s)).toBe("kernel");
+  });
+  it("leaves other failures alone and sends only fixable ones to Settings", () => {
+    expect(chatErrorCode("Cannot chat in an archived episode")).toBeNull();
+    expect(chatErrorCode("Unconfirmed")).toBeNull();
+    expect(needsAiSettings("auth")).toBe(true);
+    expect(needsAiSettings("busy")).toBe(false);
   });
 });
 

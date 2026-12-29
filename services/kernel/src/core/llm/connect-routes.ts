@@ -12,7 +12,7 @@ import { assetsDir } from "../assets-root.js";
 import { buildChatAdapter, type ChatLlmProvider } from "./chat-adapters.js";
 import type { ClaudeCodeProviderOptions } from "./claude-code-adapter.js";
 import {
-  PROVIDER_CATALOG, canonicalSlug, getCatalogEntry, modelsUrl, type ProviderCatalogEntry,
+  PROVIDER_CATALOG, canonicalSlug, getCatalogEntry, isManualOnly, modelsUrl, type ProviderCatalogEntry,
 } from "./provider-catalog.js";
 import {
   clearProviderConfig, getProviderConfig, getStoredConfig, isConnected, saveProviderConfig, type ProviderConfig,
@@ -109,10 +109,17 @@ export function registerConnectRoutes(server: KernelHttpServer, deps: ConnectDep
   const detectLocal = deps.detectLocal ?? ((e: ProviderCatalogEntry) => detectLocalServer(e));
   const chainView = () => deps.getChain().map((l) => ({ provider: canonicalSlug(l.provider), model: l.model }));
 
+  /** Nothing else can answer: no chain, and no other provider connected. */
+  const isOnlyAi = (slug: string): boolean =>
+    deps.getChain().length === 0 && !PROVIDER_CATALOG.some((e) => e.slug !== slug && isConnected(e.slug));
+
   /** Returns whether it actually appended — callers use that to decide if anything changed. */
   const appendToChain = (slug: string): boolean => {
     const chain = deps.getChain();
     if (chain.some((l) => canonicalSlug(l.provider) === slug)) return false;
+    // A manual-only provider never joins as a backup. It leads when it is the
+    // only AI there is: connecting it was the choice.
+    if (isManualOnly(slug) && !isOnlyAi(slug)) return false;
     deps.setChain([...chain, { provider: slug, model: "" }]);
     return true;
   };
@@ -158,7 +165,7 @@ export function registerConnectRoutes(server: KernelHttpServer, deps: ConnectDep
       return {
         slug: e.slug, name: e.name, group: e.group, recommended: !!e.recommended, kind: e.kind,
         needsKey: e.needsKey, optionalKey: !!e.optionalKey, keyUrl: e.keyUrl ?? "", keyHint: e.keyHint ?? "", logo: versionedLogo(e.logo),
-        blurb: e.blurb, tag: e.tag, pricing: e.pricing, steps: e.steps, models: e.models,
+        blurb: e.blurb, tag: e.tag, pricing: e.pricing, notice: e.notice, noticeUrl: e.noticeUrl, steps: e.steps, models: e.models,
         baseUrlEditable: !!e.baseUrlEditable, regions: e.regions ?? [], docsUrl: e.docsUrl ?? "",
         connected: isConnected(e.slug), model: cfg.model,
         keyMasked: cfg.apiKey ? maskSecret(cfg.apiKey) : "",
@@ -303,7 +310,9 @@ export function registerConnectRoutes(server: KernelHttpServer, deps: ConnectDep
       ...(input.region ? { region: input.region } : {}),
     });
     await deps.registry.startProvider(entry.slug).catch(() => false);
-    if (!body?.connectionOnly) appendToChain(entry.slug);
+    // An empty chain is filled from the fallback order, which leaves a
+    // manual-only provider out: alone, it has to be named or nothing answers.
+    if (!body?.connectionOnly || (isManualOnly(entry.slug) && isOnlyAi(entry.slug))) appendToChain(entry.slug);
     deps.onChanged(entry.slug, `provider "${entry.slug}" was connected`);
     return { ...result, ...(switchedModel ? { switchedModel } : {}), chain: chainView() };
   });

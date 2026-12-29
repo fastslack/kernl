@@ -496,7 +496,9 @@ export async function* sendChatMessageStream(
 		signal,
 	});
 	if (!r.ok || !r.body) {
-		throw new Error((await readApiError(r)) || r.statusText);
+		// The body rides along: the readiness gate puts the reason there.
+		const errBody = (await r.json().catch(() => null)) as { error?: string } | null;
+		throw Object.assign(new Error(errBody?.error || r.statusText), { body: errBody });
 	}
 
 	const reader = r.body.getReader();

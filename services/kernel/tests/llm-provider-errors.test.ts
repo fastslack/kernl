@@ -23,6 +23,14 @@ describe("classifyProviderError", () => {
     expect(code("The model `gpt-9` does not exist")).toBe("model");
     expect(code('Invalid model identifier "x" (model_not_found)')).toBe("model");
   });
+  it("busy, a model off the free list and a conversation that does not fit", () => {
+    expect(code('freeai API error 503: {"error":{"code":"no_free_candidates"}}')).toBe("busy");
+    expect(code("Claude API error 529: overloaded_error")).toBe("busy");
+    expect(code('freeai API error 400: {"error":{"code":"model_not_free","message":"x is not on the free list."}}')).toBe("model");
+    expect(code("openai API error 400: context_length_exceeded")).toBe("too_long");
+    expect(code('freeai API error 413: {"error":{"code":"request_too_large"}}')).toBe("too_long");
+    expect(code('freeai API error 403: {"error":{"code":"model_access_denied"}}')).toBe("model");
+  });
   it("timeout", () => {
     expect(code("nvidia did not respond in 20000ms")).toBe("timeout");
     expect(code("The operation timed out.")).toBe("timeout");

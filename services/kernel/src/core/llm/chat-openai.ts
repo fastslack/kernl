@@ -3,7 +3,7 @@
 import type { ChatMessage, ChatCompletionResult, ChatCompletionOptions, ToolUseBlock } from "./chat-types.js";
 import { ADAPTER_TIMEOUT_MS, truncateTools, type ChatLlmProvider } from "./chat-provider.js";
 import { kernelMessagesToOpenAi, kernelMessagesToResponsesInput } from "./chat-messages.js";
-import { applyModelQuirks } from "./provider-catalog.js";
+import { applyModelQuirks, getCatalogEntry } from "./provider-catalog.js";
 import { stripReasoning } from "./strip-reasoning.js";
 import { retryWithBackoff } from "./retry.js";
 import { isQuotaExhaustion, markProviderExhausted } from "./provider-quota.js";
@@ -54,6 +54,7 @@ export class ChatOpenAiProvider implements ChatLlmProvider {
     // Per-model request tweaks the provider documents (sampling, template
     // flags). The caller's own temperature still wins.
     applyModelQuirks(body, this.name, model);
+    if (opts?.skipReasoning && getCatalogEntry(this.name)?.reasoningSwitch) body.reasoning = { enabled: false };
     // Pass tools in OpenAI format if provided (sequential tool calls only).
     // truncateTools applies the right cap per slug — openai 128, grok 64,
     // nvidia 64 (Grok/NVIDIA inherit ChatOpenAiProvider but pass their
@@ -64,7 +65,7 @@ export class ChatOpenAiProvider implements ChatLlmProvider {
         type: "function",
         function: { name: t.name, description: t.description, parameters: t.input_schema },
       }));
-      body.parallel_tool_calls = false;
+      if (!getCatalogEntry(this.name)?.omitParallelToolCalls) body.parallel_tool_calls = false;
     }
     fitOpenAiParams(body, this.name, model);
 

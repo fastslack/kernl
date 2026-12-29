@@ -5,6 +5,23 @@ Todos los cambios importantes de este proyecto se documentan en este archivo.
 El formato se basa en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 y el proyecto sigue [Versionado Semántico](https://semver.org/spec/v2.0.0.html).
 
+## [Sin publicar]
+
+### Agregado
+
+- **FreeAI como proveedor de IA gratis.** Algunos de los modelos que usa pueden
+  entrenar con lo que reciben: su tarjeta lo avisa y LifeKernl nunca lo usa de
+  respaldo por su cuenta. Responde solo donde vos o un agente lo eligen, o
+  cuando es la única IA que tenés conectada.
+
+### Corregido
+
+- **Cuando tu IA no puede responder, el chat dice por qué y qué hacer**, en
+  lugar del error crudo del proveedor. Una caída ya no deja el chat apagado
+  hasta reiniciar, y una respuesta vacía se avisa en vez de guardarse en blanco.
+- **El canal 3D se abre con una IA que tengas conectada.** Siempre pedía Claude
+  Code, tuviera sesión o no, y lo dejaba como modelo de tu próximo chat.
+
 ## [0.7.0] - 2026-12-28
 
 Kernl ahora es LifeKernl: el mismo proyecto, los mismos datos, otro nombre. Esta

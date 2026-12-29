@@ -33,6 +33,7 @@ const RATE_LIMIT_WINDOWS_MS: Record<string, number> = {
   gemini: 90_000,
   openrouter: 30_000,
   cerebras: 30_000,
+  freeai: 30_000,
   // Standard 60s windows
   openai: 60_000,
   anthropic: 60_000,
@@ -544,7 +545,7 @@ export function classifyError(err: unknown): FailureKind {
   // as "transient" it counted as a strike: three sends of one stale model name
   // put a perfectly healthy NVIDIA into a backoff window, and the chat then
   // answered through whatever provider the fallback found.
-  if (/unknown model|model[_ ]not[_ ]found|no such model|invalid model|does not exist|not a valid model|model .{0,40}(is )?(not found|not available|unavailable|not supported)/i.test(msg)) {
+  if (/model_not_free|unknown model|model[_ ]not[_ ]found|no such model|invalid model|does not exist|not a valid model|model .{0,40}(is )?(not found|not available|unavailable|not supported)/i.test(msg)) {
     return "model";
   }
   // NVIDIA's catalogue keeps listing models it no longer serves; calling one

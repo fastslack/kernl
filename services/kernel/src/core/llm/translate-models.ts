@@ -22,7 +22,7 @@
 import type { KernelHttpServer } from "../http-server.js";
 import type { SqliteDb } from "../db/sqlite.js";
 import { log } from "../logger.js";
-import { PROVIDER_CATALOG, canonicalSlug, getCatalogEntry, type ProviderGroup } from "./provider-catalog.js";
+import { PROVIDER_CATALOG, canonicalSlug, getCatalogEntry, isManualOnly, type ProviderGroup } from "./provider-catalog.js";
 import { getProviderConfig, getStoredConfig, isConnected } from "./credentials.js";
 import { classifyModel, type ModelTraits } from "./model-traits.js";
 import { isModelDead } from "./provider-health.js";
@@ -288,7 +288,7 @@ export async function gatherTranslateCandidates(deps: GatherDeps): Promise<Trans
   // runs (an Anthropic link riding a CLI login) is not something the user set up.
   const slugs = PROVIDER_CATALOG
     .map((e) => e.slug)
-    .filter((s) => isConnected(s) || chain.some((l) => l.provider === s));
+    .filter((s) => (isConnected(s) && !isManualOnly(s)) || chain.some((l) => l.provider === s));
   const usable = deps.usable ?? ((p: string, m: string) => createPinnedLlmClient(p, m, {} as never) !== null);
 
   const byKey = new Map<string, TranslateCandidate>();

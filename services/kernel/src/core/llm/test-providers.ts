@@ -163,7 +163,7 @@ export async function testAllProviders(
             [{ role: "user", content: declaresTools ? PROBE_PROMPT : "Reply with the single word: ok" }],
             {
               ...(declaresTools ? { tools: [PROBE_TOOL] } : {}),
-              max_tokens: 128,
+              max_tokens: 1024,
               extras: { caller: "provider-test" },
             },
           ),

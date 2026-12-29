@@ -15,7 +15,7 @@
   import type { AttachmentMeta, ComposerSendDetail } from '$lib/attachments/types.js';
   import { fmtClock } from '$lib/display-format.js';
   import { formatRunOutput } from '$lib/run-format.js';
-  import { isLlmConfigError, LLM_SETTINGS_HREF } from '$lib/llm-error.js';
+  import { chatErrorCode, isLlmConfigError, needsAiSettings, LLM_SETTINGS_HREF } from '$lib/llm-error.js';
   import { isClaudeCodeAuthError } from '$lib/claude-code-auth.js';
   import { detectProvider } from '$lib/llm-connect.js';
   import ClaudeSignIn from '$lib/components/llm/ClaudeSignIn.svelte';
@@ -71,6 +71,7 @@
   $: replies = history.filter((m) => m.role === 'agent');
   // Only the newest agent reply offers the sign-in: older "Not logged in"
   // replies are history, and a button on each would read as several problems.
+  $: errorCode = error ? chatErrorCode(error) : null;
   $: lastAgentIdx = history.map((m) => m.role).lastIndexOf('agent');
 
   /** Wire the new session into the provider chain, as the connect dialog does. */
@@ -211,8 +212,10 @@
                   <span>{$t('llm.cc_session_lost_chat')}</span>
                   <ClaudeSignIn showDone onDone={wireSession} />
                 </div>
-              {:else if isLlmConfigError(msg.text)}
-                <a class="llm-fix" href={LLM_SETTINGS_HREF}>⚙ Configure LLM →</a>
+              {:else if chatErrorCode(msg.text) || isLlmConfigError(msg.text)}
+                {@const code = chatErrorCode(msg.text)}
+                {#if code}<div>{$t(`llm.chat.${code}`)}</div>{/if}
+                {#if !code || needsAiSettings(code)}<a class="llm-fix" href={LLM_SETTINGS_HREF}>⚙ {$t('llm.chat.fix')} →</a>{/if}
               {/if}
             {:else}
               {#if msg.attachments?.length}
@@ -240,9 +243,9 @@
     {#if error}
       <div class="chat-err" role="alert">
         <span class="chat-err-ico" aria-hidden="true">⚠</span>
-        <span>{error}</span>
-        {#if isLlmConfigError(error)}
-          <a class="llm-fix" href={LLM_SETTINGS_HREF}>⚙ Configure LLM →</a>
+        <span title={error}>{errorCode ? $t(`llm.chat.${errorCode}`) : error}</span>
+        {#if errorCode ? needsAiSettings(errorCode) : isLlmConfigError(error)}
+          <a class="llm-fix" href={LLM_SETTINGS_HREF}>⚙ {$t('llm.chat.fix')} →</a>
         {/if}
       </div>
     {/if}

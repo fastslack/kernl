@@ -18,6 +18,9 @@
   import { foldThinking } from '$lib/chat-md';
   import { collapseRepeats } from '$lib/collapse-repeats.js';
   import OfficeToolRun, { toolKeys, type OfficeToolCall } from './OfficeToolRun.svelte';
+  import { t } from '$lib/i18n/index.js';
+  import { chatErrorCode, needsAiSettings, LLM_SETTINGS_HREF, type ChatErrorCode } from '$lib/llm-error.js';
+  import { channelDefault, fetchCatalog, type ChainLink } from '$lib/llm-connect.js';
   import { storedToDisplay } from '$lib/office-chat-history.js';
   import ChatComposer from './ChatComposer.svelte';
   import AttachmentStrip from './AttachmentStrip.svelte';
@@ -137,7 +140,7 @@ Kernel tools you have (use ONE per turn):
   }
   $: avatarText = avatarInitials(topAgentName);
   $: chatTitle = topAgentName;
-  $: chatPlaceholder = `Message ${topAgentName}…`;
+  $: chatPlaceholder = $t('llm.channel.placeholder', { name: topAgentName });
   $: showRankLabel =
     !!topAgentRankLabel.trim() &&
     topAgentRankLabel.trim().toLowerCase() !== topAgentName.trim().toLowerCase();
@@ -193,6 +196,8 @@ Kernel tools you have (use ONE per turn):
     blocks: StreamBlock[];
     /** A user turn's attachments — metas, or bare ids from history. */
     attachments?: Array<AttachmentMeta | string>;
+    /** A turn that got no answer: what went wrong, and the original text. */
+    failure?: { code: ChatErrorCode | null; raw: string; note: string };
   };
 
   let episodeId: string | null = null;
@@ -200,7 +205,8 @@ Kernel tools you have (use ONE per turn):
 
   // ── Model selection ──────────────────────────────────────────────
   //
-  // The channel used to be pinned to claude_code. It still DEFAULTS there,
+  // The channel used to be pinned to claude_code. It still DEFAULTS there
+  // while that has a session (channelDefault picks a connected one if not),
   // because that is the only provider that reaches the kernel over MCP and so
   // the only one where this agent can actually create and edit the network.
   // Everything else is offered too, with the reduced tool policy spelled out
@@ -220,6 +226,8 @@ Kernel tools you have (use ONE per turn):
   let providers: ProviderRow[] = [];
   let provider = CLAUDE_CODE_SLUG;
   let model = '';
+  /** A provider that can answer now, offered when the current one cannot. */
+  let usable: ChainLink | null = null;
   let modelMenuOpen = false;
   let switching = false;
 
@@ -232,7 +240,8 @@ Kernel tools you have (use ONE per turn):
   // needed attention, with no way back to the only runtime that can edit the
   // network. Offered dimmed instead, with the registry's reason, because
   // logging the CLI back in is something the user does outside this app.
-  $: menuProviders = providers;
+  // The ones that can answer come first.
+  $: menuProviders = [...providers].sort((a, b) => Number(b.ready) - Number(a.ready));
 
   /** The kernel spells this provider `claude_code`; the registry and parts of
    *  the dashboard use `claude-code`. Both mean the same runtime. */
@@ -323,10 +332,11 @@ Kernel tools you have (use ONE per turn):
     // Resolve the model BEFORE opening the channel: the system prompt differs
     // per provider, and instructions are fixed at episode creation.
     await loadProviders();
-    const saved = savedChoice(providers);
-    if (saved) {
-      provider = saved.provider;
-      model = saved.model;
+    try { usable = channelDefault(providers, (await fetchCatalog()).chain); } catch { /* stays on the default */ }
+    const start = savedChoice(providers) ?? usable;
+    if (start) {
+      provider = start.provider;
+      model = start.model;
     }
     await openChannel();
   });
@@ -501,10 +511,7 @@ Kernel tools you have (use ONE per turn):
       if (e?.name !== 'AbortError') {
         // The composer let go of the files on send; a retry has to re-attach.
         const lost = attachmentIds.length ? ' — the attachments were not sent; attach them again to retry.' : '';
-        messages = [
-          ...messages,
-          { role: 'assistant', blocks: [{ type: 'text', text: 'Error: ' + (e?.message ?? e) + lost }] },
-        ];
+        showFailure(String(e?.message ?? e), lost, e?.body);
       }
     } finally {
       sending = false;
@@ -513,6 +520,12 @@ Kernel tools you have (use ONE per turn):
       await tick();
       scrollToBottom();
     }
+  }
+
+  function showFailure(raw: string, note = '', body?: { reason?: string; detail?: string }): void {
+    // The provider and the route each report the same failed turn.
+    if (messages[messages.length - 1]?.failure) return;
+    messages = [...messages, { role: 'assistant', blocks: [], failure: { code: chatErrorCode(raw, body), raw: body?.detail || raw, note } }];
   }
 
   async function handleStreamEvent(ev: ChatStreamEvent) {
@@ -583,10 +596,7 @@ Kernel tools you have (use ONE per turn):
       // Office likely just got created — let the parent refresh the 3D scene.
       dispatch('refresh');
     } else if (ev.type === 'error') {
-      messages = [
-        ...messages,
-        { role: 'assistant', blocks: [{ type: 'text', text: 'Error: ' + ev.message }] },
-      ];
+      showFailure(String(ev.message));
       streamingBlocks = [];
     }
     await tick();
@@ -690,11 +700,11 @@ Kernel tools you have (use ONE per turn):
         <div class="oc-boot-name">{topAgentName}</div>
         <div class="oc-boot-status">
           {#if phase === 'connecting'}
-            OPENING DIRECT CHANNEL<span class="oc-boot-dots"><span>.</span><span>.</span><span>.</span></span>
+            {$t('llm.channel.opening')}<span class="oc-boot-dots"><span>.</span><span>.</span><span>.</span></span>
           {:else if phase === 'awakening'}
-            STARTING UP<span class="oc-boot-dots"><span>.</span><span>.</span><span>.</span></span>
+            {$t('llm.channel.starting')}<span class="oc-boot-dots"><span>.</span><span>.</span><span>.</span></span>
           {:else if phase === 'error'}
-            <span class="oc-boot-error">CONNECTION FAILED</span>
+            <span class="oc-boot-error">{$t('llm.channel.failed')}</span>
           {/if}
         </div>
         {#if phase === 'error'}
@@ -725,7 +735,7 @@ Kernel tools you have (use ONE per turn):
           <div class="oc-title-name">{chatTitle}</div>
           <div class="oc-status">
             <span class="oc-dot"></span>
-            <span>direct channel · online</span>
+            <span>{$t('llm.channel.online')}</span>
             {#if allowAllSession}
               <button class="oc-allowall" type="button" on:click={() => (allowAllSession = false)}
                       title="Ask again before every tool call in this conversation">
@@ -742,10 +752,10 @@ Kernel tools you have (use ONE per turn):
             class:oc-model-bridged={isBridged}
             on:click={() => (modelMenuOpen = !modelMenuOpen)}
             disabled={switching}
-            title="Model used by this channel"
+            title={$t('llm.channel.model')}
           >
             <span class="oc-model-name">{model || currentProviderName}</span>
-            {#if isBridged}<span class="oc-model-flag">read-only</span>{/if}
+            {#if isBridged}<span class="oc-model-flag">{$t('llm.channel.readonly')}</span>{/if}
             <span class="oc-model-caret">▾</span>
           </button>
           {#if modelMenuOpen}
@@ -753,21 +763,21 @@ Kernel tools you have (use ONE per turn):
             <div class="oc-model-scrim" role="presentation" on:click={() => (modelMenuOpen = false)}></div>
             <div class="oc-model-menu">
               {#if menuProviders.length === 0}
-                <div class="oc-model-empty">No providers registered. Add one in AI → Connections.</div>
+                <div class="oc-model-empty">{$t('llm.channel.none')}</div>
               {:else}
                 {#each menuProviders as p (p.slug)}
                   <div class="oc-model-group" class:oc-model-group-off={!p.ready}>
                     <div class="oc-model-group-head" title={p.ready ? '' : (p.error ?? 'not reachable')}>
                       {p.name}
-                      {#if !p.ready}<span class="oc-model-note">offline</span>
-                      {:else if !isClaudeCode(p.slug)}<span class="oc-model-note">no agent edits</span>{/if}
+                      {#if !p.ready}<span class="oc-model-note">{$t('llm.channel.offline')}</span>
+                      {:else if !isClaudeCode(p.slug)}<span class="oc-model-note">{$t('llm.channel.readonly')}</span>{/if}
                     </div>
                     {#if p.models.length === 0}
                       <button
                         class="oc-model-row"
                         class:oc-model-row-on={p.slug === provider && !model}
                         on:click={() => pickModel(p.slug, '')}
-                      >default</button>
+                      >{$t('llm.channel.default')}</button>
                     {:else}
                       {#each p.models as m (m.id)}
                         <button
@@ -787,17 +797,16 @@ Kernel tools you have (use ONE per turn):
           class="oc-close oc-new"
           on:click={newConversation}
           disabled={sending || switching}
-          title="New conversation"
-          aria-label="New conversation"
+          title={$t('llm.channel.new')}
+          aria-label={$t('llm.channel.new')}
         >+</button>
-        <button class="oc-close" on:click={handleClose} title="Close (Esc)">×</button>
+        <button class="oc-close" on:click={handleClose} title={$t('llm.channel.close')}>×</button>
       </div>
     </header>
 
     {#if isBridged}
       <div class="oc-bridged-note">
-        On this model {topAgentName} can read the agent network but not create, edit or run
-        agents — those tools only exist over Claude Code.
+        {$t('llm.channel.note', { name: topAgentName })}
       </div>
     {/if}
 
@@ -808,11 +817,29 @@ Kernel tools you have (use ONE per turn):
         {#each messages as m}
           <div class="oc-msg oc-msg-{m.role}">
             <div class="oc-avatar" class:oc-avatar-user={m.role === 'user'}>
-              {m.role === 'user' ? 'You' : avatarText}
+              {m.role === 'user' ? $t('llm.channel.you') : avatarText}
             </div>
             <div class="oc-body-inner">
               {#if m.attachments?.length}
                 <div class="oc-atts"><AttachmentStrip attachments={m.attachments} /></div>
+              {/if}
+              {#if m.failure}
+                {@const f = m.failure}
+                <div class="oc-fail" role="alert">
+                  <p>{f.code ? $t(`llm.chat.${f.code}`) : 'Error: ' + f.raw}{f.note}</p>
+                  {#if f.code}
+                    {#if needsAiSettings(f.code)}
+                      <div class="oc-fail-actions">
+                        {#if usable && usable.provider !== provider}
+                          {@const u = usable}
+                          <button type="button" disabled={sending || switching} on:click={() => pickModel(u.provider, u.model)}>{$t('llm.chat.use', { name: providers.find((p) => p.slug === u.provider)?.name ?? u.provider })}</button>
+                        {/if}
+                        <a href={LLM_SETTINGS_HREF}>{$t('llm.chat.fix')}</a>
+                      </div>
+                    {/if}
+                    <details><summary>{$t('llm.details')}</summary><pre>{f.raw}</pre></details>
+                  {/if}
+                </div>
               {/if}
               {#each collapseRepeats(m.blocks, foldKey) as r}
                 {#if r.item.type === 'text'}
@@ -877,7 +904,7 @@ Kernel tools you have (use ONE per turn):
         attachments
         dropTarget={modalEl}
         placeholder={chatPlaceholder}
-        sendLabel={`Send to ${topAgentName}`}
+        sendLabel={chatPlaceholder}
         on:send={(e) => doSend(e.detail)}
       />
     </footer>
@@ -945,6 +972,15 @@ Kernel tools you have (use ONE per turn):
   @media (max-width: 920px) {
     .oc-modal { width: auto; min-width: 0; left: 0; }
   }
+  .oc-fail { font-size: 14px; line-height: 1.5; color: var(--text-1); }
+  .oc-fail p { margin: 0; }
+  .oc-fail-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 4px; }
+  .oc-fail-actions button, .oc-fail-actions a {
+    padding: 8px 12px; border: 1px solid var(--border-h); border-radius: var(--radius-sm); background: var(--surface-2);
+    color: var(--text-1); font: inherit; font-size: 13px; text-decoration: none; cursor: pointer;
+  }
+  .oc-fail summary { padding: 4px 0; font-size: 12px; color: var(--text-2); cursor: pointer; }
+  .oc-fail pre { margin: 4px 0 0; max-height: 140px; overflow: auto; font-size: 11px; white-space: pre-wrap; overflow-wrap: anywhere; }
   /* The chat surface (header + body + footer) is wrapped in .oc-stage so
      it can fly in as a single unit when phase flips to 'ready'. */
   .oc-stage {

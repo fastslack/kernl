@@ -52,7 +52,7 @@ import type {
 import { EPISODE_SOURCES } from "./types.js";
 import { ChatClaudeCodeProvider } from "../../core/llm/claude-code-adapter.js";
 import { ClaudeUsageLimitError } from "../../sdk/claude-limits.js";
-import { canonicalSlug } from "../../core/llm/provider-catalog.js";
+import { canonicalSlug, isManualOnly } from "../../core/llm/provider-catalog.js";
 // Iteration-budget warning — single canonical copy lives in the core tool-loop
 // (same pattern keeps the conversational chat loop and the autonomous-agent
 // loop on the same rails).
@@ -155,6 +155,18 @@ export function resolveStreamProvider(
   if (defaultProvider) return defaultProvider;
   const first = defaultModelChain?.[0]?.provider;
   return first ? canonicalSlug(first) : "";
+}
+
+/**
+ * The link to run when neither the episode nor the config names a provider.
+ * Normally none: resolveProvider ranks the healthy ones. A manual-only
+ * provider is never ranked, so leading the chain is how the user named it.
+ */
+export function manualOnlyLead(
+  defaultModelChain: Array<{ provider: string; model: string }> | undefined,
+): { provider: string; model: string } | null {
+  const first = defaultModelChain?.[0];
+  return first && isManualOnly(first.provider) ? { provider: canonicalSlug(first.provider), model: first.model } : null;
 }
 
 /**
@@ -310,7 +322,9 @@ export class ChatService {
       : preferred && this.providers.has(preferred)
         ? { provider: preferred, model: this.config.chat.preferredModel || "" }
         : { provider: this.defaultProvider, model: input.model || this.config.chat.defaultModel };
-    if (input.provider) this.rememberModelPick(input.provider, input.model || "");
+    // The 3D channel always names a model, its default included; only a pick
+    // made in /chat decides where the next chat starts.
+    if (input.provider && input.source !== "office3d") this.rememberModelPick(input.provider, input.model || "");
     const episode: Episode = {
       id: newId(),
       title: input.title || "",
@@ -763,8 +777,10 @@ export class ChatService {
     }
 
     // 6. Resolve LLM provider — primary + chain
-    const providerName = episode.llm_provider || this.defaultProvider;
-    const resolved = resolveProviderFor(this.providers, providerName, episode.llm_model || "");
+    const configured = episode.llm_provider || this.defaultProvider;
+    const lead = configured ? null : manualOnlyLead(this.config.agents?.defaultModelChain);
+    const providerName = configured || lead?.provider || "";
+    const resolved = resolveProviderFor(this.providers, providerName, episode.llm_model || lead?.model || "");
     if (!resolved) {
       throw new Error(
         `No available LLM provider (requested: ${providerName})`,
@@ -913,6 +929,12 @@ export class ChatService {
       }
     } else if (iterations >= MAX_TOOL_ITERATIONS) {
       log.warn(`Chat: tool-use loop hit max iterations (${MAX_TOOL_ITERATIONS})`);
+    }
+
+    // A blank bubble tells the user nothing. After tools ran, no text can be
+    // the whole answer; with none, the turn failed.
+    if (!finalContent.trim() && toolsUsed.length === 0) {
+      throw new Error(`${provider.name} returned an empty answer`);
     }
 
     // 8. Store assistant response (with context metadata)

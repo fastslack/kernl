@@ -183,17 +183,23 @@ export async function probeLlmReadiness(
   for (const provider of candidates) {
     const t0 = Date.now();
     try {
-      const result: ChatCompletionResult = await withTimeout(
+      const ask = (): Promise<ChatCompletionResult> => withTimeout(
         provider.chatCompletion([{ role: "user", content: PROBE_PROMPT }], {
           tools: [PROBE_TOOL],
-          max_tokens: 128,
+          // A reasoning model thinks before it calls: with 128 it could run
+          // out first and turn off the chat of an install that works.
+          max_tokens: 1024,
           caller: "llm-readiness",
         }),
         probeTimeoutFor(provider.name),
         provider.name,
       );
+      const calledTool = (r: ChatCompletionResult) => r.tool_calls?.some((c) => c.name === PROBE_TOOL.name) ?? false;
 
-      const called = result.tool_calls?.some((c) => c.name === PROBE_TOOL.name) ?? false;
+      let result = await ask();
+      // One stray answer in prose is not a verdict; the gate would hold on it.
+      if (!calledTool(result)) result = await ask();
+      const called = calledTool(result);
       if (called) {
         log.info(`LLM readiness: ${provider.name} answered with a tool call in ${Date.now() - t0}ms`);
         return { ok: true, reason: "ok", provider: provider.name, model: result.model, checkedAt };
@@ -238,6 +244,12 @@ let cached: LlmReadiness | null = null;
 let stale = true;
 let inFlight: Promise<LlmReadiness> | null = null;
 let providerSource: (() => Map<string, ChatLlmProvider>) | null = null;
+
+/** A failed verdict turns the chat off, so it is not kept: an outage or a
+ *  start with no network would otherwise last until the next restart. */
+const FAILED_VERDICT_TTL_MS = 30_000;
+const failedLongAgo = (): boolean =>
+  !!cached && !cached.ok && Date.now() - Date.parse(cached.checkedAt) > FAILED_VERDICT_TTL_MS;
 
 /** Point the module at the live provider map. Called once during bootstrap. */
 export function initLlmReadiness(source: () => Map<string, ChatLlmProvider>): void {
@@ -319,8 +331,8 @@ export async function ensureLlmReadiness(force = false): Promise<LlmReadiness> {
  * the background, so request latency stays flat whatever the provider is doing.
  */
 export function readinessForGate(): LlmReadiness | null {
-  if (stale && providerSource && !inFlight) {
-    void ensureLlmReadiness().catch(() => {});
+  if ((stale || failedLongAgo()) && providerSource && !inFlight) {
+    void ensureLlmReadiness(true).catch(() => {});
   }
   return cached;
 }

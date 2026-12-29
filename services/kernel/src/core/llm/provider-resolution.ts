@@ -1,6 +1,6 @@
 import { log } from "../logger.js";
 import * as providerHealth from "./provider-health.js";
-import { fallbackOrder } from "./provider-catalog.js";
+import { fallbackOrder, isManualOnly } from "./provider-catalog.js";
 import type { ChatLlmProvider } from "./chat-provider.js";
 import { isProviderExhausted } from "./provider-quota.js";
 
@@ -15,7 +15,8 @@ import { isProviderExhausted } from "./provider-quota.js";
  *      `available() && !quotaExhausted && !inBackoff`, then sorted by
  *      health score (EWMA latency + failure penalty, lower wins).
  *   3. Defensive sweep: any registered provider not in FALLBACK_ORDER that
- *      passes the same filters.
+ *      passes the same filters, except manual-only ones: those answer only
+ *      when they are the one requested.
  *   4. Last resort: any provider whose only problem is being marked
  *      exhausted/in-backoff (better than returning null and crashing).
  *
@@ -93,7 +94,7 @@ export function resolveProvider(
   //    extension-registered providers and the future `nvidia` slot).
   const leftovers: string[] = [];
   for (const [name, p] of providers) {
-    if (tried.has(name)) continue;
+    if (tried.has(name) || isManualOnly(name)) continue;
     if (!p.available()) continue;
     if (isProviderExhausted(name)) continue;
     if (providerHealth.isBlocked(name)) continue;
