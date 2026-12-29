@@ -33,9 +33,9 @@
 
 <div align="center">
 
-<a href="https://lifekernl.com"><img src="docs/assets/office3d.png" alt="LifeKernl's 3D agent building: an aerial view of a walled campus with eleven offices, meeting rooms, a reception and free lots, next to a warehouse with racks and loading docks and the glass Growth building, surrounded by houses and trees" width="900"></a>
+<a href="https://lifekernl.com"><img src="docs/assets/office3d.png" alt="LifeKernl's 3D agent building: a front view from above of a walled campus with eleven offices, meeting rooms, a reception and free lots, with a warehouse with racks and loading docks on the right and the glass Growth building behind, surrounded by houses and trees" width="900"></a>
 
-<sub><b>The real app, with demo offices.</b> 67 agents across thirteen offices. Not a mockup — that is the <code>/agents-flow</code> view of a running LifeKernl, and the one-liner below gets you to it. The Warehouse (front) and Growth (right) buildings come with their paid extensions.</sub>
+<sub><b>The real app, with demo offices.</b> 67 agents across thirteen offices. Not a mockup — that is the <code>/agents-flow</code> view of a running LifeKernl, and the one-liner below gets you to it. The Warehouse (right) and Growth (back) buildings come with their paid extensions.</sub>
 
 </div>
 
@@ -45,7 +45,7 @@
      appear with their extensions installed and an office of kind `warehouse`
      and `growth-plaza`. The default camera leaves them out, so the shot is
      1710x976 with the office list collapsed and the camera moved through
-     `window.__filmRig()`: position (235, 130, -125), target (50, -9, -25).
+     `window.__filmRig()`: position (33, 175, 190), target (33, 0, -13).
 
      e2e/tests/readme-office3d-shot.json takes the same view with the default
      camera. The scene takes ~40s to build, which is why the
