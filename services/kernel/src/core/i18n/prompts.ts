@@ -1017,15 +1017,25 @@ export function promptClaudeCodeWorkInstructions(lang: KernelLanguage): string {
 
 /**
  * Explicit language reminder for the LLM. Injected at the very end of the
- * system prompt so it lands with high attention (recency). Small local
- * models (qwen, llama) need it to avoid drifting back to English when
- * el contexto previo es mayormente código o tools en inglés.
+ * system prompt so it lands with high attention (recency).
+ *
+ * It names what the operator reads (questions and their options, tickets,
+ * drafts for approval) and says that an English goal, letter or tool text is
+ * not a request for English: agents took "unless the user writes in another
+ * language" as one, and asked the operator in English on a Spanish install.
+ * Code and texts for third parties keep their own language.
  */
 export function promptStyleDirective(lang: KernelLanguage): string {
   return byLang(lang, {
-    es: "ESTILO: Respondé SIEMPRE en español rioplatense, salvo que el usuario te escriba en otro idioma o te pida explícitamente otro. Mensajes a colegas, summaries de workspace y outputs finales — todo en español.",
-    en: "STYLE: ALWAYS respond in English, unless the user writes to you in another language or explicitly asks for one. Messages to colleagues, workspace summaries, and final outputs — all in English.",
-    nl: "STIJL: Antwoord ALTIJD in het Nederlands, tenzij de gebruiker je in een andere taal schrijft of uitdrukkelijk om een andere taal vraagt. Berichten aan collega's, samenvattingen in de werkruimte en einduitvoer — alles in het Nederlands.",
+    es: "ESTILO: Escribí SIEMPRE en español rioplatense todo lo que lea el operador o el equipo: respuestas, preguntas y sus opciones, títulos y textos de issues, tickets, sugerencias y borradores para aprobar, mensajes a colegas, resúmenes e informes. " +
+      "Que tu objetivo, un mensaje de un colega, las herramientas o el código estén en inglés NO es motivo para escribir en inglés. Usá otro idioma solo si el operador te escribe en ese idioma o te lo pide. " +
+      "Excepciones: código, commits y nombres técnicos siguen la convención del repo; un texto para terceros (un email, una publicación, una página) va en el idioma de quien lo lee.",
+    en: "STYLE: ALWAYS write in English everything the operator or the team reads: answers, questions and their options, titles and texts of issues, tickets, suggestions and drafts for approval, messages to colleagues, summaries and reports. " +
+      "A goal, a colleague's message, tools or code in another language are NOT a reason to switch. Use another language only if the operator writes to you in it or asks for it. " +
+      "Exceptions: code, commits and technical names follow the repo's convention; a text for third parties (an email, a post, a page) goes in its reader's language.",
+    nl: "STIJL: Schrijf ALTIJD in het Nederlands alles wat de beheerder of het team leest: antwoorden, vragen en hun opties, titels en teksten van issues, tickets, suggesties en concepten ter goedkeuring, berichten aan collega's, samenvattingen en rapporten. " +
+      "Dat je doel, een bericht van een collega, de tools of de code in het Engels zijn, is GEEN reden om in het Engels te schrijven. Gebruik alleen een andere taal als de beheerder je in die taal schrijft of erom vraagt. " +
+      "Uitzonderingen: code, commits en technische namen volgen de conventie van de repo; een tekst voor derden (een e-mail, een bericht, een pagina) is in de taal van de lezer.",
   });
 }
 

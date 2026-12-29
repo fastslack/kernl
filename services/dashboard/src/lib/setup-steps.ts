@@ -30,7 +30,7 @@ export function canDoSetupStep(s: Session | null, step: SetupStep): boolean {
   switch (step) {
     case 'lang':
     case 'done':
-      return true; // the language is kept in this browser; done saves nothing
+      return true; // everyone picks this browser's language; done saves nothing
     case 'edition':
       return can(s, 'edition', 'write');
     case 'llm':
@@ -42,6 +42,11 @@ export function canDoSetupStep(s: Session | null, step: SetupStep): boolean {
     case 'whatsapp':
       return can(s, 'channels', 'write');
   }
+}
+
+/** Whether the language picked here also becomes the system's: what agents and notices are written in. */
+export function canSetSystemLanguage(s: Session | null): boolean {
+  return can(s, 'config', 'write');
 }
 
 /** The steps this principal walks through, in order. */

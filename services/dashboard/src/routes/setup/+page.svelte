@@ -25,7 +25,7 @@
   import EditionStep from '$lib/components/setup/EditionStep.svelte';
   import { fetchEdition, type EditionMode } from '$lib/edition.js';
   import { session, loadSession } from '$lib/session.js';
-  import { SETUP_STEPS, visibleSetupSteps, canDoSetupStep, canSeeSetupChecklist } from '$lib/setup-steps.js';
+  import { SETUP_STEPS, visibleSetupSteps, canDoSetupStep, canSeeSetupChecklist, canSetSystemLanguage } from '$lib/setup-steps.js';
 
   // ── Wizard state ──────────────────────────────────────────────
   // 7 steps: language -> edition -> provider -> hire a team -> mail -> WhatsApp
@@ -42,6 +42,16 @@
   $: chosenLangLabel = chosenLang === 'es' ? $t('setup.lang_es') : chosenLang === 'nl' ? $t('setup.lang_nl') : $t('setup.lang_en');
   async function pickLang(l: Lang): Promise<void> {
     await setUserLocale(l as Locale); // persists in localStorage immediately
+  }
+  /**
+   * The browser's copy only translates the screens. The kernel keeps its own, which is what agents, notices and
+   * questions are written in; without this it stayed on its English default behind a Spanish dashboard.
+   */
+  function saveSystemLanguage(): void {
+    if (!canSetSystemLanguage($session)) return;
+    void fetch('/api/config/language', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ language: chosenLang }),
+    }).catch(() => {});
   }
 
   // Step 1 — connect your AI
@@ -131,6 +141,7 @@
   // (see setup-steps.ts), so back from mail lands on the AI step again.
   async function next(): Promise<void> {
     await whoReady;
+    if (step === S.lang) saveSystemLanguage();
     const later = SETUP_STEPS.slice(step + 1).find((id) => visible.includes(id));
     if (later) step = SETUP_STEPS.indexOf(later);
     scrollTop();
