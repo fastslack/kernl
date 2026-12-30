@@ -73,6 +73,11 @@
   let loading = false;
   // Last folder-load failure; stays set (ErrorState mounted) while it retries.
   let loadError: unknown = null;
+  // Until the kernel has answered, the numbers are unknown and show a dash: a zero reads as "your mail is gone".
+  let countsLoaded = false;
+  let countsFailed = false;
+  let accountsFailed = false;
+  let switcher: AccountSwitcher;
   // Mail removed on screen whose Undo window is still open; a reload must not bring it back.
   const pendingRemoved = new Set<string>();
 
@@ -84,7 +89,7 @@
   let sendingDraft = false;
 
   // Pending AI-extracted suggestions count (cheap RPC, refreshed on mount only).
-  let suggestionsPending = 0;
+  let suggestionsPending: number | null = null;
 
   // Gmail connection health — drives the reconnect banner when the token is dead.
   let googleSync: { status?: string; needsReauth?: boolean; authUrl?: string } | null = null;
@@ -100,9 +105,10 @@
   let lastStored = -1;
   async function loadSyncStatus() {
     if (syncTimer) clearTimeout(syncTimer);
+    let answered = false;
     try {
       const r = await apiFetchRaw('/api/emails/sync-status');
-      if (r.ok) syncReport = await r.json();
+      if (r.ok) { syncReport = await r.json(); answered = true; }
     } catch {
       // keep the last report; the next poll retries
     }
@@ -120,7 +126,21 @@
       if (lastStored >= 0 && stored !== lastStored && !loading) { loadFolder(); loadCounts(); }
       lastStored = stored;
     }
-    syncTimer = setTimeout(loadSyncStatus, syncReport ? nextPollMs(syncReport.accounts) : 60000);
+    // The kernel is back: whatever failed while it was away loads again.
+    if (answered && !loading && (loadError || countsFailed || accountsFailed)) void loadCurrent().then(loadRest);
+    syncTimer = setTimeout(loadSyncStatus, !answered ? 10_000 : syncReport ? nextPollMs(syncReport.accounts) : 60_000);
+  }
+  function loadCurrent() { return folder === 'attention' ? loadAttention() : loadFolder(); }
+  /** Everything around the list. */
+  function loadRest() {
+    if (loadError) return;
+    void loadCounts(); void loadLabels(); void loadSuggestionsCount(); void loadGoogleSync();
+    if (accountsFailed) void switcher?.load();
+    if (folder !== 'attention') void loadAttention();
+  }
+  async function retry() {
+    await loadCurrent();
+    if (!loadError) { loadRest(); void loadSyncStatus(); }
   }
   $: selectedSync = syncReport?.accounts.find((a) => a.account_id === selectedAccountId) ?? null;
   $: syncExplainsEmpty = !!selectedSync && !!bannerFor(selectedSync);
@@ -130,7 +150,7 @@
       const r = await listEmailSuggestions(100) as { total?: number };
       suggestionsPending = r?.total ?? 0;
     } catch {
-      suggestionsPending = 0;
+      // keep the last count
     }
   }
 
@@ -201,8 +221,9 @@
   }
   async function loadCounts() {
     const qs = selectedAccountId ? `?account_id=${encodeURIComponent(selectedAccountId)}` : '';
-    const d = await api('/api/emails/counts' + qs);
-    if (d) counts = d;
+    const d = await api('/api/emails/counts' + qs).catch(() => null);
+    countsFailed = !d;
+    if (d) { counts = d; countsLoaded = true; }
   }
   function onAccountChange(accountId: string) {
     selectedAccountId = accountId;
@@ -217,13 +238,19 @@
     loadSyncStatus();
   }
   async function loadLabels() {
-    const d = await api('/api/emails/labels');
+    const d = await api('/api/emails/labels').catch(() => null);
     if (d) labels = d;
   }
   async function loadAttention() {
     const qs = selectedAccountId ? `?account_id=${encodeURIComponent(selectedAccountId)}` : '';
-    const d = await api('/api/emails/attention' + qs);
-    if (d) { attentionItems = d.items ?? []; triageStats = d.stats ?? triageStats; }
+    try {
+      const d = await api('/api/emails/attention' + qs);
+      if (!d) throw new Error($t('mail.err.load'));
+      attentionItems = d.items ?? []; triageStats = d.stats ?? triageStats;
+      if (folder === 'attention') loadError = null;
+    } catch (err) {
+      if (folder === 'attention') loadError = err;
+    }
   }
   async function approveDraft(commId: string) {
     sendingDraft = true;
@@ -579,11 +606,11 @@
 
   // ── The Oficinas strip: what to open first ──
   $: kpis = [
-    { key: 'inbox', n: counts.unread, label: $t('mail.kpi.inbox'), color: '#22D3EE', on: folder === 'inbox' },
-    { key: 'attention', n: counts.attention, label: $t('mail.kpi.attention'), color: counts.attention ? '#FB923C' : '#34D399', live: counts.attention > 0, on: folder === 'attention' },
-    { key: 'suggestions', n: suggestionsPending, label: $t('mail.kpi.suggestions'), color: '#A78BFA' },
-    { key: 'drafts', n: counts.drafts, label: $t('mail.kpi.drafts'), color: '#FBBF24', on: folder === 'drafts' },
-    { key: 'starred', n: counts.starred, label: $t('mail.kpi.starred'), color: '#60A5FA', on: folder === 'starred' },
+    { key: 'inbox', n: countsLoaded ? counts.unread : '—', label: $t('mail.kpi.inbox'), color: '#22D3EE', on: folder === 'inbox' },
+    { key: 'attention', n: countsLoaded ? counts.attention : '—', label: $t('mail.kpi.attention'), color: counts.attention ? '#FB923C' : '#34D399', live: counts.attention > 0, on: folder === 'attention' },
+    { key: 'suggestions', n: suggestionsPending ?? '—', label: $t('mail.kpi.suggestions'), color: '#A78BFA' },
+    { key: 'drafts', n: countsLoaded ? counts.drafts : '—', label: $t('mail.kpi.drafts'), color: '#FBBF24', on: folder === 'drafts' },
+    { key: 'starred', n: countsLoaded ? counts.starred : '—', label: $t('mail.kpi.starred'), color: '#60A5FA', on: folder === 'starred' },
   ];
   function pickKpi(key: string) {
     if (key === 'suggestions') goto('/mail/suggestions');
@@ -613,7 +640,7 @@
     <button class="folder-item suggestions-link" style="--fc: #A78BFA" on:click={() => goto('/mail/suggestions')}>
       <span class="folder-icon" aria-hidden="true"></span>
       <span class="folder-label">{$t('mail.sidebar.suggestions')}</span>
-      {#if suggestionsPending > 0}
+      {#if suggestionsPending}
         <span class="folder-count attention-badge">{suggestionsPending}</span>
       {/if}
     </button>
@@ -655,7 +682,7 @@
   <!-- ── Email List ───────────────────── -->
   <div class="mail-list">
     <div class="mail-search">
-      <AccountSwitcher bind:value={selectedAccountId} bind:accounts={mailAccounts} onChange={onAccountChange} />
+      <AccountSwitcher bind:this={switcher} bind:failed={accountsFailed} bind:value={selectedAccountId} bind:accounts={mailAccounts} onChange={onAccountChange} />
       <label class="mail-q"><span aria-hidden="true">⌕</span><input type="search" placeholder={$t('mail.search')} aria-label={$t('mail.search')} bind:value={query} on:keydown={(e) => e.key === 'Enter' && doSearch()} /></label>
       <MailFetchButton onTick={loadSyncStatus} />
     </div>
@@ -682,13 +709,13 @@
 
     <div class="mail-list-header">
       <span class="folder-title">
-        <i class="folder-dot" style="--fc: {folderColor}" aria-hidden="true"></i>{folderLabel} <b class="folder-n">{folder === 'attention' ? attentionItems.length : total}</b>
+        <i class="folder-dot" style="--fc: {folderColor}" aria-hidden="true"></i>{folderLabel} <b class="folder-n">{loadError ? '—' : folder === 'attention' ? attentionItems.length : total}</b>
         <span class="folder-scope" title={currentAccount ? currentAccount.label : $t('mail.scope.all_hint')}>
           {#if currentAccount}{$t('mail.scope.in_account', { email: currentAccount.email })}{:else}{$t('mail.scope.in_all')}{/if}
         </span>
       </span>
       <span class="pagination">
-        {#if total > 0}{start}–{end}{:else}0{/if}
+        {#if total > 0}{start}–{end}{:else if !loadError}0{/if}
         {#if page > 1}<button on:click={() => { page--; loadFolder(); }}>◀</button>{/if}
         {#if end < total}<button on:click={() => { page++; loadFolder(); }}>▶</button>{/if}
       </span>
@@ -699,7 +726,9 @@
     {/if}
 
     <div class="mail-rows">
-      {#if folder === 'attention'}
+      {#if loadError}
+        <ErrorState error={loadError} on:retry={retry} />
+      {:else if folder === 'attention'}
         <!-- Attention Queue -->
         {#if !attentionItems.length}
           <div class="mail-empty">{$t('mail.empty.attention')}</div>
@@ -747,8 +776,6 @@
             {/if}
           {/each}
         {/if}
-      {:else if loadError}
-        <ErrorState error={loadError} on:retry={loadFolder} />
       {:else if loading}
         <Skeleton variant="rows" rows={8} />
       {:else if !emails.length}

@@ -241,6 +241,7 @@ const es: Record<MailAccountsKey, string> = {
   "mail.switcher.select": "Elegí una cuenta",
   "mail.switcher.show_all": "Mostrar todo",
   "mail.switcher.empty": "Todavía no hay cuentas: agregá una en Ajustes",
+  "mail.switcher.failed": "No se pudieron cargar las cuentas: LifeKernl no responde",
   "mail.switcher.default": "predeterminada",
   "mail.switcher.manage": "Administrar cuentas",
   "mail.switcher.manage_hint": "Agregar, editar, probar conexiones",
