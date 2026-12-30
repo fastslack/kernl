@@ -12,7 +12,7 @@
   import { groupBy } from '$lib/panels/rows.js';
   import type { PanelView, Text } from '$lib/panels/types.js';
   import { tone, humanize, RED } from '$lib/panels/look.js';
-  import { pipelineOf, splitTitle, agentOf, checksOf, type Lane } from '$lib/panels/pipeline.js';
+  import { pipelineOf, pastDone, splitTitle, agentOf, checksOf, type Lane } from '$lib/panels/pipeline.js';
   import { flowEdges, reworkInto } from '$lib/panels/flowgraph.js';
   import { boardMode, pickBoardMode, type BoardMode } from '$lib/panels/board-mode.js';
   /** Opens as the track whatever the operator's pick is, without changing it. */
@@ -32,19 +32,23 @@
   const dispatch = createEventDispatcher<{ open: string }>();
   $: en = $locale.startsWith('en');
   $: nl = $locale.startsWith('nl');
-  $: columns = groupBy(rows, view.columns ?? 'state', view.order ?? []);
-  $: pipe = pipelineOf(columns, totalOf);
+  // A finished card stands in the stage it got to since, when its source says so (in test, accepted, an environment).
+  $: past = pastDone(rows, view.columns ?? 'state');
+  $: columns = groupBy(past.rows, view.columns ?? 'state', [...(view.order ?? []), ...past.after]);
+  $: pipe = pipelineOf(columns, totalOf, past.after);
   // Rework a stage receives: cards that came back to it from a later one (rows that carry their `path`).
-  $: rework = reworkInto(flowEdges(rows, [...pipe.flow, ...pipe.done].map((l) => l.column), pipe.stuck.map((l) => l.column), view.columns ?? 'state').edges);
-  type Item = { kind: 'lane'; lane: Lane } | { kind: 'sep'; id: 'stuck' | 'done' };
+  $: rework = reworkInto(flowEdges(past.rows, [...pipe.flow, ...pipe.done, ...pipe.after].map((l) => l.column), pipe.stuck.map((l) => l.column), view.columns ?? 'state').edges);
+  type Item = { kind: 'lane'; lane: Lane } | { kind: 'sep'; id: 'stuck' | 'done' | 'after' };
   $: items = [
     ...pipe.flow.map((lane) => ({ kind: 'lane', lane }) as Item),
     ...(pipe.stuck.length ? [{ kind: 'sep', id: 'stuck' } as Item, ...pipe.stuck.map((lane) => ({ kind: 'lane', lane }) as Item)] : []),
     ...(pipe.done.length ? [{ kind: 'sep', id: 'done' } as Item, ...pipe.done.map((lane) => ({ kind: 'lane', lane }) as Item)] : []),
+    ...(pipe.after.length ? [{ kind: 'sep', id: 'after' } as Item, ...pipe.after.map((lane) => ({ kind: 'lane', lane }) as Item)] : []),
   ];
   // What finished stays a marker with its count until opened: the room goes to what is still moving.
   let doneOpen = false;
-  const folded = (l: Lane) => l.total === 0 || (l.phase === 'done' && !doneOpen);
+  const finished = (l: Lane) => l.phase === 'done' || l.phase === 'after';
+  const folded = (l: Lane) => l.total === 0 || (finished(l) && !doneOpen);
   $: track = items.map((i) => (i.kind === 'sep' ? '16px' : folded(i.lane) ? '30px' : 'minmax(0, 1fr)')).join(' ');
 
   /** Where work waits on someone, by what it waits for: a block red, a question orange, parts violet. */
@@ -105,6 +109,7 @@
     {#if pipe.summary.checks}<span class="pb-sum pb-sum--chk"><i aria-hidden="true"></i><b>{pipe.summary.checks}</b> {nl ? 'in checks' : en ? 'in checks' : 'en chequeos'}</span>{/if}
     <span class="pb-sum pb-sum--stuck" class:off={!pipe.summary.stuck}><i aria-hidden="true"></i><b>{pipe.summary.stuck}</b> {nl ? 'wachten op iemand' : en ? 'waiting on someone' : 'detenidos'}</span>
     {#if pipe.done.length}<span class="pb-sum pb-sum--done"><b>{pipe.summary.done}</b> {nl ? 'afgerond' : en ? 'finished' : 'terminados'}</span>{/if}
+    {#if pipe.after.length}<span class="pb-sum pb-sum--done" title={pipe.after.map((l) => `${label(l.column)}: ${l.total}`).join(' · ')}><b>{pipe.summary.after}</b> {nl ? 'na oplevering' : en ? 'past done' : 'después de Done'}</span>{/if}
     <span class="pb-gap"></span>
     {#if !summary}
     <div class="pb-mode" role="tablist" aria-label={nl ? 'Bordweergave' : en ? 'Board view' : 'Vista del tablero'}>
@@ -137,8 +142,8 @@
     <div class="pb-lanes" style="grid-template-columns:{track}">
       {#each items as it (it.kind === 'sep' ? `sep:${it.id}` : it.lane.column)}
         {#if it.kind === 'sep'}
-          <div class="pb-sep" class:pb-sep--done={it.id === 'done'} aria-hidden="true">
-            <span>{it.id === 'stuck' ? (nl ? 'Wachtend' : en ? 'Waiting' : 'Detenidos') : (nl ? 'Afgerond' : en ? 'Finished' : 'Terminados')}</span>
+          <div class="pb-sep" class:pb-sep--done={it.id !== 'stuck'} aria-hidden="true">
+            <span>{it.id === 'stuck' ? (nl ? 'Wachtend' : en ? 'Waiting' : 'Detenidos') : it.id === 'after' ? (nl ? 'Daarna' : en ? 'Afterwards' : 'Después') : (nl ? 'Afgerond' : en ? 'Finished' : 'Terminados')}</span>
           </div>
         {:else if it.lane.total === 0}
           <div class="pb-mark" class:pb-mark--stuck={it.lane.phase === 'stuck'} style="--tone:{laneTone(it.lane)}" title="{label(it.lane.column)}: 0">
@@ -152,12 +157,12 @@
         {:else}
           {@const lane = it.lane}
           {@const dense = lane.rows.length > 8}
-          <section class="pb-col" class:pb-col--stuck={lane.phase === 'stuck'} class:pb-col--done={lane.phase === 'done'} aria-label={label(lane.column)} style="--tone:{laneTone(lane)}">
+          <section class="pb-col" class:pb-col--stuck={lane.phase === 'stuck'} class:pb-col--done={finished(lane)} aria-label={label(lane.column)} style="--tone:{laneTone(lane)}">
             <header>
               <span class="pb-dot" class:pb-dot--live={lane.live > 0} aria-hidden="true"></span>
               <span class="pb-name" title={label(lane.column)}>{label(lane.column)}</span>
               {#if rework.get(lane.column)}<span class="pb-rework" title={nl ? `${rework.get(lane.column)} kwamen hier terug vanuit een latere fase` : en ? `${rework.get(lane.column)} came back here from a later stage` : `${rework.get(lane.column)} volvieron acá desde una etapa posterior`}>↩{rework.get(lane.column)}</span>{/if}
-              {#if lane.phase === 'done'}<button class="pb-fold" on:click={() => (doneOpen = false)} title={nl ? 'Inklappen' : en ? 'Fold' : 'Plegar'} aria-label={nl ? 'Inklappen' : en ? 'Fold' : 'Plegar'}>‹</button>{/if}
+              {#if finished(lane)}<button class="pb-fold" on:click={() => (doneOpen = false)} title={nl ? 'Inklappen' : en ? 'Fold' : 'Plegar'} aria-label={nl ? 'Inklappen' : en ? 'Fold' : 'Plegar'}>‹</button>{/if}
               <span class="pb-count" class:pb-count--live={lane.live > 0} title={lane.live ? `${lane.live} ${nl ? 'nu in behandeling' : en ? 'being worked now' : 'trabajando ahora'}` : ''}>{lane.total}</span>
             </header>
             <div class="pb-list">

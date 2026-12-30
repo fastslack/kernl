@@ -203,7 +203,7 @@
   let rowCount = 1;
   /** Where every plinth stands: the flow from the back, each row running the other way to the one before it, the bay in front. */
   function layout(p: Pipeline): Spot[] {
-    const main = [...p.flow, ...p.done];
+    const main = [...p.flow, ...p.done, ...p.after];
     rowCount = rowsFor(main.length, p.stuck.length);
     const cols = Math.ceil(main.length / rowCount);
     const out: Spot[] = main.map((lane, i) => {
@@ -889,8 +889,8 @@
   // ── putting it together ─────────────────────────────────────────────
   function build(p0: Pipeline) {
     if (!T || !scene) return;
-    const allRows = [...p0.flow, ...p0.stuck, ...p0.done].flatMap((l) => l.rows);
-    mainOrder = [...p0.flow, ...p0.done].map((l) => l.column);
+    const allRows = [...p0.flow, ...p0.stuck, ...p0.done, ...p0.after].flatMap((l) => l.rows);
+    mainOrder = [...p0.flow, ...p0.done, ...p0.after].map((l) => l.column);
     const flow = flowEdges(allRows, mainOrder, p0.stuck.map((l) => l.column));
     edges = flow.edges;
     // A state the cards went through that the board has no column for (discarded…) gets a plinth in the bay.
@@ -931,7 +931,7 @@
     labels?.setSize(w, h);
     layoutDirty = true;
     invalidate();
-    const main = [...pipe.flow, ...pipe.done].length, bay = [...stations.values()].filter((s) => s.side).length;
+    const main = [...pipe.flow, ...pipe.done, ...pipe.after].length, bay = [...stations.values()].filter((s) => s.side).length;
     if (rowsFor(main, bay) !== rowCount) build(pipe); else fit();
   }
   /** Frames every plinth with its label, measured through the camera itself, so the far row counts as it is seen. */
