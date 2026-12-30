@@ -39,7 +39,7 @@ import { AgentRunsService } from "./services/runs-service.js";
 import { AgentFeedbackService } from "./services/feedback-service.js";
 import { OfficeTeamError, DISTRIBUTE_CHAIN_LABEL, TOP_RANK_IDS_SQL } from "./office-team.js";
 import { protectedReason, ProtectedAgentError } from "./protected-agents.js";
-import { CLAUDE_ACCESS_WAITING, CLAUDE_LIMIT_WAITING } from "../../sdk/claude-access.js";
+import { CLAUDE_ACCESS_WAITING, CLAUDE_LIMIT_WAITING, isClaudeUnreachable } from "../../sdk/claude-access.js";
 import { listAgentsBusy } from "../../sdk/agent-busy.js";
 import { DecisionService, type Suggestion } from "./services/decisions-service.js";
 import { EnvFactsService, type EnvFact } from "./services/env-facts-service.js";
@@ -1012,9 +1012,10 @@ export class AgentService {
       return { paused: false, consecutive_failures: 0 };
     }
 
-    // Nothing is wrong with the agent while the Claude session is down or over its limit: it
-    // must not be switched off, or reconnecting would leave it paused.
-    if ([CLAUDE_ACCESS_WAITING, CLAUDE_LIMIT_WAITING].some((p) => (outcome.error ?? "").startsWith(p))) {
+    // Nothing is wrong with the agent while the Claude session is down or over its limit, or the
+    // machine is offline: it must not be switched off, or reconnecting would leave it paused.
+    if ([CLAUDE_ACCESS_WAITING, CLAUDE_LIMIT_WAITING].some((p) => (outcome.error ?? "").startsWith(p))
+      || isClaudeUnreachable(outcome.error ?? "")) {
       log.warn(`Agent "${agent.name}": ${outcome.error!.slice(0, 160)}`);
       return { paused: false, consecutive_failures: agent.consecutive_failures ?? 0 };
     }

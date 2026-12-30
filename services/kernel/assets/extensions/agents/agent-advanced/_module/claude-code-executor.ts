@@ -73,6 +73,9 @@ import {
   primaryClaudeAccountId,
   listClaudeAccounts,
   claudeAccountDir,
+  claudeSessionStamp,
+  claudeSessionRenewed,
+  type ClaudeSessionStamp,
   readClaudeIdentity,
   beginLlmCall,
   focusSkillFile,
@@ -912,6 +915,11 @@ export class ClaudeCodeExecutor {
         const tokenAccount = auth.CLAUDE_CONFIG_DIR === claudeAuthEnv({ oauthToken: pastedToken }).CLAUDE_CONFIG_DIR;
         return { auth, tokenAccount };
       };
+      // The token the pass under way runs on, to tell a renewed session from a dead one.
+      let sessionUsed: ClaudeSessionStamp | null = null;
+      const stampSession = (accountId: string = route.accountId) => {
+        sessionUsed = useOAuth ? claudeSessionStamp(claudeAccountDir(accountId)) : null;
+      };
       const applyChildAuth = (accountId: string) => {
         const { auth, tokenAccount } = authFor(accountId);
         childEnv.CLAUDE_CODE_OAUTH_TOKEN = tokenAccount ? inheritedToken : undefined;
@@ -1142,6 +1150,7 @@ export class ClaudeCodeExecutor {
         sandboxRunOpts = runOpts;
 
         sandboxHandle = await this.sandboxRegistry.prepareRun(driverSlug, runOpts);
+        stampSession();
         executableToUse = sandboxHandle.executablePath;
         log.info(
           `ClaudeCodeExecutor: sandbox driver "${driverSlug}" active for run ${run.id} → ${sandboxHandle.instanceId}`,
@@ -1308,13 +1317,13 @@ export class ClaudeCodeExecutor {
       // then ends the run the way it would have without a route to go to.
       const moveTo = async (
         next: { accountId: string; model: string },
-        why: { text: string; reason: string; raw: Record<string, unknown>; resumed?: boolean },
+        why: { text: string; reason: string; raw: Record<string, unknown>; resumed?: boolean; renewed?: boolean },
       ): Promise<boolean> => {
-        // The sandbox mounts one account's session: a new account needs it
-        // prepared again. Either nothing ran in it yet (`produced` is false)
+        // The sandbox mounts one account's session: a new account (or the same
+        // one, its session renewed) needs it prepared again. Either nothing ran in it yet (`produced` is false)
         // or the run resumes, and its transcript is in the per-run dir the
         // new container mounts as well.
-        if (sandboxRunOpts && sandboxHandle && this.sandboxRegistry && driverSlug && next.accountId !== route.accountId) {
+        if (sandboxRunOpts && sandboxHandle && this.sandboxRegistry && driverSlug && (next.accountId !== route.accountId || why.renewed)) {
           await this.sandboxRegistry.cleanup(sandboxHandle).catch((err) => {
             log.warn(`ClaudeCodeExecutor: sandbox cleanup failed: ${String(err)}`);
           });
@@ -1322,6 +1331,7 @@ export class ClaudeCodeExecutor {
           try {
             sandboxRunOpts = { ...sandboxRunOpts, env: sandboxEnvFor(next.accountId), claudeAccountId: next.accountId };
             sandboxHandle = await this.sandboxRegistry.prepareRun(driverSlug, sandboxRunOpts);
+            stampSession(next.accountId);
             options.pathToClaudeCodeExecutable = sandboxHandle.executablePath;
           } catch (err) {
             log.warn(`ClaudeCodeExecutor: agent "${agent.name}" — sandbox could not be prepared on account ${claudeAccountName(next.accountId)}: ${err instanceof Error ? err.message : String(err)}`);
@@ -1380,6 +1390,8 @@ export class ClaudeCodeExecutor {
           return transcriptRunDir !== null && findTranscript(transcriptRunDir, SANDBOX_WORKSPACE_PATH, session) !== null;
         }
         const toDir = authFor(accountId).auth.CLAUDE_CONFIG_DIR;
+        // The same account again (its session was renewed): the transcript is already there.
+        if (toDir && fromDir === toDir) return findTranscript(join(toDir, "projects"), cwd, session) !== null;
         if (!fromDir || !toDir || !handOverTranscript(fromDir, toDir, cwd, session)) return false;
         keepTranscript(toDir, cwd, session);
         return true;
@@ -1407,6 +1419,14 @@ export class ClaudeCodeExecutor {
       const deadSessionError = (accountId: string, message: string) =>
         `Claude Code session of account "${claudeAccountName(accountId)}" died during the run and no other account could continue it: ${message.slice(0, 600)} — reconnect that account in Settings → AI.`;
       // Ends the run like the cut a resumed pass replaced.
+      // The account refreshed its session while this pass held a copy of the old
+      // token, which that revoked: nothing is wrong with the account, so it is
+      // not set aside and the run goes on there with the new token. Each time
+      // takes a token newer than the one the pass had, so it cannot loop.
+      const sessionRenewed = async () =>
+        useOAuth && !abortController.signal.aborted
+        && await claudeSessionRenewed(claudeAccountDir(route.accountId), sessionUsed);
+      const RENEWED = { text: "had its session renewed", raw: { error: "session_renewed" }, renewed: true };
       const endAsCut = () => {
         if (resumeHit) cutWithLimit(resumeHit, true);
         else if (resumeDeadSession) errorMsg = resumeDeadSession;
@@ -1428,6 +1448,8 @@ export class ClaudeCodeExecutor {
       for (;;) {
         options.model = llmModel;
         if (useOAuth) applyChildAuth(route.accountId);
+        // A sandbox holds the copy it was prepared with; outside one the CLI reads the file now.
+        if (!usingSandbox) stampSession();
         // Stopped between the hand-over and the resumed call: end as the cut would have.
         if (resuming() && abortController.signal.aborted) {
           endAsCut();
@@ -1578,6 +1600,12 @@ export class ClaudeCodeExecutor {
           log.warn(`ClaudeCodeExecutor: agent "${agent.name}" — resumed conversation failed on ${claudeAccountName(route.accountId)} before doing anything: ${resumeFailure.message.slice(0, 200)}`);
           finalText = "";
           if (resumeFailure.access) {
+            if (await sessionRenewed()
+              && transcriptReadyFor(route.accountId, resumedSession, transcriptSourceDir)
+              && await moveTo({ ...route }, { ...RENEWED, reason: resumeFailure.message, resumed: true })) {
+              errorMsg = "";
+              continue;
+            }
             noteAccountDown(route.accountId, resumeFailure.message);
             // The account's session is dead, not the conversation: it goes on
             // on the next account that can take it, with the same model. Each
@@ -1599,6 +1627,29 @@ export class ClaudeCodeExecutor {
         const passAuthError = errorMsg && isClaudeAccessError(errorMsg) ? errorMsg : resultAuthError;
         if (!deadSession && !limit.hit && passAuthError && canLeaveDeadAccount()) {
           deadSession = { message: passAuthError };
+        }
+        if (deadSession && await sessionRenewed()) {
+          const again = { ...RENEWED, reason: deadSession.message };
+          if (!produced) {
+            if (await moveTo({ ...route }, again)) {
+              errorMsg = "";
+              finalText = "";
+              continue;
+            }
+          } else if (resumable && passSession && transcriptReadyFor(route.accountId, passSession, childEnv.CLAUDE_CONFIG_DIR)) {
+            const fromDir = childEnv.CLAUDE_CONFIG_DIR;
+            const deadMessage = deadSessionError(route.accountId, deadSession.message);
+            if (await moveTo({ ...route }, { ...again, resumed: true })) {
+              transcriptSourceDir = fromDir;
+              resumedSession = passSession;
+              options.resume = passSession;
+              resumeHit = null;
+              resumeDeadSession = deadMessage;
+              errorMsg = "";
+              if (isClaudeAccessError(finalText)) finalText = "";
+              continue;
+            }
+          }
         }
         if (deadSession) {
           noteAccountDown(route.accountId, deadSession.message);

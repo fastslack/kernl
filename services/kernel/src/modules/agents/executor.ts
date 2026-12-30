@@ -584,7 +584,7 @@ export class AgentExecutor {
       if (session) this.nativeFallbackCleanup.set(run.id, () => session.cleanup());
       try {
         // Clear the CLI-specific model so it cannot reach a different provider.
-        return await this.execute({
+        const result = await this.execute({
           ...params,
           runScopedTools: session?.tools,
           fallbackPrompt: session?.prompt,
@@ -593,6 +593,13 @@ export class AgentExecutor {
           agentChainOnly: coding,
           agent: { ...agent, executor_type: "native", provider: "", model: "", model_chain: chain.length > 0 ? JSON.stringify(chain) : "" },
         });
+        // The stand-in's key was refused as well: what the run lacks is still Claude, not a better agent.
+        // Counted as the agent's failure, three of these switched it off while an account was minutes from coming back.
+        if (result.status === "failed" && providerHealth.classifyError(new Error(result.error ?? "")) === "auth") {
+          const prefix = accessLost ? CLAUDE_ACCESS_WAITING : CLAUDE_LIMIT_WAITING;
+          return { ...result, error: `${prefix} ${err.message} (the fallback provider refused its key too: ${(result.error ?? "").slice(0, 300)})` };
+        }
+        return result;
       } finally {
         this.nativeFallbackCleanup.delete(run.id);
         await session?.cleanup();

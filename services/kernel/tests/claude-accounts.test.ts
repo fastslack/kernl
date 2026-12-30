@@ -141,3 +141,23 @@ describe("claude accounts", () => {
     expect(primaryClaudeAccountId(env)).toBe("default");
   });
 });
+
+describe("a session file the CLI blanked", () => {
+  test("is signed out; one with tokens, or in another shape, stays connected", async () => {
+    const { mkdtempSync, writeFileSync, rmSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { claudeSessionPresent } = await import("../src/sdk/claude-accounts.js");
+    const dir = mkdtempSync(join(tmpdir(), "claude-blank-"));
+    try {
+      const write = (o: unknown) => writeFileSync(join(dir, ".credentials.json"), JSON.stringify(o));
+      writeFileSync(join(dir, ".claude.json"), JSON.stringify({ oauthAccount: { emailAddress: "a@example.com" } }));
+      write({ claudeAiOauth: { accessToken: "", refreshToken: "", expiresAt: 0 } });
+      expect(claudeSessionPresent(dir)).toBe(false);
+      write({ claudeAiOauth: { accessToken: "t", refreshToken: "r" } });
+      expect(claudeSessionPresent(dir)).toBe(true);
+      write({});
+      expect(claudeSessionPresent(dir)).toBe(true);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+});

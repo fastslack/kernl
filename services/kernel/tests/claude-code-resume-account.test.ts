@@ -72,6 +72,8 @@ const toolResult = {
 };
 // Called once a query has streamed all its messages, e.g. to cancel the run.
 let onQueryEnd: (() => void) | null = null;
+// Called right before a pass on a midRunDeadDirs account dies.
+let onMidRunDeath: (() => void) | null = null;
 
 let active = true;
 const real = await import("@anthropic-ai/claude-agent-sdk");
@@ -135,6 +137,7 @@ mock.module("@anthropic-ai/claude-agent-sdk", () => ({
             }
             yield m;
           }
+          onMidRunDeath?.();
           if (throws) throw new Error(`Claude Code returned an error result: ${REVOKED}`);
         },
         close() {},
@@ -270,6 +273,7 @@ describe("claude_code run resumed on the next account", () => {
     writeTranscripts = true;
     sandboxProjects = null;
     onQueryEnd = null;
+    onMidRunDeath = null;
     resumeFails = null;
     signedOutDirs.clear();
     midRunDeadDirs.clear();
@@ -607,6 +611,72 @@ describe("claude_code run resumed on the next account", () => {
       expect(switches[0]).toMatchObject({ from_account: "Work", to_account: "b@example.com", from_model: OPUS, to_model: OPUS, resumed: true });
       expect(transcriptsLeft(A)).toEqual([]);
       expect(transcriptsLeft(B)).toEqual([]);
+    }, 30_000);
+
+    // The kernel refreshed the account before another launch: the token this
+    // run held a copy of was revoked, and the file already has the next one.
+    const token = (dir: string, accessToken: string, expiresAt = Date.now() + 3_600_000) =>
+      writeFileSync(join(dir, ".credentials.json"), JSON.stringify({ claudeAiOauth: { accessToken, refreshToken: "r", expiresAt } }));
+    const refreshMidRun = (after: () => void) => {
+      token(A, "old");
+      midRunDeadDirs.set(A, "throw");
+      onMidRunDeath = () => { onMidRunDeath = null; midRunDeadDirs.delete(A); after(); };
+    };
+
+    it("goes on with the same account when its session was only renewed", async () => {
+      refreshMidRun(() => token(A, "new"));
+      const { service, agent, run } = setup();
+      const result = await new ClaudeCodeExecutor().execute({ agent, goal: "x", run, service, allowProviderFallback: true });
+      expect(tried()).toEqual(["A/" + OPUS, "A/" + OPUS]);
+      expect(calls[1]!.resume).toBe(SESSION);
+      expect(calls[1]!.transcriptFound).toBe(true);
+      expect(result.status).toBe("completed");
+      expect(result.error ?? "").toBe("");
+      expect(limits.isClaudeAccountDown("A")).toBe(false);
+      expect(transcriptsLeft(A)).toEqual([]);
+    }, 30_000);
+
+    it("waits for a refresh still under way", async () => {
+      refreshMidRun(() => { token(A, "old", Date.now() - 1000); setTimeout(() => token(A, "new"), 600); });
+      const { service, agent, run } = setup();
+      const result = await new ClaudeCodeExecutor().execute({ agent, goal: "x", run, service });
+      expect(tried()).toEqual(["A/" + OPUS, "A/" + OPUS]);
+      expect(result.status).toBe("completed");
+    }, 30_000);
+
+    it("prepares a sandbox again with the renewed session", async () => {
+      refreshMidRun(() => token(A, "new"));
+      const prepared: Array<string | undefined> = [];
+      const cleaned: string[] = [];
+      const { service, agent, run } = setup();
+      const executor = new ClaudeCodeExecutor();
+      executor.setSandboxRegistry({
+        hasFactory: () => true,
+        getDriver: () => ({ sandboxUid: () => process.getuid!() }),
+        getAvailableSlugs: () => ["fake"],
+        async prepareRun(_slug: string, opts: { claudeAccountId?: string; transcriptDir?: string }) {
+          prepared.push(opts.claudeAccountId);
+          sandboxProjects = opts.transcriptDir ?? null;
+          return { executablePath: "/bin/sh", instanceId: `i${prepared.length}`, driver: "fake", startedAt: "" };
+        },
+        async cleanup(h: { instanceId: string }) { cleaned.push(h.instanceId); },
+      } as never);
+      const sandboxed = { ...agent, variables: JSON.stringify({ __sandbox_driver__: "fake" }) };
+      const result = await executor.execute({ agent: sandboxed, goal: "x", run, service });
+      expect(result.status).toBe("completed");
+      expect(prepared).toEqual(["A", "A"]);
+      expect(cleaned).toEqual(["i1", "i2"]);
+      expect(calls[1]!.resume).toBe(SESSION);
+    }, 30_000);
+
+    it("still leaves an account whose token was refused without a newer one", async () => {
+      token(A, "old");
+      midRunDeadDirs.set(A, "throw");
+      const { service, agent, run } = setup();
+      const result = await new ClaudeCodeExecutor().execute({ agent, goal: "x", run, service });
+      expect(tried()).toEqual(["A/" + OPUS, "B/" + OPUS]);
+      expect(result.status).toBe("completed");
+      expect(limits.isClaudeAccountDown("A")).toBe(true);
     }, 30_000);
 
     it("resumes too when the CLI reports the dead session only in its result", async () => {

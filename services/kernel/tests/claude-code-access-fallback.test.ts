@@ -196,7 +196,34 @@ describe("claude_code run when the subscription cannot be used", () => {
   }, 30_000);
 });
 
+describe("a stand-in whose own key is refused", () => {
+  it("leaves the run waiting for Claude, and the agent on", async () => {
+    const { service, agent, run } = setup({ allowed_tools: ["Bash", "Read"] });
+    const claude = { ...backup("claude", []), async chatCompletion(): Promise<never> {
+      throw new Error('Claude API error 401: {"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}');
+    } };
+    const executor = executorWith([["claude", claude as never]], []);
+    const cli = new ClaudeCodeExecutor();
+    cli.prepareNativeFallbackTools = async () => ({ tools: [], cleanup: async () => {}, prompt: "" });
+    executor.setClaudeCodeExecutor(cli);
+    const result = await executor.execute({ agent, goal: "x", run, service });
+    expect(result.status).toBe("failed");
+    expect(result.error).toStartWith(access.CLAUDE_ACCESS_WAITING);
+    expect(result.error).toContain("invalid x-api-key");
+    for (let i = 0; i < 4; i++) service.recordRunOutcome(agent.id, { ok: false, error: result.error });
+    expect(service.getAgent(agent.id)).toMatchObject({ active: 1, consecutive_failures: 0 });
+  }, 30_000);
+});
+
 describe("auto-pause while Claude access is lost", () => {
+  it("does not count a run the machine had no network for", () => {
+    const { service, agent } = setup({ allowed_tools: ["Bash"] });
+    for (let i = 0; i < 5; i++) {
+      service.recordRunOutcome(agent.id, { ok: false, error: "Claude Code returned an error result: API Error: Can't reach the API server — check your internet or DNS (EAI_AGAIN)" });
+    }
+    expect(service.getAgent(agent.id)).toMatchObject({ active: 1, consecutive_failures: 0 });
+  });
+
   it("does not count the run as a strike", () => {
     const { service, agent } = setup({ allowed_tools: ["Bash"] });
     for (let i = 0; i < 5; i++) {
