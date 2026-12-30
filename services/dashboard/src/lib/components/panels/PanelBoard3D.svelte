@@ -1171,14 +1171,21 @@
   const toneOfKind = (k: EdgeKind | 'new') => (k === 'new' ? GOLD : EDGE_TONE[k]);
 
   onMount(async () => {
-    T = await import('three');
-    const { OrbitControls } = await import('three/examples/jsm/controls/OrbitControls.js');
-    const { RoundedBoxGeometry } = await import('three/examples/jsm/geometries/RoundedBoxGeometry.js');
-    const css2d = await import('three/examples/jsm/renderers/CSS2DRenderer.js');
-    const { EffectComposer } = await import('three/examples/jsm/postprocessing/EffectComposer.js');
-    const { RenderPass } = await import('three/examples/jsm/postprocessing/RenderPass.js');
-    const { UnrealBloomPass } = await import('three/examples/jsm/postprocessing/UnrealBloomPass.js');
-    const { OutputPass } = await import('three/examples/jsm/postprocessing/OutputPass.js');
+    let lib: any;
+    try {
+      lib = await Promise.all([
+        import('three'),
+        import('three/examples/jsm/controls/OrbitControls.js'),
+        import('three/examples/jsm/geometries/RoundedBoxGeometry.js'),
+        import('three/examples/jsm/renderers/CSS2DRenderer.js'),
+        import('three/examples/jsm/postprocessing/EffectComposer.js'),
+        import('three/examples/jsm/postprocessing/RenderPass.js'),
+        import('three/examples/jsm/postprocessing/UnrealBloomPass.js'),
+        import('three/examples/jsm/postprocessing/OutputPass.js'),
+      ]);
+    } catch { if (alive) dispatch('fail'); return; } // offline, or a stale bundle: the board shows instead of a black box
+    const [three, { OrbitControls }, { RoundedBoxGeometry }, css2d, { EffectComposer }, { RenderPass }, { UnrealBloomPass }, { OutputPass }] = lib;
+    T = three;
     if (!alive) return;
     CSS2DObject = css2d.CSS2DObject;
     try { renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'low-power' }); } catch { dispatch('fail'); return; }
