@@ -241,6 +241,7 @@ const nl: Record<MailAccountsKey, string> = {
   "mail.switcher.select": "Kies een account",
   "mail.switcher.show_all": "Alles tonen",
   "mail.switcher.empty": "Nog geen accounts — voeg er een toe in Instellingen",
+  "mail.switcher.failed": "De accounts konden niet worden geladen: LifeKernl antwoordt niet",
   "mail.switcher.default": "standaard",
   "mail.switcher.manage": "Accounts beheren",
   "mail.switcher.manage_hint": "Toevoegen, bewerken, verbindingen testen",

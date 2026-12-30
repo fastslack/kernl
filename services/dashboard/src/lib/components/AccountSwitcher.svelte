@@ -19,14 +19,20 @@
 
   /** The loaded accounts, bindable so the page can say which mailbox each message is in. */
   export let accounts: EmailAccount[] = [];
+  /** The last load failed: the list is unknown, which is not the same as empty. */
+  export let failed = false;
   let loading = true;
   let open = false;
 
-  async function load() {
+  export async function load() {
     loading = true;
     try {
       const r = await fetch('/api/email-accounts', { headers: { 'Content-Type': 'application/json' } });
-      accounts = r.ok ? await r.json() : [];
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      accounts = await r.json();
+      failed = false;
+    } catch {
+      failed = true;
     } finally {
       loading = false;
     }
@@ -96,7 +102,9 @@
         </button>
       {/if}
 
-      {#if accounts.length === 0 && !loading}
+      {#if failed && accounts.length === 0}
+        <div class="switcher-empty" role="alert">{$t('mail.switcher.failed')}</div>
+      {:else if accounts.length === 0 && !loading}
         <div class="switcher-empty">{$t('mail.switcher.empty')}</div>
       {/if}
 

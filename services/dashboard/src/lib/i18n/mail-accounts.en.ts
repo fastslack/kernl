@@ -238,6 +238,7 @@ const en = {
   "mail.switcher.select": "Select account",
   "mail.switcher.show_all": "Show everything",
   "mail.switcher.empty": "No accounts yet — add one in Settings",
+  "mail.switcher.failed": "Could not load the accounts: LifeKernl is not answering",
   "mail.switcher.default": "default",
   "mail.switcher.manage": "Manage accounts",
   "mail.switcher.manage_hint": "Add, edit, test connections",
