@@ -28,6 +28,11 @@ export function isClaudeAccessError(message: string): boolean {
   return ACCESS_PATTERNS.some((re) => re.test(message));
 }
 
+/** True when the CLI never got to Anthropic: the machine has no network or DNS. */
+export function isClaudeUnreachable(message: string): boolean {
+  return /can['’]t reach the API server/i.test(message);
+}
+
 /**
  * Prefix of a run that stopped because Claude access is gone and the agent
  * had nowhere safe to go. The breaker reads it to leave the agent unpaused,
