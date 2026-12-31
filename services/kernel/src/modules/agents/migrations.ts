@@ -1243,6 +1243,21 @@ export const agentsMigrations: Migration[] = [
       CREATE INDEX IF NOT EXISTS idx_shipped_defaults_extension ON extension_shipped_defaults(extension_id);
     `,
   },
+  {
+    // Questions translated for the operator (services/question-texts.ts).
+    // `source` is what was translated: a chief's note added later makes it stale.
+    version: 70,
+    sql: `
+      CREATE TABLE IF NOT EXISTS agent_question_texts (
+        question_id TEXT NOT NULL REFERENCES agent_questions(id) ON DELETE CASCADE,
+        lang        TEXT NOT NULL,
+        source      TEXT NOT NULL,
+        body        TEXT NOT NULL,
+        created_at  TEXT NOT NULL,
+        PRIMARY KEY (question_id, lang)
+      );
+    `,
+  },
   // NOTE: versions 38-40 were rename/back-compat migrations for the themed
   // Spanish naming scheme. They are gone — the neutral names are seeded
   // directly (ranks-seeder.ts, top-agent-seeder.ts), so a fresh install is
@@ -1251,5 +1266,5 @@ export const agentsMigrations: Migration[] = [
   //
   // NOTE: versions 61 and 62 are burned too. They belonged to a learning
   // import from other instances that was removed before any release; a dev
-  // DB may have recorded them. The next migration is 70.
+  // DB may have recorded them. The next migration is 71.
 ];

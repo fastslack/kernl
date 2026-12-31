@@ -76,6 +76,8 @@ export interface PendingQuestion {
   opinion_error?: string;
   /** The project of the run that raised it; offices like Growth ask for several. */
   project?: { id: string; name: string } | null;
+  /** Its translation, when the list was asked for with ?lang= and the kernel has one (lib/office/question-texts.ts). */
+  text?: { question: string; context: string; note: string; options: string[] } | null;
 }
 
 /** What the investigator answers (kernel: question-opinion.ts). */

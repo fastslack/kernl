@@ -6,7 +6,8 @@
   which owns the list, and arrive here as callbacks.
 -->
 <script lang="ts">
-  import { t } from '$lib/i18n/index.js';
+  import { t, settledLocale } from '$lib/i18n/index.js';
+  import { questionTexts, textKey, wantText } from '$lib/office/question-texts.js';
   import { parseDescription } from '$lib/settings-links';
   import { fmtRelTime } from '$lib/display-format.js';
   import { firstUrlIn, urlForOption } from '$lib/agent-helpers.js';
@@ -42,6 +43,15 @@
   export let waitLabel = '';
   /** Absolute time the wait started, for the tooltip. */
   export let waitTitle = '';
+
+  // Read in the operator's language; everything that is sent goes by the original.
+  let original = false;
+  $: wantText(q, $settledLocale, true);
+  $: textOf = (of: PendingQuestion) => { const x = $questionTexts[textKey(of, $settledLocale)]; return x && x !== 'loading' ? x : null; };
+  $: loadingText = $questionTexts[textKey(q, $settledLocale)] === 'loading';
+  $: own = textOf(q);
+  $: words = original ? null : own;
+  $: labelOf = (i: number): string => words?.options[i] ?? q.options[i]?.label ?? '';
 
   let free = '';
   let doneNote = '';
@@ -215,9 +225,14 @@
   </div>
   {#if collapsed}
     <button class="bq-question bq-question-folded" type="button" on:click={() => (expanded = true)}
-            title={$t('office.q_age.expand')}>{q.question}</button>
+            title={$t('office.q_age.expand')}>{words?.question ?? q.question}</button>
   {:else}
-  <div class="bq-question">{q.question}</div>
+  <div class="bq-question">{words?.question ?? q.question}</div>
+  {#if loadingText}
+    <div class="bq-lang" role="status">{$t('office.chief.q_translating')}</div>
+  {:else if own}
+    <button class="bq-lang bq-lang-btn" type="button" on:click={() => (original = !original)}>{$t(original ? 'office.chief.q_translation' : 'office.chief.q_original')}</button>
+  {/if}
   {#if owed}
     {#if chosenIdx < 0}<div class="bq-chose">{$t('office.chief.you_chose', { opt: q.selected_option ?? '' })}</div>{/if}
     <div class="bq-owed-help">{$t('office.chief.owed_help')}</div>
@@ -227,12 +242,12 @@
       {$t('office.chief.escalated_guard')}{#if chiefProposal} — {$t('office.chief.chief_proposal')}: {chiefProposal}{/if}
     </div>
   {:else if q.chief_note}
-    <div class="bq-chief-note">{$t('office.chief.q_escalated')}: {q.chief_note}</div>
+    <div class="bq-chief-note">{$t('office.chief.q_escalated')}: {words?.note || q.chief_note}</div>
   {/if}
   {#if q.context}
     <details class="bq-context">
       <summary>{$t('office.chief.q_context')}</summary>
-      <div class="bq-context-body">{q.context}</div>
+      <div class="bq-context-body">{words?.context || q.context}</div>
     </details>
   {/if}
   {#if ctxUrl}
@@ -247,9 +262,9 @@
               class:bq-option-chosen={chosenIdx === i} aria-pressed={owed ? chosenIdx === i : undefined}
               on:click={() => sent(!opt.task && isTakeLabel(opt.label) ? onTake(q) : onAnswer(q, i, opt))}
               disabled={busy || chosenIdx === i}
-              title={pick === i && opinion?.reasoning ? opinion.reasoning : optUrl ? `Opens ${optUrl}` : opt.label}>
+              title={pick === i && opinion?.reasoning ? opinion.reasoning : optUrl ? `Opens ${optUrl}` : labelOf(i)}>
         <span class="bq-option-idx">{i + 1}</span>
-        <span class="bq-option-lbl">{opt.label}</span>
+        <span class="bq-option-lbl">{labelOf(i)}</span>
         {#if chosenIdx === i}<span class="bq-chosen-tag">✓ {$t('office.chief.chosen_tag')}</span>{/if}
         {#if pick === i}<span class="bq-pick-tag">{opinion?.extends_option ? '+' : ''}{$t('office.chief.q_opinion_pick')}</span>{/if}
         {#if optUrl}<span class="bq-option-linkico" aria-hidden="true">↗</span>{/if}
@@ -304,8 +319,8 @@
               <label class="bq-also-row" title={a.why}>
                 <input type="checkbox" checked={!alsoOff[other.id]}
                        on:change={(e) => (alsoOff = { ...alsoOff, [other.id]: !e.currentTarget.checked })} />
-                <span class="bq-also-q"><b>{nameOf(other.from_agent_id)}</b> · {other.question.split('\n')[0]}</span>
-                <span class="bq-also-a">→ {a.option !== null && other.options[a.option] ? other.options[a.option].label : `${$t('office.chief.also_free')}: ${a.answer}`}</span>
+                <span class="bq-also-q"><b>{nameOf(other.from_agent_id)}</b> · {(textOf(other)?.question ?? other.question).split('\n')[0]}</span>
+                <span class="bq-also-a">→ {a.option !== null && other.options[a.option] ? textOf(other)?.options[a.option] ?? other.options[a.option].label : `${$t('office.chief.also_free')}: ${a.answer}`}</span>
               </label>
             {/each}
             <button class="ol-btn ghost bq-sm bq-also-send" type="button" on:click={sendAlso}
@@ -396,6 +411,9 @@
   .bq-dismiss{ background:transparent; border:none; color:var(--text-3); font-size:16px; cursor:pointer; padding:0 3px; line-height:1; }
   .bq-dismiss:hover{ color:#ef5d6e; }
   .bq-question{ font:600 13px/1.45 var(--font-body); color:var(--text-1); word-break:break-word; }
+  .bq-lang{ justify-self:start; align-self:flex-start; font:600 11.5px var(--font-body); color:var(--text-3); }
+  .bq-lang-btn{ background:none; border:none; padding:0; text-decoration:underline; cursor:pointer; }
+  .bq-lang-btn:hover, .bq-lang-btn:focus-visible{ color:var(--text-1); }
   .bq-context summary{ cursor:pointer; color:var(--text-3); font:600 10.5px var(--font-body); list-style:none; }
   .bq-context summary::-webkit-details-marker{ display:none; }
   .bq-context summary::before{ content:'▸ '; }
