@@ -269,6 +269,7 @@ export function registerAgentRoutes(
   server.route("POST", "/api/agents/office/restore", ({ body }) => ({ restored: service.restoreOfficeRuns(runIdsOf(body)) }));
 
   server.route("GET", "/api/agents/questions", ({ query }) => {
+    const lang = query.get("lang");
     const status = (query.get("status") as QuestionStatus | null) ?? "pending";
     const answeredBy = query.get("answered_by");
     const limit = parseInt(query.get("limit") ?? "50", 10);
@@ -283,8 +284,19 @@ export function registerAgentRoutes(
       // What past decisions of its kind suggest, and the last one on the same subject.
       suggestion: service.decisions.suggestionFor(q.id),
       previous: service.decisions.previousOnSubject(q),
+      // With ?lang=, its translation when there is one already; this never asks the model.
+      ...(isKernelLanguage(lang) ? { text: service.texts.kept(q, lang) } : {}),
     }));
     return { questions, total: questions.length };
+  });
+
+  // The question in another language, translated on the first request. text: null = it could not be translated.
+  server.route<{ lang?: string }>("POST", "/api/agents/questions/:id/text", async ({ params: { id }, body }) => {
+    const lang = body?.lang;
+    if (!isKernelLanguage(lang)) throw new HttpError(400, "lang must be one the kernel writes in");
+    const q = service.getQuestion(id);
+    if (!q) throw new HttpError(404, "question not found");
+    return { text: await service.texts.translate(q, lang) };
   });
 
   server.route("POST", "/api/agents/questions/:id/answer", ({ req, params: { id }, body }) => {

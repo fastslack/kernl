@@ -44,6 +44,8 @@ import { listAgentsBusy } from "../../sdk/agent-busy.js";
 import { DecisionService, type Suggestion } from "./services/decisions-service.js";
 import { EnvFactsService, type EnvFact } from "./services/env-facts-service.js";
 import { SubjectHoldsService, type HoldKind, type SubjectHold } from "./services/subject-holds-service.js";
+import { QuestionTexts } from "./services/question-texts.js";
+import { llm } from "../../core/llm/client.js";
 import { LetterSchemasService, letterProblem } from "./letter-schemas.js";
 import type { DecisionGraph } from "./services/decision-graph.js";
 import { subjectKeyOf } from "./subject-key.js";
@@ -262,6 +264,7 @@ export class AgentService {
   readonly envFacts: EnvFactsService;
   /** Work items an office keeps from moving (held, or snoozed until a time). */
   readonly holds: SubjectHoldsService;
+  readonly texts: QuestionTexts;
   /** Letter types an office's orchestrator reads, and the fields each must carry. */
   readonly letterSchemas: LetterSchemasService;
 
@@ -344,6 +347,7 @@ export class AgentService {
     this.decisions = new DecisionService(db);
     this.envFacts = new EnvFactsService(db);
     this.holds = new SubjectHoldsService(db);
+    this.texts = new QuestionTexts(db, (opts) => llm().chat(opts));
     this.letterSchemas = new LetterSchemasService(db);
     this.eventLog = new AgentEventLogService(db);
     this.evolution = new AgentEvolutionService(db, events);

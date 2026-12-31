@@ -44,6 +44,10 @@ const translations: Record<string, Record<string, string>> = {
  *  (KernelConfig.language). */
 export const locale = writable<Locale>("en");
 
+/** The operator's locale once it is known, "" while the page starts on the English default. For work a wrong guess
+ *  would waste, like asking a model for a translation. */
+export const settledLocale = writable<Locale | "">("");
+
 /** BCP 47 tag for dates and numbers in a UI locale: the regional variant LifeKernl writes in. */
 const BCP47: Record<string, string> = { en: "en-US", es: "es-AR", nl: "nl-NL" };
 export function bcp47(loc: string): string {
@@ -70,7 +74,10 @@ export async function loadLocale(loc: Locale): Promise<void> {
       console.warn(`Could not load locale "${loc}", falling back to English`);
     }
   }
-  if (request === localeRequest) locale.set(translations[loc] ? loc : "en");
+  if (request !== localeRequest) return;
+  const active = translations[loc] ? loc : "en";
+  locale.set(active);
+  settledLocale.set(active);
 }
 
 /** Translate. Fallback chain: active locale → en → raw key. */
