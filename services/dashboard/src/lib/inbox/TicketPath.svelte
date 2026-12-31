@@ -40,19 +40,19 @@
 {/if}
 
 <style>
-  .none { margin: 8px 20px; font-size: 14px; color: var(--text-2); }
-  ol { list-style: none; margin: 0; padding: 4px 20px 18px; }
-  .day { padding: 12px 0 6px; font-size: 13px; font-weight: 600; color: var(--text-2); } .day::first-letter { text-transform: uppercase; }
-  .st { --c: #22D3EE; position: relative; display: grid; grid-template-columns: 68px 12px minmax(0, 1fr); gap: 12px; padding: 5px 0; }
+  .none { margin: 6px 12px; font-size: 12px; color: var(--text-2); }
+  ol { list-style: none; margin: 0; padding: 0 12px 10px; }
+  .day { padding: 6px 0 2px; font: 800 13px var(--font-display); color: var(--text-1); } .day::first-letter { text-transform: uppercase; }
+  .st { --c: #22D3EE; position: relative; display: grid; grid-template-columns: 68px 12px minmax(0, 1fr); gap: 10px; padding: 1px 0; }
   .t-done { --c: #34D399; } .t-stuck { --c: #F43F5E; } .t-wait { --c: #FBBF24; } .t-closed { --c: #94A3B8; }
-  .st > i { position: relative; width: 11px; height: 11px; margin-top: 5px; border-radius: 50%; background: var(--c); }
-  .st:not(:last-child) > i::after { content: ''; position: absolute; left: 5px; top: 11px; width: 1px; height: 500vh; background: var(--border-h); }
+  .st > i { position: relative; width: 9px; height: 9px; margin: 5px 1px 0; border-radius: 50%; background: var(--c); }
+  .st:not(:last-child) > i::after { content: ''; position: absolute; left: 4px; top: 9px; width: 1px; height: 500vh; background: var(--border-h); }
   .st { overflow: hidden; }
-  time { padding-top: 2px; font: 500 12.5px/1.5 var(--font-mono, monospace); color: var(--text-3); font-variant-numeric: tabular-nums; }
-  .name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0; font-size: 14px; line-height: 1.5; color: var(--text-1); }
-  .name b { font-weight: 600; min-width: 190px; } small { font-size: 12.5px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+  time { font: 500 11px/19px var(--font-mono, monospace); color: var(--text-3); font-variant-numeric: tabular-nums; }
+  .name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0; font-size: 12px; line-height: 19px; color: var(--text-1); }
+  .name b { font: 700 12.5px/19px var(--font-display); min-width: 190px; } small { font-size: 11px; color: var(--text-2); font-variant-numeric: tabular-nums; }
   .len { width: 90px; height: 5px; border-radius: 9px; background: var(--surface-2); overflow: hidden; } .len span { display: block; height: 100%; border-radius: 9px; background: var(--c); }
-  .note { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin: 5px 0 3px; padding-left: 10px; border-left: 2px solid var(--border-h); font-size: 13px; line-height: 1.5; color: var(--text-2); }
+  .note { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin: 2px 0; padding-left: 8px; border-left: 2px solid var(--border-h); font-size: 11.5px; line-height: 16px; color: var(--text-2); }
   .note b { font-weight: 600; } q, code { flex-basis: 100%; overflow-wrap: anywhere; } q { quotes: none; color: var(--text-1); } code { font: 12px/1.5 var(--font-mono, monospace); white-space: pre-wrap; }
   .running > i { box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 28%, transparent); }
   @media (max-width: 900px) { ol { padding: 4px 12px 18px; } .st { grid-template-columns: 62px 11px minmax(0, 1fr); gap: 9px; } .name b { min-width: 0; } }

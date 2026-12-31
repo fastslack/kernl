@@ -5,7 +5,7 @@
  */
 import type { Translate } from '../i18n/index.js';
 import type { OutboxItem, OutboxProject } from './view.js';
-import { officeTargets, optionName, optionReady, serves, type SendTarget, startValue } from '$shared/send-to/targets.js';
+import { isHome, officeTargets, optionName, optionReady, serves, type SendTarget, startValue } from '$shared/send-to/targets.js';
 
 export type DestKind = 'option' | 'send' | 'retry' | 'handoff';
 export interface Dest { id: string; kind: DestKind; value?: string; label: string; hint: string; ready: boolean; /** The office this destination reaches, by name. */ office?: string; /** A letter straight to this office. */ flowId?: string }
@@ -73,11 +73,30 @@ export function destinationsOf(it: OutboxItem, intent: string, kind: 'post' | 'm
   return out;
 }
 
-/** The card a draft opens on: the destination its choice holds, else its send. */
-export function defaultDest(dests: Dest[], it: OutboxItem): string {
+/**
+ * Where a draft starts: what the operator saved in it, else the main office set for its project, by whatever way that
+ * office takes work (`value`: one of the channel's options; `flowId`: a letter to its lead), else what the channel says.
+ * The list, the detail and the batch all read it here, so what the row says is what approving does.
+ */
+export function startOf(it: OutboxItem, flows: OfficeFlow[], projects: OutboxProject[]): { value?: string; flowId?: string } {
   const c = it.preview?.choice;
-  const v = c && startValue(c, it.payload);
-  return (v !== undefined && dests.find((d) => d.kind === 'option' && d.value === v)?.id) || dests[0]?.id || HANDOFF_ID;
+  if (it.status !== 'draft') return { value: c?.value };
+  if (c && it.payload[c.field]) return { value: c.value };
+  const home = flows.find((f) => isHome(projects, it.project_id, f.id));
+  // A request for work goes to an office; a post or a mail goes out by its own channel.
+  if (home && it.channel === 'web_change' && home.id !== it.flow_id) {
+    const direct = c?.options.find((o) => o.value === `office:${home.id}` && optionReady(o));
+    if (direct) return { value: direct.value };
+    if (issueOption(it) && issueOffice(it, flows, projects)?.id === home.id) return { value: 'issue' };
+    if (home.has_lead) return { flowId: home.id };
+  }
+  return { value: c && startValue(c, it.payload) };
+}
+
+/** The card a draft opens on: where it starts, else its first one. */
+export function defaultDest(dests: Dest[], it: OutboxItem, flows: OfficeFlow[] = [], projects: OutboxProject[] = []): string {
+  const s = startOf(it, flows, projects);
+  return dests.find((d) => (s.flowId ? d.flowId === s.flowId : d.kind === 'option' && s.value !== undefined && d.value === s.value))?.id || dests[0]?.id || HANDOFF_ID;
 }
 
 /** What the main button says for the chosen card. */
@@ -102,7 +121,8 @@ export function draftTargets(dests: Dest[], it: OutboxItem, flows: OfficeFlow[],
     const via = d.office ? (d.value === 'issue' ? 'issue' as const : 'lead' as const) : d.value === 'issue' ? 'repo' as const : 'manual' as const;
     return { id: d.id, name: d.label, via, ready: d.ready, ...(flow?.hue ? { hue: flow.hue } : {}), ...(flow?.paused ? { paused: true } : {}), ...(flow ? { office: flow.id } : {}), ...(flow?.home_repo_path ? { dev: 2 } : flow?.kind === 'devops' ? { dev: 1 } : {}),
       // What the channel itself offers is for this project, whatever the office list says.
-      ...(d.office ? { own: d.kind === 'option' || serves(projects, projectId, flowId) } : {}),
+      ...(d.office ? { own: d.kind === 'option' || serves(projects, projectId, flowId) || isHome(projects, projectId, flowId) } : {}),
+      ...(flow && isHome(projects, projectId, flow.id) ? { home: true } : {}),
       ...(d.ready ? { hint: d.hint } : { why: d.hint }) };
   });
 }

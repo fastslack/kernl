@@ -329,7 +329,6 @@ const en = {
   "inbox.dest.office.now": "Its lead gets it now.",
   "inbox.draft.outcome.office": "Goes to the {office} office. {hint}",
   "inbox.draft.banner.sent_on": "Sent {date}",
-  "inbox.draft.who_to": "Who do you send it to?",
   "inbox.open.agent": "See the agent",
   "inbox.open.office": "See the office",
   "inbox.open.project": "See the project",

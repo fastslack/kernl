@@ -47,46 +47,52 @@ const isOn = (v: number | boolean | undefined) => v !== 0 && v !== false;
 export const serves = (projects: SendProject[], projectId: string, officeId: string): boolean =>
   !!projectId && !!projects.find((p) => p.id === projectId)?.offices?.some((o) => o.flow_id === officeId && isOn(o.active));
 
+/** The main office the operator set for the project. */
+export const isHome = (projects: SendProject[], projectId: string, officeId: string): boolean =>
+  !!projectId && !!officeId && projects.find((p) => p.id === projectId)?.home_flow_id === officeId;
+
 /** Every office as a target for a project. One without a lead stays in the list, disabled: it exists, it cannot receive. */
 export const officeTargets = (offices: SendOffice[], projects: SendProject[], projectId: string): SendTarget[] =>
   offices.map((o) => ({
-    id: o.id, office: o.id, name: o.name, via: 'lead' as const, own: serves(projects, projectId, o.id), ready: o.has_lead !== false,
+    id: o.id, office: o.id, name: o.name, via: 'lead' as const, own: serves(projects, projectId, o.id) || isHome(projects, projectId, o.id), ready: o.has_lead !== false,
     ...(o.home_repo_path ? { dev: 2 } : o.kind === 'devops' ? { dev: 1 } : {}),
-    ...(projectId && projects.find((p) => p.id === projectId)?.home_flow_id === o.id ? { home: true } : {}), ...(o.has_lead === false ? { noLead: true } : {}), ...(o.paused ? { paused: true } : {}), ...(o.hue ? { hue: o.hue } : {}),
+    ...(isHome(projects, projectId, o.id) ? { home: true } : {}), ...(o.has_lead === false ? { noLead: true } : {}), ...(o.paused ? { paused: true } : {}), ...(o.hue ? { hue: o.hue } : {}),
   }));
 
 export interface TargetGroups { own: SendTarget[]; other: SendTarget[]; rest: SendTarget[] }
 const isOffice = (t: SendTarget) => t.via === 'lead' || t.via === 'issue';
 const readyFirst = (ts: SendTarget[]) => [...ts.filter((t) => t.ready), ...ts.filter((t) => !t.ready)];
+const homeFirst = (ts: SendTarget[]) => [...ts.filter((t) => t.home), ...ts.filter((t) => !t.home)];
 
-/** As the form lists them: the project's offices, the other offices, and what is not an office (repos, by hand). */
+/** As the form lists them: the project's offices, its main one first, the other offices, and what is not an office (repos, by hand). */
 export const groupTargets = (targets: SendTarget[]): TargetGroups => ({
-  own: readyFirst(targets.filter((t) => isOffice(t) && t.own)),
+  own: readyFirst(homeFirst(targets.filter((t) => isOffice(t) && t.own))),
   other: readyFirst(targets.filter((t) => isOffice(t) && !t.own)),
   rest: readyFirst(targets.filter((t) => !isOffice(t))),
 });
 export const orderTargets = (targets: SendTarget[]): SendTarget[] => { const g = groupTargets(targets); return [...g.own, ...g.rest, ...g.other]; };
 
 /**
- * The target to start on: the current one while it can still be picked and works for the project, else `prefer`, else
- * the project's own office: its development one for a request for a change (`dev`), its main one for anything else, and
- * the other of the two when there is no such. Growth, Sales and the like serve every project, so they come after, by
- * name; then a repo of the project.
+ * The target to start on: the current one while it can still be picked and works for the project, else the main office
+ * the operator set for the project, whatever the item is. `prefer` comes before it only when it is not an office (the
+ * item's own way out), and decides when the project has no main office or that one cannot receive. Then its development
+ * office; Growth, Sales and the like serve every project, so they come after, by name; then a repo of the project.
  * Past that nothing says who should get it, so the operator picks: ''. `avoid` is the office that asked: handing the
  * item back to it is rarely the point.
  */
-export function pickTarget(targets: SendTarget[], opts: { current?: string; prefer?: string; avoid?: string; dev?: boolean } = {}): string {
+export function pickTarget(targets: SendTarget[], opts: { current?: string; prefer?: string; avoid?: string } = {}): string {
   const can = targets.filter((t) => t.ready);
   const asked = (t: SendTarget) => !!opts.avoid && (t.office ?? t.id) === opts.avoid;
   const cur = can.find((t) => t.id === opts.current && !asked(t));
   if (cur && (cur.own || !isOffice(cur))) return cur.id;
   const preferred = can.find((t) => t.id === opts.prefer);
+  const home = can.find((t) => t.home && !asked(t));
+  if (home && preferred?.via !== 'manual') return home.id;
   if (preferred) return preferred.id;
   const g = groupTargets(can);
   const open = g.own.filter((t) => !asked(t));
   const dev = open.find((t) => t.dev === 2) ?? open.find((t) => t.dev);
-  const home = open.find((t) => t.home);
-  const own = (opts.dev ? dev ?? home : home ?? dev) ?? g.own.find((t) => !asked(t)) ?? g.own[0];
+  const own = dev ?? open[0] ?? g.own[0];
   if (own) return own.id;
   return (cur ?? g.rest.find((t) => t.via === 'repo') ?? (can.length === 1 ? can[0] : undefined))?.id ?? '';
 }

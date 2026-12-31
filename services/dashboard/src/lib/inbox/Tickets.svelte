@@ -7,6 +7,7 @@
   import type { ComponentProps } from 'svelte';
   import { onDestroy, onMount, tick } from 'svelte';
   import Skeleton from '$shared/components/Skeleton.svelte';
+  import Title from './Title.svelte';
   import TicketPath from './TicketPath.svelte';
   import TrackSteps from '$lib/outbox/TrackSteps.svelte';
   import { trackOfTicket, type Track } from '$lib/outbox/track.js';
@@ -148,7 +149,7 @@
         {#each list as x (x.id)}
           <li>
             <button class="rs-row tone-{toneOf(x.now ?? x.state)}" class:on={selected === x.id} aria-current={selected === x.id} on:click={() => pick(x.id)}>
-              <b>{x.title}</b>
+              <b title={x.title}><Title title={x.title} /></b>
               <small>
                 {#if x.state !== 'done'}<span class="pill">{stateName(x.now ?? x.state, $t)}</span>{/if}
                 <span class="num">{numberOf(x)}</span>
@@ -178,7 +179,7 @@
     {:else}
       <header class="tone-{toneOf(tk.state)}">
         <p class="top"><span class="pill">{stateName(tk.state, $t)}</span><span class="num">{numberOf(tk)}</span>{#if nameOf(tk.project_id)}<span style="color:{projectHue(projects, tk.project_id)}">{nameOf(tk.project_id)}</span>{/if}</p>
-        <h2>{tk.title}</h2>
+        <h2><Title title={tk.title} /></h2>
         {#if linkOf(tk.external_url) || (linkOf(tk.pr_url) && !live)}
           <p class="links">
             {#if linkOf(tk.external_url)}<a href={tk.external_url} target="_blank" rel="noreferrer">{$t('inbox.track.see_issue')}</a>{/if}
@@ -212,44 +213,47 @@
 </div>
 
 <style>
-  .rs { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(340px, 42%) minmax(0, 1fr); gap: 10px; }
-  section { min-height: 0; min-width: 0; overflow: auto; border-radius: 14px; border: 1px solid var(--border); background: var(--surface-1); }
+  .rs { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(340px, 42%) minmax(0, 1fr); gap: 6px; }
+  section { min-height: 0; min-width: 0; overflow: auto; border-radius: 9px; border: 1px solid var(--border); background: var(--surface-1); }
   .pad { padding: 10px; }
   .tone-done { --c: #34D399; } .tone-stuck { --c: #F43F5E; } .tone-closed { --c: #94A3B8; } .tone-live { --c: #22D3EE; } .tone-wait { --c: #FBBF24; }
-  .rs-head { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 10px 7px 16px; background: var(--surface-1); border-bottom: 1px solid var(--border); }
-  .rs-n { font-size: 13px; color: var(--text-2); } .rs-n b { font: 700 14px var(--font-display); color: var(--text-1); }
+  .rs-head { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; min-height: 30px; box-sizing: border-box; padding: 1px 4px 1px 12px; background: var(--surface-1); border-bottom: 1px solid var(--border); }
+  .rs-n { font-size: 11.5px; color: var(--text-2); } .rs-n b { font: 800 15px var(--font-display); color: var(--text-1); }
   .rs-head .ol-seg { flex-wrap: wrap; max-width: 100%; }
   .rs-head small { opacity: .7; font-variant-numeric: tabular-nums; }
   ul { list-style: none; margin: 0; padding: 0; transition: opacity .15s; } .dim { opacity: .55; }
-  .rs-row { display: grid; gap: 5px; width: 100%; padding: 11px 14px 11px 16px; border: 0; border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent); border-left: 3px solid color-mix(in srgb, var(--c) 45%, transparent); background: none; color: var(--text-1); font: inherit; text-align: left; cursor: pointer; }
+  .rs-row { display: grid; gap: 2px; width: 100%; padding: 5px 10px 5px 9px; border: 0; border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent); border-left: 3px solid color-mix(in srgb, var(--c) 45%, transparent); background: none; color: var(--text-1); font: inherit; text-align: left; cursor: pointer; }
   .rs-row:hover { background: color-mix(in srgb, var(--c) 6%, transparent); }
   .rs-row.on { border-left-color: var(--c); background: color-mix(in srgb, var(--c) 13%, transparent); }
-  .rs-row b { font: 600 14px/1.4 var(--font-display); overflow-wrap: anywhere; }
-  .rs-row small { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 12px; color: var(--text-2); }
+  .rs-row b { min-width: 0; font: 600 13px/18px var(--font-body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rs-row > * { min-width: 0; } .rs-row .pill { font-size: 10.5px; line-height: 13px; padding: 0 6px; }
+  .rs-row small { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; font-size: 11px; line-height: 15px; color: var(--text-2); }
   .rs-row time { margin-left: auto; }
   .quiet { color: #FBBF24; }
-  .now { padding: 14px 20px 0; }
-  .num { font-family: var(--font-mono, monospace); }
+  .now { padding: 10px 14px 0; }
+  .num { font: 600 11.5px var(--font-mono, monospace); color: #93c5fd; }
+  .rs-row time, .part small { font-family: var(--font-mono); font-size: 10.5px; }
+  .rs-row small > span[style], .top > span[style] { font: 700 11.5px var(--font-display); }
   .rs-more { display: block; margin: 12px auto; }
-  .pill { flex: none; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; color: color-mix(in srgb, var(--c) 70%, var(--text-1)); background: color-mix(in srgb, var(--c) 15%, transparent); border: 1px solid color-mix(in srgb, var(--c) 40%, transparent); }
-  header { padding: 18px 20px 14px; border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--c) 6%, transparent); }
-  .top, .links { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0; font-size: 13px; color: var(--text-2); }
-  .links { margin-top: 8px; } .links a { color: #93c5fd; font-weight: 600; }
-  h2 { margin: 9px 0 0; font: 700 19px/1.35 var(--font-display); color: var(--text-1); overflow-wrap: anywhere; }
-  dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px 18px; margin: 0; padding: 16px 20px; border-bottom: 1px solid var(--border); }
+  .pill { flex: none; padding: 1px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; color: color-mix(in srgb, var(--c) 70%, var(--text-1)); background: color-mix(in srgb, var(--c) 15%, transparent); border: 1px solid color-mix(in srgb, var(--c) 40%, transparent); }
+  header { padding: 8px 12px; border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--c) 6%, transparent); }
+  .top, .links { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0; font-size: 11.5px; color: var(--text-2); }
+  .links { margin-top: 3px; } .links a { color: #93c5fd; font-weight: 600; }
+  h2 { margin: 3px 0 0; font: 750 17px/22px var(--font-display); letter-spacing: -.02em; color: var(--text-1); overflow-wrap: anywhere; }
+  dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 5px 14px; margin: 0; padding: 7px 12px; border-bottom: 1px solid var(--border); }
   dl .code { grid-column: span 2; }
-  dt { font-size: 12px; color: var(--text-3); } dd { margin: 2px 0 0; font-size: 14px; color: var(--text-1); overflow-wrap: anywhere; } .code dd { font: 12.5px/1.5 var(--font-mono, monospace); }
-  .h { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 14px; padding: 18px 20px 4px; }
-  h3 { margin: 0; font: 700 15px var(--font-display); color: var(--text-1); }
-  label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-2); cursor: pointer; }
-  .body { padding: 12px 20px; border-bottom: 1px solid var(--border); }
-  summary { cursor: pointer; font-size: 14px; color: var(--text-1); }
-  .md { margin-top: 10px; max-width: 80ch; overflow-wrap: anywhere; font-size: 14px; line-height: 1.6; color: var(--text-2); }
-  .md :global(:is(h1, h2, h3, h4)) { margin: 14px 0 4px; font: 700 14.5px var(--font-display); color: var(--text-1); }
+  dt { font-size: 11px; line-height: 14px; color: var(--text-3); } dd { margin: 0; font: 700 13px/18px var(--font-display); color: var(--text-1); overflow-wrap: anywhere; } .code dd { font: 11.5px/16px var(--font-mono, monospace); }
+  .h { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 14px; padding: 8px 12px 0; }
+  h3 { margin: 0; font: 800 14px var(--font-display); color: var(--text-1); }
+  label { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--text-2); cursor: pointer; }
+  .body { padding: 6px 12px; border-bottom: 1px solid var(--border); }
+  summary { cursor: pointer; font-size: 12px; color: var(--text-1); }
+  .md { margin-top: 10px; max-width: 80ch; overflow-wrap: anywhere; font-size: 12.5px; line-height: 1.55; color: var(--text-2); }
+  .md :global(:is(h1, h2, h3, h4)) { margin: 14px 0 4px; font: 700 13px var(--font-display); color: var(--text-1); }
   .md :global(pre) { overflow: auto; padding: 10px; border-radius: 8px; background: var(--surface-2); } .md :global(code) { font: 12.5px var(--font-mono, monospace); }
-  .part { margin: 8px 20px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); }
-  .part:last-child { margin-bottom: 20px; }
-  .part summary b { margin: 0 8px; font-weight: 600; } .part summary small { color: var(--text-2); font-size: 12.5px; }
+  .part { margin: 5px 12px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); }
+  .part:last-child { margin-bottom: 14px; }
+  .part summary b { margin: 0 8px; font-weight: 600; } .part summary small { color: var(--text-2); font-size: 11px; }
   .rs-back { display: none; margin: 10px 12px 0; }
   button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
   @media (max-width: 900px) {

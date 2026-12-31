@@ -6,6 +6,8 @@
   which owns the list, and arrive here as callbacks.
 -->
 <script lang="ts">
+  import Title from '$lib/inbox/Title.svelte';
+  import { titleParts } from '$lib/inbox/title.js';
   import { t } from '$lib/i18n/index.js';
   import { parseDescription } from '$lib/settings-links';
   import { fmtRelTime } from '$lib/display-format.js';
@@ -188,6 +190,8 @@
       setTimeout(() => { copied = false; }, 1500);
     } catch { /* clipboard blocked: the text is on screen to select */ }
   }
+  /** What is asked, when the question repeats its ticket after the title. */
+  $: ask = titleParts(q.question).ask;
 </script>
 
 <div class="ol-card bq-card" style:--oc={color} class:bq-fresh={age === 'fresh'} class:bq-week={age === 'week'} class:bq-stale={age === 'stale'}
@@ -217,7 +221,8 @@
     <button class="bq-question bq-question-folded" type="button" on:click={() => (expanded = true)}
             title={$t('office.q_age.expand')}>{q.question}</button>
   {:else}
-  <div class="bq-question">{q.question}</div>
+  <div class="bq-question"><Title title={q.question} /></div>
+  {#if ask}<p class="bq-ask">{ask}</p>{/if}
   {#if owed}
     {#if chosenIdx < 0}<div class="bq-chose">{$t('office.chief.you_chose', { opt: q.selected_option ?? '' })}</div>{/if}
     <div class="bq-owed-help">{$t('office.chief.owed_help')}</div>
@@ -396,6 +401,7 @@
   .bq-dismiss{ background:transparent; border:none; color:var(--text-3); font-size:16px; cursor:pointer; padding:0 3px; line-height:1; }
   .bq-dismiss:hover{ color:#ef5d6e; }
   .bq-question{ font:600 13px/1.45 var(--font-body); color:var(--text-1); word-break:break-word; }
+  .bq-ask{ margin:0; font:500 12.5px/1.45 var(--font-body); color:var(--text-1); overflow-wrap:anywhere; white-space:pre-wrap; }
   .bq-context summary{ cursor:pointer; color:var(--text-3); font:600 10.5px var(--font-body); list-style:none; }
   .bq-context summary::-webkit-details-marker{ display:none; }
   .bq-context summary::before{ content:'▸ '; }

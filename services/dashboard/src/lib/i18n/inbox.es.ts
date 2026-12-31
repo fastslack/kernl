@@ -332,7 +332,6 @@ const es: Record<InboxKey, string> = {
   "inbox.dest.office.now": "Le llega ahora a su líder.",
   "inbox.draft.outcome.office": "Va a la oficina {office}. {hint}",
   "inbox.draft.banner.sent_on": "Enviado el {date}",
-  "inbox.draft.who_to": "¿A quién se lo enviás?",
   "inbox.open.agent": "Ver al agente",
   "inbox.open.office": "Ver la oficina",
   "inbox.open.project": "Ver el proyecto",

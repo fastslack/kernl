@@ -332,7 +332,6 @@ const nl: Record<InboxKey, string> = {
   "inbox.dest.office.now": "De lead krijgt het nu.",
   "inbox.draft.outcome.office": "Gaat naar kantoor {office}. {hint}",
   "inbox.draft.banner.sent_on": "Verzonden op {date}",
-  "inbox.draft.who_to": "Naar wie stuur je het?",
   "inbox.open.agent": "Agent bekijken",
   "inbox.open.office": "Kantoor bekijken",
   "inbox.open.project": "Project bekijken",

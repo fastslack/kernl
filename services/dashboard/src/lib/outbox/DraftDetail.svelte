@@ -13,6 +13,7 @@
   import { formatMd } from '$lib/chat-md.js';
   import { t, locale } from '$lib/i18n/index.js';
   import SendTo from '$shared/send-to/SendTo.svelte';
+  import Title from '$lib/inbox/Title.svelte';
   import WhereTags from '$lib/inbox/Where.svelte';
   import { whereOfDraft } from '$lib/inbox/where.js';
   import { officeTargets, orderTargets, type SendTarget } from '$shared/send-to/targets.js';
@@ -71,7 +72,9 @@
   $: dests = destinationsOf(item, g.intent, g.ch.kind, $t, viaIssue, flows);
   // The chosen card: the draft's own choice until the operator picks another one.
   let destId = '';
-  $: if (!dests.some((d) => d.id === destId)) destId = defaultDest(dests, item);
+  /** The operator (or the form, off one that cannot take it) moved it: until then it follows the project's main office. */
+  let moved = false;
+  $: if (!moved || !dests.some((d) => d.id === destId)) destId = defaultDest(dests, item, flows, projects);
   $: dest = dests.find((d) => d.id === destId);
   /** The open picker (another project); an office of the list is a plain destination. */
   $: handing = dest?.kind === 'handoff' && !dest.flowId;
@@ -88,17 +91,19 @@
   $: if (choosingOffice && handProject !== lastProject) {
     lastProject = handProject;
     handFlow = '';
-    destId = handProject === (item.project_id ?? '') ? defaultDest(dests, item) : HANDOFF_ID;
+    moved = handProject !== (item.project_id ?? '');
+    destId = moved ? HANDOFF_ID : defaultDest(dests, item, flows, projects);
   }
   function pickTargetOf(x: SendTarget, auto = false) {
     if (!choosingOffice) { handFlow = x.id; return; }
     if (handProject !== (item.project_id ?? '')) { handFlow = x.id.replace(/^hand:/, ''); return; }
     const d = dests.find((y) => y.id === x.id);
     // The form moved off a destination that cannot take it: shown now, saved only when the operator approves.
-    if (d && auto) destId = d.id;
+    if (d && auto) { moved = true; destId = d.id; }
     else if (d) void pickDest(d);
   }
   let sendTo: SendTo | null = null;
+  $: homeHref = ((p) => (p && !p.home_flow_id ? `/projects?project=${encodeURIComponent(p.slug)}&tab=offices` : ''))(projects.find((p) => p.id === handProject));
   /** What it is for, with the office picked now: the form's choice shows at the top before it is saved. */
   $: base = whereOfDraft(item, projects, flows);
   $: goes = !actionable || dest?.kind === 'retry' ? null : handing ? flows.find((f) => f.id === handFlow)
@@ -195,10 +200,11 @@
     rejecting = scheduling = false;
     disarm();
     if (busy || d.id === destId) return;
+    moved = true;
     destId = d.id;
     if (d.kind === 'handoff') { if (!d.flowId) await loadFlows(); return; }
     const c = item.preview.choice;
-    if (d.kind === 'option' && c && d.value !== undefined && d.value !== c.value) await choose(c.field, d.value);
+    if (d.kind === 'option' && c && d.value !== undefined && d.value !== item.payload[c.field]) await choose(c.field, d.value);
   }
 
   const handoff = () => act(async () => {
@@ -285,17 +291,20 @@
     <div class="ol-mhead">
       <span class="ol-mark lg" title={g.who}>{initials(g.who)}</span>
       <div class="ol-ttl">
-        <!-- The sentence comes whole from the dictionary; who asks and the project open their panels. -->
-        <p class="ol-eyebrow">{#each $t('inbox.draft.eyebrow').split(/(\{\w+\})/) as part}{#if part === '{who}'}{#if item.agent_id}<button type="button" class="lk" title={$t('inbox.open.agent')} on:click={() => open.agent(item.agent_id)}>{g.who}</button>{:else}{g.who}{/if}{:else if part === '{ago}'}{ago(item.created_at, $t)}{:else}{part}{/if}{/each}</p>
-        <h2 class="dtitle" title={g.title}>{#if isRehearsal(item)}<span class="ensayo">{$t('inbox.rehearsal')}</span>{/if}{g.title}</h2>
+        <div class="dmeta">
+          <!-- The sentence comes whole from the dictionary; who asks and the project open their panels. -->
+          <p class="ol-eyebrow">{#each $t('inbox.draft.eyebrow').split(/(\{\w+\})/) as part}{#if part === '{who}'}{#if item.agent_id}<button type="button" class="lk" title={$t('inbox.open.agent')} on:click={() => open.agent(item.agent_id)}>{g.who}</button>{:else}{g.who}{/if}{:else if part === '{ago}'}{ago(item.created_at, $t)}{:else}{part}{/if}{/each}</p>
+          <!-- Where it goes is the form's to say while it can still be chosen. -->
+          <WhereTags where={actionable && choosingOffice ? { ...where, office: null } : where} {open} {hue} />
+          <span class="chips">
+            {#if secret}<span class="ol-chip lock" style="--c:#FBBF24" title={$t('inbox.draft.confidential_title')}>
+              <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>{$t('inbox.confidential')}</span>{/if}
+            <span class="ol-chip" style="--c:{CHANNEL_HUE[g.ch.kind]}">{g.ch.label}</span>
+          </span>
+        </div>
+        <h2 class="dtitle" title={g.title}>{#if isRehearsal(item)}<span class="ensayo">{$t('inbox.rehearsal')}</span>{/if}<Title title={g.title} /></h2>
       </div>
-      <span class="chips">
-        {#if secret}<span class="ol-chip lock" style="--c:#FBBF24" title={$t('inbox.draft.confidential_title')}>
-          <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>{$t('inbox.confidential')}</span>{/if}
-        <span class="ol-chip" style="--c:{CHANNEL_HUE[g.ch.kind]}">{g.ch.label}</span>
-      </span>
     </div>
-    <div class="dwhere"><WhereTags big {where} {open} {hue} /></div>
     {#if !(actionable && (choosingOffice || handing))}
       <p class="dintent"><b>{actionable ? outcomeLabel : intentLabel(item.status, $t)}</b> {actionable ? outcome : g.intent}</p>
     {/if}
@@ -318,8 +327,7 @@
 
     {#if actionable}
       {#if choosingOffice}
-        <p class="dq">{$t('inbox.draft.who_to')}</p>
-        <SendTo bind:this={sendTo} inline keys dev={item.channel === 'web_change'} {projects} bind:project={handProject} {targets} target={targetId} avoid={item.flow_id} bind:note={sendNote} {busy} locale={$locale}
+        <SendTo bind:this={sendTo} inline keys {homeHref} {projects} bind:project={handProject} {targets} target={targetId} avoid={item.flow_id} bind:note={sendNote} {busy} locale={$locale}
           onPick={pickTargetOf} onSend={main} />
       {:else}
       <div class="dests" role="radiogroup" aria-label={item.preview.choice?.label ?? $t('inbox.draft.where')}>
@@ -336,7 +344,7 @@
         {/each}
       </div>
       {#if handing}
-        <SendTo inline {projects} bind:project={handProject} {targets} bind:target={handFlow} avoid={item.flow_id} bind:note={sendNote} {busy} locale={$locale} onSend={main} />
+        <SendTo inline {homeHref} {projects} bind:project={handProject} {targets} bind:target={handFlow} avoid={item.flow_id} bind:note={sendNote} {busy} locale={$locale} onSend={main} />
       {/if}
       {/if}
 
@@ -425,17 +433,22 @@
 </div>
 
 <style>
-  .dd { display: flex; flex-direction: column; min-height: 100%; }
+  .dd { display: flex; flex-direction: column; min-height: 100%; container-type: inline-size; }
+  /* Narrow pane: who asks is already in words, the mark's room goes to the text. */
+  @container (max-width: 680px) { .ol-mhead .ol-mark { display: none; } }
+  @media (max-width: 900px) { .acts kbd { display: none; } }
   .dtop {
-    position: sticky; top: 0; z-index: 3; padding: 14px 16px 12px; display: flex; flex-direction: column; gap: 9px;
+    position: sticky; top: 0; z-index: 3; padding: 8px 12px; display: flex; flex-direction: column; gap: 6px;
     background: radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--oc) 13%, transparent), transparent 60%), color-mix(in srgb, var(--surface-1) 96%, transparent);
     backdrop-filter: blur(10px); border-bottom: 1px solid color-mix(in srgb, var(--oc) 22%, var(--border));
   }
-  .dtitle { margin: 2px 0 0; font: 800 16px/1.3 var(--font-display); color: var(--text-1); display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .dtitle { margin: 1px 0 0; font: 750 17px/22px var(--font-display); letter-spacing: -.02em; color: var(--text-1); display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .dintent { margin: 0; padding: 8px 11px; border-radius: 10px; font-size: 12.5px; line-height: 1.45; color: var(--text-1);
     background: color-mix(in srgb, var(--oc) 9%, var(--surface-2)); border: 1px solid color-mix(in srgb, var(--oc) 30%, var(--border)); }
   .dintent b { margin-right: 6px; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: color-mix(in srgb, var(--oc) 70%, white); }
-  .chips { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none; }
+  .dmeta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; min-height: 18px; }
+  .dd .ol-mhead { gap: 9px; } .dd .ol-chip { height: 18px; padding: 0 7px; font-size: 9px; } .dd .ol-eyebrow { font: 500 11.5px/18px var(--font-body); letter-spacing: 0; text-transform: none; color: var(--text-2); }
+  .chips { display: flex; gap: 4px; margin-left: auto; }
   .ol-chip.lock { display: inline-flex; align-items: center; gap: 4px; }
 
   /* destinations: one card per place the item can go; the chosen one lights up, an unavailable one stays visible */
@@ -467,24 +480,25 @@
   .why { margin: 0; font-size: 12px; color: #fda4af; text-align: right; }
   .acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .spacer { flex: 1; }
-  .ol-btn.sm { height: 30px; padding: 0 11px; font-size: 12px; }
-  .ol-btn.go { height: 32px; color: #04140C; background: linear-gradient(180deg, #4ADE80, #14B8A6); border-color: #4ADE80; box-shadow: 0 8px 20px -12px #22C55E; }
+  .ol-btn.sm, .ol-btn.go { height: 26px; padding: 0 10px; border-radius: 7px; font-size: 11.5px; }
+  .ol-btn.go { color: #04140C; background: linear-gradient(180deg, #4ADE80, #14B8A6); border-color: #4ADE80; box-shadow: 0 8px 20px -12px #22C55E; }
   kbd { font: 700 9.5px var(--font-mono); opacity: .7; border: 1px solid currentColor; border-radius: 4px; padding: 0 3px; }
-  .testto { width: 190px; height: 30px; padding: 0 8px; border-radius: 9px; border: 1px solid var(--border-h); background: var(--surface-2); color: var(--text-1); font: inherit; font-size: 12px; }
+  .testto { width: 190px; height: 26px; min-height: 0; padding: 0 8px; border-radius: 7px; border: 1px solid var(--border-h); background: var(--surface-2); color: var(--text-1); font: inherit; font-size: 12px; }
   .banner { margin: 0; border-radius: 10px; padding: 7px 11px; font-size: 12.5px; line-height: 1.45; }
   .banner.err { background: color-mix(in srgb, #F43F5E 12%, transparent); border: 1px solid color-mix(in srgb, #F43F5E 55%, transparent); color: #fda4af; }
   .banner.info { background: color-mix(in srgb, #38BDF8 12%, transparent); border: 1px solid color-mix(in srgb, #38BDF8 45%, transparent); color: var(--text-1); }
   .banner.ok { background: color-mix(in srgb, #34D399 12%, transparent); border: 1px solid color-mix(in srgb, #34D399 45%, transparent); color: var(--text-1); }
   .banner.muted { background: var(--surface-2); border: 1px solid var(--border); color: var(--text-2); }
 
-  .card { flex: 1; position: relative; display: flex; flex-direction: column; gap: 8px; padding: 12px 16px 16px; }
-  .card .edit { position: absolute; top: 10px; right: 16px; z-index: 1; }
-  .head { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 0; padding: 0 110px 8px 0; font-size: 12.5px; border-bottom: 1px solid var(--border); }
-  dt { color: #FBBF24; font-weight: 700; text-transform: capitalize; } dd { margin: 0; color: var(--text-1); overflow-wrap: anywhere; }
+  .card { flex: 1; position: relative; display: flex; flex-direction: column; gap: 6px; padding: 8px 12px 12px; }
+  .card .edit { position: absolute; top: 6px; right: 12px; z-index: 1; }
+  .head { display: grid; grid-template-columns: auto 1fr; gap: 1px 12px; margin: 0; padding: 0 100px 6px 0; font-size: 12px; line-height: 17px; border-bottom: 1px solid var(--border); }
+  dt { color: #FBBF24; font: 700 11.5px/18px var(--font-display); text-transform: capitalize; } dd { margin: 0; font: 500 11.5px/18px var(--font-mono); letter-spacing: -.02em; color: var(--text-1); overflow-wrap: anywhere; }
+  .k-mail dd { font-family: var(--font-body); letter-spacing: 0; }
   .k-post dt { color: #38BDF8; } .k-chat dt { color: #34D399; }
-  .md { font-size: 13.5px; line-height: 1.6; color: var(--text-1); overflow-wrap: anywhere; }
-  .md :global(h2), .md :global(h3), .md :global(h4) { margin: 12px 0 4px; font-family: var(--font-display); font-size: 14px; color: var(--text-1); }
-  .md :global(h2) { font-size: 15px; }
+  .md { font-size: 12.5px; line-height: 1.55; color: var(--text-1); overflow-wrap: anywhere; }
+  .md :global(h2), .md :global(h3), .md :global(h4) { margin: 12px 0 4px; font-family: var(--font-display); font-size: 13px; color: var(--text-1); }
+  .md :global(h2) { font-size: 13.5px; }
   .md :global(ul) { margin: 4px 0; padding-left: 18px; }
   .md :global(code.ic) { font-family: var(--font-mono); font-size: 12px; padding: 0 5px; border-radius: 4px; background: var(--surface-2); }
   .md :global(pre.cb) { margin: 6px 0; padding: 8px 10px; border-radius: 8px; background: var(--surface-2); overflow: auto; font-size: 12px; }
@@ -506,11 +520,9 @@
   .pill:hover, .pill.on { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 14%, var(--surface-1)); }
   .ensayo { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 999px; border: 1px solid #a78bfa; color: #c4b5fd; font-size: 10px; font-weight: 700; vertical-align: 2px; }
   .ensayo-note { color: #c4b5fd; font-size: 12px; font-weight: 600; }
-  .dq { margin: 2px 0 -3px; font-size: 10px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--text-3); }
-  .lk { padding: 0; border: 0; background: none; font: inherit; letter-spacing: inherit; text-transform: inherit; color: color-mix(in srgb, var(--oc) 55%, white); cursor: pointer; }
+  .lk { padding: 0; border: 0; background: none; font: italic 400 16px/18px var(--font-serif); color: color-mix(in srgb, var(--oc) 55%, white); cursor: pointer; }
   .lk:hover { text-decoration: underline; text-underline-offset: 3px; }
   .lk:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; border-radius: 3px; }
   .banner a { color: #93c5fd; }
   input:focus-visible, textarea:focus-visible, .pill:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
-  .dwhere { margin: 2px 0 4px; }
 </style>

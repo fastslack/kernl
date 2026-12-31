@@ -18,8 +18,8 @@
   import { confirm as confirmDialog } from '$shared/feedback';
   import Skeleton from '$shared/components/Skeleton.svelte';
   import SendTo from '$shared/send-to/SendTo.svelte';
-  import { officeTargets, startValue } from '$shared/send-to/targets.js';
-  import { officeFlows, issueOffice, type OfficeFlow } from '$lib/outbox/destinations.js';
+  import { officeTargets } from '$shared/send-to/targets.js';
+  import { officeFlows, issueOffice, startOf, type OfficeFlow } from '$lib/outbox/destinations.js';
   import TrackSteps from '$lib/outbox/TrackSteps.svelte';
   import { STEPS, issueOf, trackOf, type EngineTicket, type Track } from '$lib/outbox/track.js';
   import { holderOfLetter, holderOfTickets, intakeOf, knownRuns, leadOf, type AgentRow, type Holder, type RunRow } from '$lib/outbox/holder.js';
@@ -32,7 +32,8 @@
   import OfficeQuestions from '$lib/components/office/OfficeQuestions.svelte';
   import { buildInbox, matches, sortInbox, arrivedAt, dayBucket, shortAge, INBOX_SORTS, type InboxItem, type InboxSort, type DayBucket, fmtWhen } from '$lib/inbox/inbox';
   import { isRehearsal, facets, matchesFilter, batchSummary, valueCounts, type ReviewFilter } from '$lib/outbox/review.js';
-  import { glance, channel, ago, initials, projectHue, rich, type OutboxItem, type OutboxProject } from '$lib/outbox/view.js';
+  import Title from '$lib/inbox/Title.svelte';
+  import { glance, channel, ago, initials, projectHue, rich, withProject, type OutboxItem, type OutboxProject } from '$lib/outbox/view.js';
 
   type Kind = 'answer' | 'approve' | 'failed' | 'task' | 'reminder';
   type View = 'open' | 'approved' | 'sent' | 'rejected' | 'progress' | 'resolved';
@@ -188,7 +189,7 @@
           const pages = await Promise.all(statuses.map(st =>
             call(`/api/outbox?status=${st}&limit=${st.startsWith('sent') || st === 'rejected' ? 150 : 500}`)));
           const items: OutboxItem[] = pages.flatMap(page => [...page.items]);
-          return [...new Map(items.map(o => [o.id, o])).values()].sort((a,b) => b.created_at.localeCompare(a.created_at));
+          return [...new Map(items.map(o => [o.id, withProject(o)])).values()].sort((a,b) => b.created_at.localeCompare(a.created_at));
         }, src.outbox, last.approve),
         snapshot(async () => {
           const pages = await Promise.all(['owed', 'pending'].map(st => call(`/api/agents/questions?status=${st}&limit=200`)));
@@ -484,8 +485,14 @@
     const result = await decideBatch(items, async it => {
       // The list says where each one goes: what the draft does not have saved yet is saved first.
       const c = it.preview?.choice;
-      const to = c && startValue(c, it.payload);
-      if (action === 'approve' && it.status === 'draft' && c && to !== c.value) await call(`/api/outbox/${it.id}`, { method: 'PUT', body: JSON.stringify({ payload: { ...it.payload, [c.field]: to } }) });
+      const start = startOf(it, flows, projects);
+      const to = start.value;
+      if (action === 'approve' && start.flowId) {
+        const sent = await call(`/api/outbox/${it.id}/handoff`, { method: 'POST', body: JSON.stringify({ flow_id: start.flowId, note: '', project_id: it.project_id }) });
+        if (!sent?.item?.status) throw Error($t('ux.unconfirmed'));
+        return true;
+      }
+      if (action === 'approve' && it.status === 'draft' && c && to !== undefined && to !== c.value) await call(`/api/outbox/${it.id}`, { method: 'PUT', body: JSON.stringify({ payload: { ...it.payload, [c.field]: to } }) });
       const res = await call(`/api/outbox/${it.id}/${action}`, { method: 'POST', body });
       if (!res?.item?.status) throw Error($t('ux.unconfirmed'));
       return res.item.status !== 'failed';
@@ -620,6 +627,11 @@
       {/each}
     </div>
     {/if}
+    <div class="ol-seg hist" role="radiogroup" aria-label={$t('inbox.filter.history')}>
+      {#each views as v (v)}
+        <button role="radio" aria-checked={view === v} class:on={view === v} on:click={() => setView(v)}>{$t(`inbox.view.${v}`)}</button>
+      {/each}
+    </div>
   </div>
 
   <button class="mobile-only ol-btn ghost" aria-expanded={filtersOpen} on:click={() => filtersOpen = !filtersOpen}>{$t('ux.filters')} · {$t(`inbox.view.${view}`)} ({hiding.length})</button>
@@ -657,11 +669,6 @@
       <select class="mini" bind:value={filter.especialidad} aria-label={$t('inbox.filter.specialty')}><option value="">{$t('inbox.filter.specialty')}</option>{#each seqFacets.especialidad as v}<option value={v}>{v}</option>{/each}</select>
     {/if}
     {/if}
-    <div class="ol-seg hist" role="radiogroup" aria-label={$t('inbox.filter.history')}>
-      {#each views as v (v)}
-        <button role="radio" aria-checked={view === v} class:on={view === v} on:click={() => setView(v)}>{$t(`inbox.view.${v}`)}</button>
-      {/each}
-    </div>
   </div>
 
   {#if stale.length}
@@ -697,7 +704,7 @@
                 <button type="button" class="trk-t" aria-expanded={shown} on:click={() => toggleShipment(item.id)} title={item.title}>
                   <span class="caret" aria-hidden="true">›</span>
                   <span class="bar b-{tk?.tone ?? 'closed'}" aria-hidden="true">{#each STEPS as _, n}<i class:f={!!tk && (n <= tk.step || tk.tone === 'done')}></i>{/each}</span>
-                  <span class="txt">{item.title}</span>
+                  <span class="txt"><Title title={item.title} /></span>
                 </button>
                 <span class="trk-w">{#if from}<WhereTags where={{ ...whereOfDraft(from, projects, flows), office: null }} {open} hue={projectHue(projects, from.project_id)} />{/if}</span>
                 <span class="trk-s tn-{tk?.tone ?? 'closed'}">
@@ -736,22 +743,20 @@
   {:else}
   <div class="layout">
     <section class="list" aria-label={$t('inbox.header.title')}>
-      {#if !loading && visible.length}
-        <div class="lhead">
-          <span class="lhead-n">{#each rich($t('inbox.list.count'), { n: visible.length }) as p}{#if p.b}<b>{p.s}</b>{:else}{p.s}{/if}{/each}</span>
+      {#if !loading && (visible.length || hiding.length)}
+        <div class="lhead" class:hiding={hiding.length > 0}>
+          <span class="lhead-n" title={hiding.join(' · ')}>{#each hiding.length ? rich($t('inbox.hiding', { total: base.length }), { n: visible.length }) : rich($t('inbox.list.count'), { n: visible.length }) as p}{#if p.b}<b>{p.s}</b>{:else}{p.s}{/if}{/each} {hiding.join(' · ')}</span>
+          {#if hiding.length}<button class="lnk" on:click={showAll}>{$t('inbox.show_all')}</button>{/if}
           <div class="sort" role="radiogroup" aria-label={$t('inbox.sort.label')}>
             {#each INBOX_SORTS as s (s)}
-              <button type="button" role="radio" aria-checked={sortBy === s} class:on={sortBy === s} on:click={() => setSort(s)}>
+              <button type="button" role="radio" aria-checked={sortBy === s} class:on={sortBy === s} title={$t(`inbox.sort.${s}`)} on:click={() => setSort(s)}>
                 <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
                   {#if s === 'new'}<path d="M7 20V4m-4 4 4-4 4 4M14 6h7M14 11h5M14 16h3" />{:else if s === 'old'}<path d="M7 4v16m-4-4 4 4 4-4M14 6h3M14 11h5M14 16h7" />{:else}<path d="M12 3 2.5 20h19L12 3zM12 10v4M12 17.5v.01" />{/if}
-                </svg>{$t(`inbox.sort.${s}`)}
+                </svg><span>{$t(`inbox.sort.${s}`)}</span>
               </button>
             {/each}
           </div>
         </div>
-      {/if}
-      {#if hiding.length && !loading}
-        <div class="hiding"><span>{#each rich($t('inbox.hiding', { total: base.length }), { n: visible.length }) as p}{#if p.b}<b>{p.s}</b>{:else}{p.s}{/if}{/each} {hiding.join(' · ')}</span><button class="ol-btn ghost sm" on:click={showAll}>{$t('inbox.show_all')}</button></div>
       {/if}
       {#if picked.size && !stale.includes('approve')}
         <div class="bulk" role="toolbar" aria-label={$t('inbox.bulk.label')}>
@@ -793,7 +798,7 @@
           {@const t0 = arrivedAt(i)}
           {#if day}<li class="bx-day" aria-hidden="true"><span>{$t(`inbox.day.${day}`)}</span><b>{dayCount.get(day) ?? 0}</b></li>{/if}
           {#if r}
-            <li class="bx-row" class:on={selected?.key === i.key} class:picked={picked.has(i.key)} class:urgent={i.urgent} style="--oc:{r.hue};--kc:{HUE[r.k]}">
+            <li class="bx-row" class:on={selected?.key === i.key} class:picked={picked.has(i.key)} class:urgent={i.urgent} class:ask={r.k === 'answer'} class:fresh={nowMin - t0 < 86_400_000} class:old={nowMin - t0 > 14 * 86_400_000} style="--oc:{r.hue};--kc:{HUE[r.k]}">
               {#if pickable(i)}
                 <button class="mk" aria-pressed={picked.has(i.key)} aria-label={picked.has(i.key) ? $t('inbox.pick.remove') : $t('inbox.pick.add')}
                   title={$t('inbox.pick.title')} on:click={(e) => togglePick(i, e.shiftKey)}>
@@ -805,8 +810,9 @@
               {/if}
               <div class="cell">
               <button class="body" on:click={(e) => onRowClick(e, i)}>
-                <b class="t">{#if i.kind === 'approve' && isRehearsal(i.raw)}<span class="ensayo">{$t('inbox.rehearsal')}</span>{/if}{r.title}</b>
+                <b class="t" title={r.title}>{#if i.kind === 'approve' && isRehearsal(i.raw)}<span class="ensayo">{$t('inbox.rehearsal')}</span>{/if}<Title title={r.title} /></b>
               </button>
+                <div class="sub">
                 {#if r.where}<WhereTags where={r.where} {open} hue={r.k === 'task' || r.k === 'answer' ? projectHue(projects, r.where.project?.id) : r.hue} />{/if}
                 <small class="meta">
                   {#if r.k === 'failed'}<span class="kind">{$t('inbox.kind.failed')}</span>{/if}
@@ -817,10 +823,11 @@
                     {#if r.k === 'task' && (i.raw.priority === 'urgent' || i.raw.priority === 'high')}<span class="tag prio prio-{i.raw.priority}">{$t(`inbox.priority.${i.raw.priority}`)}</span>{/if}
                     {#if r.line}<span class="line {r.tone ? `tn-${r.tone}` : ''}" class:late={r.k === 'task' && i.urgent} title={r.line}>{r.line}</span>{/if}
                   {/if}
-                  {#if r.k === 'approve' || r.k === 'failed' || r.k === 'answer'}{#if r.agentId}<button class="who go" title={$t('inbox.open.agent')} on:click={() => open.agent(r.agentId)}>{$t('inbox.row.asks', { who: r.who })}</button>{:else}<span class="who">{$t('inbox.row.asks', { who: r.who })}</span>{/if}{/if}
+                  {#if r.k === 'approve' || r.k === 'failed' || r.k === 'answer'}{#if r.agentId}<button class="who go" title={$t('inbox.row.asks', { who: r.who })} aria-label={$t('inbox.row.asks', { who: r.who })} on:click={() => open.agent(r.agentId)}>{r.who}</button>{:else}<span class="who" title={$t('inbox.row.asks', { who: r.who })}>{r.who}</span>{/if}{/if}
                   {#each r.meta as m}<span>{m}</span>{/each}
                   {#if r.lock}<span class="lock" title={$t('inbox.confidential')} aria-label={$t('inbox.confidential')}><svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg></span>{/if}
                 </small>
+                </div>
               </div>
               <time class="age age--{ageTone(t0, nowMin)}" datetime={new Date(t0).toISOString()} title={fmt(new Date(t0).toISOString())}>{shortAge(t0, nowMin, lang)}</time>
             </li>
@@ -853,10 +860,10 @@
               <span class="ol-mark lg" aria-hidden="true">{row?.mark}</span>
               <div class="ol-ttl">
                 <p class="ol-eyebrow">{$t(`inbox.kind.${kindOf(i)}`)}{#each row?.meta ?? [] as m}{' · '}{m}{/each}</p>
-                <h2 class="otitle">{i.title}</h2>
+                <h2 class="otitle"><Title title={i.title} /></h2>
               </div>
             </div>
-            {#if row?.where}<div class="owhere"><WhereTags big where={row.where} {open} hue={projectHue(projects, row.where.project?.id)} /></div>{/if}
+            {#if row?.where}<div class="owhere"><WhereTags where={row.where} {open} hue={projectHue(projects, row.where.project?.id)} /></div>{/if}
             <p class="ointent"><b>{i.kind === 'task' ? $t('inbox.detail.task') : $t('inbox.row.reminder.who')}</b> {row?.line}</p>
             {#if i.kind === 'task'}
               {#if handing}
@@ -880,7 +887,6 @@
           {/if}
           <div class="obody">
             {#if i.kind === 'answer'}
-              {#if row?.where}<div class="owhere"><WhereTags big where={row.where} {open} hue={projectHue(projects, row.where.project?.id)} /></div>{/if}
               <OfficeQuestions questions={[r]} open={src.questions} solo {agentNames} onChanged={() => { next(); void load(); }} />
             {:else if i.kind === 'task'}
               <pre>{r.description || $t('inbox.task.no_description')}</pre>
@@ -899,28 +905,33 @@
 </div>
 
 <style>
-  .bx { height:100%; padding: 0; gap: 10px; position: relative; }
+  .bx { --ctl: 28px; --bar: 30px; height:100%; padding: 0; gap: 6px; font-size: 12px; position: relative; }
   .bx h1 { margin: 0; }
-  .bx .ol-kpis { grid-template-columns: repeat(5, minmax(92px, 1fr)); }
-  .bx .ol-kpi { flex-direction: row; align-items: center; gap: 8px; height: 34px; padding: 0 12px; border-radius: 10px; }
-  .bx .ol-kpi b { font-size: 16px; } .bx .ol-kpi small { font-size: 12px; }
+  .bx .ol-kpis { display: flex; }
+  .bx .ol-kpi { flex-direction: row; align-items: center; gap: 6px; height: var(--ctl); padding: 0 9px; border-radius: 7px; }
+  .bx .ol-strip { display: flex; gap: 12px; } .bx .ol-kpis { gap: 6px; } .bx .ol-title { margin: 0; font-size: 21px; font-weight: 800; letter-spacing: -.035em; }
+  .bx .ol-kpi b { font: 800 17px/1 var(--font-display); letter-spacing: -.03em; text-shadow: none; } .bx .ol-kpi small { font-size: 11.5px; font-weight: 600; } .bx .ol-kpi.zero b { font-weight: 500; opacity: .6; }
   .bx .ol-kpi.zero:not(.on) { --c: #94A3B8 !important; background: var(--surface-1); }
   .bx .ol-kpi:disabled { opacity: .35; cursor: default; transform: none; box-shadow: none; }
+  .bx .ol-tools { gap: 6px; }
   .ol-seg { flex-wrap: wrap; }
-  .bx .ol-search { width: min(260px, 100%); height: 34px; }
-  .mini { height: 34px; padding: 0 8px; border-radius: 10px; border: 1px solid var(--border-h); background: var(--surface-1); color: var(--text-1); font: inherit; font-size: 12.5px; }
+  .bx :global(.ol-seg) { padding: 2px; border-radius: 7px; } .bx :global(.ol-seg button) { height: 22px; padding: 0 9px; border-radius: 5px; font: 600 11.5px var(--font-display); }
+  .bx :global(.ol-mark.lg) { width: 28px; height: 28px; border-radius: 7px; font-size: 10.5px; }
+  .bx .ol-search { width: min(220px, 100%); height: var(--ctl); padding: 0 8px; gap: 6px; border-radius: 7px; } .bx .ol-search > span { font-size: 15px; } .bx .ol-search input { font-size: 12px; }
+  .mini { height: var(--ctl); min-height: 0; padding-block: 0; border-radius: 7px; border: 1px solid var(--border-h); background: var(--surface-1); color: var(--text-1); font: inherit; font-size: 11.5px; }
   .hist { margin-left: auto; }
+  .bx .hist { flex-wrap: nowrap; }
   .hist button { --c: #94A3B8; }
 
-  .layout { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(340px, 42%) minmax(0, 1fr); gap: 10px; }
-  section { min-height: 0; overflow: auto; border-radius: 14px; border: 1px solid var(--border); background: var(--surface-1); }
-  .list { display: flex; flex-direction: column; }
+  .layout { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(340px, 42%) minmax(0, 1fr); gap: 6px; }
+  section { min-height: 0; overflow: auto; border-radius: 9px; border: 1px solid var(--border); background: var(--surface-1); }
+  .list { display: flex; flex-direction: column; container-type: inline-size; }
   .pad { padding: 10px; }
 
   /* rows: full-bleed lines split by hairlines, a kind-colored edge, the mark doubles as the batch picker */
   .rows { list-style: none; margin: 0; padding: 0; }
   .bx-row {
-    position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 11px; padding: 10px 14px 10px 16px;
+    position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 9px; padding: 5px 10px 5px 12px;
     border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent); transition: background .12s;
   }
   .bx-row::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--kc); opacity: .35; transition: opacity .12s; }
@@ -932,10 +943,12 @@
   .bx-row.urgent .who { color: #fda4af; }
 
   .mk {
-    position: relative; flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; padding: 0; cursor: pointer;
-    font: 800 11px var(--font-display); color: color-mix(in srgb, var(--oc) 60%, white); background: color-mix(in srgb, var(--oc) 20%, var(--surface-2));
+    position: relative; flex: none; display: grid; place-items: center; width: 22px; height: 22px; margin-top: 5px; border-radius: 6px; padding: 0; cursor: pointer;
+    font: 800 9.5px var(--font-display); color: color-mix(in srgb, var(--oc) 60%, white); background: color-mix(in srgb, var(--oc) 20%, var(--surface-2));
     border: 1px solid color-mix(in srgb, var(--oc) 40%, transparent); transition: background .12s, border-color .12s, transform .12s;
   }
+  /* Who asks for an answer is round; a request to approve, square. */
+  .bx-row.ask .mk { border-radius: 50%; }
   .mk.static { cursor: default; }
   .mk .tick { position: absolute; opacity: 0; transform: scale(.6); transition: opacity .12s, transform .12s; }
   .mk:not(.static):hover { border-color: #34D399; }
@@ -944,73 +957,84 @@
   .bx-row.picked .mk { background: linear-gradient(180deg, #4ADE80, #14B8A6); border-color: #4ADE80; color: #04140C; }
   .bx-row.picked .mk .ini { opacity: 0; }
   .bx-row.picked .mk .tick { opacity: 1; transform: scale(1); color: #04140C; }
-  .cell { min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+  .cell { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  /* Two lines a row, always: the title, and what it is for and who asks. Both cut with an ellipsis. */
+  .sub { display: flex; align-items: center; gap: 10px; min-width: 0; height: 17px; overflow: hidden; } .sub > :global(.wh) { flex: none; flex-wrap: nowrap; max-width: 75%; } .sub .meta { flex: 0 1 auto; }
   /* The whole row picks the item; the names under it sit above that and open their own panel. */
   .body::after { content: ''; position: absolute; inset: 0; }
   .mk { z-index: 1; }
   .meta > :not(.line) { flex: none; max-width: 170px; overflow: hidden; text-overflow: ellipsis; }
+  .meta > .who { flex: 0 1 auto; min-width: 0; max-width: none; }
   .meta .go { position: relative; z-index: 1; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
-  .meta .go.who { font-weight: 700; }
   .meta .go:hover, .lk:hover { color: var(--text-1); text-decoration: underline; text-underline-offset: 3px; }
   .lk { padding: 0; border: 0; background: none; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; cursor: pointer; }
   .meta .go:focus-visible, .lk:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; border-radius: 3px; }
   .body { min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 0; border: 0; background: none; color: var(--text-1); text-align: left; font: inherit; cursor: pointer; }
-  /* The title reads in full over two lines: the question is what the row is about. */
-  .t { font: 600 13.5px/1.38 var(--font-display); letter-spacing: -.005em; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+  .t { font: 500 13px/18px var(--font-body); color: color-mix(in srgb, var(--text-1) 88%, transparent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* Today's reads first; what has been there for weeks steps back. */
+  .bx-row.fresh .t { font-weight: 700; color: var(--text-1); }
+  .bx-row.old .t { color: color-mix(in srgb, var(--text-1) 72%, transparent); }
   .bx-row.on .t { color: #fff; }
 
   /* ---- the list's own head: how many, and the order */
   .lhead {
-    position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 10px; padding: 7px 10px 7px 16px;
+    position: sticky; top: 0; z-index: 3; flex: none; box-sizing: border-box; display: flex; align-items: center; gap: 10px; height: var(--bar); padding: 0 4px 0 12px;
     background: color-mix(in srgb, var(--surface-1) 92%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border);
   }
-  .lhead-n { font: 500 12px var(--font-body, 'Manrope'), sans-serif; color: var(--text-3); }
-  .lhead-n :global(b) { font: 700 13px var(--font-display); color: var(--text-1); font-variant-numeric: tabular-nums; }
-  .sort { margin-left: auto; display: inline-flex; gap: 1px; padding: 2px; border-radius: 9px; background: color-mix(in srgb, var(--surface-1) 60%, #000); border: 1px solid var(--border); }
+  .lhead.hiding { background: color-mix(in srgb, #FBBF24 9%, var(--surface-1)); border-bottom-color: color-mix(in srgb, #FBBF24 30%, var(--border)); }
+  .lhead .lnk { flex: none; font-weight: 600; }
+  .lhead-n { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 11.5px var(--font-body, 'Manrope'), sans-serif; color: var(--text-3); }
+  .lhead-n :global(b) { font: 700 12px var(--font-body); color: var(--text-1); font-variant-numeric: tabular-nums; }
+  .sort { flex: none; margin-left: auto; display: inline-flex; gap: 1px; padding: 2px; border-radius: 8px; background: color-mix(in srgb, var(--surface-1) 60%, #000); border: 1px solid var(--border); }
   .sort button {
-    display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border: 0; border-radius: 7px; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 5px; height: 18px; padding: 0 7px; border: 0; border-radius: 5px; cursor: pointer;
     font: 600 12px var(--font-body, 'Manrope'), sans-serif; color: var(--text-2); background: transparent; transition: background .15s, color .15s;
   }
   .sort button:hover { color: var(--text-1); background: var(--surface-2); }
   .sort button.on { color: #67e8f9; background: color-mix(in srgb, #22D3EE 16%, var(--surface-2)); box-shadow: inset 0 0 0 1px color-mix(in srgb, #22D3EE 40%, transparent); }
   .sort button:focus-visible { outline: 2px solid #22D3EE; outline-offset: 1px; }
 
+  /* A phone: the mark already carries who asks, its words give their room to the names. */
+  @container (max-width: 420px) { .sub > :global(.wh) { max-width: 100%; gap: 0 8px; } .sub > :global(.wh ~ .meta .who) { display: none; } }
+  /* Narrow list: the order keeps its icons (each names itself on hover and to a screen reader). */
+  @container (max-width: 640px) { .sort button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+
   /* ---- day headers, when ordered by date */
   .bx-day {
-    position: sticky; top: 41px; z-index: 2; display: flex; align-items: baseline; gap: 8px; padding: 9px 16px 5px;
+    position: sticky; top: var(--bar); z-index: 2; display: flex; align-items: center; gap: 7px; padding: 6px 12px 4px;
     background: linear-gradient(var(--surface-1) 70%, color-mix(in srgb, var(--surface-1) 0%, transparent));
   }
-  .bx-day span { font: italic 400 15px/1 var(--font-serif, Georgia), serif; color: var(--text-1); }
+  .bx-day span { font: 800 13px/16px var(--font-display); letter-spacing: -.015em; color: var(--text-1); }
+  .bx-day::after { content: ''; flex: 1; height: 1px; background: var(--border-h); }
   .bx-day b { font: 500 11px var(--font-mono, monospace); color: var(--text-3); font-variant-numeric: tabular-nums; }
 
   /* ---- age, its own column on the right: bright while fresh, faded once old */
-  .age { align-self: start; margin-top: 2px; font: 500 11.5px var(--font-mono, monospace); color: var(--text-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
-  .age--fresh { color: #67e8f9; font-weight: 700; }
+  .age { align-self: start; font: 500 10.5px/17px var(--font-mono, monospace); color: var(--text-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .age--fresh { font-size: 12px; font-weight: 600; color: #67e8f9; }
   .age--old { color: var(--text-3); opacity: .75; }
 
   /* ---- what the row waits for, as a small tag instead of a sentence */
   .meta .tag {
-    flex: none; padding: 1px 7px; border-radius: 6px; font: 700 10.5px var(--font-body, 'Manrope'), sans-serif;
+    flex: none; padding: 0 5px; border-radius: 4px; font: 700 10px/13px var(--font-body, 'Manrope'), sans-serif;
     color: color-mix(in srgb, var(--kc) 70%, white); background: color-mix(in srgb, var(--kc) 13%, transparent); border: 1px solid color-mix(in srgb, var(--kc) 30%, transparent);
   }
   .meta .tag.prio-urgent { color: #fecdd3; background: color-mix(in srgb, #F43F5E 20%, transparent); border-color: color-mix(in srgb, #F43F5E 55%, transparent); }
   .meta .tag.prio-high { color: #fed7aa; background: color-mix(in srgb, #FB923C 16%, transparent); border-color: color-mix(in srgb, #FB923C 45%, transparent); }
   .meta .line.late { color: #fda4af; }
   .meta .tag.owed { color: #fed7aa; background: color-mix(in srgb, #FB923C 20%, transparent); border-color: color-mix(in srgb, #FB923C 55%, transparent); text-transform: uppercase; letter-spacing: .06em; font-size: 9.5px; }
-  .owhere { margin: 8px 0; }
+  .owhere { margin: 0; }
   .line { flex: 0 1 auto; min-width: 90px; color: color-mix(in srgb, var(--oc) 55%, var(--text-2)); overflow: hidden; text-overflow: ellipsis; }
   .meta { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 11px; color: var(--text-3); white-space: nowrap; overflow: hidden; }
-  .meta .who { color: var(--text-2); font-weight: 700; }
+  .meta .who, .meta .go.who { font: italic 400 14px/16px var(--font-serif); letter-spacing: .01em; color: color-mix(in srgb, var(--text-1) 70%, var(--text-2)); }
   .meta .kind { padding: 0 6px; border-radius: 5px; font-size: 9.5px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: color-mix(in srgb, var(--kc) 75%, white); background: color-mix(in srgb, var(--kc) 16%, transparent); }
   .lock { display: inline-grid; color: #FBBF24; }
   .ensayo { display: inline-block; margin-right: 5px; padding: 0 6px; border-radius: 999px; border: 1px solid #a78bfa; color: #c4b5fd; font-size: 10px; font-weight: 700; vertical-align: 1px; }
 
   select.mini.set { border-color: #22D3EE; color: #67e8f9; }
-  .hiding { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px 6px 14px; font-size: 12px; color: var(--text-2); background: color-mix(in srgb, #FBBF24 9%, var(--surface-1)); border-bottom: 1px solid color-mix(in srgb, #FBBF24 30%, var(--border)); }
   .hiding b { color: #fcd34d; }
 
   .bulk {
-    position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 8px; padding: 8px 12px;
+    position: sticky; top: var(--bar); z-index: 3; display: flex; align-items: center; gap: 8px; padding: 3px 6px 3px 14px;
     background: linear-gradient(90deg, color-mix(in srgb, #34D399 16%, var(--surface-1)), var(--surface-1)); border-bottom: 1px solid color-mix(in srgb, #34D399 35%, var(--border));
     animation: bx-in .15s ease-out;
   }
@@ -1021,68 +1045,63 @@
 
   .tn-live { color: #67e8f9; } .tn-wait { color: #fcd34d; } .tn-stuck { color: #fda4af; } .tn-done { color: #6ee7b7; } .tn-closed { color: var(--text-3); }
   /* What was sent, one line per request, in columns: where it is, its issue, who has it or the answer it waits for. */
-  .track { flex: none; overflow: hidden; border-radius: 12px; }
+  .track { flex: none; overflow: hidden; }
   .caret { flex: none; width: 10px; font-size: 16px; line-height: 1; color: var(--text-3); transition: transform .12s; }
   [aria-expanded=true] > .caret { transform: rotate(90deg); }
-  .track-h { display: flex; align-items: center; gap: 8px; width: 100%; height: 30px; padding: 0 12px; border: 0; background: var(--surface-2); color: var(--text-1); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
-  .track-h .n { color: var(--text-3); font-variant-numeric: tabular-nums; }
-  .track-l { list-style: none; margin: 0; padding: 0; max-height: 158px; overflow: auto; overscroll-behavior: contain; }
+  .track-h { display: flex; align-items: center; gap: 8px; width: 100%; height: 24px; padding: 0 12px; border: 0; background: var(--surface-2); color: var(--text-1); font: inherit; font-size: 11.5px; text-align: left; cursor: pointer; }
+  .track-h b { font: 800 13px var(--font-display); letter-spacing: -.015em; } .track-h .tn-stuck { font-weight: 700; }
+  .track-h .n { font: 500 11px var(--font-mono); color: var(--text-3); font-variant-numeric: tabular-nums; }
+  .track-l { list-style: none; margin: 0; padding: 0; max-height: 108px; overflow: auto; overscroll-behavior: contain; }
   .track-l.tall { max-height: 36vh; }
   .trk { border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent); }
   .trk.shown { background: color-mix(in srgb, var(--surface-2) 55%, transparent); }
-  .trk-r { display: grid; grid-template-columns: minmax(0, 1fr) auto 230px 150px 150px 24px; align-items: center; gap: 12px; min-height: 36px; padding: 0 8px 0 12px; font-size: 12px; }
+  .trk-r { display: grid; grid-template-columns: minmax(0, 1fr) 180px 260px 84px 150px 20px; align-items: center; gap: 12px; min-height: 26px; padding: 0 6px 0 12px; font-size: 11.5px; }
   .trk-r:hover { background: color-mix(in srgb, var(--surface-2) 70%, transparent); }
   .trk-t { display: flex; align-items: center; gap: 8px; min-width: 0; height: 100%; padding: 0; border: 0; background: none; color: var(--text-1); font: inherit; text-align: left; cursor: pointer; }
   .txt, .trk-s, .trk-i, .holder { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .bar { --c: #22D3EE; flex: none; display: grid; grid-template-columns: repeat(6, 9px); gap: 2px; }
   .bar i { height: 5px; border-radius: 2px; background: var(--border-h); } .bar i.f { background: var(--c); }
   .b-wait { --c: #FBBF24; } .b-stuck { --c: #F43F5E; } .b-done { --c: #34D399; } .b-closed { --c: #94A3B8; }
-  .trk-s b { font-weight: 600; } .trk-s small { margin-left: 8px; font-size: 11px; color: var(--text-3); }
+  .trk-s b { font: 700 12px var(--font-display); } .trk-s small { margin-left: 8px; font: 500 10.5px var(--font-mono); color: var(--text-3); }
+  .trk-i { font: 600 11.5px var(--font-mono); }
   .trk-i a { color: #93c5fd; text-decoration: none; } .trk-i a:hover { text-decoration: underline; }
   .trk-a { display: flex; justify-content: flex-end; min-width: 0; }
-  .answer, .holder { max-width: 100%; height: 24px; padding: 0 10px; border-radius: 7px; font: 700 11.5px var(--font-body); cursor: pointer; }
+  .answer, .holder { max-width: 100%; height: 20px; padding: 0 8px; border-radius: 5px; font: 700 11px var(--font-body); cursor: pointer; }
   .answer { color: #1a1306; background: #FBBF24; border: 1px solid #FBBF24; } .answer:hover { filter: brightness(1.1); }
   .holder { color: var(--text-2); background: none; border: 1px solid var(--border-h); } .holder:hover { color: var(--text-1); }
+  .holder { font: italic 400 14px/16px var(--font-serif); }
   .holder.working { color: #6ee7b7; border-color: #34d39999; }
   .trk-d { display: grid; gap: 8px; padding: 4px 12px 10px 30px; }
   .trk-b { display: flex; gap: 16px; }
   .pin { margin: 10px 12px 0; }
-  .sent-x { width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--text-3); font-size: 16px; line-height: 1; cursor: pointer; } .sent-x:hover { background: var(--surface-2); color: var(--text-1); }
+  .sent-x { width: 20px; height: 20px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--text-3); font-size: 16px; line-height: 1; cursor: pointer; } .sent-x:hover { background: var(--surface-2); color: var(--text-1); }
 
   .detail { position: relative; }
   .note { margin: 10px 14px 0; }
-  .ohead { position: sticky; top: 0; z-index: 2; padding: 14px 16px 12px; display: flex; flex-direction: column; gap: 9px;
+  .ohead { position: sticky; top: 0; z-index: 2; padding: 8px 12px; display: flex; flex-direction: column; gap: 6px;
     background: radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--oc) 13%, transparent), transparent 60%), color-mix(in srgb, var(--surface-1) 96%, transparent);
     border-bottom: 1px solid color-mix(in srgb, var(--oc) 22%, var(--border)); }
   .ohead .ol-mark { --oc: inherit; }
-  .otitle { margin: 2px 0 0; font: 800 16px/1.3 var(--font-display); color: var(--text-1); }
-  .ointent { margin: 0; padding: 8px 11px; border-radius: 10px; font-size: 12.5px; color: var(--text-1);
+  .otitle { margin: 1px 0 0; font: 750 17px/22px var(--font-display); letter-spacing: -.02em; color: var(--text-1); }
+  .ointent { margin: 0; padding: 6px 10px; border-radius: 8px; font-size: 12.5px; color: var(--text-1);
     background: color-mix(in srgb, var(--oc) 9%, var(--surface-2)); border: 1px solid color-mix(in srgb, var(--oc) 30%, var(--border)); }
   .ointent b { margin-right: 6px; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: color-mix(in srgb, var(--oc) 70%, white); }
-  .obody { padding: 12px 16px 16px; }
-  /* A question opened in the Bandeja gets the room the pane has: the question as a headline, who asks as a byline,
-     the options as large targets. The card is the offices' own (OfficeQuestionCard); only its size changes here. */
-  .obody :global(.bq-card) { gap: 12px; padding: 18px 22px 20px; border-radius: 16px; }
-  .obody :global(.bq-head) { gap: 10px; font-size: 11.5px; }
-  .obody :global(.bq-mark) { width: 30px; height: 30px; border-radius: 9px; font-size: 11px; }
-  .obody :global(.bq-from) { font: italic 400 16.5px/1.2 var(--font-serif, Georgia), serif; }
-  .obody :global(.bq-time) { font: 500 11.5px var(--font-mono, monospace); }
-  .obody :global(.bq-question) { font: 650 clamp(16px, 1.3vw, 19px)/1.35 var(--font-display); letter-spacing: -.015em; text-wrap: pretty; max-width: 62ch; }
-  .obody :global(.bq-chose) { font-size: 13px; }
-  .obody :global(.bq-context summary) { font-size: 12px; }
-  .obody :global(.bq-context-body) { font-size: 13.5px; line-height: 1.6; }
-  .obody :global(.bq-options) { grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 8px; }
-  .obody :global(.bq-option) { min-height: 42px; padding: 8px 13px; font-size: 13px; border-radius: 10px; }
-  .obody :global(.bq-option-idx) { min-width: 20px; height: 20px; font-size: 11px; }
-  .obody :global(.bq-free-input) { height: 40px; padding: 0 12px; font-size: 13.5px; border-radius: 10px; }
-  .obody :global(.bq-opinion-answer) { font-size: 14px; line-height: 1.6; }
-  .obody pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 13.5px/1.6 var(--font-body, inherit); color: var(--text-1); }
+  .obody { padding: 8px 12px 12px; }
+  /* A question: the offices' own card (OfficeQuestionCard) at its own size, without a second frame inside the pane. */
+  .obody :global(.bq-card) { gap: 10px; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+  .obody :global(.bq-from) { font: italic 400 18px/22px var(--font-serif); }
+  .obody :global(.bq-project) { font: 700 11.5px var(--font-display); }
+  .obody :global(.bq-time) { font: 500 11px var(--font-mono); }
+  .obody :global(.bq-question) { font: 700 17px/23px var(--font-display); letter-spacing: -.02em; text-wrap: pretty; max-width: 76ch; }
+  .obody :global(.bq-ask) { font: 500 13px/19px var(--font-body); max-width: 88ch; }
+  .obody :global(.bq-option-idx) { width: 16px; background: none; font: 800 17px/1 var(--font-display); }
+  .obody :global(.bq-option), .obody :global(.bq-ask-ai) { min-height: 28px; padding: 5px 8px; border-radius: 7px; font-size: 12.5px; font-weight: 500; }
+  .obody pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 12.5px/1.55 var(--font-body, inherit); color: var(--text-1); }
 
   .acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .spacer { flex: 1; }
-  .ol-btn.sm { height: 30px; padding: 0 11px; font-size: 12px; }
-  .ol-btn.go { height: 32px; color: #04140C; background: linear-gradient(180deg, #4ADE80, #14B8A6); border-color: #4ADE80; box-shadow: 0 8px 20px -12px #22C55E; }
-  .ol-btn.go.sm { height: 30px; }
+  .ol-btn.sm, .ol-btn.go { height: 26px; padding: 0 10px; border-radius: 7px; font-size: 11.5px; }
+  .ol-btn.go { color: #04140C; background: linear-gradient(180deg, #4ADE80, #14B8A6); border-color: #4ADE80; box-shadow: 0 8px 20px -12px #22C55E; }
   kbd { font: 700 9px var(--font-mono); opacity: .7; border: 1px solid currentColor; border-radius: 4px; padding: 0 3px; }
   .banner { margin: 0; border-radius: 10px; padding: 7px 11px; font-size: 12.5px; line-height: 1.45; }
   .banner.err { background: color-mix(in srgb, #F43F5E 12%, transparent); border: 1px solid color-mix(in srgb, #F43F5E 55%, transparent); color: #fda4af; }
@@ -1097,7 +1116,7 @@
   .mk:focus-visible, .body:focus-visible, .lnk:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
 
   @media (max-width: 1400px) { .bx .ol-tools { gap: 8px; } .bx .ol-search { width: 165px; } .mini { max-width: 130px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } }
-  @media (max-width: 1100px) { .bx .ol-kpis { grid-template-columns: repeat(5, minmax(0, 1fr)); } .hist { margin-left: 0; } }
+  @media (max-width: 1100px) { .bx .ol-strip { flex-wrap: wrap; } }
   @media (max-width: 900px) {
     .bx { gap:6px; }
     .bx .ol-kpi { flex-direction: column; align-items: flex-start; gap: 0; height: auto; padding: 5px 8px; }
@@ -1121,7 +1140,7 @@
     .bx .ol-strip { flex-direction: column; align-items: stretch; gap: 6px; }
     .bx .list { max-height: none; }
     .bx .mini { max-width: 100%; min-height: 40px; }
-    .bx .hist { flex-wrap: wrap; }
+    .bx .hist { margin: 0; overflow-x: auto; }
     .bx .detail { min-width: 0; overflow-wrap: anywhere; }
   }
   .layout { grid-template-rows:minmax(0,1fr); }

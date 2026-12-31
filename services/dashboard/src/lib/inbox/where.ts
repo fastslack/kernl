@@ -2,8 +2,7 @@
  * What an item of the Bandeja is for: its project, its repo and an office. One answer for the list, the detail and the
  * requests being followed, so the three never say it differently.
  */
-import { issueOffice, type OfficeFlow } from '$lib/outbox/destinations.js';
-import { startValue } from '$shared/send-to/targets.js';
+import { issueOffice, startOf, type OfficeFlow } from '$lib/outbox/destinations.js';
 import type { OutboxItem, OutboxProject } from '$lib/outbox/view.js';
 
 export interface Where {
@@ -27,8 +26,8 @@ const office = (flows: OfficeFlow[], id: string | null | undefined, role: 'to' |
 };
 
 export function whereOfDraft(it: OutboxItem, projects: OutboxProject[], flows: OfficeFlow[]): Where {
-  const c = it.preview?.choice;
-  const value = it.status === 'rejected' ? '' : !c ? '' : it.status === 'draft' ? startValue(c, it.payload) : c.value;
+  const start = it.status === 'rejected' ? {} : startOf(it, flows, projects);
+  const value = start.flowId ? `office:${start.flowId}` : start.value ?? '';
   const via = value === 'issue' ? issueOffice(it, flows, projects) : undefined;
   const to = value.startsWith('office:') ? office(flows, value.slice(7), 'to') : via ? office(flows, via.id, 'to') : null;
   return { project: projectRef(projects, it.project_id), repo: typeof it.payload?.repo === 'string' ? it.payload.repo : '',

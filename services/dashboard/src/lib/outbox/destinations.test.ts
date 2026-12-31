@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'bun:test';
-import { destinationsOf, defaultDest, primaryLabel, draftTargets, isConfidential, officeRoute, issueOption, issueOffice, withNote } from './destinations.js';
+import { destinationsOf, defaultDest, startOf, primaryLabel, draftTargets, isConfidential, officeRoute, issueOption, issueOffice, withNote } from './destinations.js';
 import type { OutboxItem } from './view.js';
 import { get } from 'svelte/store';
 import { t as translate, loadLocale } from '../i18n/index.js';
@@ -26,6 +26,26 @@ describe('destinations', () => {
     expect(d.map((x) => x.id)).toEqual(['opt:issue', 'opt:office:dev', 'opt:manual', 'handoff']);
     expect(d[0]).toMatchObject({ label: 'Issue en GitHub', ready: false });
     expect(defaultDest(d, item({ preview: { title: 't', body: 'b', choice } }))).toBe('opt:office:dev');
+  });
+
+  it("starts on the project's main office, by the way that office takes work; what the operator saved wins", () => {
+    const at = (home: string) => [{ id: 'P1', slug: 'p1', name: 'Uno', home_flow_id: home, offices: ['eng', 'dev', 'gen'].map((x) => ({ flow_id: x, name: x })) }];
+    const flows = [{ id: 'eng', name: 'Motor', kind: 'devops', has_lead: false }, { id: 'dev', name: 'DevOps', kind: 'devops', has_lead: true }, { id: 'gen', name: 'General', has_lead: true }, { id: 'F', name: 'Asks', has_lead: true }];
+    const open = { ...choice, options: [{ value: 'issue', label: 'Issue', ready: true }, ...choice.options.slice(1)] };
+    const draft = (payload = {}, value = 'office:dev') => item({ payload, preview: { title: 't', body: 'b', choice: { ...open, value } } });
+    expect(startOf(draft(), flows, at('eng'))).toEqual({ value: 'issue' });
+    expect(startOf(draft({}, 'issue'), flows, at('dev'))).toEqual({ value: 'office:dev' });
+    expect(startOf(draft(), flows, at('gen'))).toEqual({ flowId: 'gen' });
+    expect(startOf(draft({ target: 'manual' }, 'manual'), flows, at('gen'))).toEqual({ value: 'manual' });
+    // None set, or it is the one that asked: what the channel says.
+    expect(startOf(draft(), flows, at(''))).toEqual({ value: 'office:dev' });
+    expect(startOf(draft(), flows, at('F'))).toEqual({ value: 'office:dev' });
+    // A mail is not a request for work.
+    expect(startOf(item({ channel: 'email' }), flows, at('gen'))).toEqual({ value: undefined });
+    const it1 = draft();
+    const d = destinationsOf(it1, 'x', 'post', tr, undefined, flows);
+    expect(defaultDest(d, it1, flows, at('gen'))).toBe('hand:gen');
+    expect(draftTargets(d, it1, flows, at('gen'), 'P1').filter((x) => x.home).map((x) => x.id)).toEqual(['hand:gen']);
   });
 
   it('a plain draft goes out as it is; a failed one retries; a rehearsal never goes out', () => {

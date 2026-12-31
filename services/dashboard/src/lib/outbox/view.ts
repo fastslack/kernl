@@ -14,6 +14,10 @@ export interface OutboxItem {
 }
 export interface OutboxProject { id: string; slug: string; name: string; home_flow_id?: string | null; offices?: Array<{ flow_id: string; name: string; active?: number | boolean }> }
 
+/** A draft made for a project its agent named only in the request (a run with no project of its own) belongs to it all the same. */
+export const withProject = (it: OutboxItem): OutboxItem =>
+  it.project_id || typeof it.payload?.project_id !== 'string' ? it : { ...it, project_id: it.payload.project_id };
+
 export type ChannelKind = 'post' | 'mail' | 'chat';
 const CHANNELS: Record<string, ChannelKind> = {
   x_post: 'post', linkedin_post: 'post', tiktok_post: 'post', reddit_post: 'post', social_post: 'post', web_change: 'post', site_publish: 'post',

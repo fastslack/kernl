@@ -18,24 +18,29 @@ describe('send-to targets', () => {
     expect(g.other.map((o) => o.id)).toEqual(['a', 'z']);
   });
 
-  it('a request for a change starts on the development office of the project, never on the office that asked', () => {
+  it('with no main office set, starts on the development office of the project, never on the office that asked', () => {
     const some = [{ id: 'a', name: 'Ads' }, { id: 'g', name: 'Growth' }, { id: 'z', name: 'Workshop', kind: 'devops' }];
     const one = [{ id: 'P1', name: 'One', offices: some.map((o) => ({ flow_id: o.id, name: o.name })) }];
     const ts = officeTargets(some, one, 'P1');
-    expect(pickTarget(ts, { dev: true })).toBe('z');
     expect(pickTarget(ts)).toBe('z');
-    expect(pickTarget(ts, { dev: true, avoid: 'z' })).toBe('a');
+    expect(pickTarget(ts, { avoid: 'z' })).toBe('a');
     // The office is recognised behind the id a page gives the target.
     const prefixed = ts.map((t) => ({ ...t, id: `hand:${t.id}` }));
     expect(pickTarget(prefixed, { avoid: 'z' })).toBe('hand:a');
-    expect(pickTarget(prefixed, { current: 'hand:a', avoid: 'a', dev: true })).toBe('hand:z');
+    expect(pickTarget(prefixed, { current: 'hand:a', avoid: 'a' })).toBe('hand:z');
   });
 
   it("starts on the project's own office, not on the first one by name", () => {
     const some = [{ id: 'g', name: 'Growth' }, { id: 'm', name: 'Main' }, { id: 'o', name: 'Ops', kind: 'devops' }, { id: 'w', name: 'Web', home_repo_path: '/code/web' }];
     const at = (ids: string[], home = '') => officeTargets(some, [{ id: 'P', name: 'P', home_flow_id: home, offices: ids.map((x) => ({ flow_id: x, name: x })) }], 'P');
     expect(pickTarget(at(['g', 'm', 'o'], 'm'))).toBe('m');
-    expect(pickTarget(at(['g', 'm', 'o'], 'm'), { dev: true })).toBe('o');
+    // Before an office the page would rather start on, not before the item's own way out; never back to the one that asked.
+    expect(pickTarget(at(['g', 'm', 'o'], 'm'), { prefer: 'o' })).toBe('m');
+    expect(pickTarget([...at(['g', 'm', 'o'], 'm'), { id: 'x', name: 'X', via: 'manual', ready: true }], { prefer: 'x' })).toBe('x');
+    expect(pickTarget(at(['g', 'm', 'o'], 'm'), { avoid: 'm' })).toBe('o');
+    // It is the project's own, and listed first, even when nobody ticked it among the project's offices.
+    expect(pickTarget(at(['g', 'o'], 'm'))).toBe('m');
+    expect(orderTargets(at(['g', 'o'], 'm')).map((t) => t.id)).toEqual(['m', 'g', 'o', 'w']);
     // No main office set, or it cannot receive: the development one. With its own repo, before one that works any.
     expect(pickTarget(at(['g', 'm', 'o']))).toBe('o');
     expect(pickTarget(at(['g', 'o', 'w']))).toBe('w');
