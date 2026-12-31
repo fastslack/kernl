@@ -239,12 +239,17 @@ const es: Record<MailAccountsKey, string> = {
   "mail.note.label": "Nota",
   "mail.switcher.all": "Todas las cuentas",
   "mail.switcher.select": "Elegí una cuenta",
-  "mail.switcher.show_all": "Mostrar todo",
   "mail.switcher.empty": "Todavía no hay cuentas: agregá una en Ajustes",
   "mail.switcher.failed": "No se pudieron cargar las cuentas: LifeKernl no responde",
   "mail.switcher.default": "predeterminada",
   "mail.switcher.manage": "Administrar cuentas",
   "mail.switcher.manage_hint": "Agregar, editar, probar conexiones",
+  "mail.switcher.search": "Buscar cuenta o proyecto",
+  "mail.switcher.count": "{n} cuentas",
+  "mail.switcher.unread": "{n} sin leer",
+  "mail.switcher.broken": "No sincroniza",
+  "mail.switcher.other": "Otras cuentas",
+  "mail.switcher.no_match": "Ninguna cuenta coincide con «{q}»",
 
   // ── /mail/suggestions ──────────────────────────────────
   "mailsug.title": "Sugerencias del correo",
