@@ -14,7 +14,7 @@
   import { goto } from '$app/navigation';
   import { liveStepSummary } from '$lib/live-steps.js';
   import type WorldSidePanelsT from '../agents-flow/WorldSidePanels.svelte';
-  import { t, dateLocale, locale, type Translate } from '$lib/i18n/index.js';
+  import { t, dateLocale, locale, settledLocale, type Translate } from '$lib/i18n/index.js';
   import { confirm as confirmDialog } from '$shared/feedback';
   import Skeleton from '$shared/components/Skeleton.svelte';
   import SendTo from '$shared/send-to/SendTo.svelte';
@@ -29,6 +29,7 @@
   import { rpcOrCall } from '$lib/ws.js';
   import Tickets from '$lib/inbox/Tickets.svelte';
   import DraftDetail from '$lib/outbox/DraftDetail.svelte';
+  import { questionTexts, textKey, wantText } from '$lib/office/question-texts.js';
   import OfficeQuestions from '$lib/components/office/OfficeQuestions.svelte';
   import { buildInbox, matches, sortInbox, arrivedAt, dayBucket, shortAge, INBOX_SORTS, type InboxItem, type InboxSort, type DayBucket, fmtWhen } from '$lib/inbox/inbox';
   import { isRehearsal, facets, matchesFilter, batchSummary, valueCounts, type ReviewFilter } from '$lib/outbox/review.js';
@@ -192,7 +193,7 @@
           return [...new Map(items.map(o => [o.id, withProject(o)])).values()].sort((a,b) => b.created_at.localeCompare(a.created_at));
         }, src.outbox, last.approve),
         snapshot(async () => {
-          const pages = await Promise.all(['owed', 'pending'].map(st => call(`/api/agents/questions?status=${st}&limit=200`)));
+          const pages = await Promise.all(['owed', 'pending'].map(st => call(`/api/agents/questions?status=${st}&limit=200&lang=${$settledLocale}`)));
           return pages.flatMap(page => [...page.questions]);
         }, src.questions, last.answer),
         snapshot(fetchAllTasks, src.tasks, last.task),
@@ -358,6 +359,13 @@
 
   const repoOf = (i: InboxItem): string => (i.kind === 'approve' && typeof i.raw.payload?.repo === 'string' ? i.raw.payload.repo : '');
 
+  // A question an agent wrote in another language reads in the operator's.
+  $: for (const q of src.questions) wantText(q, $settledLocale);
+  function inWords(q: any): string | null { // eslint-disable-line @typescript-eslint/no-explicit-any
+    const x = $questionTexts[textKey(q, $settledLocale)];
+    return x && x !== 'loading' ? x.question : null;
+  }
+
   /** A row: its mark, who asks, what, and what saying yes does. */
   function rowOf(i: InboxItem, tr: Translate) {
     const r = i.raw;
@@ -376,7 +384,7 @@
     if (i.kind === 'answer') {
       const who = agentNames[r.from_agent_id] ?? tr('inbox.requester.agent');
       const n = Array.isArray(r.options) ? r.options.length : 0;
-      return { k, hue: HUE.answer, mark: initials(who), who, agentId: r.from_agent_id ?? '', title: i.title,
+      return { k, hue: HUE.answer, mark: initials(who), who, agentId: r.from_agent_id ?? '', title: inWords(r) ?? i.title,
         line: r.status === 'owed' ? tr('inbox.row.answer.owed') : n ? tr('inbox.row.answer.options', { n }) : tr('inbox.row.answer.free'),
         where: whereOfQuestion(r, projects, flows), meta: [], lock: false, ch: null };
     }
@@ -400,11 +408,11 @@
     .map((o) => ({ key: `approve:${o.id}`, kind: 'approve' as const, id: o.id, title: o.preview?.title || o.channel, sub: '', at: o.created_at, urgent: false, rank: 9, raw: o }));
   $: base = view === 'open' ? openItems : settledItems;
   // A row's meta never repeats who asks (an office named like its agent).
-  // (tickets, flows and projects are read inside rowOf: named here so the rows follow them.)
-  $: rows = ((..._deps: unknown[]) => new Map(base.map((i) => { const r = rowOf(i, $t); return [i.key, { tone: '', agentId: '', ...r, meta: (r.meta as string[]).filter((m) => typeof m === 'string' && m && m !== r.who) }]; })))(tickets, flows, projects, agentNames, $t);
+  // (tickets, flows, projects and the translations are read inside rowOf: named here so the rows follow them.)
+  $: rows = ((..._deps: unknown[]) => new Map(base.map((i) => { const r = rowOf(i, $t); return [i.key, { tone: '', agentId: '', ...r, meta: (r.meta as string[]).filter((m) => typeof m === 'string' && m && m !== r.who) }]; })))(tickets, flows, projects, agentNames, $questionTexts, $t);
   $: scoped = base.filter((i) => {
     const r = rows.get(i.key);
-    const text = `${r?.title ?? ''} ${r?.who ?? ''} ${r?.line ?? ''} ${i.kind === 'approve' ? String(i.raw.payload?.body ?? i.raw.payload?.text ?? '') : ''}`;
+    const text = `${r?.title ?? ''} ${r?.who ?? ''} ${r?.line ?? ''} ${i.kind === 'approve' ? String(i.raw.payload?.body ?? i.raw.payload?.text ?? '') : i.kind === 'answer' ? i.title : ''}`;
     return matches({ ...i, title: text }, search)
       && (!fChannel || (i.kind === 'approve' && i.raw.channel === fChannel))
       && (i.kind !== 'approve' || matchesFilter(i.raw, filter));

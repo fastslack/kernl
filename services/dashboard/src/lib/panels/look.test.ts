@@ -34,6 +34,10 @@ describe('hrefOf', () => {
 });
 
 describe('tone', () => {
+  it('paints a verified issue as finished', () => {
+    expect(tone('verified')).toBe(tone('done'));
+    expect(tone('unverified')).not.toBe(tone('done'));
+  });
   it('paints a lost or overdue state red', () => {
     expect(tone('vencido')).toBe(RED);
     expect(tone('lost')).toBe(RED);

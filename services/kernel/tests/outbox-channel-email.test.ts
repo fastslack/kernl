@@ -33,6 +33,14 @@ describe("email outbox channel", () => {
     expect(service.getById(r.ref.slice(6)).account_id).toBe(acct);
   });
 
+  it("refuses a mail with template fields left blank, in any part and however they are spaced", async () => {
+    expect(ch().validate({ ...payload, subject: "Quote for {{product}}" }, `comms:${acct}`)).toMatchObject({ ok: false, error: expect.stringContaining("{{product}}") });
+    expect(ch().validate({ ...payload, body: "Dear {{ contact.name }}," }, `comms:${acct}`)).toMatchObject({ ok: false, error: expect.stringContaining("{{contact.name}}") });
+    expect(ch().validate({ ...payload, body_html: "<p>{{qty}}</p>" }, `comms:${acct}`).ok).toBe(false);
+    await expect(ch().send({ ...payload, body: "{{qty}} units" }, `comms:${acct}`)).rejects.toThrow(/sin completar/);
+    expect(sent).toEqual([]);
+  });
+
   it("previews as a mail", () => {
     expect(ch().preview(payload)).toEqual({ title: "Hola", body: "Te escribo por…", meta: { Para: "ana@x.ar" } });
   });

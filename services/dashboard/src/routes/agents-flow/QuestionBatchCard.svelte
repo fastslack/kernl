@@ -5,7 +5,8 @@
   regular cards (the slot) for the ones that need their own answer.
 -->
 <script lang="ts">
-  import { t } from '$lib/i18n/index.js';
+  import { t, settledLocale } from '$lib/i18n/index.js';
+  import { questionTexts, textKey, wantText } from '$lib/office/question-texts.js';
   import type { PendingQuestion } from './world-types.js';
   import { isTakeLabel } from '$lib/office/question-batches.js';
 
@@ -18,9 +19,12 @@
 
   type Pick = { label: string; run: (q: PendingQuestion) => Promise<unknown> | unknown };
   $: options = questions[0]?.options ?? [];
+  $: for (const q of questions) wantText(q, $settledLocale, true);
+  // The same options in each: the first question's translation names them all.
+  $: wordsOf = (q: PendingQuestion | undefined) => { const x = q && $questionTexts[textKey(q, $settledLocale)]; return x && x !== 'loading' ? x : null; };
   // An option named like the take button is that button: it is not drawn twice, and it takes the questions on.
   $: picks = [
-    ...options.map((o, i): Pick => ({ label: o.label,
+    ...options.map((o, i): Pick => ({ label: wordsOf(questions[0])?.options[i] ?? o.label,
       run: (q) => send(q, !o.task && isTakeLabel(o.label) ? { kind: 'task' } : { kind: 'option', index: i }) })),
     ...(options.some((o) => o.task || isTakeLabel(o.label)) ? [] : [{ label: $t('office.chief.take_it'), run: (q: PendingQuestion) => send(q, { kind: 'task' }) }]),
   ];
@@ -61,7 +65,7 @@
     <span class="ol-chip qb-n" style="--c:var(--gold)"><i aria-hidden="true"></i>{questions.length}</span>
   </div>
   <ul class="qb-list">
-    {#each questions as q (q.id)}<li title={q.question}>{firstLine(q.question)}</li>{/each}
+    {#each questions as q (q.id)}{@const words = wordsOf(q)?.question ?? q.question}<li title={words}>{firstLine(words)}</li>{/each}
   </ul>
 
   {#if running}

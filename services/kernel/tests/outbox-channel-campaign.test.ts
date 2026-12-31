@@ -58,6 +58,34 @@ describe("email_campaign channel", () => {
     if (saved === undefined) delete process.env.KERNEL_PUBLIC_URL; else process.env.KERNEL_PUBLIC_URL = saved;
   });
 
+  it("writes the unsubscribe line in the mail's language and fills every field it offers", async () => {
+    const { db, service } = makeCommsDb();
+    const acct = service.addAccount({ label: "News", email: "news@x.ar", provider: "resend" }).id;
+    const ins = db.prepare("INSERT INTO contacts (id, name, email, phone, company, notes, created_at, updated_at, project_id, lead_source, do_not_contact) VALUES (?,?,?,'',?,'','x','x','P1','waitlist',0)");
+    ins.run("C1", "Ana Paz", "ana@x.ar", "Acme");
+    ins.run("C2", "", "info@x.ar", "");
+    const saved = process.env.KERNEL_PUBLIC_URL;
+    process.env.KERNEL_PUBLIC_URL = "https://k.example.com";
+    let camp = "";
+    (service as any).sendCampaign = async (id: string) => { camp = id; return { sent: 2, failed: 0, total: 2 }; };
+    const ch = emailCampaignChannel({ db, service: () => service, secret: () => "k" });
+    const bodyOf = async (p: Record<string, unknown>) => {
+      await ch.send({ subject: "News", segment: { project_id: "P1" }, ...p }, `comms:${acct}`);
+      return (db.prepare("SELECT t.body FROM email_campaigns c JOIN email_templates t ON t.id = c.template_id WHERE c.id = ?").get(camp) as { body: string }).body;
+    };
+    expect(await bodyOf({ body: "Hi {{first_name}}, what is new at {{company}}?" })).toContain("If you no longer want");
+    const vars = (db.prepare("SELECT variables FROM campaign_recipients WHERE campaign_id = ? ORDER BY email").all(camp) as Array<{ variables: string }>).map((r) => JSON.parse(r.variables));
+    expect(vars.map((v) => [v.first_name, v.company])).toEqual([["Ana", "Acme"], ["", ""]]);
+    expect(await bodyOf({ body: "Beste klant, bedankt voor je bestelling." })).toContain("Wil je geen e-mails meer");
+    expect(await bodyOf({ body: "Hola, gracias por anotarte." })).toContain("Si no querés recibir");
+    expect(await bodyOf({ body: "Demo", language: "nl" })).toContain("Wil je geen e-mails meer");
+
+    const seg = { project_id: "P1" };
+    expect(ch.validate({ subject: "News", body: "Hi {{nombre}}", segment: seg }, `comms:${acct}`)).toMatchObject({ ok: false, error: expect.stringContaining("{{nombre}}") });
+    expect(ch.validate({ subject: "News", body: "Hi {{ name }}", segment: seg }, `comms:${acct}`).ok).toBe(false);
+    if (saved === undefined) delete process.env.KERNEL_PUBLIC_URL; else process.env.KERNEL_PUBLIC_URL = saved;
+  });
+
   it("an unsubscribe on any row with the same email excludes the person", () => {
     const { db } = makeCommsDb();
     const ins = db.prepare("INSERT INTO contacts (id, name, email, phone, company, notes, created_at, updated_at, project_id, lead_source, do_not_contact) VALUES (?,?,?,'','','','x','x',?,'waitlist',?)");

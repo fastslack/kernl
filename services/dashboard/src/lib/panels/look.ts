@@ -18,7 +18,7 @@ const TONES: Array<[RegExp, string]> = [
   [/qa|test|proposal|propuesta/i, P.gold],
   [/merg|deploy|ship|release|contact/i, P.sky],
   [/ready|approved|aprob/i, P.cyan],
-  [/done|closed|complete|won|ganad/i, P.lime],
+  [/done|closed|complete|won|ganad|^verified$/i, P.lime],
   [/queue|todo|backlog|pending|new|nuev|open|abiert/i, P.pink],
 ];
 export const CYCLE = [P.cyan, P.violet, P.pink, P.gold, P.emerald, P.sky, P.orange, P.lime];
