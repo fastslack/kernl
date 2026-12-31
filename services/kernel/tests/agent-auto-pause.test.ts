@@ -165,6 +165,17 @@ describe("AgentService circuit breaker", () => {
     expect(service.getAgent(agent.id)?.active).toBe(0);
   });
 
+  it("does not count a Claude session that died during the run", () => {
+    const agent = service.createAgent({ name: "Coder" });
+    const died = 'Claude Code session of account "a@example.com" died during the run and no other account could continue it: '
+      + "Failed to authenticate: OAuth token revoked — reconnect that account in Settings → AI.";
+    // As the executor returns it, and as a caller that caught it as a thrown error stores it.
+    for (const error of [died, died, `Error: ${died}`, died]) service.recordRunOutcome(agent.id, { ok: false, error });
+
+    expect(service.getAgent(agent.id)?.active).toBe(1);
+    expect(service.getAgent(agent.id)?.consecutive_failures).toBe(0);
+  });
+
   it("lets a successful manual run clear a counter the schedule built up", () => {
     const agent = service.createAgent({ name: "YTS RSS" });
     service.recordRunOutcome(agent.id, { ok: false, error: "upstream down" });

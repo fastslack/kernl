@@ -33,6 +33,11 @@ export function isClaudeUnreachable(message: string): boolean {
   return /can['’]t reach the API server/i.test(message);
 }
 
+/** True for a run whose account's session died under it, with no other account to go on with (claude-code-executor). */
+export function isClaudeSessionDead(message: string): boolean {
+  return /^(?:Error: )?Claude Code session of account ".*" died during the run/.test(message);
+}
+
 /**
  * Prefix of a run that stopped because Claude access is gone and the agent
  * had nowhere safe to go. The breaker reads it to leave the agent unpaused,
