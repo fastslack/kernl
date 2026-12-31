@@ -98,6 +98,18 @@ import {
 } from "../../../../../src/core/i18n/prompts.js";
 import type { WorkspaceService } from "./workspace-service.js";
 
+const ASK_SUPERVISOR = "mcp__kernel__kernel_agents_ask_supervisor";
+const SKILL_LOAD = "mcp__kernel__kernel_skill_load";
+
+/**
+ * Tools an explicit allow-list must not hide (an empty list already means "all"): every agent may ask the chief,
+ * and one with skills attached may read them. A denied tool stays denied. Names in SDK form.
+ */
+export function impliedTools(allowed: string[], denied: string[], hasSkills: boolean): string[] {
+  if (allowed.length === 0) return [];
+  return [ASK_SUPERVISOR, ...(hasSkills ? [SKILL_LOAD] : [])].filter((t) => !allowed.includes(t) && !denied.includes(t));
+}
+
 export interface ClaudeCodeExecuteParams {
   agent: Agent;
   goal: string;
@@ -871,12 +883,7 @@ export class ClaudeCodeExecutor {
       const allowed = rawAllowed.map(translateTool);
       const denied = rawDenied.map(translateTool);
 
-      // Every agent may ask the chief. An explicit allow-list would otherwise
-      // hide the tool from the agent (an empty list already means "all").
-      const ASK_SUPERVISOR = "mcp__kernel__kernel_agents_ask_supervisor";
-      if (allowed.length > 0 && !allowed.includes(ASK_SUPERVISOR) && !denied.includes(ASK_SUPERVISOR)) {
-        allowed.push(ASK_SUPERVISOR);
-      }
+      allowed.push(...impliedTools(allowed, denied, this.parseJsonArray(agent.skills_json ?? "").length > 0));
 
       // Env inherited by the subprocess. When going through OAuth we strip API
       // keys from the environment so the CLI falls back to ~/.claude.json creds.
@@ -2380,6 +2387,13 @@ export class ClaudeCodeExecutor {
         "## Asking the chief\n" +
           "- `kernel_agents_ask_supervisor({ question, context, options })` — when you are in doubt (unclear requirements, priorities, or a decision you are not authorized to make), ask the chief instead of guessing. Exactly 4 concrete options, your preferred one first. Keep working on what doesn't depend on it; the answer comes back on its own. Never re-ask an answered question.",
       );
+    }
+
+    // The skills attached to it, as the native prompt lists them: without the index the agent cannot know their slugs.
+    const skills = this.parseJsonArray(agent.skills_json ?? "");
+    if (skills.length > 0 && !denied.includes("kernel_skill_load") && !denied.includes(SKILL_LOAD)) {
+      const index = this.nativeExecutor?.getSkillResolver?.()?.buildPromptIndex(skills);
+      if (index) parts.push(index.trim());
     }
 
     // Answers to its own questions that came back while it was busy. This
