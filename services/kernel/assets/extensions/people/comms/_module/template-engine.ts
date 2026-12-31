@@ -68,3 +68,13 @@ export function detectTemplateVariables(subject: string, body: string, bodyHtml?
   }
   return [...vars];
 }
+
+/**
+ * Fields still written as {{field}} in a mail about to go out, without duplicates. Looser than VAR_PATTERN on
+ * purpose: "{{ name }}" or "{{order.number}}" is never filled by renderTemplate, and must not reach a recipient.
+ */
+export function unfilledFields(...texts: Array<string | undefined>): string[] {
+  const out = new Set<string>();
+  for (const t of texts) for (const m of (t ?? "").matchAll(/\{\{\s*([^{}]*?)\s*\}\}/g)) out.add(m[1]);
+  return [...out];
+}

@@ -10,10 +10,12 @@
  * (including "do not contact") runs again at send time: the draft may have
  * been approved days after it was proposed.
  */
-import { registerOutboxChannel, log, type OutboxChannelHandler, type SqliteDb } from "@lifekernl/extension-sdk";
+import { registerOutboxChannel, byLang, log, type KernelLanguage, type OutboxChannelHandler, type SqliteDb } from "@lifekernl/extension-sdk";
 import type { CommsService } from "./service.js";
 import { isDoNotContact, samePhone, whatsappNumber } from "./dnc.js";
 import { unsubscribeToken } from "./unsubscribe.js";
+import { detectLang } from "./auto-send.js";
+import { unfilledFields } from "./template-engine.js";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -69,6 +71,8 @@ export function emailChannel(deps: CommsChannelDeps): OutboxChannelHandler {
     if (bad !== undefined) return `Dirección inválida: ${bad}`;
     if (!p.subject?.trim()) return "Falta el asunto";
     if (!p.body?.trim()) return "Falta el cuerpo del mail";
+    const blank = unfilledFields(p.subject, p.body, p.body_html);
+    if (blank.length) return `Quedaron campos de la plantilla sin completar: ${blank.map((f) => `{{${f}}}`).join(", ")}`;
     if (p.list_unsubscribe !== undefined && !/^<(mailto:[^\s<>]+|https:\/\/[^\s<>]+)>$/.test(p.list_unsubscribe)) {
       return "List-Unsubscribe inválido: tiene que ser <mailto:…> o <https://…>";
     }
@@ -125,13 +129,18 @@ interface CampaignPayload {
   body: string;
   body_html?: string;
   segment: Segment;
+  /** Language of the unsubscribe footer. Default: the one the mail is written in. */
+  language?: KernelLanguage;
 }
 
+/** What a campaign fills for each recipient; any other field would go out as written. */
+const CAMPAIGN_FIELDS = ["name", "first_name", "email", "company", "unsubscribe_url"];
+
 /** Contacts of a project segment that have an email and did not unsubscribe. */
-export function resolveSegment(db: SqliteDb, seg: Segment): Array<{ id: string; name: string; email: string }> {
+export function resolveSegment(db: SqliteDb, seg: Segment): Array<{ id: string; name: string; email: string; company: string }> {
   if (!seg?.project_id) return [];
   // An unsubscribe on ANY row with the same address counts (duplicates, other projects).
-  let sql = `SELECT id, name, email FROM contacts c WHERE project_id = ? AND email <> '' AND do_not_contact = 0
+  let sql = `SELECT id, name, email, company FROM contacts c WHERE project_id = ? AND email <> '' AND do_not_contact = 0
                AND NOT EXISTS (SELECT 1 FROM contacts d WHERE d.do_not_contact = 1 AND LOWER(d.email) = LOWER(c.email))`;
   const params: unknown[] = [seg.project_id];
   if (seg.lead_status?.length) {
@@ -143,7 +152,7 @@ export function resolveSegment(db: SqliteDb, seg: Segment): Array<{ id: string; 
     params.push(...seg.lead_source);
   }
   try {
-    return db.prepare(sql + " ORDER BY email").all(...params) as Array<{ id: string; name: string; email: string }>;
+    return db.prepare(sql + " ORDER BY email").all(...params) as Array<{ id: string; name: string; email: string; company: string }>;
   } catch {
     return [];
   }
@@ -156,8 +165,22 @@ const describeSegment = (seg: Segment) => {
   return parts.length ? parts.join(" · ") : "todos los contactos del proyecto";
 };
 
-const UNSUB_FOOTER = "\n\n—\nSi no querés recibir más mails nuestros: {{unsubscribe_url}}";
-const UNSUB_FOOTER_HTML = '<hr><p style="font-size:12px;color:#666">Si no querés recibir más mails nuestros, <a href="{{unsubscribe_url}}">date de baja acá</a>.</p>';
+/** The unsubscribe line, in the language of the mail it closes. */
+function unsubFooter(lang: KernelLanguage): { text: string; html: string } {
+  const lead = byLang(lang, {
+    es: "Si no querés recibir más mails nuestros",
+    en: "If you no longer want to receive our emails",
+    nl: "Wil je geen e-mails meer van ons ontvangen",
+  });
+  const link = byLang(lang, { es: "date de baja acá", en: "unsubscribe here", nl: "meld je hier af" });
+  return {
+    text: `\n\n—\n${lead}: {{unsubscribe_url}}`,
+    html: `<hr><p style="font-size:12px;color:#666">${lead}, <a href="{{unsubscribe_url}}">${link}</a>.</p>`,
+  };
+}
+const LANGS: readonly string[] = ["es", "en", "nl"];
+const languageOf = (p: CampaignPayload): KernelLanguage =>
+  p.language && LANGS.includes(p.language) ? p.language : detectLang(`${p.subject}\n${p.body}`);
 const publicBase = () => (process.env.KERNEL_PUBLIC_URL ?? "").replace(/\/$/, "");
 
 export function emailCampaignChannel(deps: CommsChannelDeps & { secret: () => string }): OutboxChannelHandler {
@@ -166,6 +189,12 @@ export function emailCampaignChannel(deps: CommsChannelDeps & { secret: () => st
     if (!svc) return "Comms no está disponible";
     if (!p?.subject?.trim()) return "Falta el asunto";
     if (!p.body?.trim()) return "Falta el cuerpo";
+    const texts = [p.subject, p.body, p.body_html ?? ""];
+    // Exactly {{field}}: renderTemplate does not fill "{{ field }}".
+    const unknown = unfilledFields(...texts.map((t) => t.replace(/\{\{(\w+)\}\}/g, (m, f: string) => (CAMPAIGN_FIELDS.includes(f) ? "" : m))));
+    if (unknown.length) {
+      return `La campaña usa campos que no se completan: ${unknown.map((f) => `{{${f}}}`).join(", ")}. Disponibles: ${CAMPAIGN_FIELDS.map((f) => `{{${f}}}`).join(", ")}`;
+    }
     if (!resolveAccountId(svc, ref)) return accountMissing(ref);
     if (resolveSegment(deps.db, p.segment).length === 0) return "El segmento no tiene ningún contacto con mail (o todos se dieron de baja)";
     if (!/^https?:\/\//.test(publicBase())) {
@@ -191,8 +220,9 @@ export function emailCampaignChannel(deps: CommsChannelDeps & { secret: () => st
       if (err) throw new Error(err);
       const svc = deps.service()!;
       const accountId = resolveAccountId(svc, ref);
-      const body = p.body.includes("{{unsubscribe_url}}") ? p.body : p.body + UNSUB_FOOTER;
-      const bodyHtml = p.body_html && !p.body_html.includes("{{unsubscribe_url}}") ? p.body_html + UNSUB_FOOTER_HTML : p.body_html;
+      const footer = unsubFooter(languageOf(p));
+      const body = p.body.includes("{{unsubscribe_url}}") ? p.body : p.body + footer.text;
+      const bodyHtml = p.body_html && !p.body_html.includes("{{unsubscribe_url}}") ? p.body_html + footer.html : p.body_html;
       const template = svc.createTemplate({ name: `Outbox · ${p.subject}`, subject: p.subject, body, body_html: bodyHtml, account_id: accountId });
       const campaign = svc.createCampaign({ name: `Outbox · ${p.subject}`, template_id: template.id, account_id: accountId, subject_override: p.subject });
       // Recipients are resolved now, not when the draft was proposed.
@@ -200,7 +230,8 @@ export function emailCampaignChannel(deps: CommsChannelDeps & { secret: () => st
         email: c.email,
         name: c.name,
         contact_id: c.id,
-        variables: { unsubscribe_url: `${publicBase()}/api/comms/unsubscribe/${unsubscribeToken(c.id, deps.secret())}` },
+        // Always present, even empty: a contact with no name or company must not get "{{first_name}}".
+        variables: { first_name: c.name.trim().split(/\s+/)[0] ?? "", company: c.company, unsubscribe_url: `${publicBase()}/api/comms/unsubscribe/${unsubscribeToken(c.id, deps.secret())}` },
       }));
       svc.addRecipients(campaign.id, recipients);
       const result = await svc.sendCampaign(campaign.id);
