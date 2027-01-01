@@ -236,12 +236,17 @@ const en = {
   "mail.note.label": "Note",
   "mail.switcher.all": "All accounts",
   "mail.switcher.select": "Select account",
-  "mail.switcher.show_all": "Show everything",
   "mail.switcher.empty": "No accounts yet — add one in Settings",
   "mail.switcher.failed": "Could not load the accounts: LifeKernl is not answering",
   "mail.switcher.default": "default",
   "mail.switcher.manage": "Manage accounts",
   "mail.switcher.manage_hint": "Add, edit, test connections",
+  "mail.switcher.search": "Search mailbox or project",
+  "mail.switcher.count": "{n} accounts",
+  "mail.switcher.unread": "{n} unread",
+  "mail.switcher.broken": "Not syncing",
+  "mail.switcher.other": "Other accounts",
+  "mail.switcher.no_match": "No account matches “{q}”",
 
   // ── /mail/suggestions ──────────────────────────────────
   "mailsug.title": "Email Suggestions",

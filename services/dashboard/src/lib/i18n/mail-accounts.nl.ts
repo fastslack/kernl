@@ -239,12 +239,17 @@ const nl: Record<MailAccountsKey, string> = {
   "mail.note.label": "Notitie",
   "mail.switcher.all": "Alle accounts",
   "mail.switcher.select": "Kies een account",
-  "mail.switcher.show_all": "Alles tonen",
   "mail.switcher.empty": "Nog geen accounts — voeg er een toe in Instellingen",
   "mail.switcher.failed": "De accounts konden niet worden geladen: LifeKernl antwoordt niet",
   "mail.switcher.default": "standaard",
   "mail.switcher.manage": "Accounts beheren",
   "mail.switcher.manage_hint": "Toevoegen, bewerken, verbindingen testen",
+  "mail.switcher.search": "Zoek account of project",
+  "mail.switcher.count": "{n} accounts",
+  "mail.switcher.unread": "{n} ongelezen",
+  "mail.switcher.broken": "Synchroniseert niet",
+  "mail.switcher.other": "Overige accounts",
+  "mail.switcher.no_match": "Geen account komt overeen met “{q}”",
 
   // ── /mail/suggestions ──────────────────────────────────
   "mailsug.title": "E-mailsuggesties",

@@ -682,7 +682,7 @@
   <!-- ── Email List ───────────────────── -->
   <div class="mail-list">
     <div class="mail-search">
-      <AccountSwitcher bind:this={switcher} bind:failed={accountsFailed} bind:value={selectedAccountId} bind:accounts={mailAccounts} onChange={onAccountChange} />
+      <AccountSwitcher bind:this={switcher} bind:failed={accountsFailed} bind:value={selectedAccountId} bind:accounts={mailAccounts} sync={syncReport?.accounts ?? []} onChange={onAccountChange} />
       <label class="mail-q"><span aria-hidden="true">⌕</span><input type="search" placeholder={$t('mail.search')} aria-label={$t('mail.search')} bind:value={query} on:keydown={(e) => e.key === 'Enter' && doSearch()} /></label>
       <MailFetchButton onTick={loadSyncStatus} />
     </div>
