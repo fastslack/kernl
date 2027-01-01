@@ -121,8 +121,10 @@
     : dest?.kind === 'option' ? (dest.hint ? `${dest.label}: ${dest.hint}` : dest.label)
     : g.intent;
   $: outcomeLabel = handing || dest?.office ? $t('inbox.outcome.handoff') : intentLabel(item.status, $t);
-  $: mainLabel = primaryLabel(dest, g.ch.kind, $t, handOffice);
-  $: mainBlocked = !dest || !dest.ready || (handing && handRoute !== 'lead') || (dest.kind !== 'handoff' && isRehearsal(item) && item.status === 'draft');
+  $: mainLabel = primaryLabel(dest, g.ch.kind, $t, handOffice, item.channel);
+  /** Handing a publish over publishes nothing: said on the card, and it needs the note of what to change. */
+  $: returning = handing && item.channel === 'site_publish';
+  $: mainBlocked = !dest || !dest.ready || (handing && handRoute !== 'lead') || (returning && !sendNote.trim()) || (dest.kind !== 'handoff' && isRehearsal(item) && item.status === 'draft');
 
   async function call(path: string, init: RequestInit = {}): Promise<any> { // eslint-disable-line @typescript-eslint/no-explicit-any
     const r = await apiFetchRaw(path, { ...init, headers: { 'Content-Type': 'application/json', ...(init.headers ?? {}) } });
@@ -327,7 +329,7 @@
 
     {#if actionable}
       {#if choosingOffice}
-        <SendTo bind:this={sendTo} inline keys {homeHref} {projects} bind:project={handProject} {targets} target={targetId} avoid={item.flow_id} bind:note={sendNote} {busy} locale={$locale}
+        <SendTo bind:this={sendTo} inline keys {homeHref} {projects} bind:project={handProject} {targets} target={targetId} avoid={item.flow_id} bind:note={sendNote} noteHint={returning ? $t('inbox.draft.publish_back_note') : ''} {busy} locale={$locale}
           onPick={pickTargetOf} onSend={main} />
       {:else}
       <div class="dests" role="radiogroup" aria-label={item.preview.choice?.label ?? $t('inbox.draft.where')}>
@@ -344,7 +346,7 @@
         {/each}
       </div>
       {#if handing}
-        <SendTo inline {homeHref} {projects} bind:project={handProject} {targets} bind:target={handFlow} avoid={item.flow_id} bind:note={sendNote} {busy} locale={$locale} onSend={main} />
+        <SendTo inline {homeHref} {projects} bind:project={handProject} {targets} bind:target={handFlow} avoid={item.flow_id} bind:note={sendNote} noteHint={returning ? $t('inbox.draft.publish_back_note') : ''} {busy} locale={$locale} onSend={main} />
       {/if}
       {/if}
 
@@ -391,6 +393,7 @@
             {busy ? (handing ? $t('inbox.handing') : item.status === 'failed' ? $t('inbox.draft.retrying') : $t('inbox.approving')) : sendArmed ? $t('inbox.draft.armed') : mainLabel} <kbd>A</kbd>
           </button>
         </div>
+        {#if returning}<p class="why" role="note">{$t('inbox.draft.publish_back_why')}</p>{/if}
         {#if mainBlocked && dest && !dest.ready}
           <p class="why">{$t('inbox.draft.unavailable_why', { label: dest.label, hint: dest.hint })}</p>
         {:else if isRehearsal(item) && item.status === 'draft' && !handing}

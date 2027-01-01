@@ -39,6 +39,8 @@ export interface OperatorAsk {
   question: string;
   context: string;
   options: Array<{ label: string }>;
+  /** It asks whether finished work may be published, merged or deployed. */
+  release: boolean;
 }
 
 type ChatJson = (opts: { system: string; user: string; maxTokens: number; caller: string }) => Promise<unknown>;
@@ -53,7 +55,8 @@ const SYSTEM =
   "If something is left for the operator, turn it into ONE question for them (the most important one), with context " +
   "(2-4 sentences: what happened, what is blocked, where to look — file paths, ids) and exactly 4 short options, " +
   "the recommended one first. Write in the same language as the report. " +
-  'Return ONLY JSON: {"needs_operator": boolean, "question": string, "context": string, "options": [string, string, string, string]}.';
+  '"release" is true when the question is whether finished work may be published, merged or deployed (or how to check it before that). ' +
+  'Return ONLY JSON: {"needs_operator": boolean, "release": boolean, "question": string, "context": string, "options": [string, string, string, string]}.';
 
 export function buildAskPrompt(input: { agentName: string; goal: string; result: string; openQuestions: string[]; drafts?: string[] }): string {
   return [
@@ -78,7 +81,7 @@ export async function detectOperatorAsk(
     user: buildAskPrompt(input),
     maxTokens: 2000,
     caller: "agents:unattended-ask",
-  })) as Partial<{ needs_operator: unknown; question: unknown; context: unknown; options: unknown }> | null;
+  })) as Partial<{ needs_operator: unknown; release: unknown; question: unknown; context: unknown; options: unknown }> | null;
   if (raw?.needs_operator !== true) return null;
   const question = typeof raw.question === "string" ? raw.question.trim() : "";
   const options = Array.isArray(raw.options)
@@ -89,6 +92,7 @@ export async function detectOperatorAsk(
     question: question.slice(0, 500),
     context: (typeof raw.context === "string" ? raw.context.trim() : "").slice(0, 4000),
     options: options.map((label) => ({ label: label.slice(0, 120) })),
+    release: raw.release === true,
   };
 }
 
@@ -116,7 +120,7 @@ export interface UnattendedAskService {
   }): { id: string; status: "triage" | "pending" };
   /** The office's question for the same decision, open or recently answered (question-dedupe.ts). */
   findDuplicateQuestion?(input: { from_agent_id: string; flow_id: string; question: string; context?: string }): Promise<AgentQuestion | null>;
-  /** Titles of this agent's drafts still waiting in Approvals (outbox). */
+  /** Titles of the drafts of this agent and its office still waiting in Approvals (outbox). */
   pendingDrafts?(agentId: string): string[];
 }
 
@@ -157,7 +161,8 @@ export class UnattendedAskWatcher {
     const result = (run.result ?? "").trim();
     if (result.length < 40) return null;
     // Asked, or put a draft in Approvals: the operator has it already (08/11: «do you publish draft 7c1bca49?»).
-    if (this.service.getSteps(runId).some((s) => /ask_supervisor|outbox_propose/.test(s.tool_name ?? ""))) return null;
+    const tools = this.service.getSteps(runId).map((s) => s.tool_name ?? "");
+    if (tools.some((t) => /ask_supervisor|outbox_propose/.test(t))) return null;
 
     const open = this.openQuestions(agent.id);
     const ask = await detectOperatorAsk(
@@ -165,6 +170,12 @@ export class UnattendedAskWatcher {
       this.chatJson,
     );
     if (!ask) return null;
+    // A reviewer that passed its verdict on is done: the colleague asks for the release, as a draft in Approvals. Filed
+    // here too, the operator got the same publish twice, and this copy published nothing when approved (31/12, 01/01).
+    if (ask.release && tools.some((t) => /post_to_colleague/.test(t))) {
+      log.info(`unattended-ask: ${agent.name} run ${runId} passed its work on; its office asks for the release — not filed`);
+      return null;
+    }
     // The model was told about the open ones; still never file the same text twice.
     if (open.some((q) => q.question.trim().toLowerCase() === ask.question.toLowerCase())) return null;
     // Another agent of the office may be waiting on the same decision already.

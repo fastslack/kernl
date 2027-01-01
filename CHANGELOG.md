@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A publish is asked once, and clearly.** An agent that passed its work on no
+  longer files a second question for a release its office already asked for in
+  Approvals. The request names the site, its buttons say "Publish now" or "Send
+  back, do not publish", and a question of several lines reads as written.
 - **When your AI cannot answer, the chat says why and what to do**, in place of
   the provider's raw error. An outage no longer keeps the chat off until the
   next restart, and an empty answer is reported instead of saved blank.

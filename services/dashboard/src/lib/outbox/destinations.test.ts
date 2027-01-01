@@ -60,6 +60,15 @@ describe('destinations', () => {
     expect(primaryLabel({ id: 'send', kind: 'send', label: '', hint: '', ready: true }, 'mail', tr)).toBe('Aprobar y enviar');
   });
 
+  it('a publish says publish, and handing it over says it does not', () => {
+    const it1 = item({ channel: 'site_publish' });
+    const d = destinationsOf(it1, 'x', 'post', tr);
+    expect(d.map((x) => x.label)).toEqual(['Publicar el sitio', 'Devolver a una oficina']);
+    expect(defaultDest(d, it1)).toBe('send');
+    expect(primaryLabel(d[0], 'post', tr, '', 'site_publish')).toBe('Publicar ahora');
+    expect(primaryLabel(d[1], 'post', tr, 'Acme', 'site_publish')).toBe('Devolver sin publicar');
+  });
+
   it("in the shared form: this project's destinations with their ids, or the offices when another project is chosen", () => {
     const projects = [{ id: 'P1', slug: 'p1', name: 'Uno', offices: [{ flow_id: 'g', name: 'Growth' }] }, { id: 'P2', slug: 'p2', name: 'Dos', offices: [{ flow_id: 'dev', name: 'DevOps' }] }];
     const flows = [{ id: 'dev', name: 'DevOps', has_lead: true, hue: '#abc' }, { id: 'g', name: 'Growth', has_lead: true }, { id: 'n', name: 'Nadie', has_lead: false }];

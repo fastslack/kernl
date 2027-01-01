@@ -202,7 +202,9 @@
     } catch { /* clipboard blocked: the text is on screen to select */ }
   }
   /** What is asked, when the question repeats its ticket after the title. */
-  $: ask = titleParts(asked).ask;
+  // A question of several lines: the first one is the title, the rest reads below it as written (a publish's changes).
+  $: lines = asked.trim().split('\n');
+  $: ask = [titleParts(lines[0]).ask, lines.slice(1).join('\n').trim()].filter(Boolean).join('\n');
 </script>
 
 <div class="ol-card bq-card" style:--oc={color} class:bq-fresh={age === 'fresh'} class:bq-week={age === 'week'} class:bq-stale={age === 'stale'}
@@ -232,7 +234,7 @@
     <button class="bq-question bq-question-folded" type="button" on:click={() => (expanded = true)}
             title={$t('office.q_age.expand')}>{words?.question ?? q.question}</button>
   {:else}
-  <div class="bq-question"><Title title={asked} /></div>
+  <div class="bq-question"><Title title={lines[0]} /></div>
   {#if ask}<p class="bq-ask">{ask}</p>{/if}
   {#if loadingText}
     <div class="bq-lang" role="status">{$t('office.chief.q_translating')}</div>

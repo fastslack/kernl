@@ -290,11 +290,11 @@ export class AgentService {
    * Looks across the whole office: the same blocker gets asked by every agent
    * it stops, not only by one.
    */
-  /** Titles of an agent's drafts still waiting in Approvals; [] when the outbox is not installed. */
+  /** Titles of the drafts of an agent and its office still waiting in Approvals; [] when the outbox is not installed. */
   pendingDrafts(agentId: string): string[] {
     try {
-      const rows = this.db.prepare("SELECT channel, payload FROM outbox_items WHERE agent_id = ? AND status = 'draft' ORDER BY created_at DESC LIMIT 20")
-        .all(agentId) as Array<{ channel: string; payload: string }>;
+      const rows = this.db.prepare("SELECT channel, payload FROM outbox_items WHERE (agent_id = ? OR (flow_id <> '' AND flow_id = (SELECT flow_id FROM agents WHERE id = ?))) AND status = 'draft' ORDER BY created_at DESC LIMIT 20")
+        .all(agentId, agentId) as Array<{ channel: string; payload: string }>;
       return rows.map((r) => {
         let p: Record<string, unknown> = {};
         try { p = JSON.parse(r.payload) as Record<string, unknown>; } catch { /* unreadable payload: channel only */ }
