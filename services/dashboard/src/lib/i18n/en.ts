@@ -828,6 +828,7 @@ const en = {
   "settings.search_none": "No settings match",
   "settings.loading": "Loading configuration…",
   "settings.section_error": "Some data for this section failed to load: {source}",
+  "settings.ext_panel_failed": "This section could not load: {why}",
   "settings.nav.general": "General",
   "settings.nav.ai": "AI",
   "settings.nav.mail": "Mail",

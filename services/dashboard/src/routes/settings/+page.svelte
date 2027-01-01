@@ -35,6 +35,8 @@
   import LicensePanel from '$lib/components/LicensePanel.svelte';
   import EditionCard from '$lib/components/settings/EditionCard.svelte';
   import NavMenuCard from '$lib/components/settings/NavMenuCard.svelte';
+  import ExtSettingsPanel from '$lib/components/settings/ExtSettingsPanel.svelte';
+  import { extSettingsPanels, placePanels } from '$lib/settings-panels.js';
   import { NAV_LAYOUT_KEY, SHOW_TOOLS_KEY } from '$lib/nav-prefs.js';
   import {
     updateInfo, checking, updating, updateError, updateHint,
@@ -229,7 +231,12 @@
   }
   onMount(loadLicenseState);
   $: navSections = visibleSections.map((id) => ({ id, label: id === 'access' ? $t('access.nav') : $t(`settings.nav.${id}`), icon: SECTION_ICONS[id] }));
-  $: extNav = extSections.map((s) => ({ id: `ext-${s.id}`, label: loc(s.label), icon: s.icon ?? '' }));
+  // Sections an extension draws itself; one that also has plain settings shares their section.
+  $: panels = placePanels($extSettingsPanels, extSections);
+  $: extNav = [
+    ...extSections.map((s) => ({ id: `ext-${s.id}`, label: loc(s.label), icon: s.icon ?? '' })),
+    ...panels.filter((p) => p.own).map((p) => ({ id: p.section, label: loc(p.title), icon: p.icon })),
+  ];
 
   // Un solo array para el rail. El divisor cuelga del primer item de
   // extensión en vez de ser un nodo aparte, que es lo que permite que el
@@ -496,6 +503,7 @@
   } as Record<string, Array<{ id: string; title: string }>>;
 
   $: cardTabs = [
+    ...panels.filter((p) => p.section === activeSection).map((p) => ({ id: `panel-${p.slug}`, title: loc(p.title) })),
     ...(richCards[activeSection] ?? []),
     ...(cardsBySection[activeSection] ?? []).map((c) => ({ id: c.id, title: c.title })),
     ...(richCardsAfter[activeSection] ?? []),
@@ -980,6 +988,11 @@
             </div>
           </SettingsCard>
         {/if}
+
+        <!-- ═══ An extension's own section ═══ -->
+        {#each panels.filter((p) => p.section === activeSection && activeCard === `panel-${p.slug}`) as p (p.slug)}
+          <ExtSettingsPanel info={p} />
+        {/each}
 
         <!-- ═══ Generic catalog cards for the active section ═══ -->
         {#each (cardsBySection[activeSection] ?? []).filter((c) => c.id === activeCard) as card (card.id)}

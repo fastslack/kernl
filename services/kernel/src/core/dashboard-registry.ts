@@ -91,6 +91,12 @@ export interface DashboardManifest {
     entry: string; version: string; export: string; kinds: string[];
   }>;
   /**
+   * Sections active extensions draw in Settings (`frontend.settingsPanel`), at most one each: the dashboard imports
+   * `/ext-assets/<slug>/<entry>?v=<version>` and calls its `export` (default "mountSettings"). Contract:
+   * assets/extensions/_shared/settings-panel.ts.
+   */
+  extSettingsPanels: Array<{ slug: string; title: string | Record<string, string>; icon: string; entry: string; version: string; export: string }>;
+  /**
    * What active extensions add to the office modal's Today inbox (`frontend.officeInbox`), for offices of one of
    * `kinds`: `list` and `act` are the extension's own RPC actions.
    */
@@ -329,6 +335,7 @@ export class DashboardRegistry {
     const extToolRenderers: DashboardManifest["extToolRenderers"] = [];
     const extHeader: DashboardManifest["extHeader"] = [];
     const extOfficeTabs: DashboardManifest["extOfficeTabs"] = [];
+    const extSettingsPanels: DashboardManifest["extSettingsPanels"] = [];
     const extOfficeInbox: DashboardManifest["extOfficeInbox"] = [];
 
     if (extensionService) {
@@ -355,6 +362,7 @@ export class DashboardRegistry {
                 toolRenderers?: Array<{ tools?: string[]; entry?: string; export?: string }>;
                 header?: Array<{ id?: unknown; icon?: unknown; title?: unknown; rpc?: unknown }>;
                 officeTabs?: Array<{ id?: unknown; icon?: unknown; title?: unknown; entry?: unknown; export?: unknown; kinds?: unknown }>;
+                settingsPanel?: { title?: unknown; icon?: unknown; entry?: unknown; export?: unknown };
                 officeInbox?: { list?: unknown; act?: unknown; kinds?: unknown };
                 worlds?: Array<{
                   entry?: string;
@@ -449,6 +457,16 @@ export class DashboardRegistry {
               extOfficeTabs.push({ slug: row.slug, extensionId: manifest.id, id, icon, title, entry, version: stamp(entry), export: exp, kinds });
             }
 
+            // The extension's own section in Settings.
+            const sp = frontend.settingsPanel;
+            if (sp && typeof sp === "object") {
+              const raw = typeof sp.entry === "string" ? sp.entry.replace(/^frontend\//, "") : "";
+              const entry = raw && !raw.startsWith("/") && !raw.split("/").includes("..") && /^[\w./-]{1,200}$/.test(raw) ? raw : "";
+              const title = titleOf(sp.title);
+              const exp = typeof sp.export === "string" && /^[A-Za-z_$][\w$]{0,63}$/.test(sp.export) ? sp.export : "mountSettings";
+              if (entry && title) extSettingsPanels.push({ slug: row.slug, title, icon: typeof sp.icon === "string" ? sp.icon.slice(0, 16) : "", entry, version: stamp(entry), export: exp });
+            }
+
             // Today's inbox: the extension's own list/act actions, for the office kinds it names.
             const ib = frontend.officeInbox;
             if (ib && typeof ib === "object") {
@@ -535,6 +553,7 @@ export class DashboardRegistry {
       extToolRenderers,
       extHeader,
       extOfficeTabs,
+      extSettingsPanels,
       extOfficeInbox,
     };
   }

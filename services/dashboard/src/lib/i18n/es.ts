@@ -831,6 +831,7 @@ const es: Record<I18nKey, string> = {
   "settings.search_none": "Sin resultados",
   "settings.loading": "Cargando configuración…",
   "settings.section_error": "No se pudieron cargar algunos datos de esta sección: {source}",
+  "settings.ext_panel_failed": "Esta sección no pudo cargar: {why}",
   "settings.nav.general": "General",
   "settings.nav.ai": "AI",
   "settings.nav.mail": "Correo",

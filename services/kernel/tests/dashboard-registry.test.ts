@@ -2,6 +2,7 @@ import { describe, it, expect } from "bun:test";
 import { DashboardRegistry } from "../src/core/dashboard-registry.js";
 import type { KernelModule, ExtensibleModule, DashboardDescriptor, ModuleContext } from "../src/core/types.js";
 import type { ExtensionServiceLike } from "../src/core/dashboard-registry.js";
+import { extensionManifestSchema } from "../src/modules/extensions/schema.js";
 
 // ── Helpers ────────────────────────────────────────────
 
@@ -313,6 +314,28 @@ describe("extension office tabs", () => {
       { id: "ok", title: "again", entry: "entry.js", kinds: ["dev"] },
     ] } }));
     expect(m.extOfficeTabs).toEqual([{ slug: "acme", id: "ok", icon: "grid", title: "Tests", entry: "entry.js", version: "1.0.0", export: "mountTests", kinds: ["dev"] }]);
+  });
+});
+
+describe("extension settings panels", () => {
+  const panelsOf = (settingsPanel: unknown) => new DashboardRegistry().getManifest({
+    list: () => [{ slug: "acme", manifest_json: JSON.stringify({ slug: "acme", version: "1.0.0", frontend: { settingsPanel } }) }],
+  } as unknown as ExtensionServiceLike).extSettingsPanels;
+
+  it("lists the panel with its entry, export and the extension's version", () => {
+    expect(panelsOf({ title: { es: "Tienda", en: "Shop" }, icon: "🛍️", entry: "frontend/entry.js" }))
+      .toEqual([{ slug: "acme", title: { es: "Tienda", en: "Shop" }, icon: "🛍️", entry: "entry.js", version: "1.0.0", export: "mountSettings" }]);
+  });
+  it("drops a panel with no title or an unsafe entry", () => {
+    expect(panelsOf({ entry: "frontend/entry.js" })).toEqual([]);
+    expect(panelsOf({ title: "x", entry: "../secret.js" })).toEqual([]);
+    expect(panelsOf(undefined)).toEqual([]);
+  });
+  it("survives the manifest schema", () => {
+    const frontend = { settingsPanel: { title: "Shop", entry: "frontend/entry.js", export: "mountSettings" } };
+    const r = extensionManifestSchema.safeParse({ $schema: "kernl://extension/v1", id: "com.acme.shop", slug: "shop", name: "Shop", version: "1.0.0", type: "module", description: "A shop", author: "Acme", license: "MIT", category: "productivity", frontend });
+    expect(r.error?.issues ?? []).toEqual([]);
+    expect(r.data?.frontend?.settingsPanel).toEqual(frontend.settingsPanel);
   });
 });
 
