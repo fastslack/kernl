@@ -23,6 +23,8 @@
   export let homeHref = '';
   export let repo = '';
   export let note = '';
+  /** What the note is for, when it is not the plain optional one. */
+  export let noteHint = '';
   export let approve = false;
   export let inline = false;
   export let busy = false;
@@ -128,7 +130,7 @@
 
   {#if chosen && chosen.via !== 'manual'}
     <label class="l" for="st-note-{uid}">{d.note_label}</label>
-    <textarea id="st-note-{uid}" rows="1" bind:value={note} placeholder={d.note} disabled={busy}></textarea>
+    <textarea id="st-note-{uid}" rows="1" bind:value={note} placeholder={noteHint || d.note} disabled={busy}></textarea>
   {/if}
 
   <p class="what" aria-live="polite">

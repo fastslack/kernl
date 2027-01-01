@@ -79,6 +79,7 @@ export function intentOf(it: GlanceItem, channelLabel: string, kind: 'post' | 'm
   const c = it.preview?.choice;
   const opt = c?.options.find((o) => o.value === c.value);
   if (opt) return opt.hint ? `${opt.label}: ${opt.hint}` : opt.label;
+  if (it.channel === 'site_publish') return t('inbox.goes.publish');
   const note = it.preview?.meta?.canal;
   if (note) return note.charAt(0).toUpperCase() + note.slice(1);
   const meta = it.preview?.meta ?? {};

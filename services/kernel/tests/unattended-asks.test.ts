@@ -115,6 +115,18 @@ describe("UnattendedAskWatcher", () => {
     expect(seen).toMatch(/WAITING IN APPROVALS/);
   });
 
+  it("a reviewer that passed its verdict on does not ask for the publish too; anything else it left is still asked", async () => {
+    const steps = ["mcp__mtw-kernel__kernel_agents_post_to_colleague"];
+    const publish = fakeService({ steps });
+    expect(await new UnattendedAskWatcher(publish.svc, new EventBus(), async () => ({ ...YES, release: true })).check("r1")).toBeNull();
+    expect(publish.created).toEqual([]);
+    const other = fakeService({ steps });
+    expect(await new UnattendedAskWatcher(other.svc, new EventBus(), async () => YES).check("r1")).toBe("q1");
+    // With nobody to pass it on to, the release is the operator's to hear about.
+    const alone = fakeService();
+    expect(await new UnattendedAskWatcher(alone.svc, new EventBus(), async () => ({ ...YES, release: true })).check("r1")).toBe("q1");
+  });
+
   it("does not file what the model says needs nothing, nor the same open question twice", async () => {
     const no = fakeService();
     expect(await new UnattendedAskWatcher(no.svc, new EventBus(), async () => ({ needs_operator: false })).check("r1")).toBeNull();

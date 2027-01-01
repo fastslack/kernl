@@ -207,7 +207,7 @@ export class OutboxService {
 
   preview(id: string): OutboxPreview {
     const it = this.mustGet(id);
-    return this.handler(it.channel).preview(it.payload);
+    return this.handler(it.channel).preview(withProject(it.payload, it.project_id));
   }
 
   edit(id: string, payload: unknown): OutboxItem {
@@ -260,7 +260,7 @@ export class OutboxService {
     let pv: OutboxPreview;
     try { pv = this.preview(id); } catch { pv = { title: it.channel, body: JSON.stringify(it.payload, null, 2) } as OutboxPreview; }
     const body = [
-      "El operador te pasa este pedido de Aprobaciones para que lo resuelvas.",
+      "El operador te pasa este pedido de Aprobaciones para que lo resuelvas. No lo aprobó: no salió ni se publicó nada.",
       ...(note.trim() ? ["", `Nota del operador: ${note.trim()}`] : []),
       ...(moved ? ["", `Trabajalo para el proyecto ${moved.name}: el operador lo pasó ahí (el borrador era de otro proyecto).`] : []),
       "",
