@@ -209,6 +209,19 @@ const frontendSchema = z.object({
     kinds: z.array(z.string().regex(/^[a-z][a-z0-9-]{0,39}$/)).min(1).max(8),
   })).max(4).optional(),
   /**
+   * The extension's own section in Settings, for what plain `settings.fields` cannot do (connect an account and
+   * check it, disconnect it). Contract in assets/extensions/_shared/settings-panel.ts.
+   */
+  settingsPanel: z.object({
+    title: z.union([z.string().min(1).max(40), z.record(z.string(), z.string().max(40))]),
+    /** An emoji for the Settings menu. */
+    icon: z.string().min(1).max(16).optional(),
+    /** Bundle path relative to the extension dir, e.g. "frontend/entry.js". */
+    entry: safeRelPathSchema,
+    /** The bundle's export to call (default "mountSettings"). */
+    export: z.string().regex(/^[A-Za-z_$][\w$]{0,63}$/).optional(),
+  }).optional(),
+  /**
    * Items for the office modal's Today inbox, for offices of `kinds`: `list({ flow_id })` answers the items
    * (contract in assets/extensions/_shared/office-inbox.ts), `act({ id, action, note? })` runs one of their actions.
    * Both are the extension's own RPC actions (`<slug>.<name>`).

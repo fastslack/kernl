@@ -824,6 +824,7 @@ const nl: Record<I18nKey, string> = {
   "settings.search_none": "Geen instellingen gevonden",
   "settings.loading": "Configuratie laden…",
   "settings.section_error": "Een deel van de gegevens voor deze sectie kon niet worden geladen: {source}",
+  "settings.ext_panel_failed": "Dit onderdeel kon niet laden: {why}",
   "settings.nav.general": "Algemeen",
   "settings.nav.ai": "AI",
   "settings.nav.mail": "Mail",

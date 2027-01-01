@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Extensions can draw their own section in Settings** (`frontend.settingsPanel`),
+  for what plain fields cannot do, such as connecting an account that is checked
+  before it is stored.
 - **FreeAI as a free AI provider.** Some of the models behind it may train on
   what they receive, so its card says so and LifeKernl never falls back to it on
   its own: it answers only where you or an agent names it, or when it is the

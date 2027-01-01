@@ -34,6 +34,7 @@
   import ExtHeaderBox from '$lib/components/ExtHeaderBox.svelte';
   import { extHeaderBoxes, setExtHeader } from '$lib/header-boxes.js';
   import { setExtOfficeTabs } from '$lib/office/ext-tabs.js';
+  import { setExtSettingsPanels } from '$lib/settings-panels.js';
   import { setExtOfficeInbox } from '$lib/office/ext-inbox.js';
   import ThemeSwitcher from '$lib/components/ThemeSwitcher.svelte';
   import MusicPlayer from '$lib/components/MusicPlayer.svelte';
@@ -613,6 +614,7 @@
     setExtToolRenderers(m.extToolRenderers);
     setExtHeader(m.extHeader);
     setExtOfficeTabs(m.extOfficeTabs);
+    setExtSettingsPanels(m.extSettingsPanels);
     setExtOfficeInbox(m.extOfficeInbox);
     extPagesReady.set(true);
 

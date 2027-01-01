@@ -9,6 +9,9 @@ y el proyecto sigue [Versionado Semántico](https://semver.org/spec/v2.0.0.html)
 
 ### Agregado
 
+- **Las extensiones pueden dibujar su propia sección en Configuración**
+  (`frontend.settingsPanel`), para lo que los campos simples no alcanzan, como
+  conectar una cuenta que se comprueba antes de guardarla.
 - **FreeAI como proveedor de IA gratis.** Algunos de los modelos que usa pueden
   entrenar con lo que reciben: su tarjeta lo avisa y LifeKernl nunca lo usa de
   respaldo por su cuenta. Responde solo donde vos o un agente lo eligen, o

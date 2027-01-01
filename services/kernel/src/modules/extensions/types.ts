@@ -132,6 +132,8 @@ export interface FrontendBlock {
     export?: string;
     kinds: string[];
   }>;
+  /** The extension's own section in Settings (contract in assets/extensions/_shared/settings-panel.ts). */
+  settingsPanel?: { title: string | Record<string, string>; icon?: string; entry: string; export?: string };
   /** Items for the office modal's Today inbox (contract in assets/extensions/_shared/office-inbox.ts). */
   officeInbox?: { list: string; act: string; kinds: string[] };
 }
