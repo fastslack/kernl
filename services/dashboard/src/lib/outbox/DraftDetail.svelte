@@ -19,7 +19,7 @@
   import { officeTargets, orderTargets, type SendTarget } from '$shared/send-to/targets.js';
   import TrackSteps from './TrackSteps.svelte';
   import { issueOf } from './track.js';
-  import type { Follow, Opener, SentTo } from './open.js';
+  import type { Follow, Opener, SentTo, Unsaved } from './open.js';
   import { isTemplated, isRehearsal, editedPayload, previewDoc } from './review.js';
   import { glance, hasOwnText, bodyOf, ago, fmtDate, initials, intentLabel, CHANNEL_HUE, type OutboxItem, type OutboxProject } from './view.js';
   import { destinationsOf, defaultDest, draftTargets, HANDOFF_ID, primaryLabel, isConfidential, officeRoute, officeFlows, issueOffice, withNote, type Dest, type OfficeFlow } from './destinations.js';
@@ -29,26 +29,32 @@
   export let agentName = '';
   export let hue = '#22D3EE';
 
-  const dispatch = createEventDispatcher<{ done: { notice: string; sent?: SentTo }; changed: void }>();
+  /** The decision on this draft that the server has not answered yet, in words; empty when there is none. */
+  export let working = '';
+  /** What a decision that failed left behind. */
+  export let unsaved: Unsaved | null = null;
+
+  // A decision can outlive this component: `start` lets the page move on, and `done` or `fail` names its draft.
+  const dispatch = createEventDispatcher<{ start: { id: string; label: string }; done: { id: string; notice: string; sent?: SentTo }; fail: { id: string; title: string; unsaved: Unsaved }; changed: void }>();
 
   $: REASONS = [$t('inbox.reason.tone'), $t('inbox.reason.fact'), $t('inbox.reason.promise'), $t('inbox.reason.timing'), $t('inbox.reason.long')];
   // A failed send is dropped for what happened around it, not for what it says: the agent learns nothing from these.
   $: DISCARD_REASONS = [$t('inbox.discard_reason.solved'), $t('inbox.discard_reason.unneeded'), $t('inbox.discard_reason.self'), $t('inbox.discard_reason.duplicate')];
 
-  let error = '';
+  let error = unsaved?.error ?? '';
   let notice = '';
   let busy = false;
   const textKey = (it: OutboxItem): 'text' | 'body' => (typeof it.payload.text === 'string' || typeof it.payload.body !== 'string' ? 'text' : 'body');
-  let text = String(item.payload[textKey(item)] ?? '');
-  let dirty = false;
+  let text = unsaved?.dirty ? unsaved.text : String(item.payload[textKey(item)] ?? '');
+  let dirty = unsaved?.dirty ?? false;
   let editing = false;
   let view: 'design' | 'phone' | 'text' = 'design';
-  let rejecting = false;
-  let rejectNote = '';
-  let handFlow = '';
+  let rejecting = unsaved?.rejecting ?? false;
+  let rejectNote = unsaved?.rejectNote ?? '';
+  let handFlow = unsaved?.handFlow ?? '';
   /** What the operator adds for whoever receives it. */
-  let sendNote = '';
-  let handProject = item.project_id ?? '';
+  let sendNote = unsaved?.sendNote ?? '';
+  let handProject = unsaved?.handProject ?? item.project_id ?? '';
   export let flows: OfficeFlow[] = [];
   /** Where the sent request is and who has it; null when there is nothing to follow. */
   export let follow: Follow | null = null;
@@ -66,12 +72,12 @@
   onDestroy(disarm);
 
   $: g = glance(item, agentName, $t);
-  $: actionable = item.status === 'draft' || item.status === 'failed';
+  $: actionable = !working && (item.status === 'draft' || item.status === 'failed');
   $: viaIssue = issueOffice(item, flows, projects);
   $: issue = issueOf(item.sent_ref);
   $: dests = destinationsOf(item, g.intent, g.ch.kind, $t, viaIssue, flows);
   // The chosen card: the draft's own choice until the operator picks another one.
-  let destId = '';
+  let destId = unsaved?.destId ?? '';
   /** The operator (or the form, off one that cannot take it) moved it: until then it follows the project's main office. */
   let moved = false;
   $: if (!moved || !dests.some((d) => d.id === destId)) destId = defaultDest(dests, item, flows, projects);
@@ -87,7 +93,7 @@
   $: targets = choosingOffice ? draftTargets(dests, item, flows, projects, handProject) : officeTargets(flows, projects, handProject);
   $: targetId = !choosingOffice ? handFlow : handing ? (handFlow ? `hand:${handFlow}` : '') : destId;
   // Another project: the item is handed over. Back to its own: the draft's own destination again.
-  let lastProject = item.project_id ?? '';
+  let lastProject = handProject;
   $: if (choosingOffice && handProject !== lastProject) {
     lastProject = handProject;
     handFlow = '';
@@ -135,6 +141,25 @@
     busy = true;
     try { await fn(); error = ''; } catch (e) { error = e instanceof Error ? e.message : String(e); } finally { busy = false; }
   }
+  // The failure can also arrive while this draft is open: put back what was written and say why.
+  let restored = unsaved;
+  $: if (unsaved && unsaved !== restored) {
+    restored = unsaved;
+    ({ error, text, dirty, destId, rejecting, rejectNote, sendNote, handFlow, handProject } = unsaved);
+    lastProject = handProject;
+  }
+  /** A decision on the draft: the page moves on at once, and hears how it ended. */
+  async function decide(label: string, fn: () => Promise<{ notice: string; sent?: SentTo }>) {
+    if (busy || working) return;
+    const id = item.id, title = g.title;
+    const kept = { text, dirty, destId, rejecting, rejectNote, sendNote, handFlow, handProject };
+    busy = true;
+    const ending = fn(); // it reads the form before the page moves on
+    dispatch('start', { id, label });
+    try { const r = await ending; dispatch('done', { ...r, id, notice: r.notice && `${r.notice} · ${title}` }); } // by then another one may be open
+    catch (e) { dispatch('fail', { id, title, unsaved: { ...kept, error: e instanceof Error ? e.message : String(e) } }); }
+    finally { busy = false; }
+  }
   async function saveEdit() {
     if (!dirty) return;
     await call(`/api/outbox/${item.id}`, { method: 'PUT', body: JSON.stringify({ payload: editedPayload(item.payload, textKey(item), text) }) });
@@ -149,7 +174,7 @@
     dispatch('changed');
   });
 
-  const approve = (when: string | null = null) => act(async () => {
+  const approve = (when: string | null = null) => decide($t('inbox.approving'), async () => {
     if (isRehearsal(item)) throw new Error($t('inbox.draft.err.rehearsal'));
     const c = item.preview.choice;
     const unsaved = dest?.kind === 'option' && c && dest.value !== undefined && dest.value !== c.value ? { [c.field]: dest.value } : null;
@@ -162,33 +187,30 @@
     } else await saveEdit();
     const res = await call(`/api/outbox/${item.id}/approve`, { method: 'POST', body: JSON.stringify(when ? { scheduled_for: new Date(when).toISOString() } : {}) });
     if (res?.item?.status === 'failed') {
-      dispatch('changed');
       throw new Error($t('inbox.draft.err.send_failed', { error: res.item.error || $t('inbox.draft.channel_rejected') }));
     }
     if (dest?.office && !when) {
-      dispatch('done', { notice: '', sent: { id: item.id, office: dest.office, flowId: viaIssue && dest.value === 'issue' ? viaIssue.id : (dest.value ?? '').replace(/^office:/, ''), title: g.title, ref: String(res?.item?.sent_ref ?? '') } });
-      return;
+      return { notice: '', sent: { id: item.id, office: dest.office, flowId: viaIssue && dest.value === 'issue' ? viaIssue.id : (dest.value ?? '').replace(/^office:/, ''), title: g.title, ref: String(res?.item?.sent_ref ?? '') } };
     }
     const where = dest?.kind === 'option' ? ` · ${dest.label}` : '';
-    dispatch('done', { notice: when ? `${$t('inbox.draft.notice.scheduled', { date: fmtDate(new Date(when).toISOString()) })}${where}` : `${$t('inbox.draft.notice.approved')}${where}${res?.item?.sent_ref ? ` (${res.item.sent_ref})` : ''}` });
+    return { notice: when ? `${$t('inbox.draft.notice.scheduled', { date: fmtDate(new Date(when).toISOString()) })}${where}` : `${$t('inbox.draft.notice.approved')}${where}${res?.item?.sent_ref ? ` (${res.item.sent_ref})` : ''}` };
   });
 
-  const reject = () => act(async () => {
-    if (!rejectNote.trim()) return;
+  const reject = () => !rejectNote.trim() ? undefined : decide($t('inbox.rejecting'), async () => {
     await call(`/api/outbox/${item.id}/reject`, { method: 'POST', body: JSON.stringify({ note: rejectNote.trim() }) });
-    dispatch('done', { notice: item.status === 'failed' ? $t('inbox.draft.notice.discarded') : $t('inbox.draft.notice.rejected') });
+    return { notice: item.status === 'failed' ? $t('inbox.draft.notice.discarded') : $t('inbox.draft.notice.rejected') };
   });
 
   /** A scheduled approval goes back to draft (the operator's pause); once it is sending, it is too late. */
-  const withdraw = () => act(async () => {
+  const withdraw = () => decide($t('inbox.working'), async () => {
     await call(`/api/outbox/${item.id}/withdraw`, { method: 'POST', body: '{}' });
-    dispatch('done', { notice: $t('inbox.draft.notice.withdrawn') });
+    return { notice: $t('inbox.draft.notice.withdrawn') };
   });
 
-  const retry = () => act(async () => {
+  const retry = () => decide($t('inbox.draft.retrying'), async () => {
     const res = await call(`/api/outbox/${item.id}/retry`, { method: 'POST', body: '{}' });
-    if (res?.item?.status === 'failed') { dispatch('changed'); throw new Error($t('inbox.draft.err.retry_failed', { error: res.item.error || $t('inbox.draft.channel_rejected') })); }
-    dispatch('done', { notice: $t('inbox.draft.notice.sent') });
+    if (res?.item?.status === 'failed') { throw new Error($t('inbox.draft.err.retry_failed', { error: res.item.error || $t('inbox.draft.channel_rejected') })); }
+    return { notice: $t('inbox.draft.notice.sent') };
   });
 
   async function loadFlows() {
@@ -209,18 +231,17 @@
     if (d.kind === 'option' && c && d.value !== undefined && d.value !== item.payload[c.field]) await choose(c.field, d.value);
   }
 
-  const handoff = () => act(async () => {
-    if (!handFlow) return;
+  const handoff = () => !handFlow ? undefined : decide($t('inbox.handing'), async () => {
     const name = handOffice || $t('inbox.handoff.the_office');
     const where = handProjectName && handProject !== item.project_id ? $t('inbox.handoff.where_project', { office: name, project: handProjectName }) : name;
     await call(`/api/outbox/${item.id}/handoff`, { method: 'POST', body: JSON.stringify({ flow_id: handFlow, note: sendNote.trim(), ...(handProject ? { project_id: handProject } : {}) }) });
-    dispatch('done', { notice: '', sent: { id: item.id, office: where, flowId: handFlow, title: g.title, ref: '' } });
+    return { notice: '', sent: { id: item.id, office: where, flowId: handFlow, title: g.title, ref: '' } };
   });
 
   /** A letter to an office of the list, for the draft's own project. */
-  const handTo = (flowId: string, office: string) => act(async () => {
+  const handTo = (flowId: string, office: string) => decide($t('inbox.handing'), async () => {
     await call(`/api/outbox/${item.id}/handoff`, { method: 'POST', body: JSON.stringify({ flow_id: flowId, note: sendNote.trim(), ...(item.project_id ? { project_id: item.project_id } : {}) }) });
-    dispatch('done', { notice: '', sent: { id: item.id, office, flowId, title: g.title, ref: '' } });
+    return { notice: '', sent: { id: item.id, office, flowId, title: g.title, ref: '' } };
   });
 
   /** The main button: what the chosen card says. */
@@ -311,9 +332,11 @@
       <p class="dintent"><b>{actionable ? outcomeLabel : intentLabel(item.status, $t)}</b> {actionable ? outcome : g.intent}</p>
     {/if}
 
-    {#if error}<p class="banner err" role="alert">{error}</p>{/if}
+    {#if error && !(item.status === 'failed' && item.error && error.includes(item.error))}<p class="banner err" role="alert">{error}</p>{/if}
     {#if notice}<p class="banner ok" aria-live="polite">{notice}</p>{/if}
-    {#if item.status === 'failed'}
+    {#if working}
+      <p class="banner info" aria-live="polite">{working} {$t('inbox.working.go_on')}</p>
+    {:else if item.status === 'failed'}
       <p class="banner err">{$t('inbox.draft.banner.failed', { error: item.error || $t('inbox.draft.channel_rejected') })}</p>
     {:else if item.status === 'approved' || item.status === 'sending'}
       <div class="banner info withdraw">
@@ -404,7 +427,7 @@
   </div>
 
   <div class="card k-{g.ch.kind}">
-    {#if item.status === 'draft' && hasOwnText(item) && !editing && !dirty && !(isTemplated(item) && view !== 'text')}
+    {#if !working && item.status === 'draft' && hasOwnText(item) && !editing && !dirty && !(isTemplated(item) && view !== 'text')}
       <button class="ol-btn ghost sm edit" on:click={() => (editing = true)}>{$t('inbox.draft.edit')}</button>
     {/if}
     {#if g.ch.kind === 'mail' || Object.keys(item.preview.meta ?? {}).some((k) => k !== 'canal')}

@@ -14,7 +14,7 @@
 	export let questions: PendingQuestion[] = [];
 	export let agentNames: Record<string, string> = {};
 	export let color = '#f0b874';
-	export let onChanged: () => void = () => {};
+	export let onChanged: (id: string) => void = () => {};
 	/** One question picked from a list that already counts and dates them: the card alone, unfolded. */
 	export let solo = false;
 	/** Every question open right now: what an opinion's "also settles" may point at. */
@@ -44,7 +44,7 @@
 			return false;
 		} finally {
 			busy = { ...busy, [q.id]: false };
-			onChanged();
+			onChanged(q.id);
 		}
 	}
 
@@ -66,7 +66,7 @@
 		} catch { /* network: the card stays until the next load */ }
 		finally {
 			busy = { ...busy, [q.id]: false };
-			onChanged();
+			onChanged(q.id);
 		}
 	}
 </script>

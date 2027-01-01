@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The inbox moves on as soon as you approve or reject.** It used to wait for
+  the send to finish, and then could jump away from the item you were reading.
+  The row now shows the decision in progress, and a failed one tells you which
+  item it was and lets you open it again.
 - **A publish is asked once, and clearly.** An agent that passed its work on no
   longer files a second question for a release its office already asked for in
   Approvals. The request names the site, its buttons say "Publish now" or "Send

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { buildInbox, countByKind, matches, fmtWhen } from './inbox';
+import { buildInbox, countByKind, matches, nextKey, fmtWhen } from './inbox';
 
 const NOW = Date.parse('2026-11-07T12:00:00Z');
 const ago = (h: number) => new Date(NOW - h * 3600_000).toISOString();
@@ -124,5 +124,21 @@ describe('a due date without a time', () => {
     expect(fmtWhen('2026-12-23', 'es')).toBe('23/12');
     expect(fmtWhen(new Date(2026, 11, 23, 15, 30).toISOString(), 'es')).toMatch(/23\/12.*(15|3):30/);
     expect(fmtWhen('', 'es')).toBe('');
+  });
+});
+
+describe('nextKey', () => {
+  const list = ['a', 'b', 'c', 'd'];
+  test('goes to the item after the settled one, or back at the end', () => {
+    expect(nextKey(list, 'b', 'b')).toBe('c');
+    expect(nextKey(list, 'd', 'd')).toBe('c');
+    expect(nextKey(['a'], 'a', 'a')).toBe('');
+  });
+  test('an operator who already moved on stays where they are', () => {
+    expect(nextKey(list, 'a', 'c')).toBe('c');
+  });
+  test('skips what is still waiting on the server', () => {
+    expect(nextKey(list, 'b', 'b', new Set(['b', 'c']))).toBe('d');
+    expect(nextKey(list, 'd', 'd', new Set(['c', 'd']))).toBe('b');
   });
 });
