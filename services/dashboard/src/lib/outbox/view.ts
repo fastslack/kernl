@@ -42,6 +42,8 @@ const firstLine = (it: OutboxItem, t: Translate) => bodyOf(it).split('\n').find(
 /** A mail reads by its subject, a draft with a title of its own by it, the rest by the first line of its text. */
 export function rowTitle(it: OutboxItem, t: Translate): string {
   if (typeof it.payload.title === 'string' && it.payload.title.trim()) return it.payload.title.trim();
+  // A publish says the site and what changes in its preview's title.
+  if (it.channel === 'site_publish' && it.preview?.title) return it.preview.title;
   return channel(it.channel, t).kind === 'mail' && it.preview?.title && it.preview.title !== it.channel ? it.preview.title : firstLine(it, t);
 }
 

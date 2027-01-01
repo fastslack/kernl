@@ -56,7 +56,7 @@ export function destinationsOf(it: OutboxItem, intent: string, kind: 'post' | 'm
         out.push({ id: `opt:${o.value}`, kind: 'option', value: o.value, label: optionName(o), hint: o.hint ?? '', ready: optionReady(o) });
       }
     } else {
-      const label = kind === 'post' && it.channel === 'web_change' ? t('inbox.dest.send.manual') : t(`inbox.dest.send.${kind}`);
+      const label = it.channel === 'site_publish' ? t('inbox.dest.send.publish') : kind === 'post' && it.channel === 'web_change' ? t('inbox.dest.send.manual') : t(`inbox.dest.send.${kind}`);
       out.push({ id: 'send', kind: 'send', ready: it.payload.rehearsal !== true, label, hint: it.payload.rehearsal === true ? t('inbox.dest.rehearsal_hint') : intent });
     }
   }
@@ -69,7 +69,8 @@ export function destinationsOf(it: OutboxItem, intent: string, kind: 'post' | 'm
     const manual = out.findIndex((d) => d.value === 'manual');
     out.splice(manual < 0 ? out.length : manual, 0, ...offices);
   }
-  out.push(handoffDest(t));
+  // Handing a publish over does not publish it, and its card says so.
+  out.push(it.channel === 'site_publish' ? { ...handoffDest(t), label: t('inbox.dest.publish_back.label'), hint: t('inbox.dest.publish_back.hint') } : handoffDest(t));
   return out;
 }
 
@@ -100,8 +101,10 @@ export function defaultDest(dests: Dest[], it: OutboxItem, flows: OfficeFlow[] =
 }
 
 /** What the main button says for the chosen card. */
-export function primaryLabel(d: Dest | undefined, kind: 'post' | 'mail' | 'chat', t: Translate, office = ''): string {
+export function primaryLabel(d: Dest | undefined, kind: 'post' | 'mail' | 'chat', t: Translate, office = '', channel = ''): string {
   if (!d) return t('inbox.main.approve');
+  if (channel === 'site_publish' && d.kind === 'send') return t('inbox.main.publish');
+  if (channel === 'site_publish' && d.kind === 'handoff') return t('inbox.main.publish_back');
   if (d.office) return t('inbox.main.handoff_to', { office: d.office });
   if (d.kind === 'handoff') return office ? t('inbox.main.handoff_to', { office }) : t('inbox.main.handoff');
   if (d.kind === 'retry') return t('inbox.main.retry');
