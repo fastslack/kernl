@@ -146,3 +146,14 @@ export function shortAge(t: number, now = Date.now(), lang = 'es'): string {
   const w = Math.floor(d / 7);
   return lang === 'en' ? `${w} wk` : lang === 'nl' ? `${w} wk` : `${w} sem`;
 }
+
+/**
+ * Where the selection goes when `settled` leaves the list: the item after it, or the one before at the end. `current`
+ * is what the operator has open: if they already moved on, it stays. Items `waiting` on the server are skipped.
+ */
+export function nextKey(keys: string[], settled: string, current: string, waiting: ReadonlySet<string> = new Set()): string {
+  if (current && current !== settled) return current;
+  const at = keys.indexOf(settled);
+  const free = (k: string) => k !== settled && !waiting.has(k);
+  return keys.slice(at + 1).find(free) ?? keys.slice(0, Math.max(at, 0)).reverse().find(free) ?? '';
+}

@@ -23,7 +23,7 @@
   import TrackSteps from '$lib/outbox/TrackSteps.svelte';
   import { STEPS, issueOf, trackOf, type EngineTicket, type Track } from '$lib/outbox/track.js';
   import { holderOfLetter, holderOfTickets, intakeOf, knownRuns, leadOf, type AgentRow, type Holder, type RunRow } from '$lib/outbox/holder.js';
-  import type { Follow, Opener, SentTo } from '$lib/outbox/open.js';
+  import type { Follow, Opener, SentTo, Unsaved } from '$lib/outbox/open.js';
   import WhereTags from '$lib/inbox/Where.svelte';
   import { whereOfDraft, whereOfQuestion, whereOfTask, type Where } from '$lib/inbox/where.js';
   import { rpcOrCall } from '$lib/ws.js';
@@ -31,7 +31,7 @@
   import DraftDetail from '$lib/outbox/DraftDetail.svelte';
   import { questionTexts, textKey, wantText } from '$lib/office/question-texts.js';
   import OfficeQuestions from '$lib/components/office/OfficeQuestions.svelte';
-  import { buildInbox, matches, sortInbox, arrivedAt, dayBucket, shortAge, INBOX_SORTS, type InboxItem, type InboxSort, type DayBucket, fmtWhen } from '$lib/inbox/inbox';
+  import { buildInbox, matches, nextKey, sortInbox, arrivedAt, dayBucket, shortAge, INBOX_SORTS, type InboxItem, type InboxSort, type DayBucket, fmtWhen } from '$lib/inbox/inbox';
   import { isRehearsal, facets, matchesFilter, batchSummary, valueCounts, type ReviewFilter } from '$lib/outbox/review.js';
   import Title from '$lib/inbox/Title.svelte';
   import { glance, channel, ago, initials, projectHue, rich, withProject, type OutboxItem, type OutboxProject } from '$lib/outbox/view.js';
@@ -448,15 +448,47 @@
   $: seqFacets = facets(visible.filter((i) => i.kind === 'approve').map((i) => i.raw));
   $: pickedItems = visible.filter((i) => picked.has(i.key)).map((i) => i.raw as OutboxItem);
   $: summary = batchSummary(pickedItems);
-  $: pickable = (i: InboxItem) => i.kind === 'approve' && i.raw.status === 'draft';
+  $: pickable = (i: InboxItem) => i.kind === 'approve' && i.raw.status === 'draft' && !settling.has(i.key);
 
   function pick(key: string) { reading = true; selectedKey = key; handing = false; handNote = ''; notice = ''; }
-  function next() {
-    const cur = selected?.key ?? '';
-    const idx = visible.findIndex((x) => x.key === cur);
-    const rest = visible.filter((x) => x.key !== cur);
-    selectedKey = rest[Math.min(Math.max(idx, 0), rest.length - 1)]?.key ?? '';
+  /** Leave an item that was just settled. If the operator already moved to another one, they stay there. */
+  function leave(key: string) { selectedKey = nextKey(visible.map((x) => x.key), key, selected?.key ?? '', new Set(settling.keys())); }
+
+  // ── A decision in flight: the list moves on at once, and its row says what is happening until the server answers ──
+  let settling = new Map<string, string>();
+  /** What was written on a draft whose decision failed, by key. */
+  let unsaved = new Map<string, Unsaved>();
+  let failedDraft: { key: string; title: string; error: string } | null = null;
+  function onDecision(e: CustomEvent<{ id: string; label: string }>) {
+    const key = `approve:${e.detail.id}`;
+    settling = new Map(settling).set(key, e.detail.label);
+    unsaved.delete(key); unsaved = unsaved;
+    if (failedDraft?.key === key) failedDraft = null;
+    notice = '';
+    picked.delete(key); picked = picked;
+    leave(key);
+    void scrollToSelected();
   }
+  function endDecision(key: string) { settling.delete(key); settling = settling; }
+  function onDecided(e: CustomEvent<{ id: string; notice: string; sent?: SentTo }>) {
+    const key = `approve:${e.detail.id}`;
+    leave(key);
+    // Out of the list now; the load brings it back where it belongs.
+    src = { ...src, outbox: src.outbox.filter((o) => o.id !== e.detail.id) };
+    endDecision(key);
+    notice = e.detail.notice;
+    void load();
+    if (e.detail.sent) void onSent(e.detail.sent);
+  }
+  async function onDecisionFailed(e: CustomEvent<{ id: string; title: string; unsaved: Unsaved }>) {
+    const key = `approve:${e.detail.id}`;
+    unsaved = new Map(unsaved).set(key, e.detail.unsaved);
+    failedDraft = { key, title: e.detail.title, error: e.detail.unsaved.error };
+    await load();
+    endDecision(key);
+  }
+  /** Leaving the page could drop a decision the server has not taken yet. */
+  function onLeavePage(e: BeforeUnloadEvent) { if (settling.size) { e.preventDefault(); e.returnValue = ''; } }
   async function scrollToSelected() { await tick(); document.querySelector('.bx-row.on')?.scrollIntoView({ block: 'nearest' }); }
 
   /** Pick or drop a draft for the batch; Shift extends from the last one picked. */
@@ -482,8 +514,9 @@
 
   async function act(fn: () => Promise<void>, ok: string) {
     if (busy) return;
+    const key = selected?.key ?? '';
     busy = true; error = ''; notice = '';
-    try { await fn(); notice = ok; next(); } catch (e) { error = e instanceof Error ? e.message : String(e); } finally { await load(); busy = false; }
+    try { await fn(); notice = ok; leave(key); } catch (e) { error = e instanceof Error ? e.message : String(e); } finally { await load(); busy = false; }
   }
 
   // ── Batch over the picked drafts, one by one as the single approve does, so the outbox's pacing is the same ──
@@ -620,7 +653,7 @@
   onDestroy(() => { clearInterval(minuteTimer); clearInterval(timer); clearInterval(ticketTimer); clearInterval(graphTimer); clearTimeout(soon); });
 </script>
 
-<svelte:window on:keydown={onKey} />
+<svelte:window on:keydown={onKey} on:beforeunload={onLeavePage} />
 
 <div class="ol-page fill bx" class:reading={reading && !!selected}>
   <div class="ol-strip no-cta">
@@ -693,6 +726,11 @@
     </div>
   {/if}
   {#if error}<p class="banner err" role="alert">{error}</p>{/if}
+  {#if failedDraft}
+    {@const f = failedDraft}
+    <p class="banner err undone" role="alert"><span>{$t('inbox.undone', { title: f.title, error: f.error })}</span>
+      <button class="ol-btn ghost sm" on:click={() => { failedDraft = null; showItem('open', f.key); }}>{$t('inbox.undone.see')}</button></p>
+  {/if}
 
   {#if tracked.length && !ticketView}
     <section class="track" aria-label={$t('inbox.track.label')}>
@@ -806,7 +844,7 @@
           {@const t0 = arrivedAt(i)}
           {#if day}<li class="bx-day" aria-hidden="true"><span>{$t(`inbox.day.${day}`)}</span><b>{dayCount.get(day) ?? 0}</b></li>{/if}
           {#if r}
-            <li class="bx-row" class:on={selected?.key === i.key} class:picked={picked.has(i.key)} class:urgent={i.urgent} class:ask={r.k === 'answer'} class:fresh={nowMin - t0 < 86_400_000} class:old={nowMin - t0 > 14 * 86_400_000} style="--oc:{r.hue};--kc:{HUE[r.k]}">
+            <li class="bx-row" class:on={selected?.key === i.key} class:picked={picked.has(i.key)} class:urgent={i.urgent} class:settling={settling.has(i.key)} class:ask={r.k === 'answer'} class:fresh={nowMin - t0 < 86_400_000} class:old={nowMin - t0 > 14 * 86_400_000} style="--oc:{r.hue};--kc:{HUE[r.k]}">
               {#if pickable(i)}
                 <button class="mk" aria-pressed={picked.has(i.key)} aria-label={picked.has(i.key) ? $t('inbox.pick.remove') : $t('inbox.pick.add')}
                   title={$t('inbox.pick.title')} on:click={(e) => togglePick(i, e.shiftKey)}>
@@ -823,6 +861,7 @@
                 <div class="sub">
                 {#if r.where}<WhereTags where={r.where} {open} hue={r.k === 'task' || r.k === 'answer' ? projectHue(projects, r.where.project?.id) : r.hue} />{/if}
                 <small class="meta">
+                  {#if settling.has(i.key)}<span class="tag wip">{settling.get(i.key)}</span>{/if}
                   {#if r.k === 'failed'}<span class="kind">{$t('inbox.kind.failed')}</span>{/if}
                   {#if r.k === 'answer'}
                     {#if i.raw.status === 'owed'}<span class="tag owed" title={r.line}>{$t('inbox.row.answer.owed_short')}</span>
@@ -858,7 +897,8 @@
               <button class="ol-btn ghost sm pin" on:click={() => pinShipment(shipmentOf(r))}>＋ {$t('inbox.track.label')}</button>
             {/if}
             <DraftDetail item={r} {projects} {flows} {open} follow={r.status === 'sent' ? followOf({ title: r.preview?.title ?? '', ref: r.sent_ref ?? '', at: r.sent_at ?? '' }) : null} agentName={agentNames[r.agent_id] ?? ''} hue={projectHue(projects, r.project_id)}
-              on:done={(e) => { notice = e.detail.notice; next(); void load(); if (e.detail.sent) void onSent(e.detail.sent); }} on:changed={() => void load()} />
+              working={settling.get(i.key) ?? ''} unsaved={unsaved.get(i.key) ?? null}
+              on:start={onDecision} on:done={onDecided} on:fail={onDecisionFailed} on:changed={() => void load()} />
           {/key}
         {:else}
           {@const row = rows.get(i.key)}
@@ -895,7 +935,7 @@
           {/if}
           <div class="obody">
             {#if i.kind === 'answer'}
-              <OfficeQuestions questions={[r]} open={src.questions} solo {agentNames} onChanged={() => { next(); void load(); }} />
+              <OfficeQuestions questions={[r]} open={src.questions} solo {agentNames} onChanged={(id) => { leave(`answer:${id}`); void load(); }} />
             {:else if i.kind === 'task'}
               <pre>{r.description || $t('inbox.task.no_description')}</pre>
             {:else if r.body}
@@ -947,6 +987,10 @@
   .bx-row:hover::before { opacity: .7; }
   .bx-row.on { background: linear-gradient(90deg, color-mix(in srgb, var(--oc) 16%, transparent), color-mix(in srgb, var(--oc) 4%, transparent)); }
   .bx-row.on::before { opacity: 1; box-shadow: 0 0 10px var(--kc); }
+  .bx-row.settling .t, .bx-row.settling .mk { opacity: .55; }
+  .tag.wip { color: #22D3EE; }
+  .undone { display: flex; align-items: center; gap: 10px; }
+  .undone span { flex: 1; }
   .bx-row.picked { background: color-mix(in srgb, #34D399 9%, transparent); }
   .bx-row.urgent .who { color: #fda4af; }
 

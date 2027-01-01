@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The inbox moves on as soon as you approve or reject.** It used to wait for
+  the send to finish, and then could jump away from the item you were reading.
+  The row now shows the decision in progress, and a failed one tells you which
+  item it was and lets you open it again.
 - **When your AI cannot answer, the chat says why and what to do**, in place of
   the provider's raw error. An outage no longer keeps the chat off until the
   next restart, and an empty answer is reported instead of saved blank.
